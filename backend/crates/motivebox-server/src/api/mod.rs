@@ -9,24 +9,36 @@ use axum::response::IntoResponse;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use chrono::{DateTime, Utc};
 use futures_util::stream::Stream;
+use motivebox_core::co_editor::{
+    CoEditorProposeRequest, CoEditorProposeResponse, DeferredMediaAction, DeferredMediaKind,
+    IdentityLocks, JsonPatchOp, JsonPatchOperationKind,
+};
 use motivebox_core::credits::{
     CreditLineItem, VideoCreditEstimate, VideoEstimateInput, VoiceQualityTier,
     estimate_video_credits,
 };
-use motivebox_core::domain::{AspectRatio, AssetKind, JobStage, LOCAL_ORGANIZATION_ID};
+use motivebox_core::domain::{
+    AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, LOCAL_ORGANIZATION_ID, WordCue,
+};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::scene_dsl::{
+    AudioSpec, CameraMotion, CanvasSpec, CaptionPosition, CaptionStyle, CaptionTrack,
+    CharacterLayer, CharacterPosition, SceneDocumentV1, SceneOverlay, SceneSpec, SceneTemplate,
+    StyleTokens, TransitionKind, VisualStylePreset,
+};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::FromRow;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
-use tracing::error;
+use tracing::{error, warn};
 use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
+use crate::co_editor_service;
 use crate::jobs::{EnqueueJobRequest, JobProgressEvent, JobRecord, RenderCompletionParams};
 use crate::{ApiError, AppState};
 
@@ -58,6 +70,29 @@ use crate::{ApiError, AppState};
         VideoCreditEstimate,
         CreditLineItem,
         VoiceQualityTier,
+        CoEditorProposeRequest,
+        CoEditorProposeResponse,
+        JsonPatchOp,
+        JsonPatchOperationKind,
+        DeferredMediaAction,
+        DeferredMediaKind,
+        IdentityLocks,
+        SceneDocumentV1,
+        CanvasSpec,
+        VisualStylePreset,
+        StyleTokens,
+        AudioSpec,
+        CaptionStyle,
+        CaptionPosition,
+        CaptionTrack,
+        WordCue,
+        SceneTemplate,
+        CharacterPosition,
+        CharacterLayer,
+        SceneOverlay,
+        CameraMotion,
+        TransitionKind,
+        SceneSpec,
         ErrorBody
     ))
 )]
@@ -74,6 +109,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_video))
         .routes(routes!(estimate_video_cost))
         .routes(routes!(enqueue_video_stage))
+        .routes(routes!(propose_co_editor_edit))
         .routes(routes!(get_job))
         .routes(routes!(cancel_job))
         .routes(routes!(stream_job_events))
@@ -620,6 +656,81 @@ async fn enqueue_video_stage(
         .await?;
 
     Ok((StatusCode::ACCEPTED, Json(job)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/videos/{video_id}/co-editor/propose",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    request_body = CoEditorProposeRequest,
+    responses(
+        (status = 200, body = CoEditorProposeResponse),
+        (status = 400, body = ErrorBody),
+        (status = 502, body = ErrorBody)
+    )
+)]
+async fn propose_co_editor_edit(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+    Json(req): Json<CoEditorProposeRequest>,
+) -> Result<Json<CoEditorProposeResponse>, ApiError> {
+    let route = &state.config.providers.routing.co_editor;
+    let primary = state.providers.text_llm(&route.provider)?;
+    let fallback_provider = route
+        .fallback_provider
+        .as_deref()
+        .and_then(|id| state.providers.text_llm(id).ok());
+    let fallback = match (&fallback_provider, route.fallback_model.as_deref()) {
+        (Some(p), Some(m)) => Some((p.as_ref(), m)),
+        _ => None,
+    };
+
+    let (response, llm_meta) =
+        co_editor_service::propose_edit_with_retry(primary.as_ref(), &route.model, fallback, &req)
+            .await?;
+
+    // Record real API usage cost in usage_cost_events (best-effort; video_id attached if persisted).
+    let persisted_video_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM videos WHERE id = $1 AND organization_id = $2")
+            .bind(video_id)
+            .bind(LOCAL_ORGANIZATION_ID)
+            .fetch_optional(&state.pool)
+            .await
+            .ok()
+            .flatten();
+
+    let billing_mode = if state.config.mode.is_local() {
+        BillingMode::Local
+    } else {
+        BillingMode::Managed
+    };
+
+    if let Err(err) = sqlx::query(
+        r#"
+        INSERT INTO usage_cost_events (
+            id, organization_id, video_id, capability, provider, model, billing_mode,
+            input_units, output_units, actual_usd_cost
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(persisted_video_id)
+    .bind(CapabilityKind::CoEditorPatch.as_str())
+    .bind(&llm_meta.provider)
+    .bind(&llm_meta.model)
+    .bind(billing_mode.as_str())
+    .bind(llm_meta.input_tokens as i64)
+    .bind(llm_meta.output_tokens as i64)
+    .bind(llm_meta.reported_usd_cost)
+    .execute(&state.pool)
+    .await
+    {
+        warn!(error = %err, "failed to record co-editor usage_cost_event");
+    }
+
+    Ok(Json(response))
 }
 
 #[utoipa::path(

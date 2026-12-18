@@ -1,4 +1,5 @@
 pub mod api;
+pub mod co_editor_service;
 pub mod config;
 pub mod jobs;
 pub mod providers;
