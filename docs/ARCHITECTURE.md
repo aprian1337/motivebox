@@ -1,0 +1,240 @@
+# MOTIVEBOX — Technical Architecture Specification
+
+**Version:** 3.0 (Final Pre-Phase-0 Architecture)  
+**Date:** December 18, 2026  
+**Product Scope:** Motivebox Studio + Dedicated Motivebox Admin (Local-First & Cloud-Ready Dual Mode)  
+**Master Plan Reference:** [../MOTIVEBOX.md](../MOTIVEBOX.md)
+
+---
+
+## 1. Architectural Goals & Hard Constraints
+
+1. **Solo-Founder Maintainability:** Minimize moving parts, cross-language boilerplate, and operational toil without compromising production correctness or future scalability.
+2. **Rust Backend Modular Monolith:** Rust (Edition 2024, MSRV 1.85+) + Axum 0.8 + Tokio + SQLx + PostgreSQL 18. No PHP; no premature microservices; no premature Kubernetes; no Temporal in MVP.
+3. **Local-First Dual-Mode Parity:** The exact same codebase runs locally via Docker Compose (`MOTIVEBOX_MODE=local`, zero mandatory paid cloud infrastructure) and in production Cloud SaaS mode (`MOTIVEBOX_MODE=cloud`, managed PostgreSQL + Cloudflare R2 + multi-tenant RLS).
+4. **Isolated Rendering Process:** Node.js + Remotion + FFmpeg runs in a separate OS process/container (`workers/renderer`) with zero database credentials and zero AI API keys.
+5. **AI Provider Agnosticism & Compliance Firewall:** Capability-based provider traits supporting OpenRouter, native APIs, OpenAI-compatible endpoints, and BYOK, with a hard **compile-time firewall** separating the founder's Personal Development Runtime from the Commercial Customer Runtime.
+6. **Declarative Scene Boundary:** AI emits validated `SceneDocumentV1` JSON—never arbitrary executable React/Remotion code.
+
+---
+
+## 2. System Context & Deployment Topology
+
+```mermaid
+flowchart TB
+    subgraph Clients["Frontend SPAs (Local Vite/Nginx or Cloudflare Pages)"]
+        Studio["Motivebox Studio (app.motivebox.*)<br/>React + TS + Vite + Remotion Player"]
+        Admin["Motivebox Admin (admin.motivebox.*)<br/>Dedicated Ops SPA + Mandatory MFA (Phase 2+)"]
+    end
+
+    subgraph RustCore["Rust Modular Monolith (motivebox-server: --mode all|api|worker)"]
+        API["Axum HTTP API + SSE + Auth/RBAC/Entitlements"]
+        Jobs["PostgreSQL SKIP LOCKED Durable Job Runner"]
+        Stages["Pure Idempotent Stage Pipelines (Temporal-Ready Seam)"]
+        Providers["4 Capability Traits (TextLlm / Search / ImageGen / VoiceTts)"]
+        Storage["object_store 0.14.2 (LocalFileSystem or Cloudflare R2/S3)"]
+    end
+
+    subgraph RenderTier["Isolated Render Container (Node.js 22)"]
+        Renderer["motivebox-renderer<br/>Remotion + Chromium + FFmpeg Audio Master<br/>Non-Root · Egress-Restricted · No DB Creds"]
+    end
+
+    subgraph State["Authoritative Persistence"]
+        PG[("PostgreSQL 18<br/>RLS · Credit Ledger · Jobs · LISTEN/NOTIFY")]
+    end
+
+    subgraph Ext["External Services (Adapter Layer)"]
+        LLM["OpenRouter / Anthropic / OpenAI / Gemini / Ollama(local)"]
+        MediaAI["fal.ai (FLUX Multi-Ref) / ElevenLabs (/with-timestamps)"]
+        Payments["Midtrans (IDR QRIS/VA) · Future Phase 4: Dodo/Paddle (USD)"]
+    end
+
+    Studio --> API
+    Admin --> API
+    API --> PG
+    Jobs --> PG
+    API -. "Live Job Progress (SSE via PG LISTEN/NOTIFY)" .-> Studio
+    Jobs --> Stages
+    Stages --> Providers
+    Stages --> Storage
+    Providers --> LLM
+    Providers --> MediaAI
+    API --> Payments
+    Stages -- "HMAC-Signed Render Request + Asset URLs" --> Renderer
+    Renderer -- "Fetch Assets & Upload MP4 (Pre-signed URL)" --> Storage
+    Renderer -- "HMAC-Signed Progress/Completion Webhook" --> API
+```
+
+---
+
+## 3. Monorepo & Rust Workspace Structure
+
+To avoid Rust incremental compile-time drag and crate-boundary boilerplate, the backend uses **2 core crates** (+ 1 optional dev-only crate excluded from production builds):
+
+```text
+motivebox/
+├── MOTIVEBOX.md                       # Business, product & commercial single source of truth
+├── DESIGN.md                          # Brand identity & design system specification
+├── docs/
+│   ├── ARCHITECTURE.md                # This specification
+│   ├── PHASE_0_SPEC.md                # 3-week validation specification
+│   └── ADR/                           # Architecture Decision Records
+├── assets/
+│   ├── brand/                         # Official Motivebox SVGs (symbol, wordmarks, favicon)
+│   └── audio/                         # Commercially cleared royalty-free BGM & SFX bundle
+├── apps/
+│   ├── studio/                        # Motivebox Studio SPA (React + TS + Vite + @remotion/player)
+│   └── admin/                         # Motivebox Admin SPA (dedicated app, active Phase 2+)
+├── packages/
+│   ├── ui/                            # Shared Motivebox Design System (Radix + Tailwind + tokens)
+│   ├── compositions/                  # Shared Remotion templates (used by Studio preview & Renderer)
+│   └── contracts/                     # Generated openapi.yaml, scene-document.v1.schema.json, TS types
+├── backend/                           # Single Cargo Workspace (Edition 2024, MSRV 1.85+)
+│   ├── Cargo.toml
+│   ├── migrations/                    # Forward-only SQLx PostgreSQL migrations
+│   └── crates/
+│       ├── motivebox-core/            # Pure domain types, SceneDocumentV1 (schemars), capability traits,
+│       │                              # credit math, RBAC/ABAC policies (ZERO Axum/SQLx deps)
+│       ├── motivebox-server/          # Modular monolith binary (--mode all|api|worker):
+│       │   └── src/
+│       │       ├── main.rs            # Startup, rustls ring provider init, config loader
+│       │       ├── api/               # Axum routers, extractors, utoipa OpenAPI, SSE
+│       │       ├── modules/           # identity, projects, videos, assets, billing, admin
+│       │       ├── jobs/              # PG SKIP LOCKED queue, lease heartbeat, crash recovery
+│       │       ├── stages/            # Pure idempotent pipeline stages
+│       │       ├── providers/         # Thin reqwest adapters (OpenRouter, Fal, ElevenLabs, Midtrans)
+│       │       └── storage/           # object_store wrapper (LocalFS + S3/R2 signing)
+│       └── motivebox-dev-providers/   # Optional dev-only crate behind cfg feature "dev-cli-providers"
+│                                      # NEVER compiled into production release/cloud builds!
+├── workers/
+│   └── renderer/                      # Isolated Node.js 22 + Remotion + FFmpeg HTTP worker
+├── scripts/
+│   ├── gen-contracts.sh               # Rust -> OpenAPI & JSON Schema -> TypeScript types
+│   └── backup-local.sh                # Local pg_dump + media_data backup/restore utility
+├── docker-compose.yml                 # 1-command local mode stack
+└── pnpm-workspace.yaml
+```
+
+---
+
+## 4. Exact Technology Stack & Trade-Off Rationale
+
+### 4.1 Rust Backend Crate Selection (Verified December 2026)
+
+| Layer | Crate / Tool | Rationale & Gotchas Handled |
+|---|---|---|
+| **Web & Async** | `axum` 0.8 · `tokio` · `tower` · `tower-http` 0.7 | De-facto Tokio HTTP framework; native SSE; composable middleware. *(Use `TimeoutLayer::with_status_code` in `tower-http` 0.7.)* |
+| **Database** | `sqlx` 0.8 (`postgres`, `uuid`, `chrono`, `rust_decimal`, `json`) | Direct SQL control for `FOR UPDATE SKIP LOCKED`, PostgreSQL RLS (`SET LOCAL`), and atomic financial ledger transactions without ORM leakage. |
+| **Storage** | `object_store` 0.14.2 (`local` + `aws` features) | Unified Apache Arrow trait supporting `LocalFileSystem` and Cloudflare R2 (including R2 jurisdiction buckets, presigned PUT/GET with `Content-Type`, and multipart uploads). |
+| **TLS Pinning** | `rustls` (`ring` default provider) | Explicitly call `rustls::crypto::ring::default_provider().install_default()` at startup to prevent `ring` (`sqlx`) vs `aws-lc-rs` (`object_store`/`reqwest`) CryptoProvider collisions. |
+| **HTTP & SSRF** | `reqwest` (`rustls`, `json`, `stream`) | Thin typed REST adapters (~150 LOC/provider) instead of churn-prone Rust LLM agent frameworks; custom DNS resolver enforces private-IP SSRF blocking in Cloud Mode. |
+| **Contracts** | `utoipa` + `utoipa-axum` · `schemars` | Generates `openapi.yaml` and `scene-document.v1.schema.json` directly from live Rust types. Eliminates separate `ts-rs` duplication. |
+| **Financial Types** | `i64` (credits & IDR) · `rust_decimal::Decimal` (USD costs) | Zero floating-point rounding bugs on billing, ledger balances, or micro-dollar token rates. |
+| **Auth & Crypto** | `argon2` · `aes-gcm` · `hmac` · `sha2` · `secrecy` · `totp-rs` | Audited RustCrypto primitives; `SecretString` prevents accidental credential leakage in logs/traces. |
+| **Build Velocity** | `mold`/`lld` · `sccache` · `cargo-chef` · `cargo-nextest` | Mitigates solo-founder Rust compile-time overhead in local dev and Docker CI. |
+
+### 4.2 Frontend & Rendering Stack
+- **Studio (`apps/studio`) & Admin (`apps/admin`):** React 19 + TypeScript + Vite + Tailwind CSS v4 + Radix UI primitives + TanStack Query + TanStack Router + Zustand (local timeline editor state) + `openapi-fetch`.
+- **Client-Side Live Preview:** `@remotion/player` inside `apps/studio` importing `packages/compositions` directly—delivers instant interactive timeline scrubbing at **$0 server compute cost** with 100% WYSIWYG parity to final server exports.
+- **Server-Side Renderer (`workers/renderer`):** Node.js 22 + Remotion + headless Chromium + FFmpeg. Performs frame rendering + FFmpeg audio mastering (narration + sidechain-ducked royalty-free BGM + SFX + `loudnorm=I=-14:TP=-1.5:LRA=11`).
+
+---
+
+## 5. Cross-Language Contract Architecture
+
+Motivebox maintains **two versioned contract artifacts** generated from Rust in under 5 seconds via `scripts/gen-contracts.sh`:
+
+1. **`packages/contracts/openapi.yaml` (via `utoipa-axum`):**
+   - Drives `openapi-typescript` -> strongly typed API clients for `apps/studio` and `apps/admin`.
+2. **`packages/contracts/scene-document.v1.schema.json` (via `schemars` on `motivebox_core::SceneDocumentV1`):**
+   - **Purpose 1:** Passed directly as the JSON Schema constraint for LLM Structured Outputs during Scene Planning.
+   - **Purpose 2:** Generates TypeScript interfaces (`packages/contracts/src/scene-dsl.ts`) consumed by `packages/compositions` and `@remotion/player`.
+   - **Purpose 3:** Compiled by AJV inside `workers/renderer` to validate every inbound render payload before Chromium launches.
+
+**CI Drift Gate:** Pull requests run `scripts/gen-contracts.sh && git diff --exit-code packages/contracts/`—making silent Rust/TypeScript schema drift impossible.
+
+---
+
+## 6. Local-First vs. Cloud SaaS Dual-Mode Seam
+
+95% of the codebase is **100% identical** across Local Mode and Cloud Mode. All environmental differences are isolated behind **4 narrow runtime adapters** selected by `MOTIVEBOX_MODE=local|cloud`:
+
+| Seam | `MOTIVEBOX_MODE=local` (Personal Docker Compose) | `MOTIVEBOX_MODE=cloud` (Production Multi-Tenant SaaS) |
+|---|---|---|
+| **1. Media Storage** | `object_store::local::LocalFileSystem` (`/data/media`), served via HMAC-signed Axum streaming routes (`/internal/media/...`) | `object_store::aws::AmazonS3` targeting **Cloudflare R2** with time-limited pre-signed GET/PUT URLs & zero egress |
+| **2. Authentication & Tenancy** | Auto-authenticated seeded local owner (`org_id = 0000...0001`), bound strictly to `127.0.0.1` | Argon2id + Google OAuth2 + HttpOnly Secure sessions + **PostgreSQL Row-Level Security (RLS)** on every tenant table + separate Admin MFA (`__Host-motivebox_admin`) |
+| **3. Billing & Credit Gate** | `BillingMode::LogOnly` — records actual USD API spend to `usage_cost_events` without blocking on wallet balance | `BillingMode::Enforced` — atomic `credit_wallets` reservation + Midtrans QRIS/VA checkout + Studio Pass entitlement & render-minute enforcement |
+| **4. Secrets & SSRF** | `.env` / `~/.config/motivebox/dev-providers.toml`; HTTP `localhost` allowed for Ollama | Cloud Secret Manager env vars (Managed keys) + AES-256-GCM DB vault (BYOK keys); strict HTTPS + private-IP DNS SSRF blocker |
+
+---
+
+## 7. Database Strategy & Durable Job Orchestration
+
+### 7.1 Schema Evolution (9 Tables in Phase 0 -> ~24 Tables in Phase 2–3)
+- **Phase 0–1 (9 Core Tables):** `projects`, `project_identity_versions`, `characters`, `assets`, `videos`, `video_versions`, `jobs`, `render_artifacts`, `usage_cost_events`. Every table includes `organization_id UUID NOT NULL` from Day 1 so Phase 2 RLS requires zero schema rewrites.
+- **Phase 2–3 (+15 SaaS Tables):** `users`, `sessions`, `organizations`, `organization_members`, `platform_admins`, `audit_logs`, `plans`, `plan_versions`, `subscriptions`, `payment_transactions`, `credit_wallets`, `credit_ledger_entries`, `org_provider_credentials`, `ai_provider_configs`, `webhook_events` (+ `feature_flags`, `organization_feature_overrides`, `creative_learning_events`).
+
+### 7.2 PostgreSQL-Backed Durable Job Queue (Deferring Temporal Safely)
+Interactive creative production is **human-in-the-loop (HITL)** and non-linear (users revisit scripts/scenes days later, tweak one scene, and re-export). A stage-level PostgreSQL state machine avoids Temporal's 37-table overhead and workflow replay-determinism hazards while preserving full durability:
+- **Dequeue:** `SELECT ... FROM jobs WHERE status = 'queued' AND run_after <= NOW() ORDER BY priority DESC, created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1`.
+- **Lease & Crash Recovery:** Worker sets `status = 'running'`, `lease_until = NOW() + interval '90 seconds'`, and spawns a 30-second heartbeat task extending `lease_until`. On process crash/restart, a reaper loop re-queues any `running` job whose `lease_until < NOW()` (up to `max_attempts`, then moves to `dead_letter` and refunds reserved credits).
+- **Idempotency:** Every job carries a deterministic `idempotency_key` (`UNIQUE`) preventing duplicate execution or double-charging on retries.
+- **Live Progress (SSE):** Workers emit `NOTIFY job_progress, '<json>'`; Axum's SSE handler streams real-time progress events to Studio without polling or Redis.
+- **Human Approval Gates:** Pipeline stages complete cleanly and update `videos.current_stage` (e.g., `script_ready`, `timeline_ready`), waiting indefinitely at zero compute cost until the user edits and explicitly triggers the next stage.
+
+---
+
+## 8. AI Provider-Agnostic Architecture & Runtime Firewall
+
+### 8.1 Capability-Specific Rust Traits (`motivebox-core`)
+OpenRouter excels as an LLM, Vision, Search, and **now also Speech (TTS + STT)** gateway—having launched **9 ElevenLabs TTS models (`elevenlabs/eleven-v4` at USD 80/M chars, `eleven-v4-turbo`, `eleven-v3`, `eleven-turbo-v2.5`) and 2 ElevenLabs STT models (`Scribe v2/v3`)** on **October 7, 2026** alongside Google Gemini 3.8 Flash TTS with zero separate monthly subscription! However, OpenRouter's `/api/v1/audio/speech` returns raw audio bytes (without ElevenLabs' native `/with-timestamps` JSON), and multi-reference character image generation remains strongest on fal.ai. Motivebox therefore exposes **4 MVP capability traits** (+ 1 lightweight alignment helper):
+
+1. **`TextLlmProvider`**: Text generation, strict JSON Schema structured output, tool calling, vision understanding, translation.
+   - *Adapters:* `OpenRouterAdapter`, `OpenAiCompatAdapter` (OpenAI, DeepSeek, Groq, local Ollama, custom base URLs), `AnthropicNativeAdapter`, `GeminiNativeAdapter`.
+2. **`SearchProvider`**: Grounded web search returning structured citations `{url, title, snippet, published_at}`.
+   - *Adapters:* `OpenRouterExaAdapter`, `TavilyAdapter`, `PerplexitySonarAdapter`.
+3. **`ImageGenProvider`**: Text-to-image, **Multi-Reference Character Conditioning**, image editing, background removal (transparent character sprites).
+   - *Adapters:* `FalFluxAdapter` (FLUX.2 / FLUX 3.1 Image + BiRefNet), `OpenAiImageAdapter`.
+4. **`VoiceTtsProvider` + `SttAlignProvider`**:
+   - *Path A (Zero-Subscription Unified OpenRouter):* `OpenRouterTtsAdapter` (`POST /api/v1/audio/speech` with `elevenlabs/eleven-v4` or `google/gemini-3.8-flash-tts`) + `OpenRouterSttAdapter` (`elevenlabs/scribe-v2` word timestamps at ~USD 0.0037/min ≈ Rp 68/video!).
+   - *Path B (Direct ElevenLabs Single-Call):* `ElevenLabsDirectAdapter` (`/with-timestamps`, returns audio + character-level alignment in 1 HTTP call).
+   - Voice references are stored as `{provider, model_id, voice_id}` tuples—never bare strings.
+5. *Deferred Phase 4:* `VideoGenProvider` (FLUX 3.1 Video / Kling hero B-roll) and optional local Faster-Whisper fallback.
+
+### 8.2 Compile-Time Firewall: Personal Dev vs. Customer Runtime
+- **Personal Dev Runtime (`motivebox-dev-providers`, gated by `#[cfg(feature = "dev-cli-providers")]`):** Loaded strictly in local dev builds (`cargo run --features dev-cli-providers`) configured via `~/.config/motivebox/dev-providers.toml`. Supports invoking unmodified local **`claude -p --output-format json`** strictly for personal Phase 0/1 development testing (subject to personal Claude Pro 5-hour session limits and Anthropic's consumer terms—never extracting/proxying OAuth tokens), alongside direct API keys and OpenRouter.
+- **Commercial Customer Runtime (Default Production Build):** Compiles **without** `dev-cli-providers`. Resolves credentials strictly from:
+  - `CredentialSource::Managed` (platform environment/Secret Manager keys; requires pre-flight credit reservation), OR
+  - `CredentialSource::CustomerByok` (org-specific AES-256-GCM encrypted row in `org_provider_credentials`; requires active Studio Pass; zero plaintext return; never falls back silently to Managed keys unless explicitly opted in).
+
+---
+
+## 9. Payment, Credit Ledger & Entitlement Architecture
+
+1. **Two-Phase Credit Reservation (ACID):**
+   - `POST /api/v1/videos/{id}/estimate` computes exact credit cost before execution.
+   - Enqueueing a Managed AI or PAYG render job locks `credit_wallets` (`FOR UPDATE`), moves `estimated_credits` to `reserved_credits`, inserts a `reserve` entry in append-only `credit_ledger_entries`, and inserts the `jobs` row in **one PostgreSQL transaction**.
+   - On completion, `actual_credits` is captured and unused `estimated - actual` is refunded atomically; on permanent failure, 100% is released (`refund_failure`).
+2. **Payment Gateway Adapter (Provider Selected in Phase 3 — Individual Onboarding First):**
+   - Abstracted behind `PaymentGateway` trait (`create_qris_or_va_checkout`, `verify_webhook_signature`, `poll_order_status`) so Midtrans, Xendit, or another Indonesian gateway plugs in cleanly in Phase 3 without domain changes.
+   - Records raw webhook in `webhook_events` (`UNIQUE(provider, external_event_id)`), verifies signature in constant time, grants credits with deterministic `idempotency_key`, resets `credit_wallets.expires_at = NOW() + interval '12 months'`, and extends PAYG retention by 90 days.
+   - Nightly reconciliation task polls gateway status for any `pending` order older than 15 minutes.
+3. **Studio Pass Expiration State Machine & Low-Cost Reminders:**
+   - Daily Rust scheduler transitions expired Studio Passes cleanly: `active` -> `grace_period` (Days 1–7; BYOK paused Day 4) -> `downgraded_payg` (Days 8–30; user picks 1 active project, Projects #2..N marked `archived_readonly`, BYOK keys marked `paused`) -> `pruned_excess` (Day 90+ lifecycle cleanup of raw media >2 GB after Day-75 warning; scripts & metadata preserved).
+   - Notifications use **Transactional Email (Resend free tier) + In-App Banners** only—zero unofficial WhatsApp bots.
+
+---
+
+## 10. Security, Observability & CI/CD
+
+### 10.1 Security Invariants (Non-Negotiable from Cloud Beta Day 1)
+- **PostgreSQL Row-Level Security (RLS):** Every authenticated cloud request opens a `TenantTx` setting `SET LOCAL app.current_org_id = $1`. Automated integration tests verify User A cannot read, mutate, or render User B's rows or R2 keys.
+- **Separate Admin Security Boundary:** `admin.motivebox.*` authenticates against `platform_admins` with distinct `__Host-motivebox_admin` cookies, mandatory TOTP/WebAuthn MFA, 8-hour idle timeout, and immutable `audit_logs` on every privileged mutation.
+- **Renderer Sandbox:** `workers/renderer` runs non-root with read-only rootfs, memory cgroups (`4 GB`), 5-minute wall-clock timeout, no DB/AI secrets, and egress restricted strictly to storage endpoints. User-uploaded assets are MIME-validated, re-encoded/EXIF-stripped, and stored in Motivebox storage before ever reaching Chromium.
+- **SSRF Protection:** Custom `reqwest` DNS resolver in Cloud Mode blocks all loopback, RFC1918 private, link-local (`169.254.169.254`), and ULA IPv6 ranges on custom BYOK base URLs and disables redirects.
+- **Pre-Generation Content Safety:** Lightweight moderation check before calling Motivebox Managed master API keys to protect upstream provider accounts from abusive tenants.
+
+### 10.2 Observability, Backups & CI/CD
+- **Observability:** Structured JSON `tracing` spans (`request_id`, `org_id`, `video_id`, `job_id`). Local Mode logs to stdout + built-in `/costs` view; Cloud Mode ships OTLP traces/metrics to **Grafana Cloud Free Tier**, exceptions to **Sentry**, and high-priority operational alerts via Email/Telegram bot.
+- **Backups & DR:** Local Mode uses `scripts/backup-local.sh` (`pg_dump` + `/data/media` archive). Cloud Mode enables Managed Postgres daily snapshots + 7-day PITR + R2 versioning for locked Character/Identity assets, verified by monthly restore drills.
+- **GitHub Actions CI:** `cargo fmt --check`, `cargo clippy -D warnings`, `cargo nextest run` (including real-Postgres RLS & concurrent credit-hold tests), `pnpm typecheck`, contract drift gate (`scripts/gen-contracts.sh`), 3-second golden Remotion smoke render, `cargo audit`, and `gitleaks`.
