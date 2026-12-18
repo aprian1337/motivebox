@@ -1,14 +1,21 @@
 import React, { useEffect, useState } from "react";
 import {
   AudioWaveform,
-  Film,
   Layers,
   Moon,
   Receipt,
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
-import { studioApi, type HealthResponse, type ProjectResponse } from "./lib/api.js";
+import type { SceneDocumentV1 } from "@motivebox/contracts";
+import {
+  studioApi,
+  type HealthResponse,
+  type JobProgressEvent,
+  type ProjectResponse,
+} from "./lib/api.js";
+import { STARTER_SCENE_DOCUMENT } from "./lib/sampleProject.js";
+import { TimelineStudio } from "./workspaces/TimelineStudio.js";
 
 export type StudioTab = "timeline" | "story" | "identity" | "costs";
 
@@ -18,6 +25,8 @@ export const App: React.FC = () => {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>("local-starter");
+  const [sceneDocument, setSceneDocument] = useState<SceneDocumentV1>(STARTER_SCENE_DOCUMENT);
+  const [latestJobEvent, setLatestJobEvent] = useState<JobProgressEvent | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -25,10 +34,14 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    let unsubscribe: (() => void) | undefined;
+
     studioApi
       .health()
       .then((h) => {
-        if (active) setHealth(h);
+        if (!active) return;
+        setHealth(h);
+        unsubscribe = studioApi.subscribeJobEvents((ev) => setLatestJobEvent(ev));
       })
       .catch(() => {
         if (active) setHealth(null);
@@ -42,11 +55,12 @@ export const App: React.FC = () => {
         if (list.length > 0) setSelectedProjectId(list[0].id);
       })
       .catch(() => {
-        // Standalone preview mode when motivebox-server is not running
+        // Standalone preview mode when motivebox-server is offline
       });
 
     return () => {
       active = false;
+      unsubscribe?.();
     };
   }, []);
 
@@ -118,17 +132,31 @@ export const App: React.FC = () => {
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           >
-            {theme === "dark" ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+            {theme === "dark" ? (
+              <Sun size={16} strokeWidth={1.75} />
+            ) : (
+              <Moon size={16} strokeWidth={1.75} />
+            )}
           </button>
         </div>
       </header>
 
-      <main className="mb-workspace">
-        <div className="mb-empty">
-          <Film size={28} strokeWidth={1.5} />
-          <div>Motivebox Studio shell initialized. Loading workspaces...</div>
-        </div>
-      </main>
+      {activeTab === "timeline" ? (
+        <TimelineStudio
+          document={sceneDocument}
+          onChangeDocument={setSceneDocument}
+          assetUrls={{}}
+          serverOnline={Boolean(health)}
+          activeVideoId={null}
+          latestJobEvent={latestJobEvent}
+        />
+      ) : (
+        <main className="mb-workspace">
+          <div className="mb-empty">
+            <div>Select Timeline Studio while Story, Identity, and Costs workspaces load next.</div>
+          </div>
+        </main>
+      )}
     </div>
   );
 };

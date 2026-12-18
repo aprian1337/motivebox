@@ -26,6 +26,13 @@
   --mb-semantic-warning: #fbbf24;
   --mb-semantic-danger: #f87171;
 
+  --mb-brand-tint: rgba(238, 114, 76, 0.14);
+  --mb-chip-bg: rgba(15, 16, 18, 0.2);
+  --mb-stage-void: #08090b;
+  --mb-success-border: rgba(74, 222, 128, 0.3);
+  --mb-warn-border: rgba(232, 174, 62, 0.35);
+  --mb-danger-border: rgba(248, 113, 113, 0.35);
+
   --mb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --mb-shadow-md: 0 10px 28px -4px rgba(0, 0, 0, 0.48);
 
@@ -53,6 +60,13 @@
   --mb-semantic-success: #166534;
   --mb-semantic-warning: #92400e;
   --mb-semantic-danger: #b91c1c;
+
+  --mb-brand-tint: rgba(200, 70, 31, 0.12);
+  --mb-chip-bg: rgba(24, 23, 22, 0.14);
+  --mb-stage-void: #121316;
+  --mb-success-border: rgba(22, 101, 52, 0.3);
+  --mb-warn-border: rgba(180, 118, 15, 0.35);
+  --mb-danger-border: rgba(185, 28, 28, 0.35);
 
   --mb-shadow-sm: 0 1px 2px rgba(24, 23, 22, 0.05);
   --mb-shadow-md: 0 8px 24px -4px rgba(15, 16, 18, 0.16);
