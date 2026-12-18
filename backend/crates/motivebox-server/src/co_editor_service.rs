@@ -247,6 +247,7 @@ mod tests {
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
+                    motion_elements: vec![],
                 }],
             },
             selected_scene_id: Some("sc_01".to_string()),

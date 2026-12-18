@@ -936,6 +936,133 @@ components:
       - replace
       - add
       - remove
+    MotionElement:
+      type: object
+      description: |-
+        Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically
+        by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.
+      required:
+      - id
+      - kind
+      properties:
+        delay_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        duration_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        enter:
+          $ref: '#/components/schemas/MotionEnterKind'
+        fill:
+          type:
+          - string
+          - 'null'
+        font_size:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+        height:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/MotionElementKind'
+        loop_motion:
+          $ref: '#/components/schemas/MotionLoopKind'
+        opacity_pct:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+        path_d:
+          type:
+          - string
+          - 'null'
+        progress_pct:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+        radius:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+        stroke:
+          type:
+          - string
+          - 'null'
+        stroke_width:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+        text:
+          type:
+          - string
+          - 'null'
+        width:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+        x:
+          type: integer
+          format: int32
+        x2:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        y:
+          type: integer
+          format: int32
+        y2:
+          type:
+          - integer
+          - 'null'
+          format: int32
+      additionalProperties: false
+    MotionElementKind:
+      type: string
+      enum:
+      - rect
+      - circle
+      - ellipse
+      - line
+      - path
+      - text
+      - progress_ring
+    MotionEnterKind:
+      type: string
+      enum:
+      - fade
+      - pop
+      - slide_up
+      - slide_left
+      - draw_stroke
+      - scale_in
+    MotionLoopKind:
+      type: string
+      enum:
+      - none
+      - float
+      - pulse
+      - breathe
+      - spin
     ProjectResponse:
       type: object
       required:
@@ -1066,6 +1193,10 @@ components:
           minimum: 0
         hide_captions:
           type: boolean
+        motion_elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/MotionElement'
         narration_segment:
           type: string
         overlay:
@@ -1094,6 +1225,7 @@ components:
       - kinetic_stat_callout
       - illustrated_pan
       - outro_cta
+      - motion_canvas
     StyleTokens:
       type: object
       required:

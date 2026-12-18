@@ -113,6 +113,8 @@ pub struct CaptionTrack {
     pub words: Vec<WordCue>,
 }
 
+pub const MAX_MOTION_ELEMENTS_PER_SCENE: usize = 24;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SceneTemplate {
@@ -122,6 +124,97 @@ pub enum SceneTemplate {
     KineticStatCallout,
     IllustratedPan,
     OutroCta,
+    MotionCanvas,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MotionElementKind {
+    Rect,
+    Circle,
+    Ellipse,
+    Line,
+    Path,
+    Text,
+    ProgressRing,
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum MotionEnterKind {
+    #[default]
+    Fade,
+    Pop,
+    SlideUp,
+    SlideLeft,
+    DrawStroke,
+    ScaleIn,
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum MotionLoopKind {
+    #[default]
+    None,
+    Float,
+    Pulse,
+    Breathe,
+    Spin,
+}
+
+fn default_motion_duration_ms() -> u32 {
+    600
+}
+
+/// Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically
+/// by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MotionElement {
+    pub id: String,
+    pub kind: MotionElementKind,
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    #[serde(default)]
+    pub radius: Option<u32>,
+    #[serde(default)]
+    pub x2: Option<i32>,
+    #[serde(default)]
+    pub y2: Option<i32>,
+    #[serde(default)]
+    pub path_d: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub font_size: Option<u16>,
+    #[serde(default)]
+    pub progress_pct: Option<u8>,
+    #[serde(default)]
+    pub fill: Option<String>,
+    #[serde(default)]
+    pub stroke: Option<String>,
+    #[serde(default)]
+    pub stroke_width: Option<u16>,
+    #[serde(default)]
+    pub opacity_pct: Option<u8>,
+    #[serde(default)]
+    pub enter: MotionEnterKind,
+    #[serde(default)]
+    pub loop_motion: MotionLoopKind,
+    #[serde(default)]
+    pub delay_ms: u32,
+    #[serde(default = "default_motion_duration_ms")]
+    pub duration_ms: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -186,6 +279,9 @@ pub struct SceneSpec {
     pub transition_out: TransitionKind,
     #[serde(default)]
     pub hide_captions: bool,
+    #[serde(default)]
+    #[schemars(length(max = 24))]
+    pub motion_elements: Vec<MotionElement>,
 }
 
 /// External context supplied by the caller/repository to validate ownership and audio alignment.
@@ -246,6 +342,58 @@ pub enum SceneValidationError {
 
     #[error("invalid canvas dimensions {width}x{height} @ {fps}fps")]
     InvalidCanvas { width: u32, height: u32, fps: u16 },
+
+    #[error("scene '{scene_id}' has invalid motion element: {reason}")]
+    InvalidMotionElement { scene_id: String, reason: String },
+}
+
+fn is_valid_motion_color(color: &str) -> bool {
+    if matches!(
+        color,
+        "brand_accent" | "highlight_accent" | "text_primary" | "surface_color" | "muted" | "none"
+    ) {
+        return true;
+    }
+    let bytes = color.as_bytes();
+    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_safe_svg_path_d(path_d: &str) -> bool {
+    !path_d.is_empty()
+        && path_d.len() <= 2000
+        && path_d.bytes().all(|b| {
+            matches!(
+                b,
+                b'M' | b'm'
+                    | b'L'
+                    | b'l'
+                    | b'H'
+                    | b'h'
+                    | b'V'
+                    | b'v'
+                    | b'C'
+                    | b'c'
+                    | b'S'
+                    | b's'
+                    | b'Q'
+                    | b'q'
+                    | b'T'
+                    | b't'
+                    | b'A'
+                    | b'a'
+                    | b'Z'
+                    | b'z'
+                    | b'0'..=b'9'
+                    | b'.'
+                    | b','
+                    | b'+'
+                    | b'-'
+                    | b' '
+                    | b'\t'
+                    | b'\n'
+                    | b'\r'
+            )
+        })
 }
 
 impl SceneDocumentV1 {
@@ -355,6 +503,45 @@ impl SceneDocumentV1 {
                     start_ms: scene.start_ms,
                     previous_end_ms: prev_end_ms,
                 });
+            }
+            if scene.motion_elements.len() > MAX_MOTION_ELEMENTS_PER_SCENE {
+                errors.push(SceneValidationError::InvalidMotionElement {
+                    scene_id: scene.scene_id.clone(),
+                    reason: format!(
+                        "motion_elements count {} exceeds max {}",
+                        scene.motion_elements.len(),
+                        MAX_MOTION_ELEMENTS_PER_SCENE
+                    ),
+                });
+            }
+            for el in &scene.motion_elements {
+                if let Some(fill) = el.fill.as_deref()
+                    && !is_valid_motion_color(fill)
+                {
+                    errors.push(SceneValidationError::InvalidMotionElement {
+                        scene_id: scene.scene_id.clone(),
+                        reason: format!("element '{}' has invalid fill '{fill}'", el.id),
+                    });
+                }
+                if let Some(stroke) = el.stroke.as_deref()
+                    && !is_valid_motion_color(stroke)
+                {
+                    errors.push(SceneValidationError::InvalidMotionElement {
+                        scene_id: scene.scene_id.clone(),
+                        reason: format!("element '{}' has invalid stroke '{stroke}'", el.id),
+                    });
+                }
+                if let Some(path_d) = el.path_d.as_deref()
+                    && !is_safe_svg_path_d(path_d)
+                {
+                    errors.push(SceneValidationError::InvalidMotionElement {
+                        scene_id: scene.scene_id.clone(),
+                        reason: format!(
+                            "element '{}' has unsafe or empty SVG path_d",
+                            el.id
+                        ),
+                    });
+                }
             }
             prev_end_ms = u64::from(scene.start_ms) + u64::from(scene.duration_ms);
             total_scene_ms += u64::from(scene.duration_ms);
@@ -491,6 +678,29 @@ mod tests {
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::SoftWipeLeft,
                     hide_captions: false,
+                    motion_elements: vec![MotionElement {
+                        id: "el_ring".to_string(),
+                        kind: MotionElementKind::ProgressRing,
+                        x: 500,
+                        y: 420,
+                        width: None,
+                        height: None,
+                        radius: Some(120),
+                        x2: None,
+                        y2: None,
+                        path_d: None,
+                        text: None,
+                        font_size: None,
+                        progress_pct: Some(85),
+                        fill: Some("none".to_string()),
+                        stroke: Some("brand_accent".to_string()),
+                        stroke_width: Some(10),
+                        opacity_pct: Some(90),
+                        enter: MotionEnterKind::DrawStroke,
+                        loop_motion: MotionLoopKind::Pulse,
+                        delay_ms: 150,
+                        duration_ms: 700,
+                    }],
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
@@ -505,6 +715,7 @@ mod tests {
                     camera_motion: CameraMotion::Static,
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
+                    motion_elements: vec![],
                 },
             ],
         };
@@ -616,5 +827,40 @@ mod tests {
             e,
             SceneValidationError::InvalidWordCue { word, .. } if word == "terbalik"
         )));
+    }
+
+    #[test]
+    fn rejects_unsafe_motion_element_svg_path_and_invalid_color() {
+        let (mut doc, ctx) = sample_doc_and_ctx();
+        doc.scenes[0].motion_elements.push(MotionElement {
+            id: "bad_el".to_string(),
+            kind: MotionElementKind::Path,
+            x: 0,
+            y: 0,
+            width: None,
+            height: None,
+            radius: None,
+            x2: None,
+            y2: None,
+            path_d: Some("M0 0 <script>alert(1)</script>".to_string()),
+            text: None,
+            font_size: None,
+            progress_pct: None,
+            fill: Some("url(javascript:alert(1))".to_string()),
+            stroke: None,
+            stroke_width: None,
+            opacity_pct: None,
+            enter: MotionEnterKind::DrawStroke,
+            loop_motion: MotionLoopKind::None,
+            delay_ms: 0,
+            duration_ms: 500,
+        });
+        let errs = doc.validate(&ctx).unwrap_err();
+        assert!(
+            errs.iter()
+                .filter(|e| matches!(e, SceneValidationError::InvalidMotionElement { .. }))
+                .count()
+                >= 2
+        );
     }
 }
