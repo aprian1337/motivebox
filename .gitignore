@@ -14,11 +14,15 @@ build/
 config/providers.secret.toml
 
 # Local media & backups
-data/
-backups/
+/data/
+/backups/
 *.mp4
 *.mp3
 *.wav
+
+# Python caches
+__pycache__/
+*.pyc
 
 # OS & editor files
 .DS_Store
