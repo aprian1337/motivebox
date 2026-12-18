@@ -153,6 +153,15 @@ Motivebox maintains **two versioned contract artifacts** generated from Rust in 
 
 **CI Drift Gate:** Pull requests run `scripts/gen-contracts.sh && git diff --exit-code packages/contracts/`—making silent Rust/TypeScript schema drift impossible.
 
+### 5.2 AI Co-Editor Deterministic Patch Architecture ("Prompt-to-Edit")
+Unlike black-box prompt-to-video tools that burn unpredictable credits regenerating entire clips, Motivebox's AI Co-Editor operates as a **strictly typed JSON Patch planner** over `SceneDocumentV1`:
+- **Endpoint:** `POST /api/v1/videos/{id}/co-editor/propose` accepting `{ current_document, selected_scene_id?, instruction, identity_locks }`.
+- **Fast-Tier Model Route:** Routed to fast structured-output models (`anthropic/claude-haiku-5.5` with `google/gemini-3.5-flash-lite` fallback; ~Rp 8–22 COGS/call, <1.5s latency). Never routes 1-credit routine patches to heavy models like Sonnet 5.5.
+- **Structured Output Contract (`CoEditorProposalV1`):** Emits `{ summary_id, json_patches: RFC6902Patch[], deferred_media_jobs: DeferredMediaAction[] }`.
+- **Server-Side Rust Validation Gate:** Before returning a proposal, `motivebox-server` applies `json_patches` to a cloned `SceneDocumentV1`, normalizes contiguous `start_ms`, and runs `SceneDocumentV1::validate()` (verifying enums, asset ownership, `±250ms` audio drift, and `identity_locks` warnings). On validation failure, Rust performs 1 automatic repair retry with the exact validation error; if still invalid, any reserved credit is refunded atomically.
+- **Zero-Surprise Dry-Run UX:** Studio renders the proposed `SceneDocumentV1` live in `@remotion/player` alongside a concise diff card (`Apply Edit` pushes onto the 50-step Undo stack; `Discard` leaves the document untouched). Any suggested image or voice regeneration in `deferred_media_jobs` requires an explicit user opt-in checkbox with its separate credit cost (`+8 cr` / `+5–10 cr`).
+- **Backward-Compatible `SceneDocumentV1` Finishing Fields:** Optional defaulted fields (`WordCue.emphasis`, `CaptionTrack.max_words_per_chunk`, `CaptionTrack.font_scale_pct`, `CaptionTrack.position`, `SceneSpec.hide_captions`, plus Phase 2–3 `watermark_asset_id` and `transition_sfx_id`) keep existing persisted v1.0 documents 100% valid while unlocking CapCut/Submagic-grade finishing inside Motivebox.
+
 ---
 
 ## 6. Local-First vs. Cloud SaaS Dual-Mode Seam

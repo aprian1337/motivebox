@@ -50,10 +50,10 @@
    - `illustrated_pan`: Full-bleed multi-ref scene illustration with controlled slow camera pan/push-in + depth vignette.
    - `outro_cta`: Clean branded closing card with subtle recurring visual motif.
 2. Build `workers/renderer` HTTP service (`POST /render`, HMAC-authenticated, AJV schema validation) + FFmpeg post-processing chain (narration `0 dB` + sidechain-ducked royalty-free BGM `-22 dB` + transition SFX + `loudnorm=I=-14:TP=-1.5:LRA=11`).
-3. Build minimal `apps/studio` using Motivebox `DESIGN.md` dark-first tokens:
+3. Build `apps/studio` using Motivebox `DESIGN.md` cool-carbon & Motive Cerulean tokens so Phase 0 validation videos require **zero CapCut post-processing**:
    - Project Identity setup (preset selector, Character Turnaround gallery, Voice selector, Tone).
    - Story & Voice workspace (Topic -> Cited Research -> Script Editor -> Generate Voice with real duration display).
-   - Scene & Timeline Studio (**`@remotion/player`** live preview, scene reorder/duration trim, caption word edit, single-scene prompt/asset regen, 1-click Export MP4).
+   - Scene & Timeline Studio (**`@remotion/player`** live preview with TikTok/Reels/Shorts safe-zone HUD overlay, 50-step Undo/Redo, scene reorder/delete/duplicate/split & 1-click Auto-Sync durations, live **Style Tab** with per-video override vs. Promote to Identity vN+1, clickable **Transcript Caption Editor** with Bulk Find & Replace / per-word `emphasis` / `max_words_per_chunk` / `hide_captions`, Character sprite/expression/position picker, CC0 BGM picker with live preview, single-scene visual regen, **v0.5 `Cmd+K` AI Co-Editor** dry-run JSON Patch bar, and 1-click Export MP4).
 4. **Week 2 Checkpoint:** Render **Video #1** completely through Studio UI; verify frame-accurate WYSIWYG parity between `@remotion/player` and exported 1080p MP4.
 
 ### Week 3 — 3 Real Videos, Chaos/Recovery Testing & Cost Audit
@@ -189,6 +189,12 @@ synthesis_model = "google/gemini-3.8-flash"
 provider = "openrouter"
 model = "anthropic/claude-sonnet-5.5"
 fallback_model = "openai/gpt-5.6-sol"
+
+[routing.co_editor]
+# Fast structured JSON Patch tier (~Rp 8-22 COGS/call; never route 1-credit patches to heavy models)
+provider = "openrouter"
+model = "anthropic/claude-haiku-5.5"
+fallback_model = "google/gemini-3.5-flash-lite"
 
 [routing.image]
 provider = "fal_flux"

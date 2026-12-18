@@ -42,7 +42,7 @@ Motivebox serves two sequential purposes:
   1. **Project Identity System:** Independent per-channel/brand Identity containing Character Bible, Visual Style Bible, Voice Bible, Storytelling Bible, Content Rules, Approved Assets, and immutable per-video snapshots.
   2. **Character & Visual Consistency Pipeline:** Canonical Character Turnaround Sheets + Layered Sprite Reuse (100% visual consistency at ~50% lower image cost) + Multi-Reference image conditioning (never relying on text prompts alone).
   3. **Structured Scene DSL (`SceneDocumentV1`):** AI generates validated declarative JSON constrained to studio-crafted Remotion motion-graphics templates—never arbitrary executable code.
-  4. **Human-in-the-Loop Creative Studio:** Instant client-side `@remotion/player` preview (zero server compute cost), editable timelines, single-scene visual regeneration, and FFmpeg audio mastering (BGM ducking + `-14 LUFS`).
+  4. **Human-in-the-Loop Creative Studio + Deterministic AI Co-Editor:** Instant client-side `@remotion/player` preview (zero server compute cost), in-Studio live style & transcript caption editors, TikTok/Reels/Shorts safe-zone guides, single-scene visual regeneration, **natural-language AI Co-Editor (`Cmd+K`) emitting validated `SceneDocumentV1` JSON Patches with dry-run preview & Undo/Redo**, and FFmpeg audio mastering (BGM ducking + `-14 LUFS`)—eliminating the "export to CapCut" finishing tax.
   5. **Provider-Agnostic AI & Flexible Purchasing:** Works seamlessly with both zero-setup **Managed AI (PAYG QRIS Credits)** and power-user **BYOK (Studio Pass)** across OpenRouter, native APIs, and OpenAI-compatible endpoints.
   6. **Human-Approved Creative Learning (Phase 4):** Logs structured manual edits from Phase 1 onward and later surfaces auditable identity-update suggestions that always require explicit human approval.
 
@@ -55,7 +55,8 @@ Motivebox serves two sequential purposes:
 - **Payment Reality:** Digital wallets (35%), Bank Transfers/VA (26%), and **QRIS** (71.9M users as of Oct 2026) dominate Indonesian online commerce; credit cards represent only **~13%** (*Verified: PaymentsCMI; Bank Indonesia*).
 - **Local Price Anchors & Competition:**
   - **Canva Pro Indonesia:** Rp 95,000/mo (*Verified Dec 2026*).
-  - **CapCut Pro Indonesia:** Rp 144,000/mo (in-app) to Rp 188,000/mo (official web), alongside an active gray market for Rp 21k–50k shared accounts (*Verified: JoinBareng & Literally Apps Dec 2026*).
+  - **CapCut Pro Indonesia:** Rp 144,000/mo (in-app) to Rp 188,000/mo (official web; launched **EditPilot** PC prompt editing Aug 2026), alongside an active gray market for Rp 21k–50k shared accounts (*Verified: JoinBareng & Literally Apps Dec 2026*).
+  - **Global AI Video Editors (USD Card Friction):** Descript Underlord ($24–$65/mo ≈ Rp 444k–1.2M/mo), OpusClip 4.0 AI Producer ($15–$29/mo ≈ Rp 278k–537k/mo), InVideo AI Magic Box ($20–$120/mo ≈ Rp 370k–2.2M/mo), Submagic + Iris ($19–$69/mo ≈ Rp 352k–1.28M/mo), and StoryShort/Revid.ai ($39–$199/mo ≈ Rp 722k–3.68M/mo)—widely criticized for opaque credit burn on prompt edits and weak recurring-character control (*Verified Dec 2026*).
   - **Platform Policy Tailwind:** YouTube's **July 15, 2025 "Inauthentic Content"** policy (actively enforced through 2026) demonetizes mass-produced, template-repetitive AI videos and bars AI personas dispensing financial, medical, legal, or political advice (*Verified: YouTube Help Center Nov 2026*). Serious channels are moving *away* from low-control autopilot "AI slop" tools toward consistent, original, editable storytelling tools.
 
 ### 2.2 Initial Beachhead Segment (Focused Wedge)
@@ -80,10 +81,20 @@ Motivebox Studio explicitly **does not** chase hobbyist zero-budget creators loo
 
 ### 3.2 Studio Workflow (Streamlined 4-Stage Creative Flow)
 Rather than forcing creators across 11 fragmented screens, Motivebox Studio organizes production into four cohesive workspaces:
-1. **Project Identity Studio (Once per Channel, Versioned):** Guided 3-minute onboarding selecting 1 of 4 curated visual styles (*Editorial 2D*, *Clean Motion Graphics*, *Paper Cutout*, *Cinematic Illustration*), generating and locking Character Turnaround Sheets + reusable sprites, configuring Voice Identity and Storytelling Tone, with granular per-element locks.
+1. **Project Identity Studio (Once per Channel, Versioned):** Guided 3-minute onboarding selecting 1 of 4 curated visual styles (*Editorial 2D*, *Clean Motion Graphics*, *Editorial Daylight Paper*, *Cinematic Illustration*), generating and locking Character Turnaround Sheets + reusable sprites, configuring Voice Identity and Storytelling Tone, with granular per-element locks.
 2. **Story & Voice Workspace:** Topic brief -> verifiable cited web research (never fabricated sources) -> structured script editor (Hook, Narrative, Transitions, CTA + Hook Variations) -> Voice synthesis returning real audio + native character/word timestamps so pacing uses **actual spoken duration**.
-3. **Scene & Timeline Studio:** Split workspace with scene strip (left), **real-time interactive `@remotion/player` preview** (center, zero server compute cost), and scene inspector (right). Users reorder/trim scenes, edit caption words, swap character poses/expressions, adjust BGM, or regenerate a single scene with upfront credit estimation—without disturbing unrelated scenes.
+3. **Scene & Timeline Studio:** Split workspace with scene strip (left), **real-time interactive `@remotion/player` preview** with optional TikTok/Reels/Shorts safe-zone HUD (center, zero server compute cost), **AI Co-Editor Command Bar (`Cmd+K`)**, and 4-tab inspector (`Scene`, `Style`, `Captions`, `Audio & Export`) on the right. Creators edit visual colors/fonts, fix Indonesian caption typos inline, swap character sprites/expressions, preview CC0 BGM live, undo/redo freely, or prompt the AI Co-Editor—without exporting to CapCut.
 4. **Export & Library:** One-click 1080p MP4 export (9:16 or 16:9) rendered via isolated Remotion + FFmpeg audio mastering (narration + auto-ducked royalty-free BGM + SFX + `-14 LUFS` normalization), downloadable from local storage or Cloudflare R2 CDN.
+
+### 3.3 Competitive Studio Editing Suite & Explicit Anti-Bloat Guardrails
+To eliminate the "export raw video to CapCut" retention leak while competing directly against Descript Underlord, OpusClip AI Producer, InVideo Magic Box, and Submagic:
+
+| Pillar | Phase 0 / MVP *(Immediate Finishing Gate)* | Phase 2–3 *(Beta & Commercial Launch)* | Explicit "Do NOT Build" Guardrails |
+|---|---|---|---|
+| **Live Style & Theme Editor** | Live color pickers (`surface`, `brand_accent`, `highlight_accent`, `text_primary`), 6 bundled Google Font pairings, automatic WCAG contrast warning, and explicit **`Per-Video Override` vs `Promote to Identity vN+1`** action | Per-scene theme inversion, Channel Brand Watermark / Logo overlay, saved Project Brand Kits | No freeform pixel drag-and-drop canvas (breaks 9:16 ↔ 16:9 auto-reframe); no custom `.woff2` uploads before Phase 4 |
+| **Transcript Caption Editor** | Clickable flowing transcript (click to seek, double-click to edit), **Bulk Find & Replace** for Bahasa Indonesia STT typos, per-word `emphasis` highlight, `max_words_per_chunk` (`1–6`), per-scene `hide_captions` toggle, collapsible per-word timing drawer | 6–8 viral Indonesian caption animation presets, font scale & `top/center/bottom` position controls, word Split/Merge & `±50ms` nudge | No bilingual dual-track subtitles or `.srt`/`.vtt` import until Phase 4+ |
+| **AI Co-Editor (`Cmd+K`)** | **v0.5 Inline Command Bar** emitting validated `SceneDocumentV1` JSON Patches (copy, templates, style, captions, camera, transitions, durations) with **Live Dry-Run Preview + Diff Card + Apply/Discard + Undo** | **v1.0 Multi-Action Co-Editor** with upfront cost split (`1 cr` instant JSON patch vs opt-in `8 cr` visual regen checkbox) + Indonesian quick-action prompt chips | Never emit arbitrary React/Remotion/CSS code; never auto-charge visual/voice regens without explicit checkbox opt-in |
+| **Timeline & Audio Finishing** | 50-step **Undo/Redo** (`Cmd+Z`/`Shift+Z`), Delete/Duplicate/Split scene, **1-click Auto-Sync Durations to Audio** (`±250ms`), visual **TikTok/Reels/Shorts Safe-Zone HUD**, Character sprite/expression/position picker, **BGM track picker + live BGM preview** | Project Asset Library drawer + Custom Asset Upload (PNG/JPG/WebP logo/charts), Per-Scene CC0 Transition SFX picker, Single-Scene Narration Punch-In Regen | No keyframe/bezier animation curves, no arbitrary multi-track NLE, no raw camera footage/rotoscoping/green-screen, no HeyGen talking-head clone |
 
 ---
 
@@ -116,14 +127,14 @@ Designed for frictionless adoption by non-technical Indonesian creators who do n
 ### 4.2 Track A — Motivebox Studio Pass (Recurring Platform Subscription + BYOK)
 Designed for active multi-channel creators, technical creators with their own AI API accounts, and Indonesian studios/agencies. *(The earlier Rp 49,000 recurring hypothesis is formally retired—Rp 50,000 serves instead as the PAYG Starter Pack.)*
 
-| Studio Pass Tier | Monthly Price (Annual -20%) | BYOK Access | Projects & Seats | Permanent Storage (Fair-Use) | Included Cloud Render Mins/Mo | Managed Credit Pack Bonus |
+| Studio Pass Tier | Monthly Price (Annual -20%) | BYOK & Studio Finishing | Projects & Seats | Permanent Storage (Fair-Use) | Included Cloud Render Mins/Mo | Included Managed AI Co-Editor / Bonus |
 |---|---|---|---|---|---|---|
-| **Editor Pass** | **Rp 99,000/mo** (Rp 79k/mo yr) | **Unlocked** | 3 Projects · 10 Characters · 1 Seat | **15 GB** | **30 mins/mo** | **+10% bonus credits** |
-| **Pro Pass** | **Rp 199,000/mo** (Rp 159k/mo yr) | **Unlocked** | 10 Projects · 30 Characters · 1 Seat | **50 GB** | **90 mins/mo** (Priority Queue) | **+15% bonus credits** |
-| **Studio / Agency Pass** | **Rp 399,000/mo** (Rp 319k/mo yr) | **Unlocked** | Unlimited Projects · 50 Characters · 5 Seats | **150 GB** | **240 mins/mo** (Priority Queue) | **+20% bonus credits** |
+| **Editor Pass** | **Rp 99,000/mo** (Rp 79k/mo yr) | **BYOK + Custom Watermark + Asset Library** | 3 Projects · 10 Characters · 1 Seat | **15 GB** | **30 mins/mo** | **50 AI edits/mo** *(~Rp 450–1.1k COGS)* · **+10% pack bonus** |
+| **Pro Pass** | **Rp 199,000/mo** (Rp 159k/mo yr) | **BYOK + Custom Watermark + Brand Kits** | 10 Projects · 30 Characters · 1 Seat | **50 GB** | **90 mins/mo** (Priority Queue) | **150 AI edits/mo** *(~Rp 1.5k–3.3k COGS)* · **+15% pack bonus** |
+| **Studio / Agency Pass** | **Rp 399,000/mo** (Rp 319k/mo yr) | **BYOK + Shared Brand Kits & Templates** | Unlimited Projects · 50 Characters · 5 Seats | **150 GB** | **240 mins/mo** (Priority Queue) | **400 AI edits/mo** *(~Rp 3.6k–8.8k COGS)* · **+20% pack bonus** |
 
 **Fair-Use & Add-On Policies:**
-- **Mixed Mode Supported:** Studio Pass subscribers may mix BYOK and Managed Credits per capability (e.g., BYOK OpenRouter for LLM + Managed Credits for ElevenLabs voice).
+- **Mixed Mode Supported:** Studio Pass subscribers may mix BYOK and Managed Credits per capability (e.g., BYOK OpenRouter for LLM + Managed Credits for ElevenLabs voice). Included monthly AI Co-Editor edits apply to fast-tier JSON Patch edits (`SceneDocumentV1` styling, captions, copy, templates, timing) and cost Motivebox <1% of Pass revenue—giving non-BYOK Indonesian creators a clear reason to upgrade from PAYG and replace CapCut Pro (Rp 144k–188k/mo) + Submagic (Rp 352k+/mo).
 - **Render Overage:** Additional cloud render minutes beyond monthly Pass allowance consume **4 credits / 30s** (or extra render packs). Concurrency caps: 1 concurrent render (PAYG / Editor Pass), 2 (Pro Pass), 3 (Studio Pass). Hard render timeout: 5 minutes per 90s clip.
 - **Storage Add-On:** Permanent storage is governed by explicit GB quotas (15 / 50 / 150 GB) plus automated cleanup of 24-hour intermediate render chunks; extra storage add-on priced at **Rp 25,000 / 50 GB/mo**.
 
@@ -154,6 +165,7 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 | **Topic Research** (1 topic) | OpenRouter Exa (USD 0.007) + Flash synthesis | USD 0.015 / Rp 278 | **4 cr** | Rp 800 | **65%** |
 | **Script + Hooks** (1 pass) | Claude Sonnet 5.5 w/ prompt cache | USD 0.032 / Rp 592 | **8 cr** | Rp 1,600 | **63%** |
 | **Scene Planning** (`SceneDocumentV1`) | Claude Sonnet 5.5 w/ prompt cache | USD 0.033 / Rp 610 | **8 cr** | Rp 1,600 | **62%** |
+| **AI Co-Editor Patch** (1 fast JSON edit) | Claude Haiku 5.5 / Gemini 3.5 Flash-Lite *(never Sonnet 5.5)* | USD 0.0004–0.0012 / Rp 8–22 | **1 cr** | Rp 200 | **89%–95.5%** |
 | **Voice TTS — Fast** (per 500 chars / ~30s) | ElevenLabs Flash v2.5 (USD 0.04/1k chars; direct or OpenRouter) | USD 0.020 / Rp 370 | **5 cr** | Rp 1,000 | **63%** |
 | **Voice TTS — Studio** (per 500 chars / ~30s) | ElevenLabs v4 / Multilingual v2 (USD 0.08/1k; direct or OpenRouter) | USD 0.040 / Rp 740 | **10 cr** | Rp 2,000 | **63%** |
 | **Scene Image / Regen** (1 image) | fal.ai FLUX.2 / FLUX 3.1 Multi-Ref (est.) | USD 0.035 / Rp 648 | **8 cr** | Rp 1,600 | **60%** |
@@ -161,9 +173,9 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 | **Image Vision Check** (1 image) | Gemini Flash / Sonnet Vision | USD 0.005 / Rp 93 | **1 cr** | Rp 200 | **54%** |
 | **STT + Alignment** (OpenRouter audio / Phase 3 uploads, /min) | ElevenLabs Scribe v2 on OpenRouter (USD 0.22/hr ≈ USD 0.0037/min) | USD 0.004–0.006 / Rp 74–111 | **2 cr** *(0 cr when bundled w/ OpenRouter TTS)* | Rp 400 | **72%+** |
 | **1080p MP4 Export** (per 30s — PAYG only) | Remotion CPU + FFmpeg + R2 storage slice | USD 0.025 / Rp 463 | **6 cr** | Rp 1,200 | **61%** |
-| **Live `@remotion/player` Preview & Edits** | Client browser CPU | USD 0 / Rp 0 | **0 cr (FREE)** | Rp 0 | N/A |
+| **Live `@remotion/player` Preview & Manual Edits** | Client browser CPU | USD 0 / Rp 0 | **0 cr (FREE)** | Rp 0 | N/A |
 
-- **Complete 60s Video Retail Cost (PAYG):** **90 credits (Rp 18,000)** in Sprite-Reuse + Fast Voice Mode (60.6% GM) up to **148 credits (Rp 29,600)** in Full Illustrated + Studio Voice Mode with 4 scene regenerations (59.1% GM).
+- **Complete 60s Video Retail Cost (PAYG):** **90–95 credits (Rp 18,000–Rp 19,000)** in Sprite-Reuse + Fast Voice Mode including ~5 AI Co-Editor edits (**62.4% GM**) up to **148–153 credits (Rp 29,600–Rp 30,600)** in Full Illustrated + Studio Voice Mode with 4 scene regenerations (**60.2% GM**). *(Note: If an optional "Deep Multi-Scene Rewrite" routed to Sonnet 5.5 is added later, price it at **3 cr = Rp 600** for ~61% GM—never at 1 cr.)*
 
 ### 5.2 Transparent Execution Rules & Financial Governance
 1. **Upfront Estimation Required:** Every billable action (AI generation, regeneration, or PAYG cloud export) displays an itemized credit estimate *before* execution (`POST /api/v1/videos/{id}/estimate`).
