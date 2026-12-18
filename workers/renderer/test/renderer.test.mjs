@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { checkFfmpegAvailable, masterVideoWithAudio } from "../dist/audio-master.js";
+import { signWebhookHeader, verifyWebhookHeader } from "../dist/hmac.js";
+import { createRendererServer } from "../dist/server.js";
+
+const execFileAsync = promisify(execFile);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const AUDIO_ASSETS_DIR = path.resolve(__dirname, "../../../assets/audio");
+
+test("HMAC sha256= header signing and verification rejects tampering and missing prefix", () => {
+  const secret = "dev-local-renderer-hmac-secret-32c";
+  const body = Buffer.from(JSON.stringify({ job_id: "job-1", status: "succeeded" }));
+  const header = signWebhookHeader(body, secret);
+  assert.ok(header.startsWith("sha256="));
+  assert.equal(verifyWebhookHeader(body, header, secret), true);
+  assert.equal(verifyWebhookHeader(body, header.slice("sha256=".length), secret), false);
+  assert.equal(verifyWebhookHeader(Buffer.from("tampered"), header, secret), false);
+});
+
+test("Renderer HTTP server enforces HMAC signature and AJV SceneDocumentV1 validation", async () => {
+  const secret = "test-renderer-secret-32-chars-min";
+  const server = createRendererServer({
+    port: 0,
+    maxConcurrentRenders: 1,
+    hmacSecret: secret,
+    audioAssetsDir: AUDIO_ASSETS_DIR,
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const healthResp = await fetch(`${baseUrl}/health`);
+    assert.equal(healthResp.status, 200);
+    const health = await healthResp.json();
+    assert.equal(health.status, "ok");
+
+    // 1. Unsigned request -> 401
+    const unauth = await fetch(`${baseUrl}/render`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ job_id: "1" }),
+    });
+    assert.equal(unauth.status, 401);
+
+    // 2. Signed request with invalid SceneDocumentV1 -> 400
+    const badBody = Buffer.from(
+      JSON.stringify({
+        job_id: "1",
+        video_id: "2",
+        output_asset_id: "3",
+        scene_document: { schema_version: "9.9", scenes: [] },
+        asset_urls: {},
+        output_upload_url: "http://127.0.0.1:9999/put",
+        callback_url: "http://127.0.0.1:9999/cb",
+      })
+    );
+    const badResp = await fetch(`${baseUrl}/render`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-motivebox-signature": signWebhookHeader(badBody, secret),
+      },
+      body: badBody,
+    });
+    assert.equal(badResp.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Golden FFmpeg mastering smoke test produces valid H.264/AAC MP4 at -14 ± 1.5 LUFS", async () => {
+  const hasFfmpeg = await checkFfmpegAvailable();
+  assert.equal(hasFfmpeg, true, "ffmpeg must be installed for mastering smoke test");
+
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "motivebox-ffmpeg-smoke-"));
+  try {
+    const silentMp4 = path.join(tmpDir, "silent.mp4");
+    const narrationWav = path.join(tmpDir, "narration.wav");
+    const outputMp4 = path.join(tmpDir, "mastered.mp4");
+
+    // Generate 3s silent H.264 test video (1080x1920 @ 30fps)
+    await execFileAsync("ffmpeg", [
+      "-y",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=#0E1015:s=1080x1920:r=30:d=3",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      silentMp4,
+    ]);
+
+    // Generate 3s speech-like narration fixture (modulated mid-band tone at -20 dBFS)
+    await execFileAsync("ffmpeg", [
+      "-y",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "aevalsrc='0.18*sin(2*PI*220*t)*(0.5+0.5*sin(2*PI*3.5*t))':s=44100:d=3",
+      "-ac",
+      "2",
+      narrationWav,
+    ]);
+
+    const fixtureDoc = {
+      schema_version: "1.0",
+      video_id: "01950100-0000-7000-8000-000000000001",
+      identity_version_id: "01950100-0000-7000-8000-000000000002",
+      canvas: { width: 1080, height: 1920, fps: 30 },
+      style_tokens: {
+        preset: "editorial_2d",
+        surface_color: "#0E1015",
+        brand_accent: "#2850E8",
+        highlight_accent: "#E88B28",
+        text_primary: "#F4F5F7",
+        font_display: "Plus Jakarta Sans",
+        font_body: "Inter",
+      },
+      audio: {
+        narration_asset_id: "01950100-0000-7000-8000-000000000003",
+        bgm_asset_id: "01950100-0000-7000-8000-000000000004",
+        bgm_duck_db: -22,
+        target_lufs: -14,
+      },
+      captions: { style: "word_highlight_pill", safe_bottom_px: 300, words: [] },
+      scenes: [
+        {
+          scene_id: "sc_01",
+          template: "hook_title_card",
+          start_ms: 0,
+          duration_ms: 1500,
+          narration_segment: "Kenapa otot pegal?",
+          visual_prompt: "Backdrop",
+          camera_motion: "slow_push_in",
+          transition_out: "soft_wipe_left",
+        },
+        {
+          scene_id: "sc_02",
+          template: "outro_cta",
+          start_ms: 1500,
+          duration_ms: 1500,
+          narration_segment: "Simak alasannya.",
+          visual_prompt: "Outro",
+          camera_motion: "static",
+          transition_out: "cut",
+        },
+      ],
+    };
+
+    const result = await masterVideoWithAudio({
+      silentVideoPath: silentMp4,
+      narrationPath: narrationWav,
+      bgmPath: path.join(AUDIO_ASSETS_DIR, "bgm/editorial-warm.mp3"),
+      audioAssetsDir: AUDIO_ASSETS_DIR,
+      sceneDocument: fixtureDoc,
+      outputMp4Path: outputMp4,
+    });
+
+    const info = await stat(outputMp4);
+    assert.ok(info.size > 10_000, "mastered MP4 should be non-empty");
+    assert.equal(result.durationMs, 3000);
+    assert.ok(
+      result.integratedLufs >= -15.5 && result.integratedLufs <= -12.5,
+      `expected integrated loudness within -14 ± 1.5 LUFS, got ${result.integratedLufs}`
+    );
+
+    // Verify valid H.264 video + AAC audio streams via ffprobe
+    const { stdout } = await execFileAsync("ffprobe", [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,codec_name",
+      "-of",
+      "json",
+      outputMp4,
+    ]);
+    const probed = JSON.parse(stdout);
+    const codecs = new Set(probed.streams.map((s) => `${s.codec_type}:${s.codec_name}`));
+    assert.ok(codecs.has("video:h264"), `expected video:h264, got ${[...codecs].join(", ")}`);
+    assert.ok(codecs.has("audio:aac"), `expected audio:aac, got ${[...codecs].join(", ")}`);
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});

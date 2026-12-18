@@ -1,0 +1,283 @@
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { validateSceneDocumentV1, type SceneDocumentV1 } from "@motivebox/contracts";
+import { checkFfmpegAvailable, masterVideoWithAudio } from "./audio-master.js";
+import { signWebhookHeader, verifyWebhookHeader } from "./hmac.js";
+import { detectBrowserExecutable, renderSilentVideo } from "./remotion-render.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB max SceneDocumentV1 dispatch payload
+
+export interface RenderJobPayload {
+  job_id: string;
+  video_id: string;
+  video_version_id?: string | null;
+  output_asset_id: string;
+  preset?: string;
+  scene_document: SceneDocumentV1;
+  asset_urls: Record<string, string>;
+  output_upload_url: string;
+  callback_url: string;
+}
+
+export interface RendererServerConfig {
+  port: number;
+  maxConcurrentRenders: number;
+  hmacSecret: string;
+  audioAssetsDir: string;
+}
+
+export function createRendererServer(config: RendererServerConfig) {
+  let activeRenders = 0;
+
+  const server = http.createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    try {
+      if (req.method === "GET" && req.url === "/health") {
+        const ffmpegAvailable = await checkFfmpegAvailable();
+        const chromiumAvailable = Boolean(detectBrowserExecutable());
+        sendJson(res, 200, {
+          status: "ok",
+          ffmpeg_available: ffmpegAvailable,
+          chromium_available: chromiumAvailable,
+          active_renders: activeRenders,
+          max_concurrent_renders: config.maxConcurrentRenders,
+        });
+        return;
+      }
+
+      if (req.method === "POST" && req.url === "/render") {
+        const rawBody = await readRequestBody(req, MAX_BODY_BYTES);
+        const signature = req.headers["x-motivebox-signature"];
+        const sigHeader = Array.isArray(signature) ? signature[0] : signature;
+
+        if (!verifyWebhookHeader(rawBody, sigHeader, config.hmacSecret)) {
+          sendJson(res, 401, { code: "unauthorized", message: "invalid x-motivebox-signature" });
+          return;
+        }
+
+        if (activeRenders >= config.maxConcurrentRenders) {
+          sendJson(res, 429, {
+            code: "busy",
+            message: "renderer at max concurrency; retry shortly",
+          });
+          return;
+        }
+
+        let payload: RenderJobPayload;
+        try {
+          payload = JSON.parse(rawBody.toString("utf8")) as RenderJobPayload;
+        } catch {
+          sendJson(res, 400, { code: "validation_error", message: "invalid JSON body" });
+          return;
+        }
+
+        const validation = validateSceneDocumentV1(payload.scene_document);
+        if (!validation.valid) {
+          sendJson(res, 400, {
+            code: "validation_error",
+            message: `invalid SceneDocumentV1: ${validation.errors.join("; ")}`,
+          });
+          return;
+        }
+
+        activeRenders += 1;
+        sendJson(res, 202, { status: "accepted", job_id: payload.job_id });
+
+        void executeRenderPipeline(payload, config)
+          .catch((err: unknown) => {
+            console.error("[renderer] unhandled pipeline error:", err);
+          })
+          .finally(() => {
+            activeRenders = Math.max(0, activeRenders - 1);
+          });
+        return;
+      }
+
+      sendJson(res, 404, { code: "not_found", message: "route not found" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "internal error";
+      sendJson(res, 500, { code: "internal_error", message: msg });
+    }
+  });
+
+  return server;
+}
+
+async function executeRenderPipeline(
+  payload: RenderJobPayload,
+  config: RendererServerConfig
+): Promise<void> {
+  const startedAt = Date.now();
+  const workDir = await mkdtemp(path.join(os.tmpdir(), "motivebox-render-"));
+
+  try {
+    const doc = payload.scene_document;
+    const narrationUrl = payload.asset_urls[doc.audio.narration_asset_id];
+    if (!narrationUrl) {
+      throw new Error(`missing signed URL for narration asset ${doc.audio.narration_asset_id}`);
+    }
+
+    const narrationPath = path.join(workDir, "narration.mp3");
+    await downloadToFile(narrationUrl, narrationPath);
+
+    let bgmPath: string | undefined;
+    if (doc.audio.bgm_asset_id && payload.asset_urls[doc.audio.bgm_asset_id]) {
+      bgmPath = path.join(workDir, "bgm.mp3");
+      await downloadToFile(payload.asset_urls[doc.audio.bgm_asset_id], bgmPath);
+    }
+
+    const silentVideoPath = path.join(workDir, "silent.mp4");
+    const finalMp4Path = path.join(workDir, "final.mp4");
+
+    await renderSilentVideo({
+      sceneDocument: doc,
+      assetUrls: payload.asset_urls,
+      outputPath: silentVideoPath,
+    });
+
+    const mastered = await masterVideoWithAudio({
+      silentVideoPath,
+      narrationPath,
+      bgmPath,
+      audioAssetsDir: config.audioAssetsDir,
+      sceneDocument: doc,
+      outputMp4Path: finalMp4Path,
+    });
+
+    const finalBytes = await readFile(finalMp4Path);
+    const fileInfo = await stat(finalMp4Path);
+
+    const uploadResp = await fetch(payload.output_upload_url, {
+      method: "PUT",
+      headers: { "content-type": "video/mp4" },
+      body: finalBytes,
+    });
+    if (!uploadResp.ok) {
+      throw new Error(`failed to upload final MP4: HTTP ${uploadResp.status}`);
+    }
+
+    await postSignedCallback(
+      payload.callback_url,
+      {
+        job_id: payload.job_id,
+        video_id: payload.video_id,
+        video_version_id: payload.video_version_id ?? null,
+        output_asset_id: payload.output_asset_id,
+        status: "succeeded",
+        resolution: payload.preset ?? "1080p_mp4",
+        duration_ms: mastered.durationMs,
+        render_duration_ms: Date.now() - startedAt,
+        bytes: fileInfo.size,
+      },
+      config.hmacSecret
+    );
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    await postSignedCallback(
+      payload.callback_url,
+      {
+        job_id: payload.job_id,
+        video_id: payload.video_id,
+        video_version_id: payload.video_version_id ?? null,
+        output_asset_id: payload.output_asset_id,
+        status: "failed",
+        resolution: payload.preset ?? "1080p_mp4",
+        duration_ms: 0,
+        render_duration_ms: Date.now() - startedAt,
+        bytes: 0,
+        error_message: errorMessage,
+      },
+      config.hmacSecret
+    ).catch((cbErr) => console.error("[renderer] failed to send failure callback:", cbErr));
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+async function downloadToFile(url: string, destPath: string): Promise<void> {
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new Error(`failed to download asset '${url}': HTTP ${resp.status}`);
+  }
+  const buf = Buffer.from(await resp.arrayBuffer());
+  await writeFile(destPath, buf);
+}
+
+async function postSignedCallback(
+  callbackUrl: string,
+  body: Record<string, unknown>,
+  secret: string
+): Promise<void> {
+  const raw = Buffer.from(JSON.stringify(body), "utf8");
+  const sig = signWebhookHeader(raw, secret);
+  const resp = await fetch(callbackUrl, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-motivebox-signature": sig,
+    },
+    body: raw,
+  });
+  if (!resp.ok) {
+    throw new Error(`callback failed with HTTP ${resp.status}`);
+  }
+}
+
+function readRequestBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error("request body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+// Direct CLI entrypoint when executed via `node dist/server.js`
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number.parseInt(process.env.PORT ?? "4001", 10);
+  const maxConcurrentRenders = Math.max(
+    1,
+    Number.parseInt(process.env.MAX_CONCURRENT_RENDERS ?? "1", 10)
+  );
+  const hmacSecret = process.env.RENDERER_HMAC_SECRET ?? "";
+  if (!hmacSecret) {
+    console.error("RENDERER_HMAC_SECRET is required");
+    process.exit(1);
+  }
+  const audioAssetsDir =
+    process.env.AUDIO_ASSETS_DIR ?? path.resolve(__dirname, "../../../assets/audio");
+
+  const server = createRendererServer({
+    port,
+    maxConcurrentRenders,
+    hmacSecret,
+    audioAssetsDir,
+  });
+
+  server.listen(port, "0.0.0.0", () => {
+    console.log(
+      `[motivebox-renderer] listening on :${port} (max_concurrent_renders=${maxConcurrentRenders})`
+    );
+  });
+}
