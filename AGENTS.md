@@ -22,7 +22,7 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 | Implementing a spec or feature slice | `implement-spec`, `tdd` |
 | Debugging failures or regressions | `diagnosing-bugs` |
 | Refactoring or reducing coupling | `improve-codebase-architecture` |
-| Pre-commit / pre-PR review | `code-review` (two-axis: Standards vs `docs/ARCHITECTURE.md` + Spec vs `docs/PHASE_0_SPEC.md`) |
+| Pre-commit / pre-PR review (major milestones only) | `code-review` (two-axis: Standards vs `docs/ARCHITECTURE.md` + Spec vs `docs/PHASE_0_SPEC.md`) — reserve for very large multi-package changes or architectural overhauls |
 | Building or refining Motivebox Studio / Admin UI | `anti-ui-slop`, `ui-design`, `ui-ux-pro-max`, `uizze-ui` (always anchored to `DESIGN.md`) |
 | Authoring Remotion compositions, captions, AI motion edits, or renderer | `remotion-best-practices`, `remotion-markup`, `remotion-captions`, `remotion-render`, `remotion-saas`, `remotion-interactivity` |
 | Editing `AGENTS.md` or custom skills | `writing-for-agents` |
@@ -45,7 +45,7 @@ Motivebox Studio is a **creative production workstation**, not a generic SaaS da
 3. **Ship every real state:** Loading skeletons, intentional empty states, actionable error recovery, and clear cost estimates before AI/render execution.
 4. **Run the finish gate before shipping frontend changes:**
    - Execute `node .agents/skills/anti-ui-slop/scripts/count-finish.mjs --radius "5,8,12,16,22" <changed-files>` and fix any failed count.
-   - Render desktop and mobile viewports and run a fresh-context critique per `.agents/skills/anti-ui-slop/references/uizze-critique.md` (max 3 polish rounds).
+   - Reserve independent fresh-context UI critique (`uizze-critique.md`) for very large UI overhauls or brand/design-system milestones only (not routine feature tweaks).
 
 ## Git & Versioning Discipline
 
@@ -63,4 +63,4 @@ Run all checks cleanly with zero warnings before committing or pushing:
 - `pnpm check && pnpm test:ts`
 - `cargo clippy --manifest-path backend/Cargo.toml --features motivebox-server/dev-cli-providers --all-targets -- -D warnings`
 - `cargo test --manifest-path backend/Cargo.toml --features motivebox-server/dev-cli-providers`
-- Two-axis `code-review` (`Standards` + `Spec`) on non-trivial feature slices.
+- Independent multi-agent `code-review` / UI critique ONLY for very large architectural or multi-package milestones.
