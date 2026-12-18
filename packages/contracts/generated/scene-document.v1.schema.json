@@ -115,6 +115,14 @@
       },
       "additionalProperties": false
     },
+    "CaptionPosition": {
+      "type": "string",
+      "enum": [
+        "bottom",
+        "center",
+        "top"
+      ]
+    },
     "CaptionStyle": {
       "type": "string",
       "enum": [
@@ -131,6 +139,28 @@
         "words"
       ],
       "properties": {
+        "font_scale_pct": {
+          "default": 100,
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 130.0,
+          "minimum": 80.0
+        },
+        "max_words_per_chunk": {
+          "default": 4,
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 6.0,
+          "minimum": 1.0
+        },
+        "position": {
+          "default": "bottom",
+          "allOf": [
+            {
+              "$ref": "#/definitions/CaptionPosition"
+            }
+          ]
+        },
         "safe_bottom_px": {
           "type": "integer",
           "format": "uint16",
@@ -245,6 +275,10 @@
           "format": "uint32",
           "minimum": 500.0
         },
+        "hide_captions": {
+          "default": false,
+          "type": "boolean"
+        },
         "narration_segment": {
           "type": "string"
         },
@@ -351,6 +385,10 @@
         "word"
       ],
       "properties": {
+        "emphasis": {
+          "default": false,
+          "type": "boolean"
+        },
         "end_ms": {
           "type": "integer",
           "format": "uint32",

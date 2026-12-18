@@ -32,6 +32,7 @@ pub fn chars_to_word_cues(
                     word: std::mem::take(&mut current_word),
                     start_ms,
                     end_ms: word_end_ms.max(start_ms),
+                    emphasis: false,
                 });
             }
             continue;
@@ -52,6 +53,7 @@ pub fn chars_to_word_cues(
             word: current_word,
             start_ms,
             end_ms: word_end_ms.max(start_ms),
+            emphasis: false,
         });
     }
 
@@ -82,11 +84,13 @@ mod tests {
                     word: "Kenapa".to_string(),
                     start_ms: 100,
                     end_ms: 440,
+                    emphasis: false,
                 },
                 WordCue {
                     word: "otot?".to_string(),
                     start_ms: 500,
                     end_ms: 820,
+                    emphasis: false,
                 },
             ]
         );

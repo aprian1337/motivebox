@@ -449,6 +449,7 @@ impl SttAlignProvider for OpenRouterClient {
                 word: w.word,
                 start_ms: (w.start.max(0.0) * 1000.0).round() as u32,
                 end_ms: (w.end.max(0.0) * 1000.0).round() as u32,
+                emphasis: false,
             })
             .collect();
 
