@@ -1,0 +1,87 @@
+/* Motivebox Design System Tokens — Source of Truth: DESIGN.md */
+/* Warm obsidian & archival paper neutrals + Motive Terracotta accent + Studio Ochre cues */
+
+:root,
+[data-theme="dark"] {
+  --mb-bg-canvas: #0f1012;
+  --mb-bg-surface: #17191d;
+  --mb-bg-subtle: #1f2228;
+  --mb-border-subtle: #282c34;
+  --mb-border-strong: #3a3f4b;
+
+  --mb-ink-primary: #f4f1ec;
+  --mb-ink-secondary: #a8a39b;
+  --mb-ink-muted: #74706a;
+
+  /* Single primary brand accent: Motive Terracotta */
+  --mb-brand-primary: #ee724c;
+  --mb-brand-primary-hover: #f28360;
+  --mb-brand-primary-ink: #0f1012;
+  --mb-brand-primary-text: #f27b57;
+  --mb-brand-secondary: #2b3e54;
+
+  /* Functional studio cues */
+  --mb-accent-ochre: #e8ae3e;
+  --mb-semantic-success: #4ade80;
+  --mb-semantic-warning: #fbbf24;
+  --mb-semantic-danger: #f87171;
+
+  --mb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --mb-shadow-md: 0 10px 28px -4px rgba(0, 0, 0, 0.48);
+
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --mb-bg-canvas: #faf8f5;
+  --mb-bg-surface: #ffffff;
+  --mb-bg-subtle: #f2eee8;
+  --mb-border-subtle: #e4dfd7;
+  --mb-border-strong: #cfc8bd;
+
+  --mb-ink-primary: #181716;
+  --mb-ink-secondary: #5c5852;
+  --mb-ink-muted: #736e67;
+
+  --mb-brand-primary: #c8461f;
+  --mb-brand-primary-hover: #b83e19;
+  --mb-brand-primary-ink: #ffffff;
+  --mb-brand-primary-text: #b83e19;
+  --mb-brand-secondary: #1f2d3d;
+
+  --mb-accent-ochre: #b4760f;
+  --mb-semantic-success: #166534;
+  --mb-semantic-warning: #92400e;
+  --mb-semantic-danger: #b91c1c;
+
+  --mb-shadow-sm: 0 1px 2px rgba(24, 23, 22, 0.05);
+  --mb-shadow-md: 0 8px 24px -4px rgba(15, 16, 18, 0.16);
+
+  color-scheme: light;
+}
+
+:root {
+  /* Typography */
+  --mb-font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mb-font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* 4px Spacing Grid */
+  --mb-space-1: 4px;
+  --mb-space-2: 8px;
+  --mb-space-3: 12px;
+  --mb-space-4: 16px;
+  --mb-space-5: 20px;
+  --mb-space-6: 24px;
+  --mb-space-8: 32px;
+
+  /* Stated Soft-Squircle Radius Scale: 5, 8, 12, 16, 22 */
+  --mb-radius-xs: 5px;
+  --mb-radius-sm: 8px;
+  --mb-radius-md: 12px;
+  --mb-radius-lg: 16px;
+  --mb-radius-xl: 22px;
+
+  /* Motion */
+  --mb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
