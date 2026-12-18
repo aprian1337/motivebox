@@ -435,13 +435,12 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
                     onClick={() =>
                       setNotice({
                         tone: "info",
-                        text: `Turnaround sheet + 4 transparent BiRefNet sprites for "${ch.name}" costs 20 cr (Rp 4.000). Reused across all future episodes at Rp 0.`,
+                        text: `Vector expression kit (4 poses) for "${ch.name}" is generated once by the LLM and reused across all future episodes at Rp 0.`,
                       })
                     }
                   >
                     <RefreshCw size={12} strokeWidth={1.75} />
-                    <span>Turnaround Sheet</span>
-                    <span className="mb-cost-chip">20 cr</span>
+                    <span>Vector Expression Kit</span>
                   </button>
                 </div>
 
@@ -452,7 +451,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {ch.expressions.map((expr) => (
                     <span key={expr} className="mb-badge mb-mono">
-                      sprite:{expr}
+                      pose:{expr}
                     </span>
                   ))}
                 </div>
@@ -488,7 +487,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
               <textarea
                 id="new-char-traits"
                 className="mb-textarea"
-                placeholder="Describe permanent visual markers used for fal.ai FLUX turnaround reference conditioning..."
+                placeholder="Describe permanent visual markers used for consistent Remotion vector character & motion scenes..."
                 value={newCharTraits}
                 onChange={(e) => setNewCharTraits(e.target.value)}
               />

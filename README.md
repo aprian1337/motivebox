@@ -49,4 +49,4 @@ bash scripts/restore-local.sh backups/<timestamp>
 
 ## Current Status
 
-**Stage:** Phase 0 End-to-End Local Stack Verified (Rust modular monolith + PostgreSQL 18 + Node.js Remotion Renderer + FFmpeg `-14 LUFS` mastering + Motivebox Studio Finishing Suite & `Cmd+K` AI Co-Editor). Ready for live AI provider keys (`OPENROUTER_API_KEY`, `FAL_API_KEY`, optional `ELEVENLABS_API_KEY`) to produce the 3 Phase 0 validation episodes.
+**Stage:** Phase 0 End-to-End Local Stack Verified (Rust modular monolith + PostgreSQL 18 + Node.js Remotion Renderer with LLM-authored `MotionCanvas` vector animations + FFmpeg `-14 LUFS` mastering + Motivebox Studio Finishing Suite & `Cmd+K` AI Co-Editor). Zero fal.ai required — only `OPENROUTER_API_KEY` (and optional `ELEVENLABS_API_KEY`) is needed for live AI production.
