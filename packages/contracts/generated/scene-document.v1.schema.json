@@ -213,6 +213,201 @@
         "center_stage"
       ]
     },
+    "MotionElement": {
+      "description": "Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.",
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "delay_ms": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "duration_ms": {
+          "default": 600,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "enter": {
+          "default": "fade",
+          "allOf": [
+            {
+              "$ref": "#/definitions/MotionEnterKind"
+            }
+          ]
+        },
+        "fill": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_size": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "height": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/MotionElementKind"
+        },
+        "loop_motion": {
+          "default": "none",
+          "allOf": [
+            {
+              "$ref": "#/definitions/MotionLoopKind"
+            }
+          ]
+        },
+        "opacity_pct": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0.0
+        },
+        "path_d": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "progress_pct": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0.0
+        },
+        "radius": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "stroke": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stroke_width": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "text": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "x": {
+          "default": 0,
+          "type": "integer",
+          "format": "int32"
+        },
+        "x2": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
+        "y": {
+          "default": 0,
+          "type": "integer",
+          "format": "int32"
+        },
+        "y2": {
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MotionElementKind": {
+      "type": "string",
+      "enum": [
+        "rect",
+        "circle",
+        "ellipse",
+        "line",
+        "path",
+        "text",
+        "progress_ring"
+      ]
+    },
+    "MotionEnterKind": {
+      "type": "string",
+      "enum": [
+        "fade",
+        "pop",
+        "slide_up",
+        "slide_left",
+        "draw_stroke",
+        "scale_in"
+      ]
+    },
+    "MotionLoopKind": {
+      "type": "string",
+      "enum": [
+        "none",
+        "float",
+        "pulse",
+        "breathe",
+        "spin"
+      ]
+    },
     "SceneOverlay": {
       "type": "object",
       "properties": {
@@ -279,6 +474,14 @@
           "default": false,
           "type": "boolean"
         },
+        "motion_elements": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MotionElement"
+          },
+          "maxItems": 24
+        },
         "narration_segment": {
           "type": "string"
         },
@@ -320,7 +523,8 @@
         "split_compare",
         "kinetic_stat_callout",
         "illustrated_pan",
-        "outro_cta"
+        "outro_cta",
+        "motion_canvas"
       ]
     },
     "StyleTokens": {

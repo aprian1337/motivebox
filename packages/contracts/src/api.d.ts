@@ -464,6 +464,52 @@ export interface components {
         };
         /** @enum {string} */
         JsonPatchOperationKind: "replace" | "add" | "remove";
+        /**
+         * @description Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically
+         *     by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.
+         */
+        MotionElement: {
+            /** Format: int32 */
+            delay_ms?: number;
+            /** Format: int32 */
+            duration_ms?: number;
+            enter?: components["schemas"]["MotionEnterKind"];
+            fill?: string | null;
+            /** Format: int32 */
+            font_size?: number | null;
+            /** Format: int32 */
+            height?: number | null;
+            id: string;
+            kind: components["schemas"]["MotionElementKind"];
+            loop_motion?: components["schemas"]["MotionLoopKind"];
+            /** Format: int32 */
+            opacity_pct?: number | null;
+            path_d?: string | null;
+            /** Format: int32 */
+            progress_pct?: number | null;
+            /** Format: int32 */
+            radius?: number | null;
+            stroke?: string | null;
+            /** Format: int32 */
+            stroke_width?: number | null;
+            text?: string | null;
+            /** Format: int32 */
+            width?: number | null;
+            /** Format: int32 */
+            x?: number;
+            /** Format: int32 */
+            x2?: number | null;
+            /** Format: int32 */
+            y?: number;
+            /** Format: int32 */
+            y2?: number | null;
+        };
+        /** @enum {string} */
+        MotionElementKind: "rect" | "circle" | "ellipse" | "line" | "path" | "text" | "progress_ring";
+        /** @enum {string} */
+        MotionEnterKind: "fade" | "pop" | "slide_up" | "slide_left" | "draw_stroke" | "scale_in";
+        /** @enum {string} */
+        MotionLoopKind: "none" | "float" | "pulse" | "breathe" | "spin";
         ProjectResponse: {
             /** Format: date-time */
             created_at: string;
@@ -511,6 +557,7 @@ export interface components {
             /** Format: int32 */
             duration_ms: number;
             hide_captions?: boolean;
+            motion_elements?: components["schemas"]["MotionElement"][];
             narration_segment: string;
             overlay?: null | components["schemas"]["SceneOverlay"];
             scene_id: string;
@@ -521,7 +568,7 @@ export interface components {
             visual_prompt: string;
         };
         /** @enum {string} */
-        SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta";
+        SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
         StyleTokens: {
             brand_accent: string;
             font_body: string;

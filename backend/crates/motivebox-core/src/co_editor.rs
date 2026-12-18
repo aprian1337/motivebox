@@ -516,6 +516,7 @@ mod tests {
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
+                    motion_elements: vec![],
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
@@ -534,6 +535,7 @@ mod tests {
                     camera_motion: CameraMotion::Static,
                     transition_out: TransitionKind::Cut,
                     hide_captions: false,
+                    motion_elements: vec![],
                 },
             ],
         }

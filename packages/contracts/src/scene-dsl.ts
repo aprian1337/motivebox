@@ -4,8 +4,17 @@ export type CaptionPosition = "bottom" | "center" | "top";
 export type CaptionStyle = "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop";
 export type CameraMotion = "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";
 export type CharacterPosition = "bottom_center" | "bottom_left" | "bottom_right" | "center_stage";
+export type MotionEnterKind = "fade" | "pop" | "slide_up" | "slide_left" | "draw_stroke" | "scale_in";
+export type MotionElementKind = "rect" | "circle" | "ellipse" | "line" | "path" | "text" | "progress_ring";
+export type MotionLoopKind = "none" | "float" | "pulse" | "breathe" | "spin";
 export type SceneTemplate =
-  "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta";
+  | "hook_title_card"
+  | "character_explain"
+  | "split_compare"
+  | "kinetic_stat_callout"
+  | "illustrated_pan"
+  | "outro_cta"
+  | "motion_canvas";
 export type TransitionKind = "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
 export type VisualStylePreset = "editorial_2d" | "clean_motion_graphics" | "paper_cutout" | "cinematic_illustration";
 
@@ -54,6 +63,10 @@ export interface SceneSpec {
   character_layer?: CharacterLayer | null;
   duration_ms: number;
   hide_captions?: boolean;
+  /**
+   * @maxItems 24
+   */
+  motion_elements?: MotionElement[];
   narration_segment: string;
   overlay?: SceneOverlay | null;
   scene_id: string;
@@ -67,6 +80,32 @@ export interface CharacterLayer {
   expression: string;
   position: CharacterPosition;
   sprite_asset_id: string;
+}
+/**
+ * Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.
+ */
+export interface MotionElement {
+  delay_ms?: number;
+  duration_ms?: number;
+  enter?: MotionEnterKind & string;
+  fill?: string | null;
+  font_size?: number | null;
+  height?: number | null;
+  id: string;
+  kind: MotionElementKind;
+  loop_motion?: MotionLoopKind & string;
+  opacity_pct?: number | null;
+  path_d?: string | null;
+  progress_pct?: number | null;
+  radius?: number | null;
+  stroke?: string | null;
+  stroke_width?: number | null;
+  text?: string | null;
+  width?: number | null;
+  x?: number;
+  x2?: number | null;
+  y?: number;
+  y2?: number | null;
 }
 export interface SceneOverlay {
   badge?: string | null;

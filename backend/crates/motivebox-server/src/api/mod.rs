@@ -23,8 +23,9 @@ use motivebox_core::domain::{
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::scene_dsl::{
     AudioSpec, CameraMotion, CanvasSpec, CaptionPosition, CaptionStyle, CaptionTrack,
-    CharacterLayer, CharacterPosition, SceneDocumentV1, SceneOverlay, SceneSpec, SceneTemplate,
-    StyleTokens, TransitionKind, VisualStylePreset,
+    CharacterLayer, CharacterPosition, MotionElement, MotionElementKind, MotionEnterKind,
+    MotionLoopKind, SceneDocumentV1, SceneOverlay, SceneSpec, SceneTemplate, StyleTokens,
+    TransitionKind, VisualStylePreset,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -87,6 +88,10 @@ use crate::{ApiError, AppState};
         CaptionTrack,
         WordCue,
         SceneTemplate,
+        MotionElementKind,
+        MotionEnterKind,
+        MotionLoopKind,
+        MotionElement,
         CharacterPosition,
         CharacterLayer,
         SceneOverlay,
