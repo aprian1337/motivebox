@@ -245,7 +245,7 @@ textarea:focus-visible {
   font-weight: 500;
   padding: 2px 6px;
   border-radius: var(--mb-radius-xs);
-  background: rgba(15, 16, 18, 0.2);
+  background: var(--mb-chip-bg);
 }
 
 .mb-badge {
@@ -263,17 +263,17 @@ textarea:focus-visible {
 
 .mb-badge-ok {
   color: var(--mb-semantic-success);
-  border-color: rgba(74, 222, 128, 0.3);
+  border-color: var(--mb-success-border);
 }
 
 .mb-badge-warn {
   color: var(--mb-accent-ochre);
-  border-color: rgba(232, 174, 62, 0.35);
+  border-color: var(--mb-warn-border);
 }
 
 .mb-badge-danger {
   color: var(--mb-semantic-danger);
-  border-color: rgba(248, 113, 113, 0.35);
+  border-color: var(--mb-danger-border);
 }
 
 /* 3-Pane Scene & Timeline Studio (DESIGN.md §12.1) */
@@ -410,7 +410,7 @@ textarea:focus-visible {
   border-radius: var(--mb-radius-lg);
   overflow: hidden;
   border: 1px solid var(--mb-border-strong);
-  background: #000000;
+  background: var(--mb-stage-void);
   box-shadow: var(--mb-shadow-md);
 }
 
@@ -466,7 +466,7 @@ textarea:focus-visible {
 .mb-timeline-block[data-selected="true"] {
   border-color: var(--mb-brand-primary);
   color: var(--mb-ink-primary);
-  background: rgba(238, 114, 76, 0.14);
+  background: var(--mb-brand-tint);
 }
 
 /* Inspector & Forms */
