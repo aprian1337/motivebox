@@ -1,14 +1,18 @@
 /* Motivebox Design System Tokens — Source of Truth: DESIGN.md */
 /* Cool Carbon neutrals + Motive Cerulean accent + Signal Cyan cues */
+/* Self-hosted Typography: Instrument Sans + Geist + IBM Plex Mono */
 
 :root,
 [data-theme="dark"] {
   --mb-stage-void: #080a0d;
+  --mb-stage-matte: #090b0f;
+  --mb-stage-dot: rgba(255, 255, 255, 0.045);
   --mb-bg-canvas: #0c0e12;
   --mb-bg-surface: #13171d;
   --mb-bg-subtle: #1b2029;
   --mb-border-subtle: #262d38;
   --mb-border-strong: #394352;
+  --mb-player-border: rgba(255, 255, 255, 0.1);
 
   --mb-ink-primary: #eef2f6;
   --mb-ink-secondary: #9ba5b4;
@@ -20,6 +24,7 @@
   --mb-brand-primary-ink: #07121c;
   --mb-brand-primary-text: #5ab8f7;
   --mb-brand-secondary: #192d40;
+  --mb-selected-border: rgba(61, 169, 244, 0.52);
 
   /* Functional studio cues: Signal Cyan (193°) + semantics */
   --mb-accent-cyan: #3dc2e6;
@@ -30,23 +35,28 @@
   --mb-brand-tint: rgba(61, 169, 244, 0.12);
   --mb-chip-bg: rgba(7, 18, 28, 0.45);
   --mb-primary-chip-bg: rgba(255, 255, 255, 0.28);
+  --mb-swatch-ring: rgba(255, 255, 255, 0.16);
   --mb-success-border: rgba(56, 202, 142, 0.3);
   --mb-warn-border: rgba(234, 182, 70, 0.34);
   --mb-danger-border: rgba(240, 106, 106, 0.34);
 
   --mb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --mb-shadow-md: 0 10px 28px -4px rgba(0, 0, 0, 0.48);
+  --mb-shadow-md: 0 18px 44px -10px rgba(0, 0, 0, 0.62);
+  --mb-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239ba5b4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   color-scheme: dark;
 }
 
 [data-theme="light"] {
   --mb-stage-void: #0c0e12;
+  --mb-stage-matte: #e8edf3;
+  --mb-stage-dot: rgba(16, 22, 31, 0.065);
   --mb-bg-canvas: #f5f7fa;
   --mb-bg-surface: #ffffff;
   --mb-bg-subtle: #eaeff5;
   --mb-border-subtle: #d9e0ea;
   --mb-border-strong: #b8c3d2;
+  --mb-player-border: rgba(16, 22, 31, 0.14);
 
   --mb-ink-primary: #10161f;
   --mb-ink-secondary: #475466;
@@ -57,6 +67,7 @@
   --mb-brand-primary-ink: #ffffff;
   --mb-brand-primary-text: #0962a3;
   --mb-brand-secondary: #162a3e;
+  --mb-selected-border: rgba(11, 107, 176, 0.45);
 
   --mb-accent-cyan: #0a7592;
   --mb-semantic-success: #157149;
@@ -66,21 +77,32 @@
   --mb-brand-tint: rgba(11, 107, 176, 0.1);
   --mb-chip-bg: rgba(16, 22, 31, 0.08);
   --mb-primary-chip-bg: rgba(7, 18, 28, 0.24);
+  --mb-swatch-ring: rgba(16, 22, 31, 0.18);
   --mb-success-border: rgba(21, 113, 73, 0.28);
   --mb-warn-border: rgba(148, 88, 8, 0.3);
   --mb-danger-border: rgba(190, 43, 43, 0.3);
 
   --mb-shadow-sm: 0 1px 2px rgba(16, 22, 31, 0.05);
-  --mb-shadow-md: 0 8px 24px -4px rgba(12, 14, 18, 0.16);
+  --mb-shadow-md: 0 14px 36px -10px rgba(12, 14, 18, 0.22);
+  --mb-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475466' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   color-scheme: light;
 }
 
 :root {
-  /* Typography */
-  --mb-font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --mb-font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --mb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Self-hosted SIL OFL Typography */
+  --mb-font-display: "Instrument Sans Variable", "Instrument Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mb-font-body: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mb-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Locked Workstation Control Height Ladder */
+  --mb-topbar-h: 48px;
+  --mb-pane-header-h: 44px;
+  --mb-control-xs: 24px;
+  --mb-control-sm: 28px;
+  --mb-control-md: 32px;
+  --mb-input-h: 34px;
+  --mb-control-lg: 36px;
 
   /* 4px Spacing Grid */
   --mb-space-1: 4px;
@@ -97,6 +119,7 @@
   --mb-radius-md: 12px;
   --mb-radius-lg: 16px;
   --mb-radius-xl: 22px;
+  --mb-radius-pill: 9999px;
 
   /* Motion */
   --mb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);

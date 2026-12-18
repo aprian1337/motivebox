@@ -87,8 +87,8 @@ export const App: React.FC = () => {
           <div className="mb-brand-mark">
             <svg
               viewBox="0 0 64 64"
-              width="24"
-              height="24"
+              width="22"
+              height="22"
               fill="none"
               role="img"
               aria-label="Motivebox"
@@ -103,7 +103,7 @@ export const App: React.FC = () => {
               />
               <rect x="24" y="24" width="16" height="16" rx="4.5" fill="var(--mb-brand-primary)" />
             </svg>
-            <span>
+            <span className="mb-brand-wordmark">
               Motivebox <span className="mb-brand-sub">Studio</span>
             </span>
           </div>
@@ -143,9 +143,14 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="mb-topbar-right">
-          <div className="mb-status-chip" title="Local server connection status">
+          <div
+            className="mb-status-chip"
+            title={health ? `Connected to local server (${health.mode})` : "Preview Mode — local server offline"}
+          >
             <span className="mb-status-dot" data-state={health ? "online" : "offline"} />
-            <span className="mb-mono">{health ? `Local · ${health.mode}` : "Preview Mode"}</span>
+            <span className="mb-status-label">
+              {health ? `Local · ${health.mode}` : "Preview Mode"}
+            </span>
           </div>
 
           <button
@@ -155,9 +160,9 @@ export const App: React.FC = () => {
             onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           >
             {theme === "dark" ? (
-              <Sun size={16} strokeWidth={1.75} />
+              <Sun size={15} strokeWidth={1.75} />
             ) : (
-              <Moon size={16} strokeWidth={1.75} />
+              <Moon size={15} strokeWidth={1.75} />
             )}
           </button>
         </div>
