@@ -161,3 +161,33 @@ export function splitComparisonPair(scene: SceneSpec): { left: string; right: st
     right: scene.overlay?.stat_value?.trim() || "Fakta",
   };
 }
+
+/**
+ * Selects high-contrast ink ("#07121C" dark ink or "#FFFFFF" white) for any hex fill
+ * using WCAG 2.1 sRGB relative luminance. Keeps bright accents like Motive Cerulean
+ * (#3DA9F4) at AAA contrast (7.35:1) while preserving white text on deep fills (#0B6BB0).
+ */
+export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
+  const cleaned = hex.trim().replace(/^#/, "");
+  const normalized =
+    cleaned.length === 3
+      ? cleaned
+          .split("")
+          .map((ch) => ch + ch)
+          .join("")
+      : cleaned;
+
+  if (!/^[0-9a-fA-F]{6}$/.test(normalized)) {
+    return "#FFFFFF";
+  }
+
+  const r = Number.parseInt(normalized.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(normalized.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(normalized.slice(4, 6), 16) / 255;
+
+  const linearize = (channel: number): number =>
+    channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+
+  const relLuminance = 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+  return relLuminance > 0.3 ? "#07121C" : "#FFFFFF";
+}

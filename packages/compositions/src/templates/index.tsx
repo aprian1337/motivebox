@@ -1,7 +1,12 @@
 import React from "react";
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { CharacterPosition, SceneSpec, StyleTokens } from "@motivebox/contracts";
-import { formatAnimatedStat, parseStatValue, splitComparisonPair } from "../motion.js";
+import {
+  formatAnimatedStat,
+  getReadableInk,
+  parseStatValue,
+  splitComparisonPair,
+} from "../motion.js";
 import { SceneFrame } from "./SceneFrame.js";
 
 export interface TemplateSceneProps {
@@ -23,7 +28,7 @@ const EditorialBadge: React.FC<{ text: string; accent: string; font: string }> =
       padding: "10px 22px",
       borderRadius: 9999,
       backgroundColor: accent,
-      color: "#FFFFFF",
+      color: getReadableInk(accent),
       fontFamily: font,
       fontSize: 28,
       fontWeight: 700,
@@ -245,6 +250,9 @@ export const SplitCompare: React.FC<TemplateSceneProps> = ({ scene, styleTokens,
   const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
   const { left, right } = splitComparisonPair(scene);
   const isVertical = width <= 1200;
+  const rightCardInk = getReadableInk(styleTokens.brand_accent);
+  const rightCardEyebrow =
+    rightCardInk === "#07121C" ? "rgba(7, 18, 28, 0.72)" : "rgba(255, 255, 255, 0.85)";
 
   return (
     <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
@@ -278,7 +286,7 @@ export const SplitCompare: React.FC<TemplateSceneProps> = ({ scene, styleTokens,
           <div
             style={{
               flex: 1,
-              backgroundColor: "rgba(14, 16, 21, 0.82)",
+              backgroundColor: "rgba(12, 14, 18, 0.84)",
               border: "1px solid rgba(255, 255, 255, 0.14)",
               borderRadius: 24,
               padding: "36px 32px",
@@ -331,7 +339,7 @@ export const SplitCompare: React.FC<TemplateSceneProps> = ({ scene, styleTokens,
                 fontWeight: 700,
                 letterSpacing: "0.08em",
                 textTransform: "uppercase",
-                color: "rgba(255,255,255,0.85)",
+                color: rightCardEyebrow,
                 marginBottom: 14,
               }}
             >
@@ -343,7 +351,7 @@ export const SplitCompare: React.FC<TemplateSceneProps> = ({ scene, styleTokens,
                 fontSize: 48,
                 fontWeight: 800,
                 lineHeight: 1.18,
-                color: "#FFFFFF",
+                color: rightCardInk,
               }}
             >
               {right}
