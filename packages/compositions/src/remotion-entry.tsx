@@ -14,10 +14,10 @@ const DEFAULT_SAMPLE_DOC: SceneDocumentV1 = {
   canvas: { width: 1080, height: 1920, fps: 30 },
   style_tokens: {
     preset: "editorial_2d",
-    surface_color: "#0E1015",
-    brand_accent: "#2850E8",
-    highlight_accent: "#E88B28",
-    text_primary: "#F4F5F7",
+    surface_color: "#0C0E12",
+    brand_accent: "#3DA9F4",
+    highlight_accent: "#3DC2E6",
+    text_primary: "#EEF2F6",
     font_display: "Plus Jakarta Sans, sans-serif",
     font_body: "Inter, sans-serif",
   },
@@ -43,7 +43,7 @@ const DEFAULT_SAMPLE_DOC: SceneDocumentV1 = {
       start_ms: 0,
       duration_ms: 3000,
       narration_segment: "Kenapa otot terasa pegal dua hari setelah latihan?",
-      visual_prompt: "Warm editorial studio backdrop",
+      visual_prompt: "Cool carbon editorial studio backdrop with soft cerulean rim lighting",
       background_asset_id: null,
       character_layer: null,
       overlay: {

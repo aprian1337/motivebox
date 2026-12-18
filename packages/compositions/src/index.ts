@@ -16,6 +16,7 @@ export {
 export {
   calculateDurationInFrames,
   formatAnimatedStat,
+  getReadableInk,
   msToFrames,
   msToStartFrame,
   parseStatValue,

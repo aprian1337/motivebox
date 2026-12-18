@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   calculateDurationInFrames,
   formatAnimatedStat,
+  getReadableInk,
   parseStatValue,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
@@ -17,10 +18,10 @@ test("calculateDurationInFrames matches exact fps and furthest scene end", () =>
     canvas: { width: 1080, height: 1920, fps: 30 },
     style_tokens: {
       preset: "editorial_2d",
-      surface_color: "#0E1015",
-      brand_accent: "#2850E8",
-      highlight_accent: "#E88B28",
-      text_primary: "#F4F5F7",
+      surface_color: "#0C0E12",
+      brand_accent: "#3DA9F4",
+      highlight_accent: "#3DC2E6",
+      text_primary: "#EEF2F6",
       font_display: "Plus Jakarta Sans",
       font_body: "Inter",
     },
@@ -113,4 +114,14 @@ test("resolveCameraTransform and splitComparisonPair behave deterministically", 
     overlay: { headline: "Asam Laktat vs Micro-Tear Otot" },
   });
   assert.deepEqual(pair, { left: "Asam Laktat", right: "Micro-Tear Otot" });
+});
+
+test("getReadableInk enforces WCAG AA/AAA ink contrast on dark and light Motive Cerulean fills", () => {
+  assert.equal(getReadableInk("#3DA9F4"), "#07121C");
+  assert.equal(getReadableInk("#3DC2E6"), "#07121C");
+  assert.equal(getReadableInk("#0B6BB0"), "#FFFFFF");
+  assert.equal(getReadableInk("#0A7592"), "#FFFFFF");
+  assert.equal(getReadableInk("#0C0E12"), "#FFFFFF");
+  assert.equal(getReadableInk("#EEF2F6"), "#07121C");
+  assert.equal(getReadableInk("invalid"), "#FFFFFF");
 });

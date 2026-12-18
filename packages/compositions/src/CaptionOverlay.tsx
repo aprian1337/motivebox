@@ -1,7 +1,7 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { CaptionTrack, StyleTokens } from "@motivebox/contracts";
-import { resolveActiveCaptionWindow } from "./motion.js";
+import { getReadableInk, resolveActiveCaptionWindow } from "./motion.js";
 
 export interface CaptionOverlayProps {
   captions: CaptionTrack;
@@ -102,6 +102,9 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({ captions, styleT
                 ? 1.03
                 : 1;
 
+          const isActivePill = isActive && captions.style === "word_highlight_pill";
+          const activePillInk = getReadableInk(styleTokens.brand_accent);
+
           return (
             <span
               key={`${cue.start_ms}-${idx}`}
@@ -111,18 +114,22 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({ captions, styleT
                 lineHeight: 1.18,
                 fontWeight: 800,
                 letterSpacing: "-0.02em",
-                padding: isActive && captions.style === "word_highlight_pill" ? "6px 18px" : "6px 8px",
+                padding: isActivePill ? "6px 18px" : "6px 8px",
                 borderRadius: 14,
-                backgroundColor:
-                  isActive && captions.style === "word_highlight_pill"
-                    ? styleTokens.brand_accent
-                    : "rgba(14, 16, 21, 0.72)",
+                backgroundColor: isActivePill
+                  ? styleTokens.brand_accent
+                  : "rgba(12, 14, 18, 0.76)",
                 color:
                   isActive && captions.style === "kinetic_pop"
                     ? styleTokens.highlight_accent
-                    : "#FFFFFF",
+                    : isActivePill
+                      ? activePillInk
+                      : "#FFFFFF",
                 transform: `scale(${scale.toFixed(4)})`,
-                textShadow: "0 3px 16px rgba(0, 0, 0, 0.45)",
+                textShadow:
+                  isActivePill && activePillInk === "#07121C"
+                    ? "none"
+                    : "0 3px 16px rgba(0, 0, 0, 0.45)",
               }}
             >
               {cue.word}
