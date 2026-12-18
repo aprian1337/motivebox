@@ -201,8 +201,19 @@ impl ProvidersConfig {
 pub struct RoutingConfig {
     pub research: ResearchRouting,
     pub script_and_scene: ScriptRouting,
+    #[serde(default = "default_co_editor_routing")]
+    pub co_editor: ScriptRouting,
     pub image: ImageRouting,
     pub voice: VoiceRouting,
+}
+
+fn default_co_editor_routing() -> ScriptRouting {
+    ScriptRouting {
+        provider: "openrouter".to_string(),
+        model: "anthropic/claude-haiku-5.5".to_string(),
+        fallback_provider: Some("openrouter".to_string()),
+        fallback_model: Some("google/gemini-3.5-flash-lite".to_string()),
+    }
 }
 
 impl Default for RoutingConfig {
@@ -219,6 +230,7 @@ impl Default for RoutingConfig {
                 fallback_provider: Some("openrouter".to_string()),
                 fallback_model: Some("openai/gpt-5.6-sol".to_string()),
             },
+            co_editor: default_co_editor_routing(),
             image: ImageRouting {
                 provider: "fal_flux".to_string(),
                 model: "fal-ai/flux-2/edit".to_string(),
@@ -290,6 +302,8 @@ mod tests {
         let cfg = ProvidersConfig::load_or_default(&path).expect("valid providers.local.toml");
         assert_eq!(cfg.routing.research.search_provider, "openrouter_exa");
         assert_eq!(cfg.routing.script_and_scene.provider, "openrouter");
+        assert_eq!(cfg.routing.co_editor.provider, "openrouter");
+        assert_eq!(cfg.routing.co_editor.model, "anthropic/claude-haiku-5.5");
         assert_eq!(cfg.routing.image.provider, "fal_flux");
         assert_eq!(cfg.routing.voice.provider, "openrouter_tts");
         assert_eq!(

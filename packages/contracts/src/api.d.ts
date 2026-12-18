@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/co-editor/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["propose_co_editor_edit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/estimate": {
         parameters: {
             query?: never;
@@ -218,6 +234,51 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AspectRatio: "9:16" | "16:9";
+        AudioSpec: {
+            /** Format: uuid */
+            bgm_asset_id?: string | null;
+            /** Format: int32 */
+            bgm_duck_db: number;
+            /** Format: uuid */
+            narration_asset_id: string;
+            /** Format: int32 */
+            target_lufs: number;
+        };
+        /** @enum {string} */
+        CameraMotion: "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";
+        CanvasSpec: {
+            /** Format: int32 */
+            fps: number;
+            /** Format: int32 */
+            height: number;
+            /** Format: int32 */
+            width: number;
+        };
+        /** @enum {string} */
+        CaptionPosition: "bottom" | "center" | "top";
+        /** @enum {string} */
+        CaptionStyle: "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop";
+        CaptionTrack: {
+            /** Format: int32 */
+            font_scale_pct?: number;
+            /** Format: int32 */
+            max_words_per_chunk?: number;
+            position?: components["schemas"]["CaptionPosition"];
+            /** Format: int32 */
+            safe_bottom_px: number;
+            style: components["schemas"]["CaptionStyle"];
+            words: components["schemas"]["WordCue"][];
+        };
+        CharacterLayer: {
+            /** Format: uuid */
+            character_id: string;
+            expression: string;
+            position: components["schemas"]["CharacterPosition"];
+            /** Format: uuid */
+            sprite_asset_id: string;
+        };
+        /** @enum {string} */
+        CharacterPosition: "bottom_center" | "bottom_left" | "bottom_right" | "center_stage";
         CharacterResponse: {
             approved_sprite_ids_json: unknown;
             /** Format: date-time */
@@ -237,6 +298,26 @@ export interface components {
             updated_at: string;
             /** Format: int32 */
             version_num: number;
+        };
+        CoEditorProposeRequest: {
+            current_document: components["schemas"]["SceneDocumentV1"];
+            identity_locks?: components["schemas"]["IdentityLocks"];
+            instruction: string;
+            /**
+             * Format: int32
+             * @description Optional narration duration for strict ±250ms sync validation; defaults to current scene sum.
+             */
+            narration_duration_ms?: number | null;
+            selected_scene_id?: string | null;
+        };
+        CoEditorProposeResponse: {
+            applied_patches: components["schemas"]["JsonPatchOp"][];
+            deferred_media_jobs: components["schemas"]["DeferredMediaAction"][];
+            /** Format: int64 */
+            estimated_credits: number;
+            identity_warnings: string[];
+            proposed_document: components["schemas"]["SceneDocumentV1"];
+            summary_id: string;
         };
         CostSummaryResponse: {
             breakdown: components["schemas"]["ProviderCostRow"][];
@@ -279,6 +360,19 @@ export interface components {
             /** Format: int64 */
             retail_idr: number;
         };
+        /**
+         * @description Optional higher-cost media regeneration proposed by the AI Co-Editor.
+         *     Never auto-executed; requires explicit checkbox opt-in by the user in Studio.
+         */
+        DeferredMediaAction: {
+            /** Format: int64 */
+            estimated_credits: number;
+            kind: components["schemas"]["DeferredMediaKind"];
+            proposed_prompt: string;
+            scene_id?: string | null;
+        };
+        /** @enum {string} */
+        DeferredMediaKind: "scene_regen" | "voice_regen";
         EnqueueStageRequest: {
             idempotency_key?: string | null;
             payload_json?: unknown;
@@ -293,6 +387,10 @@ export interface components {
             configured_providers: string[];
             mode: string;
             status: string;
+        };
+        IdentityLocks: {
+            enforce_palette?: boolean;
+            require_character_reference?: boolean;
         };
         IdentityVersionResponse: {
             content_rules_json: unknown;
@@ -357,6 +455,15 @@ export interface components {
         };
         /** @enum {string} */
         JobStage: "research" | "script" | "voice" | "scene_plan" | "character_sheet" | "scene_visuals" | "scene_regen" | "render";
+        JsonPatchOp: {
+            op: components["schemas"]["JsonPatchOperationKind"];
+            /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
+            path: string;
+            /** @description Replacement or added JSON value (omitted/null for `remove`). */
+            value?: unknown;
+        };
+        /** @enum {string} */
+        JsonPatchOperationKind: "replace" | "add" | "remove";
         ProjectResponse: {
             /** Format: date-time */
             created_at: string;
@@ -379,6 +486,53 @@ export interface components {
             provider: string;
             total_usd_cost: string;
         };
+        SceneDocumentV1: {
+            audio: components["schemas"]["AudioSpec"];
+            canvas: components["schemas"]["CanvasSpec"];
+            captions: components["schemas"]["CaptionTrack"];
+            /** Format: uuid */
+            identity_version_id: string;
+            scenes: components["schemas"]["SceneSpec"][];
+            schema_version: string;
+            style_tokens: components["schemas"]["StyleTokens"];
+            /** Format: uuid */
+            video_id: string;
+        };
+        SceneOverlay: {
+            badge?: string | null;
+            headline?: string | null;
+            stat_value?: string | null;
+        };
+        SceneSpec: {
+            /** Format: uuid */
+            background_asset_id?: string | null;
+            camera_motion: components["schemas"]["CameraMotion"];
+            character_layer?: null | components["schemas"]["CharacterLayer"];
+            /** Format: int32 */
+            duration_ms: number;
+            hide_captions?: boolean;
+            narration_segment: string;
+            overlay?: null | components["schemas"]["SceneOverlay"];
+            scene_id: string;
+            /** Format: int32 */
+            start_ms: number;
+            template: components["schemas"]["SceneTemplate"];
+            transition_out: components["schemas"]["TransitionKind"];
+            visual_prompt: string;
+        };
+        /** @enum {string} */
+        SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta";
+        StyleTokens: {
+            brand_accent: string;
+            font_body: string;
+            font_display: string;
+            highlight_accent: string;
+            preset: components["schemas"]["VisualStylePreset"];
+            surface_color: string;
+            text_primary: string;
+        };
+        /** @enum {string} */
+        TransitionKind: "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
         VideoCreditEstimate: {
             items: components["schemas"]["CreditLineItem"][];
             /** Format: int64 */
@@ -420,7 +574,17 @@ export interface components {
             updated_at: string;
         };
         /** @enum {string} */
+        VisualStylePreset: "editorial_2d" | "clean_motion_graphics" | "paper_cutout" | "cinematic_illustration";
+        /** @enum {string} */
         VoiceQualityTier: "fast" | "studio";
+        WordCue: {
+            emphasis?: boolean;
+            /** Format: int32 */
+            end_ms: number;
+            /** Format: int32 */
+            start_ms: number;
+            word: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -765,6 +929,48 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    propose_co_editor_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoEditorProposeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoEditorProposeResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

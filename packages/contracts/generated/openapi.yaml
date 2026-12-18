@@ -264,6 +264,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/co-editor/propose:
+    post:
+      operationId: propose_co_editor_edit
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoEditorProposeRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoEditorProposeResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '502':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/estimate:
     post:
       operationId: estimate_video_cost
@@ -353,6 +389,122 @@ components:
       enum:
       - 9:16
       - 16:9
+    AudioSpec:
+      type: object
+      required:
+      - narration_asset_id
+      - bgm_duck_db
+      - target_lufs
+      properties:
+        bgm_asset_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        bgm_duck_db:
+          type: integer
+          format: int32
+        narration_asset_id:
+          type: string
+          format: uuid
+        target_lufs:
+          type: integer
+          format: int32
+      additionalProperties: false
+    CameraMotion:
+      type: string
+      enum:
+      - static
+      - slow_push_in
+      - slow_pull_out
+      - pan_left
+      - pan_right
+    CanvasSpec:
+      type: object
+      required:
+      - width
+      - height
+      - fps
+      properties:
+        fps:
+          type: integer
+          format: int32
+          minimum: 0
+        height:
+          type: integer
+          format: int32
+          minimum: 0
+        width:
+          type: integer
+          format: int32
+          minimum: 0
+      additionalProperties: false
+    CaptionPosition:
+      type: string
+      enum:
+      - bottom
+      - center
+      - top
+    CaptionStyle:
+      type: string
+      enum:
+      - word_highlight_pill
+      - clean_subtitle_bar
+      - kinetic_pop
+    CaptionTrack:
+      type: object
+      required:
+      - style
+      - safe_bottom_px
+      - words
+      properties:
+        font_scale_pct:
+          type: integer
+          format: int32
+          minimum: 0
+        max_words_per_chunk:
+          type: integer
+          format: int32
+          minimum: 0
+        position:
+          $ref: '#/components/schemas/CaptionPosition'
+        safe_bottom_px:
+          type: integer
+          format: int32
+          minimum: 0
+        style:
+          $ref: '#/components/schemas/CaptionStyle'
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/WordCue'
+      additionalProperties: false
+    CharacterLayer:
+      type: object
+      required:
+      - character_id
+      - sprite_asset_id
+      - expression
+      - position
+      properties:
+        character_id:
+          type: string
+          format: uuid
+        expression:
+          type: string
+        position:
+          $ref: '#/components/schemas/CharacterPosition'
+        sprite_asset_id:
+          type: string
+          format: uuid
+      additionalProperties: false
+    CharacterPosition:
+      type: string
+      enum:
+      - bottom_center
+      - bottom_left
+      - bottom_right
+      - center_stage
     CharacterResponse:
       type: object
       required:
@@ -396,6 +548,58 @@ components:
         version_num:
           type: integer
           format: int32
+    CoEditorProposeRequest:
+      type: object
+      required:
+      - current_document
+      - instruction
+      properties:
+        current_document:
+          $ref: '#/components/schemas/SceneDocumentV1'
+        identity_locks:
+          $ref: '#/components/schemas/IdentityLocks'
+        instruction:
+          type: string
+        narration_duration_ms:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Optional narration duration for strict ±250ms sync validation; defaults to current scene sum.
+          minimum: 0
+        selected_scene_id:
+          type:
+          - string
+          - 'null'
+    CoEditorProposeResponse:
+      type: object
+      required:
+      - summary_id
+      - proposed_document
+      - applied_patches
+      - deferred_media_jobs
+      - identity_warnings
+      - estimated_credits
+      properties:
+        applied_patches:
+          type: array
+          items:
+            $ref: '#/components/schemas/JsonPatchOp'
+        deferred_media_jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeferredMediaAction'
+        estimated_credits:
+          type: integer
+          format: int64
+        identity_warnings:
+          type: array
+          items:
+            type: string
+        proposed_document:
+          $ref: '#/components/schemas/SceneDocumentV1'
+        summary_id:
+          type: string
     CostSummaryResponse:
       type: object
       required:
@@ -495,6 +699,33 @@ components:
         retail_idr:
           type: integer
           format: int64
+    DeferredMediaAction:
+      type: object
+      description: |-
+        Optional higher-cost media regeneration proposed by the AI Co-Editor.
+        Never auto-executed; requires explicit checkbox opt-in by the user in Studio.
+      required:
+      - kind
+      - proposed_prompt
+      - estimated_credits
+      properties:
+        estimated_credits:
+          type: integer
+          format: int64
+        kind:
+          $ref: '#/components/schemas/DeferredMediaKind'
+        proposed_prompt:
+          type: string
+        scene_id:
+          type:
+          - string
+          - 'null'
+      additionalProperties: false
+    DeferredMediaKind:
+      type: string
+      enum:
+      - scene_regen
+      - voice_regen
     EnqueueStageRequest:
       type: object
       properties:
@@ -533,6 +764,13 @@ components:
           type: string
         status:
           type: string
+    IdentityLocks:
+      type: object
+      properties:
+        enforce_palette:
+          type: boolean
+        require_character_reference:
+          type: boolean
     IdentityVersionResponse:
       type: object
       required:
@@ -678,6 +916,26 @@ components:
       - scene_visuals
       - scene_regen
       - render
+    JsonPatchOp:
+      type: object
+      required:
+      - op
+      - path
+      properties:
+        op:
+          $ref: '#/components/schemas/JsonPatchOperationKind'
+        path:
+          type: string
+          description: RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`).
+        value:
+          description: Replacement or added JSON value (omitted/null for `remove`).
+      additionalProperties: false
+    JsonPatchOperationKind:
+      type: string
+      enum:
+      - replace
+      - add
+      - remove
     ProjectResponse:
       type: object
       required:
@@ -730,6 +988,145 @@ components:
           type: string
         total_usd_cost:
           type: string
+    SceneDocumentV1:
+      type: object
+      required:
+      - schema_version
+      - video_id
+      - identity_version_id
+      - canvas
+      - style_tokens
+      - audio
+      - captions
+      - scenes
+      properties:
+        audio:
+          $ref: '#/components/schemas/AudioSpec'
+        canvas:
+          $ref: '#/components/schemas/CanvasSpec'
+        captions:
+          $ref: '#/components/schemas/CaptionTrack'
+        identity_version_id:
+          type: string
+          format: uuid
+        scenes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneSpec'
+        schema_version:
+          type: string
+        style_tokens:
+          $ref: '#/components/schemas/StyleTokens'
+        video_id:
+          type: string
+          format: uuid
+      additionalProperties: false
+    SceneOverlay:
+      type: object
+      properties:
+        badge:
+          type:
+          - string
+          - 'null'
+        headline:
+          type:
+          - string
+          - 'null'
+        stat_value:
+          type:
+          - string
+          - 'null'
+      additionalProperties: false
+    SceneSpec:
+      type: object
+      required:
+      - scene_id
+      - template
+      - start_ms
+      - duration_ms
+      - narration_segment
+      - visual_prompt
+      - camera_motion
+      - transition_out
+      properties:
+        background_asset_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        camera_motion:
+          $ref: '#/components/schemas/CameraMotion'
+        character_layer:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/CharacterLayer'
+        duration_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        hide_captions:
+          type: boolean
+        narration_segment:
+          type: string
+        overlay:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/SceneOverlay'
+        scene_id:
+          type: string
+        start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        template:
+          $ref: '#/components/schemas/SceneTemplate'
+        transition_out:
+          $ref: '#/components/schemas/TransitionKind'
+        visual_prompt:
+          type: string
+      additionalProperties: false
+    SceneTemplate:
+      type: string
+      enum:
+      - hook_title_card
+      - character_explain
+      - split_compare
+      - kinetic_stat_callout
+      - illustrated_pan
+      - outro_cta
+    StyleTokens:
+      type: object
+      required:
+      - preset
+      - surface_color
+      - brand_accent
+      - highlight_accent
+      - text_primary
+      - font_display
+      - font_body
+      properties:
+        brand_accent:
+          type: string
+        font_body:
+          type: string
+        font_display:
+          type: string
+        highlight_accent:
+          type: string
+        preset:
+          $ref: '#/components/schemas/VisualStylePreset'
+        surface_color:
+          type: string
+        text_primary:
+          type: string
+      additionalProperties: false
+    TransitionKind:
+      type: string
+      enum:
+      - cut
+      - crossfade
+      - soft_wipe_left
+      - soft_wipe_up
     VideoCreditEstimate:
       type: object
       required:
@@ -826,8 +1223,35 @@ components:
         updated_at:
           type: string
           format: date-time
+    VisualStylePreset:
+      type: string
+      enum:
+      - editorial_2d
+      - clean_motion_graphics
+      - paper_cutout
+      - cinematic_illustration
     VoiceQualityTier:
       type: string
       enum:
       - fast
       - studio
+    WordCue:
+      type: object
+      required:
+      - word
+      - start_ms
+      - end_ms
+      properties:
+        emphasis:
+          type: boolean
+        end_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        word:
+          type: string
+      additionalProperties: false
