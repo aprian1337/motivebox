@@ -17,6 +17,7 @@ pub enum BillableOperation {
     TopicResearch,
     ScriptAndHooks,
     ScenePlan,
+    AiCoEditorPatch,
     VoiceTts {
         tier: VoiceQualityTier,
         char_count: u32,
@@ -64,6 +65,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         BillableOperation::TopicResearch => 4,
         BillableOperation::ScriptAndHooks => 8,
         BillableOperation::ScenePlan => 8,
+        BillableOperation::AiCoEditorPatch => 1,
         BillableOperation::VoiceTts { tier, char_count } => {
             if char_count == 0 {
                 return 0;

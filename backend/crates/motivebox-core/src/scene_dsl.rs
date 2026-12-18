@@ -78,11 +78,38 @@ pub enum CaptionStyle {
     KineticPop,
 }
 
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptionPosition {
+    #[default]
+    Bottom,
+    Center,
+    Top,
+}
+
+fn default_max_words_per_chunk() -> u8 {
+    4
+}
+
+fn default_font_scale_pct() -> u8 {
+    100
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CaptionTrack {
     pub style: CaptionStyle,
     pub safe_bottom_px: u16,
+    #[serde(default = "default_max_words_per_chunk")]
+    #[schemars(range(min = 1, max = 6))]
+    pub max_words_per_chunk: u8,
+    #[serde(default = "default_font_scale_pct")]
+    #[schemars(range(min = 80, max = 130))]
+    pub font_scale_pct: u8,
+    #[serde(default)]
+    pub position: CaptionPosition,
     pub words: Vec<WordCue>,
 }
 
@@ -157,6 +184,8 @@ pub struct SceneSpec {
     pub overlay: Option<SceneOverlay>,
     pub camera_motion: CameraMotion,
     pub transition_out: TransitionKind,
+    #[serde(default)]
+    pub hide_captions: bool,
 }
 
 /// External context supplied by the caller/repository to validate ownership and audio alignment.
@@ -198,6 +227,9 @@ pub enum SceneValidationError {
         end_ms: u32,
     },
 
+    #[error("invalid caption setting: {0}")]
+    InvalidCaptionSettings(String),
+
     #[error(
         "total scene duration ({total_scene_ms}ms) drifts from narration ({narration_ms}ms) by {drift_ms}ms (max ±{MAX_AUDIO_DURATION_DRIFT_MS}ms)"
     )]
@@ -217,6 +249,15 @@ pub enum SceneValidationError {
 }
 
 impl SceneDocumentV1 {
+    /// Recomputes contiguous `start_ms` values across scenes after duration or order edits.
+    pub fn normalize_contiguous_starts(&mut self) {
+        let mut cursor: u32 = 0;
+        for scene in &mut self.scenes {
+            scene.start_ms = cursor;
+            cursor = cursor.saturating_add(scene.duration_ms);
+        }
+    }
+
     /// Collect all asset UUIDs referenced anywhere in this Scene Document.
     pub fn referenced_assets(&self) -> Vec<(String, Uuid)> {
         let mut refs = vec![(
@@ -266,6 +307,20 @@ impl SceneDocumentV1 {
 
         if self.scenes.is_empty() || self.scenes.len() > MAX_SCENES_PER_DOCUMENT {
             errors.push(SceneValidationError::InvalidSceneCount(self.scenes.len()));
+        }
+
+        if !(1..=6).contains(&self.captions.max_words_per_chunk) {
+            errors.push(SceneValidationError::InvalidCaptionSettings(format!(
+                "max_words_per_chunk {} out of bounds (allowed: 1..=6)",
+                self.captions.max_words_per_chunk
+            )));
+        }
+
+        if !(80..=130).contains(&self.captions.font_scale_pct) {
+            errors.push(SceneValidationError::InvalidCaptionSettings(format!(
+                "font_scale_pct {} out of bounds (allowed: 80..=130)",
+                self.captions.font_scale_pct
+            )));
         }
 
         for word in &self.captions.words {
@@ -403,10 +458,14 @@ mod tests {
             captions: CaptionTrack {
                 style: CaptionStyle::WordHighlightPill,
                 safe_bottom_px: 320,
+                max_words_per_chunk: 4,
+                font_scale_pct: 100,
+                position: CaptionPosition::Bottom,
                 words: vec![WordCue {
                     word: "Kenapa".to_string(),
                     start_ms: 110,
                     end_ms: 460,
+                    emphasis: false,
                 }],
             },
             scenes: vec![
@@ -431,6 +490,7 @@ mod tests {
                     }),
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::SoftWipeLeft,
+                    hide_captions: false,
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
@@ -444,6 +504,7 @@ mod tests {
                     overlay: None,
                     camera_motion: CameraMotion::Static,
                     transition_out: TransitionKind::Crossfade,
+                    hide_captions: false,
                 },
             ],
         };
@@ -540,6 +601,7 @@ mod tests {
             word: "terbalik".to_string(),
             start_ms: 900,
             end_ms: 700,
+            emphasis: false,
         });
         let errs = doc.validate(&ctx).unwrap_err();
         assert!(errs.iter().any(|e| matches!(

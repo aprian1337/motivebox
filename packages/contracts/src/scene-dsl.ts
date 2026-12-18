@@ -1,5 +1,6 @@
 /* Auto-generated from Rust SceneDocumentV1 via schemars. Do not edit manually. */
 
+export type CaptionPosition = "bottom" | "center" | "top";
 export type CaptionStyle = "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop";
 export type CameraMotion = "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";
 export type CharacterPosition = "bottom_center" | "bottom_left" | "bottom_right" | "center_stage";
@@ -34,11 +35,15 @@ export interface CanvasSpec {
   width: number;
 }
 export interface CaptionTrack {
+  font_scale_pct?: number;
+  max_words_per_chunk?: number;
+  position?: CaptionPosition & string;
   safe_bottom_px: number;
   style: CaptionStyle;
   words: WordCue[];
 }
 export interface WordCue {
+  emphasis?: boolean;
   end_ms: number;
   start_ms: number;
   word: string;
@@ -48,6 +53,7 @@ export interface SceneSpec {
   camera_motion: CameraMotion;
   character_layer?: CharacterLayer | null;
   duration_ms: number;
+  hide_captions?: boolean;
   narration_segment: string;
   overlay?: SceneOverlay | null;
   scene_id: string;

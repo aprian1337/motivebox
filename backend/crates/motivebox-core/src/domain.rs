@@ -162,6 +162,7 @@ impl BillingMode {
 pub enum CapabilityKind {
     Research,
     TextLlm,
+    CoEditorPatch,
     ImageGen,
     ImageVision,
     VoiceTts,
@@ -174,6 +175,7 @@ impl CapabilityKind {
         match self {
             Self::Research => "research",
             Self::TextLlm => "text_llm",
+            Self::CoEditorPatch => "co_editor_patch",
             Self::ImageGen => "image_gen",
             Self::ImageVision => "image_vision",
             Self::VoiceTts => "voice_tts",
@@ -197,4 +199,6 @@ pub struct WordCue {
     pub word: String,
     pub start_ms: u32,
     pub end_ms: u32,
+    #[serde(default)]
+    pub emphasis: bool,
 }
