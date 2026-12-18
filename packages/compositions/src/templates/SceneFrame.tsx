@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
+import { MotionCanvas } from "../MotionCanvas.js";
 import { msToFrames, resolveCameraTransform } from "../motion.js";
 
 export interface SceneFrameProps {
@@ -11,8 +12,8 @@ export interface SceneFrameProps {
 }
 
 /**
- * Shared scene container handling camera motion, background artwork, editorial vignette,
- * and clean exit transitions (cut, crossfade, soft_wipe_left, soft_wipe_up).
+ * Shared scene container handling camera motion, background artwork, LLM-authored
+ * declarative vector motion_elements, editorial vignette, and clean exit transitions.
  */
 export const SceneFrame: React.FC<SceneFrameProps> = ({
   scene,
@@ -89,6 +90,13 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
           pointerEvents: "none",
         }}
       />
+
+      {/* LLM-authored declarative animated vector layer (scales cleanly to 9:16 and 16:9) */}
+      {scene.motion_elements && scene.motion_elements.length > 0 ? (
+        <AbsoluteFill style={{ transform: cameraTransform }}>
+          <MotionCanvas elements={scene.motion_elements} styleTokens={styleTokens} />
+        </AbsoluteFill>
+      ) : null}
 
       {children}
     </AbsoluteFill>

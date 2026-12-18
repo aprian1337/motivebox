@@ -4,10 +4,16 @@ export {
 } from "./MotiveboxComposition.js";
 export { CaptionOverlay, type CaptionOverlayProps } from "./CaptionOverlay.js";
 export {
+  MotionCanvas,
+  resolveMotionColor,
+  type MotionCanvasProps,
+} from "./MotionCanvas.js";
+export {
   CharacterExplain,
   HookTitleCard,
   IllustratedPan,
   KineticStatCallout,
+  MotionCanvasScene,
   OutroCta,
   SceneTemplateRenderer,
   SplitCompare,
