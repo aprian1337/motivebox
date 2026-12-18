@@ -49,7 +49,6 @@ pub struct AppConfig {
     pub r2_secret_access_key: Option<SecretString>,
     // Optional provider API keys from environment (Phase 0 local / Managed pool)
     pub openrouter_api_key: Option<SecretString>,
-    pub fal_api_key: Option<SecretString>,
     pub elevenlabs_api_key: Option<SecretString>,
     pub openai_compat_api_key: Option<SecretString>,
 }
@@ -121,7 +120,6 @@ impl AppConfig {
             r2_access_key_id: non_empty_env("R2_ACCESS_KEY_ID"),
             r2_secret_access_key: non_empty_env("R2_SECRET_ACCESS_KEY").map(SecretString::from),
             openrouter_api_key: non_empty_env("OPENROUTER_API_KEY").map(SecretString::from),
-            fal_api_key: non_empty_env("FAL_API_KEY").map(SecretString::from),
             elevenlabs_api_key: non_empty_env("ELEVENLABS_API_KEY").map(SecretString::from),
             openai_compat_api_key: non_empty_env(&openai_compat_key_env).map(SecretString::from),
         })
@@ -203,8 +201,18 @@ pub struct RoutingConfig {
     pub script_and_scene: ScriptRouting,
     #[serde(default = "default_co_editor_routing")]
     pub co_editor: ScriptRouting,
-    pub image: ImageRouting,
+    #[serde(default = "default_motion_routing")]
+    pub motion: MotionRouting,
     pub voice: VoiceRouting,
+}
+
+fn default_motion_routing() -> MotionRouting {
+    MotionRouting {
+        provider: "openrouter".to_string(),
+        model: "anthropic/claude-sonnet-5.5".to_string(),
+        fallback_provider: Some("openrouter".to_string()),
+        fallback_model: Some("openai/gpt-5.6-sol".to_string()),
+    }
 }
 
 fn default_co_editor_routing() -> ScriptRouting {
@@ -231,9 +239,11 @@ impl Default for RoutingConfig {
                 fallback_model: Some("openai/gpt-5.6-sol".to_string()),
             },
             co_editor: default_co_editor_routing(),
-            image: ImageRouting {
-                provider: "fal_flux".to_string(),
-                model: "fal-ai/flux-2/edit".to_string(),
+            motion: MotionRouting {
+                provider: "openrouter".to_string(),
+                model: "anthropic/claude-sonnet-5.5".to_string(),
+                fallback_provider: Some("openrouter".to_string()),
+                fallback_model: Some("openai/gpt-5.6-sol".to_string()),
             },
             voice: VoiceRouting {
                 provider: "openrouter_tts".to_string(),
@@ -264,9 +274,11 @@ pub struct ScriptRouting {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct ImageRouting {
+pub struct MotionRouting {
     pub provider: String,
     pub model: String,
+    pub fallback_provider: Option<String>,
+    pub fallback_model: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -304,7 +316,7 @@ mod tests {
         assert_eq!(cfg.routing.script_and_scene.provider, "openrouter");
         assert_eq!(cfg.routing.co_editor.provider, "openrouter");
         assert_eq!(cfg.routing.co_editor.model, "anthropic/claude-haiku-5.5");
-        assert_eq!(cfg.routing.image.provider, "fal_flux");
+        assert_eq!(cfg.routing.motion.provider, "openrouter");
         assert_eq!(cfg.routing.voice.provider, "openrouter_tts");
         assert_eq!(
             cfg.routing.voice.align_provider.as_deref(),

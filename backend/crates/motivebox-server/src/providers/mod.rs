@@ -1,5 +1,4 @@
 pub mod elevenlabs;
-pub mod fal_flux;
 pub mod openai_compat;
 pub mod openrouter;
 
@@ -15,7 +14,6 @@ use tracing::warn;
 
 use crate::config::AppConfig;
 use crate::providers::elevenlabs::ElevenLabsDirectAdapter;
-use crate::providers::fal_flux::FalFluxAdapter;
 use crate::providers::openai_compat::OpenAiCompatAdapter;
 use crate::providers::openrouter::{OpenRouterClient, OpenRouterExaSearchAdapter};
 
@@ -112,13 +110,6 @@ impl ProviderRegistry {
             reg.tts.insert(
                 "elevenlabs_direct".to_string(),
                 Arc::new(ElevenLabsDirectAdapter::new(key, config.mode)?),
-            );
-        }
-
-        if let Some(key) = config.fal_api_key.clone() {
-            reg.images.insert(
-                "fal_flux".to_string(),
-                Arc::new(FalFluxAdapter::new(key, config.mode)?),
             );
         }
 
