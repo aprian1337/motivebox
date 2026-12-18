@@ -46,6 +46,14 @@ Motivebox Studio is a **creative production workstation**, not a generic SaaS da
    - Execute `node .agents/skills/anti-ui-slop/scripts/count-finish.mjs --radius "4,8,12,16,20,9999" <changed-files>` and fix any failed count.
    - Render desktop and mobile viewports and run a fresh-context critique per `.agents/skills/anti-ui-slop/references/uizze-critique.md` (max 3 polish rounds).
 
+## Git & Versioning Discipline
+
+Keep commit history atomic, scoped, and cleanly revertible (`git revert <sha>`):
+
+- **One logical unit per commit & push:** Commit and push each feature, subsystem, refactor, or fix independently (e.g., `feat(compositions): add 6 flagship Remotion templates`, `feat(renderer): add isolated Remotion + FFmpeg worker`, `feat(studio): build Identity & Character Bible workspace`) instead of bundling multiple features into one mega-commit.
+- **Keep every commit self-contained and green:** Each commit must build, lint, and pass tests on its own (include updated generated contracts in the same commit that changes Rust schemas/APIs).
+- **Use Conventional Commits:** `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `docs(<scope>):`, `chore(<scope>):`, `test(<scope>):`.
+
 ## Verification Gate Before Committing
 
 Run all checks cleanly with zero warnings before committing or pushing:
