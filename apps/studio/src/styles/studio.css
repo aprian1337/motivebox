@@ -638,19 +638,54 @@ textarea:focus-visible {
 }
 
 @media (max-width: 900px) {
+  .mb-shell {
+    overflow-x: hidden;
+  }
   .mb-topbar {
     height: auto;
     flex-wrap: wrap;
+    gap: var(--mb-space-2);
     padding: var(--mb-space-2) var(--mb-space-3);
+  }
+  .mb-brand-group {
+    width: 100%;
+    min-width: 0;
+  }
+  .mb-project-select {
+    min-width: 0;
+    flex: 1;
+    max-width: none;
+  }
+  .mb-topbar-right {
+    width: 100%;
+    justify-content: space-between;
   }
   .mb-nav-tabs {
     order: 3;
     width: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .mb-nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .mb-nav-tab {
+    padding: 5px 10px;
+    font-size: 12px;
   }
   .mb-studio-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     height: auto;
+  }
+  .mb-pane,
+  .mb-stage,
+  .mb-scene-strip {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .mb-stage {
+    order: -1;
   }
   .mb-pane-left,
   .mb-pane-right {
@@ -658,10 +693,26 @@ textarea:focus-visible {
     border-top: 1px solid var(--mb-border-subtle);
   }
   .mb-stage-viewport {
-    min-height: 460px;
+    min-height: 360px;
+    padding: var(--mb-space-3);
+  }
+  .mb-player-frame {
+    max-width: 100%;
+    max-height: 440px;
+  }
+  .mb-timeline-track {
+    overflow-x: auto;
+    min-width: 0;
+    scrollbar-width: none;
+  }
+  .mb-timeline-track::-webkit-scrollbar {
+    display: none;
   }
   .mb-two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mb-workspace {
+    padding: var(--mb-space-4);
   }
 }
 

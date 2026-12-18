@@ -15,6 +15,9 @@ import {
   type ProjectResponse,
 } from "./lib/api.js";
 import { STARTER_SCENE_DOCUMENT } from "./lib/sampleProject.js";
+import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
+import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
+import { StoryVoiceWorkspace } from "./workspaces/StoryVoiceWorkspace.js";
 import { TimelineStudio } from "./workspaces/TimelineStudio.js";
 
 export type StudioTab = "timeline" | "story" | "identity" | "costs";
@@ -74,6 +77,8 @@ export const App: React.FC = () => {
     },
     { id: "costs", label: "Costs", icon: <Receipt size={15} strokeWidth={1.75} /> },
   ];
+
+  const liveProjectId = selectedProjectId === "local-starter" ? null : selectedProjectId;
 
   return (
     <div className="mb-shell">
@@ -150,12 +155,22 @@ export const App: React.FC = () => {
           activeVideoId={null}
           latestJobEvent={latestJobEvent}
         />
+      ) : activeTab === "story" ? (
+        <StoryVoiceWorkspace
+          serverOnline={Boolean(health)}
+          activeVideoId={null}
+          document={sceneDocument}
+          onJumpToTimeline={() => setActiveTab("timeline")}
+        />
+      ) : activeTab === "identity" ? (
+        <IdentityWorkspace
+          projectId={liveProjectId}
+          serverOnline={Boolean(health)}
+          document={sceneDocument}
+          onChangeDocument={setSceneDocument}
+        />
       ) : (
-        <main className="mb-workspace">
-          <div className="mb-empty">
-            <div>Select Timeline Studio while Story, Identity, and Costs workspaces load next.</div>
-          </div>
-        </main>
+        <CostsWorkspace serverOnline={Boolean(health)} />
       )}
     </div>
   );

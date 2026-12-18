@@ -75,6 +75,8 @@ function recomputeContiguousStarts(scenes: SceneSpec[]): [SceneSpec, ...SceneSpe
   return updated as [SceneSpec, ...SceneSpec[]];
 }
 
+const INITIAL_PREVIEW_FRAME = 18;
+
 export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   document,
   onChangeDocument,
@@ -87,7 +89,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   const [selectedSceneId, setSelectedSceneId] = useState<string>(document.scenes[0].scene_id);
   const [inspectorTab, setInspectorTab] = useState<"scene" | "captions" | "export">("scene");
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentFrame, setCurrentFrame] = useState(0);
+  const [currentFrame, setCurrentFrame] = useState(INITIAL_PREVIEW_FRAME);
   const [statusNotice, setStatusNotice] = useState<{
     tone: "info" | "ok" | "error";
     text: string;
@@ -141,7 +143,9 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
   const seekToScene = (scene: SceneSpec) => {
     setSelectedSceneId(scene.scene_id);
-    const targetFrame = Math.round((scene.start_ms / 1000) * document.canvas.fps);
+    // Land past spring entrance so clicking any scene strip immediately shows a fully composed frame.
+    const previewOffsetMs = Math.min(500, Math.floor(scene.duration_ms * 0.25));
+    const targetFrame = Math.round(((scene.start_ms + previewOffsetMs) / 1000) * document.canvas.fps);
     playerRef.current?.seekTo(targetFrame);
     setCurrentFrame(targetFrame);
   };
@@ -393,6 +397,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 assetUrls,
                 includeAudioPreview: true,
               }}
+              initialFrame={INITIAL_PREVIEW_FRAME}
               durationInFrames={durationInFrames}
               fps={document.canvas.fps}
               compositionWidth={document.canvas.width}
@@ -457,7 +462,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <button
                 type="button"
-                className="mb-btn mb-btn-primary"
+                className="mb-btn"
                 onClick={togglePlayback}
               >
                 {isPlaying ? (
@@ -467,7 +472,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   </>
                 ) : (
                   <>
-                    <Play size={15} strokeWidth={1.75} />
+                    <Play size={15} strokeWidth={1.75} style={{ color: "var(--mb-brand-primary-text)" }} />
                     <span>Play Preview</span>
                   </>
                 )}
@@ -477,7 +482,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 <strong style={{ color: "var(--mb-accent-ochre)" }}>
                   {formatTimecode(currentMs)}
                 </strong>{" "}
-                <span style={{ color: "var(--mb-ink-muted)" }}>
+                <span style={{ color: "var(--mb-ink-secondary)" }}>
                   / {formatTimecode(totalDurationMs)}
                 </span>
               </span>
