@@ -19,6 +19,8 @@ config/providers.secret.toml
 *.mp4
 *.mp3
 *.wav
+!assets/audio/**/*.mp3
+!assets/audio/**/*.wav
 
 # Python caches
 __pycache__/
