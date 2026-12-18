@@ -7,14 +7,16 @@ import {
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
-import type { SceneDocumentV1 } from "@motivebox/contracts";
+import type { SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 import {
   studioApi,
   type HealthResponse,
   type JobProgressEvent,
   type ProjectResponse,
 } from "./lib/api.js";
+import { DEFAULT_BGM_ASSET_URLS } from "./lib/audioCatalog.js";
 import { STARTER_SCENE_DOCUMENT } from "./lib/sampleProject.js";
+import { useDocumentHistory } from "./lib/useDocumentHistory.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
 import { StoryVoiceWorkspace } from "./workspaces/StoryVoiceWorkspace.js";
@@ -28,7 +30,10 @@ export const App: React.FC = () => {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>("local-starter");
-  const [sceneDocument, setSceneDocument] = useState<SceneDocumentV1>(STARTER_SCENE_DOCUMENT);
+  const history = useDocumentHistory(STARTER_SCENE_DOCUMENT);
+  const [identityBaselineStyle, setIdentityBaselineStyle] = useState<StyleTokens>(
+    STARTER_SCENE_DOCUMENT.style_tokens
+  );
   const [latestJobEvent, setLatestJobEvent] = useState<JobProgressEvent | null>(null);
 
   useEffect(() => {
@@ -66,6 +71,11 @@ export const App: React.FC = () => {
       unsubscribe?.();
     };
   }, []);
+
+  const handleIdentityDocumentChange = (next: SceneDocumentV1) => {
+    history.push(next);
+    setIdentityBaselineStyle(next.style_tokens);
+  };
 
   const navItems: Array<{ id: StudioTab; label: string; icon: React.ReactNode }> = [
     { id: "timeline", label: "Timeline Studio", icon: <Layers size={15} strokeWidth={1.75} /> },
@@ -170,9 +180,15 @@ export const App: React.FC = () => {
 
       {activeTab === "timeline" ? (
         <TimelineStudio
-          document={sceneDocument}
-          onChangeDocument={setSceneDocument}
-          assetUrls={{}}
+          document={history.document}
+          onChangeDocument={history.push}
+          canUndo={history.canUndo}
+          canRedo={history.canRedo}
+          onUndo={history.undo}
+          onRedo={history.redo}
+          identityBaselineStyle={identityBaselineStyle}
+          onPromoteStyleToIdentity={setIdentityBaselineStyle}
+          assetUrls={DEFAULT_BGM_ASSET_URLS}
           serverOnline={Boolean(health)}
           activeVideoId={null}
           latestJobEvent={latestJobEvent}
@@ -181,15 +197,15 @@ export const App: React.FC = () => {
         <StoryVoiceWorkspace
           serverOnline={Boolean(health)}
           activeVideoId={null}
-          document={sceneDocument}
+          document={history.document}
           onJumpToTimeline={() => setActiveTab("timeline")}
         />
       ) : activeTab === "identity" ? (
         <IdentityWorkspace
           projectId={liveProjectId}
           serverOnline={Boolean(health)}
-          document={sceneDocument}
-          onChangeDocument={setSceneDocument}
+          document={history.document}
+          onChangeDocument={handleIdentityDocumentChange}
         />
       ) : (
         <CostsWorkspace serverOnline={Boolean(health)} />

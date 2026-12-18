@@ -1,4 +1,4 @@
-import type { ApiComponents } from "@motivebox/contracts";
+import type { ApiComponents, SceneDocumentV1 } from "@motivebox/contracts";
 
 export type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
 export type ProjectResponse = ApiComponents["schemas"]["ProjectResponse"];
@@ -11,6 +11,26 @@ export type CostSummaryResponse = ApiComponents["schemas"]["CostSummaryResponse"
 export type VideoEstimateInput = ApiComponents["schemas"]["VideoEstimateInput"];
 export type VideoCreditEstimate = ApiComponents["schemas"]["VideoCreditEstimate"];
 export type JobStage = ApiComponents["schemas"]["JobStage"];
+export type JsonPatchOp = ApiComponents["schemas"]["JsonPatchOp"];
+export type DeferredMediaAction = ApiComponents["schemas"]["DeferredMediaAction"];
+export type IdentityLocks = ApiComponents["schemas"]["IdentityLocks"];
+
+export interface CoEditorProposeRequest {
+  instruction: string;
+  current_document: SceneDocumentV1;
+  selected_scene_id?: string | null;
+  narration_duration_ms?: number | null;
+  identity_locks?: IdentityLocks;
+}
+
+export interface CoEditorProposeResponse {
+  summary_id: string;
+  applied_patches: JsonPatchOp[];
+  proposed_document: SceneDocumentV1;
+  deferred_media_jobs: DeferredMediaAction[];
+  identity_warnings: string[];
+  estimated_credits: number;
+}
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
@@ -95,6 +115,12 @@ export const studioApi = {
     requestJson<VideoCreditEstimate>(`/api/v1/videos/${videoId}/estimate`, {
       method: "POST",
       body: JSON.stringify(input),
+    }),
+
+  proposeCoEditorEdit: (videoId: string, body: CoEditorProposeRequest) =>
+    requestJson<CoEditorProposeResponse>(`/api/v1/videos/${videoId}/co-editor/propose`, {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 
   enqueueStage: (
