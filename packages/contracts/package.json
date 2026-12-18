@@ -1,0 +1,31 @@
+{
+  "name": "@motivebox/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./scene-schema": "./generated/scene-document.v1.schema.json",
+    "./openapi": "./generated/openapi.yaml"
+  },
+  "scripts": {
+    "generate": "openapi-typescript generated/openapi.yaml -o src/api.d.ts && json2ts -i generated/scene-document.v1.schema.json -o src/scene-dsl.ts --bannerComment '/* Auto-generated from Rust SceneDocumentV1 via schemars. Do not edit manually. */'",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "pnpm run build && node --test test/contracts.test.mjs"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "^15.0.4",
+    "openapi-typescript": "^7.6.1",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,371 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SceneDocumentV1",
+  "type": "object",
+  "required": [
+    "audio",
+    "canvas",
+    "captions",
+    "identity_version_id",
+    "scenes",
+    "schema_version",
+    "style_tokens",
+    "video_id"
+  ],
+  "properties": {
+    "audio": {
+      "$ref": "#/definitions/AudioSpec"
+    },
+    "canvas": {
+      "$ref": "#/definitions/CanvasSpec"
+    },
+    "captions": {
+      "$ref": "#/definitions/CaptionTrack"
+    },
+    "identity_version_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SceneSpec"
+      },
+      "maxItems": 40,
+      "minItems": 1
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.0$"
+    },
+    "style_tokens": {
+      "$ref": "#/definitions/StyleTokens"
+    },
+    "video_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "AudioSpec": {
+      "type": "object",
+      "required": [
+        "bgm_duck_db",
+        "narration_asset_id",
+        "target_lufs"
+      ],
+      "properties": {
+        "bgm_asset_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "bgm_duck_db": {
+          "type": "integer",
+          "format": "int8"
+        },
+        "narration_asset_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "target_lufs": {
+          "type": "integer",
+          "format": "int8"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CameraMotion": {
+      "type": "string",
+      "enum": [
+        "static",
+        "slow_push_in",
+        "slow_pull_out",
+        "pan_left",
+        "pan_right"
+      ]
+    },
+    "CanvasSpec": {
+      "type": "object",
+      "required": [
+        "fps",
+        "height",
+        "width"
+      ],
+      "properties": {
+        "fps": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 60.0,
+          "minimum": 24.0
+        },
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1.0
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "CaptionStyle": {
+      "type": "string",
+      "enum": [
+        "word_highlight_pill",
+        "clean_subtitle_bar",
+        "kinetic_pop"
+      ]
+    },
+    "CaptionTrack": {
+      "type": "object",
+      "required": [
+        "safe_bottom_px",
+        "style",
+        "words"
+      ],
+      "properties": {
+        "safe_bottom_px": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "style": {
+          "$ref": "#/definitions/CaptionStyle"
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WordCue"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "CharacterLayer": {
+      "type": "object",
+      "required": [
+        "character_id",
+        "expression",
+        "position",
+        "sprite_asset_id"
+      ],
+      "properties": {
+        "character_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expression": {
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/definitions/CharacterPosition"
+        },
+        "sprite_asset_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CharacterPosition": {
+      "type": "string",
+      "enum": [
+        "bottom_center",
+        "bottom_left",
+        "bottom_right",
+        "center_stage"
+      ]
+    },
+    "SceneOverlay": {
+      "type": "object",
+      "properties": {
+        "badge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headline": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stat_value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SceneSpec": {
+      "type": "object",
+      "required": [
+        "camera_motion",
+        "duration_ms",
+        "narration_segment",
+        "scene_id",
+        "start_ms",
+        "template",
+        "transition_out",
+        "visual_prompt"
+      ],
+      "properties": {
+        "background_asset_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "camera_motion": {
+          "$ref": "#/definitions/CameraMotion"
+        },
+        "character_layer": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CharacterLayer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 500.0
+        },
+        "narration_segment": {
+          "type": "string"
+        },
+        "overlay": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SceneOverlay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scene_id": {
+          "type": "string"
+        },
+        "start_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "template": {
+          "$ref": "#/definitions/SceneTemplate"
+        },
+        "transition_out": {
+          "$ref": "#/definitions/TransitionKind"
+        },
+        "visual_prompt": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SceneTemplate": {
+      "type": "string",
+      "enum": [
+        "hook_title_card",
+        "character_explain",
+        "split_compare",
+        "kinetic_stat_callout",
+        "illustrated_pan",
+        "outro_cta"
+      ]
+    },
+    "StyleTokens": {
+      "type": "object",
+      "required": [
+        "brand_accent",
+        "font_body",
+        "font_display",
+        "highlight_accent",
+        "preset",
+        "surface_color",
+        "text_primary"
+      ],
+      "properties": {
+        "brand_accent": {
+          "type": "string"
+        },
+        "font_body": {
+          "type": "string"
+        },
+        "font_display": {
+          "type": "string"
+        },
+        "highlight_accent": {
+          "type": "string"
+        },
+        "preset": {
+          "$ref": "#/definitions/VisualStylePreset"
+        },
+        "surface_color": {
+          "type": "string"
+        },
+        "text_primary": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TransitionKind": {
+      "type": "string",
+      "enum": [
+        "cut",
+        "crossfade",
+        "soft_wipe_left",
+        "soft_wipe_up"
+      ]
+    },
+    "VisualStylePreset": {
+      "type": "string",
+      "enum": [
+        "editorial_2d",
+        "clean_motion_graphics",
+        "paper_cutout",
+        "cinematic_illustration"
+      ]
+    },
+    "WordCue": {
+      "type": "object",
+      "required": [
+        "end_ms",
+        "start_ms",
+        "word"
+      ],
+      "properties": {
+        "end_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "start_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "word": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

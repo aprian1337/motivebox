@@ -1,0 +1,558 @@
+use std::collections::HashSet;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::domain::WordCue;
+
+pub const SCENE_DOCUMENT_V1_SCHEMA_VERSION: &str = "1.0";
+pub const MIN_SCENE_DURATION_MS: u32 = 500;
+pub const MAX_SCENES_PER_DOCUMENT: usize = 40;
+pub const MAX_AUDIO_DURATION_DRIFT_MS: i64 = 250;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SceneDocumentV1 {
+    #[schemars(regex(pattern = r"^1\.0$"))]
+    pub schema_version: String,
+    pub video_id: Uuid,
+    pub identity_version_id: Uuid,
+    pub canvas: CanvasSpec,
+    pub style_tokens: StyleTokens,
+    pub audio: AudioSpec,
+    pub captions: CaptionTrack,
+    #[schemars(length(min = 1, max = 40))]
+    pub scenes: Vec<SceneSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CanvasSpec {
+    #[schemars(range(min = 1))]
+    pub width: u32,
+    #[schemars(range(min = 1))]
+    pub height: u32,
+    #[schemars(range(min = 24, max = 60))]
+    pub fps: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VisualStylePreset {
+    #[serde(rename = "editorial_2d")]
+    Editorial2d,
+    CleanMotionGraphics,
+    PaperCutout,
+    CinematicIllustration,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StyleTokens {
+    pub preset: VisualStylePreset,
+    pub surface_color: String,
+    pub brand_accent: String,
+    pub highlight_accent: String,
+    pub text_primary: String,
+    pub font_display: String,
+    pub font_body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AudioSpec {
+    pub narration_asset_id: Uuid,
+    pub bgm_asset_id: Option<Uuid>,
+    pub bgm_duck_db: i8,
+    pub target_lufs: i8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptionStyle {
+    WordHighlightPill,
+    CleanSubtitleBar,
+    KineticPop,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CaptionTrack {
+    pub style: CaptionStyle,
+    pub safe_bottom_px: u16,
+    pub words: Vec<WordCue>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SceneTemplate {
+    HookTitleCard,
+    CharacterExplain,
+    SplitCompare,
+    KineticStatCallout,
+    IllustratedPan,
+    OutroCta,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CharacterPosition {
+    BottomCenter,
+    BottomLeft,
+    BottomRight,
+    CenterStage,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CharacterLayer {
+    pub character_id: Uuid,
+    pub sprite_asset_id: Uuid,
+    pub expression: String,
+    pub position: CharacterPosition,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SceneOverlay {
+    pub headline: Option<String>,
+    pub stat_value: Option<String>,
+    pub badge: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CameraMotion {
+    Static,
+    SlowPushIn,
+    SlowPullOut,
+    PanLeft,
+    PanRight,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    Cut,
+    Crossfade,
+    SoftWipeLeft,
+    SoftWipeUp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SceneSpec {
+    pub scene_id: String,
+    pub template: SceneTemplate,
+    pub start_ms: u32,
+    #[schemars(range(min = 500))]
+    pub duration_ms: u32,
+    pub narration_segment: String,
+    pub visual_prompt: String,
+    pub background_asset_id: Option<Uuid>,
+    pub character_layer: Option<CharacterLayer>,
+    pub overlay: Option<SceneOverlay>,
+    pub camera_motion: CameraMotion,
+    pub transition_out: TransitionKind,
+}
+
+/// External context supplied by the caller/repository to validate ownership and audio alignment.
+#[derive(Debug, Clone)]
+pub struct SceneValidationContext {
+    pub narration_duration_ms: u32,
+    pub owned_asset_ids: HashSet<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum SceneValidationError {
+    #[error("unsupported schema_version '{0}'; expected '1.0'")]
+    InvalidSchemaVersion(String),
+
+    #[error("scene count {0} out of bounds (allowed: 1..=40)")]
+    InvalidSceneCount(usize),
+
+    #[error("duplicate scene_id '{0}'")]
+    DuplicateSceneId(String),
+
+    #[error(
+        "scene '{scene_id}' duration_ms {duration_ms} is below minimum {MIN_SCENE_DURATION_MS}ms"
+    )]
+    SceneTooShort { scene_id: String, duration_ms: u32 },
+
+    #[error(
+        "scene '{scene_id}' start_ms {start_ms} overlaps previous scene ending at {previous_end_ms}ms"
+    )]
+    SceneOverlap {
+        scene_id: String,
+        start_ms: u32,
+        previous_end_ms: u64,
+    },
+
+    #[error("caption word '{word}' has invalid range {start_ms}ms..{end_ms}ms")]
+    InvalidWordCue {
+        word: String,
+        start_ms: u32,
+        end_ms: u32,
+    },
+
+    #[error(
+        "total scene duration ({total_scene_ms}ms) drifts from narration ({narration_ms}ms) by {drift_ms}ms (max ±{MAX_AUDIO_DURATION_DRIFT_MS}ms)"
+    )]
+    AudioDurationDrift {
+        total_scene_ms: u64,
+        narration_ms: u32,
+        drift_ms: i64,
+    },
+
+    #[error(
+        "referenced asset {asset_id} in '{field}' does not exist or is not owned by this organization"
+    )]
+    UnownedOrMissingAsset { field: String, asset_id: Uuid },
+
+    #[error("invalid canvas dimensions {width}x{height} @ {fps}fps")]
+    InvalidCanvas { width: u32, height: u32, fps: u16 },
+}
+
+impl SceneDocumentV1 {
+    /// Collect all asset UUIDs referenced anywhere in this Scene Document.
+    pub fn referenced_assets(&self) -> Vec<(String, Uuid)> {
+        let mut refs = vec![(
+            "audio.narration_asset_id".to_string(),
+            self.audio.narration_asset_id,
+        )];
+        if let Some(bgm_id) = self.audio.bgm_asset_id {
+            refs.push(("audio.bgm_asset_id".to_string(), bgm_id));
+        }
+        for scene in &self.scenes {
+            if let Some(bg_id) = scene.background_asset_id {
+                refs.push((
+                    format!("scenes.{}.background_asset_id", scene.scene_id),
+                    bg_id,
+                ));
+            }
+            if let Some(ch) = &scene.character_layer {
+                refs.push((
+                    format!("scenes.{}.character_layer.sprite_asset_id", scene.scene_id),
+                    ch.sprite_asset_id,
+                ));
+            }
+        }
+        refs
+    }
+
+    /// Enforce all Phase 0 specification invariants before persistence or rendering.
+    pub fn validate(&self, ctx: &SceneValidationContext) -> Result<(), Vec<SceneValidationError>> {
+        let mut errors = Vec::new();
+
+        if self.schema_version != SCENE_DOCUMENT_V1_SCHEMA_VERSION {
+            errors.push(SceneValidationError::InvalidSchemaVersion(
+                self.schema_version.clone(),
+            ));
+        }
+
+        if self.canvas.width == 0
+            || self.canvas.height == 0
+            || !(24..=60).contains(&self.canvas.fps)
+        {
+            errors.push(SceneValidationError::InvalidCanvas {
+                width: self.canvas.width,
+                height: self.canvas.height,
+                fps: self.canvas.fps,
+            });
+        }
+
+        if self.scenes.is_empty() || self.scenes.len() > MAX_SCENES_PER_DOCUMENT {
+            errors.push(SceneValidationError::InvalidSceneCount(self.scenes.len()));
+        }
+
+        for word in &self.captions.words {
+            if word.end_ms < word.start_ms {
+                errors.push(SceneValidationError::InvalidWordCue {
+                    word: word.word.clone(),
+                    start_ms: word.start_ms,
+                    end_ms: word.end_ms,
+                });
+            }
+        }
+
+        let mut seen_ids = HashSet::with_capacity(self.scenes.len());
+        let mut total_scene_ms: u64 = 0;
+        let mut prev_end_ms: u64 = 0;
+
+        for scene in &self.scenes {
+            if !seen_ids.insert(scene.scene_id.as_str()) {
+                errors.push(SceneValidationError::DuplicateSceneId(
+                    scene.scene_id.clone(),
+                ));
+            }
+            if scene.duration_ms < MIN_SCENE_DURATION_MS {
+                errors.push(SceneValidationError::SceneTooShort {
+                    scene_id: scene.scene_id.clone(),
+                    duration_ms: scene.duration_ms,
+                });
+            }
+            if u64::from(scene.start_ms) < prev_end_ms {
+                errors.push(SceneValidationError::SceneOverlap {
+                    scene_id: scene.scene_id.clone(),
+                    start_ms: scene.start_ms,
+                    previous_end_ms: prev_end_ms,
+                });
+            }
+            prev_end_ms = u64::from(scene.start_ms) + u64::from(scene.duration_ms);
+            total_scene_ms += u64::from(scene.duration_ms);
+        }
+
+        let drift_ms = (total_scene_ms as i64) - i64::from(ctx.narration_duration_ms);
+        if drift_ms.abs() > MAX_AUDIO_DURATION_DRIFT_MS {
+            errors.push(SceneValidationError::AudioDurationDrift {
+                total_scene_ms,
+                narration_ms: ctx.narration_duration_ms,
+                drift_ms,
+            });
+        }
+
+        for (field, asset_id) in self.referenced_assets() {
+            if !ctx.owned_asset_ids.contains(&asset_id) {
+                errors.push(SceneValidationError::UnownedOrMissingAsset { field, asset_id });
+            }
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub fn json_schema() -> schemars::schema::RootSchema {
+        schemars::schema_for!(SceneDocumentV1)
+    }
+
+    /// Returns a JSON Schema normalized for OpenAI/OpenRouter `"strict": true` Structured Outputs:
+    /// every object lists all properties in `required`, sets `additionalProperties: false`, and strips
+    /// Rust integer/uuid `format` keywords that strict LLM schema validators reject.
+    pub fn llm_strict_json_schema() -> serde_json::Value {
+        let mut val = serde_json::to_value(Self::json_schema())
+            .expect("SceneDocumentV1 schema is always serializable");
+        normalize_for_llm_strict(&mut val);
+        val
+    }
+}
+
+fn normalize_for_llm_strict(node: &mut serde_json::Value) {
+    if let Some(obj) = node.as_object_mut() {
+        obj.remove("format");
+        if let Some(props) = obj.get("properties").and_then(|p| p.as_object()) {
+            let all_keys: Vec<serde_json::Value> = props
+                .keys()
+                .map(|k| serde_json::Value::String(k.clone()))
+                .collect();
+            obj.insert("required".to_string(), serde_json::Value::Array(all_keys));
+            obj.insert(
+                "additionalProperties".to_string(),
+                serde_json::Value::Bool(false),
+            );
+        }
+        for v in obj.values_mut() {
+            normalize_for_llm_strict(v);
+        }
+    } else if let Some(arr) = node.as_array_mut() {
+        for item in arr.iter_mut() {
+            normalize_for_llm_strict(item);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_doc_and_ctx() -> (SceneDocumentV1, SceneValidationContext) {
+        let narration_id = Uuid::now_v7();
+        let bgm_id = Uuid::now_v7();
+        let bg_id = Uuid::now_v7();
+        let sprite_id = Uuid::now_v7();
+
+        let doc = SceneDocumentV1 {
+            schema_version: "1.0".to_string(),
+            video_id: Uuid::now_v7(),
+            identity_version_id: Uuid::now_v7(),
+            canvas: CanvasSpec {
+                width: 1080,
+                height: 1920,
+                fps: 30,
+            },
+            style_tokens: StyleTokens {
+                preset: VisualStylePreset::Editorial2d,
+                surface_color: "#0F1012".to_string(),
+                brand_accent: "#EE724C".to_string(),
+                highlight_accent: "#E8AE3E".to_string(),
+                text_primary: "#F4F1EC".to_string(),
+                font_display: "Plus Jakarta Sans".to_string(),
+                font_body: "Inter".to_string(),
+            },
+            audio: AudioSpec {
+                narration_asset_id: narration_id,
+                bgm_asset_id: Some(bgm_id),
+                bgm_duck_db: -22,
+                target_lufs: -14,
+            },
+            captions: CaptionTrack {
+                style: CaptionStyle::WordHighlightPill,
+                safe_bottom_px: 320,
+                words: vec![WordCue {
+                    word: "Kenapa".to_string(),
+                    start_ms: 110,
+                    end_ms: 460,
+                }],
+            },
+            scenes: vec![
+                SceneSpec {
+                    scene_id: "sc_01".to_string(),
+                    template: SceneTemplate::HookTitleCard,
+                    start_ms: 0,
+                    duration_ms: 3000,
+                    narration_segment: "Kenapa otot pegal?".to_string(),
+                    visual_prompt: "Warm editorial gym interior".to_string(),
+                    background_asset_id: Some(bg_id),
+                    character_layer: Some(CharacterLayer {
+                        character_id: Uuid::now_v7(),
+                        sprite_asset_id: sprite_id,
+                        expression: "curious".to_string(),
+                        position: CharacterPosition::BottomCenter,
+                    }),
+                    overlay: Some(SceneOverlay {
+                        headline: Some("Kenapa Otot Pegal?".to_string()),
+                        stat_value: None,
+                        badge: Some("DOMS".to_string()),
+                    }),
+                    camera_motion: CameraMotion::SlowPushIn,
+                    transition_out: TransitionKind::SoftWipeLeft,
+                },
+                SceneSpec {
+                    scene_id: "sc_02".to_string(),
+                    template: SceneTemplate::OutroCta,
+                    start_ms: 3000,
+                    duration_ms: 2100,
+                    narration_segment: "Simak penjelasannya.".to_string(),
+                    visual_prompt: "Clean studio outro".to_string(),
+                    background_asset_id: Some(bg_id),
+                    character_layer: None,
+                    overlay: None,
+                    camera_motion: CameraMotion::Static,
+                    transition_out: TransitionKind::Crossfade,
+                },
+            ],
+        };
+
+        let ctx = SceneValidationContext {
+            narration_duration_ms: 5000, // 5100ms total -> +100ms drift (within ±250ms)
+            owned_asset_ids: HashSet::from([narration_id, bgm_id, bg_id, sprite_id]),
+        };
+
+        (doc, ctx)
+    }
+
+    #[test]
+    fn accepts_valid_scene_document_within_audio_drift_tolerance() {
+        let (doc, ctx) = sample_doc_and_ctx();
+        assert_eq!(doc.validate(&ctx), Ok(()));
+    }
+
+    #[test]
+    fn rejects_audio_drift_exceeding_250ms() {
+        let (doc, mut ctx) = sample_doc_and_ctx();
+        ctx.narration_duration_ms = 4800; // 5100 - 4800 = +300ms drift
+        let errs = doc.validate(&ctx).unwrap_err();
+        assert!(errs.iter().any(|e| matches!(
+            e,
+            SceneValidationError::AudioDurationDrift { drift_ms: 300, .. }
+        )));
+    }
+
+    #[test]
+    fn rejects_unowned_asset_reference() {
+        let (doc, mut ctx) = sample_doc_and_ctx();
+        let bg_id = doc.scenes[0].background_asset_id.unwrap();
+        ctx.owned_asset_ids.remove(&bg_id);
+        let errs = doc.validate(&ctx).unwrap_err();
+        assert!(errs.iter().any(|e| matches!(
+            e,
+            SceneValidationError::UnownedOrMissingAsset { asset_id, .. } if *asset_id == bg_id
+        )));
+    }
+
+    #[test]
+    fn rejects_duplicate_scene_ids_short_scenes_and_bad_schema_version() {
+        let (mut doc, ctx) = sample_doc_and_ctx();
+        doc.schema_version = "2.0".to_string();
+        doc.scenes[1].scene_id = "sc_01".to_string();
+        doc.scenes[1].duration_ms = 300;
+        let errs = doc.validate(&ctx).unwrap_err();
+        assert!(
+            errs.iter()
+                .any(|e| matches!(e, SceneValidationError::InvalidSchemaVersion(_)))
+        );
+        assert!(
+            errs.iter()
+                .any(|e| matches!(e, SceneValidationError::DuplicateSceneId(id) if id == "sc_01"))
+        );
+        assert!(errs.iter().any(|e| matches!(
+            e,
+            SceneValidationError::SceneTooShort {
+                duration_ms: 300,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn exports_json_schema_with_scene_document_title_and_strict_llm_variant() {
+        let schema = SceneDocumentV1::json_schema();
+        let json = serde_json::to_value(&schema).expect("valid schema json");
+        assert_eq!(json["title"], "SceneDocumentV1");
+        assert_eq!(json["additionalProperties"], false);
+
+        let strict = SceneDocumentV1::llm_strict_json_schema();
+        assert_eq!(strict["additionalProperties"], false);
+        assert!(
+            strict["definitions"]["AudioSpec"]["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == "bgm_asset_id")
+        );
+        assert!(
+            strict["definitions"]["CanvasSpec"]["properties"]["fps"]
+                .get("format")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn rejects_overlapping_scenes_and_inverted_word_cues() {
+        let (mut doc, ctx) = sample_doc_and_ctx();
+        doc.scenes[1].start_ms = 2500; // sc_01 ends at 3000ms
+        doc.captions.words.push(WordCue {
+            word: "terbalik".to_string(),
+            start_ms: 900,
+            end_ms: 700,
+        });
+        let errs = doc.validate(&ctx).unwrap_err();
+        assert!(errs.iter().any(|e| matches!(
+            e,
+            SceneValidationError::SceneOverlap {
+                start_ms: 2500,
+                previous_end_ms: 3000,
+                ..
+            }
+        )));
+        assert!(errs.iter().any(|e| matches!(
+            e,
+            SceneValidationError::InvalidWordCue { word, .. } if word == "terbalik"
+        )));
+    }
+}

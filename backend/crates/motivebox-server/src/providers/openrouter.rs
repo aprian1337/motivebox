@@ -1,0 +1,639 @@
+use std::str::FromStr;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use motivebox_core::domain::WordCue;
+use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::providers::{
+    CitedSource, SearchProvider, SearchRequest, SearchResponse, StructuredLlmRequest,
+    StructuredLlmResponse, SttAlignProvider, SttAlignRequest, SttAlignResponse, TextLlmProvider,
+    TtsRequest, TtsResponse, VoiceTtsProvider,
+};
+use reqwest::Client;
+use reqwest::multipart::{Form, Part};
+use rust_decimal::Decimal;
+use secrecy::{ExposeSecret, SecretString};
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::config::DeploymentMode;
+use crate::providers::{apply_pronunciation_rules, map_provider_http_error, parse_llm_json};
+use crate::security::build_http_client;
+
+const DEFAULT_OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
+
+#[derive(Clone)]
+pub struct OpenRouterClient {
+    http: Client,
+    base_url: String,
+    api_key: SecretString,
+}
+
+impl OpenRouterClient {
+    pub fn new(api_key: SecretString, mode: DeploymentMode) -> Result<Self> {
+        Self::with_base_url(DEFAULT_OPENROUTER_BASE_URL, api_key, mode)
+    }
+
+    pub fn with_base_url(
+        base_url: impl Into<String>,
+        api_key: SecretString,
+        mode: DeploymentMode,
+    ) -> Result<Self> {
+        Ok(Self {
+            http: build_http_client(mode, Duration::from_secs(120))?,
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+            api_key,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ChatCompletionResponse {
+    #[serde(default)]
+    model: Option<String>,
+    choices: Vec<ChatChoice>,
+    #[serde(default)]
+    usage: Option<ChatUsage>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChatChoice {
+    message: ChatMessage,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChatMessage {
+    #[serde(default)]
+    content: Option<String>,
+    #[serde(default)]
+    annotations: Vec<UrlAnnotation>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UrlAnnotation {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    url_citation: Option<UrlCitation>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UrlCitation {
+    url: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    content: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct ChatUsage {
+    #[serde(default)]
+    prompt_tokens: u64,
+    #[serde(default)]
+    completion_tokens: u64,
+    #[serde(default)]
+    prompt_tokens_details: Option<PromptTokensDetails>,
+    #[serde(default)]
+    cost: Option<Decimal>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct PromptTokensDetails {
+    #[serde(default)]
+    cached_tokens: u64,
+}
+
+#[async_trait]
+impl TextLlmProvider for OpenRouterClient {
+    fn provider_id(&self) -> &'static str {
+        "openrouter"
+    }
+
+    async fn complete_structured(
+        &self,
+        req: StructuredLlmRequest,
+    ) -> Result<StructuredLlmResponse> {
+        let url = format!("{}/chat/completions", self.base_url);
+        let user_content = if req.images.is_empty() {
+            json!(req.user_prompt)
+        } else {
+            let mut parts = vec![json!({ "type": "text", "text": req.user_prompt })];
+            for img_url in &req.images {
+                parts.push(json!({ "type": "image_url", "image_url": { "url": img_url } }));
+            }
+            json!(parts)
+        };
+
+        let mut body = json!({
+            "model": req.model,
+            "messages": [
+                { "role": "system", "content": req.system_prompt },
+                { "role": "user", "content": user_content }
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": req.json_schema_name,
+                    "strict": true,
+                    "schema": req.json_schema
+                }
+            }
+        });
+        if let Some(temp) = req.temperature {
+            body["temperature"] = json!(temp);
+        }
+
+        let resp = self
+            .http
+            .post(&url)
+            .bearer_auth(self.api_key.expose_secret())
+            .header("HTTP-Referer", "https://motivebox.app")
+            .header("X-Title", "Motivebox Studio")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string()))?;
+
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string()))?;
+        if !status.is_success() {
+            return Err(map_provider_http_error("openrouter", status, &text));
+        }
+
+        let parsed: ChatCompletionResponse = serde_json::from_str(&text).map_err(|err| {
+            MotiveboxError::provider_permanent("openrouter", format!("invalid JSON: {err}"))
+        })?;
+        let content = parsed
+            .choices
+            .first()
+            .and_then(|c| c.message.content.as_deref())
+            .ok_or_else(|| {
+                MotiveboxError::provider_permanent("openrouter", "empty choices in LLM response")
+            })?;
+
+        let json_output = parse_llm_json("openrouter", content)?;
+
+        let usage = parsed.usage.unwrap_or_default();
+        let cached_tokens = usage
+            .prompt_tokens_details
+            .map(|d| d.cached_tokens)
+            .unwrap_or(0);
+        let reported_usd_cost = usage.cost.unwrap_or(Decimal::ZERO);
+
+        Ok(StructuredLlmResponse {
+            provider: "openrouter".to_string(),
+            model: parsed.model.unwrap_or(req.model),
+            json_output,
+            input_tokens: usage.prompt_tokens,
+            cached_tokens,
+            output_tokens: usage.completion_tokens,
+            reported_usd_cost,
+        })
+    }
+}
+
+/// Web search powered by OpenRouter's Exa web plugin (`plugins: [{ id: "web" }]`).
+#[derive(Clone)]
+pub struct OpenRouterExaSearchAdapter {
+    client: OpenRouterClient,
+    synthesis_model: String,
+}
+
+impl OpenRouterExaSearchAdapter {
+    pub fn new(client: OpenRouterClient, synthesis_model: impl Into<String>) -> Self {
+        Self {
+            client,
+            synthesis_model: synthesis_model.into(),
+        }
+    }
+}
+
+#[async_trait]
+impl SearchProvider for OpenRouterExaSearchAdapter {
+    fn provider_id(&self) -> &'static str {
+        "openrouter_exa"
+    }
+
+    async fn search(&self, req: SearchRequest) -> Result<SearchResponse> {
+        let url = format!("{}/chat/completions", self.client.base_url);
+        let body = json!({
+            "model": self.synthesis_model,
+            "plugins": [{
+                "id": "web",
+                "max_results": req.max_results.clamp(1, 10)
+            }],
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Return a concise, factual research summary with citations."
+                },
+                {
+                    "role": "user",
+                    "content": format!("Language: {}. Research topic: {}", req.language, req.query)
+                }
+            ]
+        });
+
+        let resp = self
+            .client
+            .http
+            .post(&url)
+            .bearer_auth(self.client.api_key.expose_secret())
+            .header("HTTP-Referer", "https://motivebox.app")
+            .header("X-Title", "Motivebox Studio")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter_exa", err.to_string()))?;
+
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter_exa", err.to_string()))?;
+        if !status.is_success() {
+            return Err(map_provider_http_error("openrouter_exa", status, &text));
+        }
+
+        let parsed: ChatCompletionResponse = serde_json::from_str(&text).map_err(|err| {
+            MotiveboxError::provider_permanent("openrouter_exa", format!("invalid JSON: {err}"))
+        })?;
+
+        let summary = parsed
+            .choices
+            .first()
+            .and_then(|c| c.message.content.clone())
+            .unwrap_or_default();
+
+        let sources = parsed
+            .choices
+            .first()
+            .map(|c| {
+                c.message
+                    .annotations
+                    .iter()
+                    .filter(|a| a.kind == "url_citation")
+                    .filter_map(|a| a.url_citation.as_ref())
+                    .map(|cit| CitedSource {
+                        domain: extract_domain(&cit.url),
+                        url: cit.url.clone(),
+                        title: cit.title.clone().unwrap_or_else(|| cit.url.clone()),
+                        snippet: cit.content.clone().unwrap_or_default(),
+                        published_at: None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let usd_cost = parsed.usage.and_then(|u| u.cost).unwrap_or(Decimal::ZERO);
+
+        Ok(SearchResponse {
+            provider: "openrouter_exa".to_string(),
+            model: parsed.model.unwrap_or_else(|| self.synthesis_model.clone()),
+            summary,
+            sources,
+            usd_cost,
+        })
+    }
+}
+
+/// OpenRouter TTS adapter (`POST /api/v1/audio/speech`), supporting ElevenLabs v4/v3/Turbo
+/// and Gemini TTS models on one pay-as-you-go balance (launched Oct 2026).
+#[async_trait]
+impl VoiceTtsProvider for OpenRouterClient {
+    fn provider_id(&self) -> &'static str {
+        "openrouter_tts"
+    }
+
+    async fn synthesize(&self, req: TtsRequest) -> Result<TtsResponse> {
+        let url = format!("{}/audio/speech", self.base_url);
+        let prepared_text = apply_pronunciation_rules(&req.text, &req.pronunciation_rules);
+        let mut body = json!({
+            "model": req.voice.model_id,
+            "voice": req.voice.voice_id,
+            "input": prepared_text,
+            "response_format": "mp3"
+        });
+        if let Some(speed) = req.speed {
+            body["speed"] = json!(speed);
+        }
+
+        let resp = self
+            .http
+            .post(&url)
+            .bearer_auth(self.api_key.expose_secret())
+            .header("HTTP-Referer", "https://motivebox.app")
+            .header("X-Title", "Motivebox Studio")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter_tts", err.to_string()))?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            let err_body = resp.text().await.unwrap_or_default();
+            return Err(map_provider_http_error("openrouter_tts", status, &err_body));
+        }
+
+        let mime_type = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("audio/mpeg")
+            .to_string();
+        let usd_cost = resp
+            .headers()
+            .get("x-openrouter-cost")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| Decimal::from_str(s).ok())
+            .unwrap_or(Decimal::ZERO);
+
+        let audio_bytes = resp
+            .bytes()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter_tts", err.to_string()))?
+            .to_vec();
+
+        let char_count = prepared_text.chars().count() as u64;
+        Ok(TtsResponse {
+            provider: "openrouter_tts".to_string(),
+            model: req.voice.model_id,
+            audio_bytes,
+            mime_type,
+            duration_ms: None,
+            // OpenRouter audio/speech returns raw audio; pair with OpenRouter Scribe STT for WordCues.
+            word_timestamps: None,
+            char_count,
+            usd_cost,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SttTranscriptionResponse {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    duration: Option<f64>,
+    #[serde(default)]
+    words: Vec<SttWord>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SttWord {
+    word: String,
+    start: f64,
+    end: f64,
+}
+
+/// OpenRouter STT alignment adapter (`POST /api/v1/audio/transcriptions`, e.g., `elevenlabs/scribe-v2`).
+#[async_trait]
+impl SttAlignProvider for OpenRouterClient {
+    fn provider_id(&self) -> &'static str {
+        "openrouter_stt"
+    }
+
+    async fn transcribe_and_align(&self, req: SttAlignRequest) -> Result<SttAlignResponse> {
+        let url = format!("{}/audio/transcriptions", self.base_url);
+        let file_part = Part::bytes(req.audio_bytes)
+            .file_name("narration.mp3")
+            .mime_str(&req.mime_type)
+            .map_err(|err| MotiveboxError::Validation(format!("invalid audio mime type: {err}")))?;
+
+        let form = Form::new()
+            .part("file", file_part)
+            .text("model", req.model.clone())
+            .text("language", req.language)
+            .text("response_format", "verbose_json")
+            .text("timestamp_granularities[]", "word");
+
+        let resp = self
+            .http
+            .post(&url)
+            .bearer_auth(self.api_key.expose_secret())
+            .header("HTTP-Referer", "https://motivebox.app")
+            .header("X-Title", "Motivebox Studio")
+            .multipart(form)
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter_stt", err.to_string()))?;
+
+        let status = resp.status();
+        let usd_cost = resp
+            .headers()
+            .get("x-openrouter-cost")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| Decimal::from_str(s).ok())
+            .unwrap_or(Decimal::ZERO);
+        let body = resp
+            .text()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter_stt", err.to_string()))?;
+
+        if !status.is_success() {
+            return Err(map_provider_http_error("openrouter_stt", status, &body));
+        }
+
+        let parsed: SttTranscriptionResponse = serde_json::from_str(&body).map_err(|err| {
+            MotiveboxError::provider_permanent("openrouter_stt", format!("invalid JSON: {err}"))
+        })?;
+
+        let word_timestamps: Vec<WordCue> = parsed
+            .words
+            .into_iter()
+            .map(|w| WordCue {
+                word: w.word,
+                start_ms: (w.start.max(0.0) * 1000.0).round() as u32,
+                end_ms: (w.end.max(0.0) * 1000.0).round() as u32,
+            })
+            .collect();
+
+        let duration_ms = parsed
+            .duration
+            .map(|d| (d.max(0.0) * 1000.0).round() as u32)
+            .or_else(|| word_timestamps.last().map(|w| w.end_ms))
+            .unwrap_or(0);
+
+        Ok(SttAlignResponse {
+            provider: "openrouter_stt".to_string(),
+            model: req.model,
+            transcript: parsed.text,
+            duration_ms,
+            word_timestamps,
+            usd_cost,
+        })
+    }
+}
+
+fn extract_domain(raw_url: &str) -> String {
+    url::Url::parse(raw_url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use motivebox_core::domain::ProviderVoiceRef;
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn openrouter_structured_llm_parses_tokens_and_cost() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .and(header("authorization", "Bearer or-test-key"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "model": "anthropic/claude-sonnet-5.5",
+                "choices": [{
+                    "message": {
+                        "content": "{\"title\":\"DOMS Explained\",\"hooks\":[\"Hook A\"]}"
+                    }
+                }],
+                "usage": {
+                    "prompt_tokens": 1200,
+                    "completion_tokens": 250,
+                    "prompt_tokens_details": { "cached_tokens": 400 },
+                    "cost": 0.0085
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let client = OpenRouterClient::with_base_url(
+            server.uri(),
+            SecretString::from("or-test-key"),
+            DeploymentMode::Local,
+        )
+        .expect("client");
+        let res = client
+            .complete_structured(StructuredLlmRequest {
+                model: "anthropic/claude-sonnet-5.5".to_string(),
+                system_prompt: "You are a storyteller.".to_string(),
+                user_prompt: "Write a script.".to_string(),
+                json_schema_name: "ScriptDraft".to_string(),
+                json_schema: json!({"type": "object"}),
+                temperature: Some(0.5),
+                images: vec![],
+            })
+            .await
+            .expect("structured completion");
+
+        assert_eq!(res.input_tokens, 1200);
+        assert_eq!(res.cached_tokens, 400);
+        assert_eq!(res.output_tokens, 250);
+        assert_eq!(res.reported_usd_cost, Decimal::from_str("0.0085").unwrap());
+        assert_eq!(res.json_output["title"], "DOMS Explained");
+    }
+
+    #[tokio::test]
+    async fn openrouter_429_is_classified_as_retryable_for_fallback_routing() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .respond_with(ResponseTemplate::new(429).set_body_string("rate limit exceeded"))
+            .mount(&server)
+            .await;
+
+        let client = OpenRouterClient::with_base_url(
+            server.uri(),
+            SecretString::from("or-test-key"),
+            DeploymentMode::Local,
+        )
+        .expect("client");
+        let err = client
+            .complete_structured(StructuredLlmRequest {
+                model: "anthropic/claude-sonnet-5.5".to_string(),
+                system_prompt: "sys".to_string(),
+                user_prompt: "user".to_string(),
+                json_schema_name: "Test".to_string(),
+                json_schema: json!({"type": "object"}),
+                temperature: None,
+                images: vec![],
+            })
+            .await
+            .unwrap_err();
+        assert!(err.is_retryable());
+    }
+
+    #[tokio::test]
+    async fn openrouter_tts_and_stt_alignment_chain_works() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("POST"))
+            .and(path("/audio/speech"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "audio/mpeg")
+                    .insert_header("x-openrouter-cost", "0.076000")
+                    .set_body_bytes(b"FAKE_MP3_BYTES".to_vec()),
+            )
+            .mount(&server)
+            .await;
+
+        Mock::given(method("POST"))
+            .and(path("/audio/transcriptions"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("x-openrouter-cost", "0.003700")
+                    .set_body_json(json!({
+                        "text": "Kenapa otot pegal?",
+                        "duration": 1.45,
+                        "words": [
+                            { "word": "Kenapa", "start": 0.10, "end": 0.45 },
+                            { "word": "otot", "start": 0.50, "end": 0.85 },
+                            { "word": "pegal?", "start": 0.90, "end": 1.40 }
+                        ]
+                    })),
+            )
+            .mount(&server)
+            .await;
+
+        let client = OpenRouterClient::with_base_url(
+            server.uri(),
+            SecretString::from("or-test-key"),
+            DeploymentMode::Local,
+        )
+        .expect("client");
+        let tts = client
+            .synthesize(TtsRequest {
+                voice: ProviderVoiceRef {
+                    provider: "openrouter_tts".to_string(),
+                    model_id: "elevenlabs/eleven-v4".to_string(),
+                    voice_id: "default".to_string(),
+                },
+                text: "Kenapa otot pegal?".to_string(),
+                language: "id".to_string(),
+                speed: None,
+                pronunciation_rules: vec![],
+            })
+            .await
+            .expect("tts");
+
+        assert_eq!(tts.audio_bytes, b"FAKE_MP3_BYTES");
+        assert!(tts.word_timestamps.is_none());
+        assert_eq!(tts.usd_cost, Decimal::from_str("0.076000").unwrap());
+
+        let aligned = client
+            .transcribe_and_align(SttAlignRequest {
+                model: "elevenlabs/scribe-v2".to_string(),
+                audio_bytes: tts.audio_bytes,
+                mime_type: tts.mime_type,
+                language: "id".to_string(),
+            })
+            .await
+            .expect("stt alignment");
+
+        assert_eq!(aligned.duration_ms, 1450);
+        assert_eq!(aligned.word_timestamps.len(), 3);
+        assert_eq!(aligned.word_timestamps[0].word, "Kenapa");
+        assert_eq!(aligned.word_timestamps[2].end_ms, 1400);
+    }
+}
