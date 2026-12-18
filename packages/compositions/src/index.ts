@@ -14,9 +14,12 @@ export {
   type TemplateSceneProps,
 } from "./templates/index.js";
 export {
+  bgmDuckDbToPreviewVolume,
   calculateDurationInFrames,
+  calculateWcagContrast,
   formatAnimatedStat,
   getReadableInk,
+  isCaptionsHiddenAtMs,
   msToFrames,
   msToStartFrame,
   parseStatValue,

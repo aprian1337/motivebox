@@ -162,12 +162,7 @@ export function splitComparisonPair(scene: SceneSpec): { left: string; right: st
   };
 }
 
-/**
- * Selects high-contrast ink ("#07121C" dark ink or "#FFFFFF" white) for any hex fill
- * using WCAG 2.1 sRGB relative luminance. Keeps bright accents like Motive Cerulean
- * (#3DA9F4) at AAA contrast (7.35:1) while preserving white text on deep fills (#0B6BB0).
- */
-export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
+function hexToRelativeLuminance(hex: string): number | null {
   const cleaned = hex.trim().replace(/^#/, "");
   const normalized =
     cleaned.length === 3
@@ -178,7 +173,7 @@ export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
       : cleaned;
 
   if (!/^[0-9a-fA-F]{6}$/.test(normalized)) {
-    return "#FFFFFF";
+    return null;
   }
 
   const r = Number.parseInt(normalized.slice(0, 2), 16) / 255;
@@ -188,6 +183,53 @@ export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
   const linearize = (channel: number): number =>
     channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 
-  const relLuminance = 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+  return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+}
+
+/**
+ * Computes WCAG 2.1 contrast ratio (1.0 .. 21.0) between two hex colors.
+ */
+export function calculateWcagContrast(fgHex: string, bgHex: string): number {
+  const l1 = hexToRelativeLuminance(fgHex);
+  const l2 = hexToRelativeLuminance(bgHex);
+  if (l1 === null || l2 === null) {
+    return 1;
+  }
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Selects high-contrast ink ("#07121C" dark ink or "#FFFFFF" white) for any hex fill
+ * using WCAG 2.1 sRGB relative luminance. Keeps bright accents like Motive Cerulean
+ * (#3DA9F4) at AAA contrast (7.35:1) while preserving white text on deep fills (#0B6BB0).
+ */
+export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
+  const relLuminance = hexToRelativeLuminance(hex);
+  if (relLuminance === null) {
+    return "#FFFFFF";
+  }
   return relLuminance > 0.3 ? "#07121C" : "#FFFFFF";
+}
+
+/**
+ * Returns true if the scene active at `currentMs` explicitly sets `hide_captions: true`.
+ */
+export function isCaptionsHiddenAtMs(scenes: readonly SceneSpec[], currentMs: number): boolean {
+  for (const scene of scenes) {
+    if (currentMs >= scene.start_ms && currentMs < scene.start_ms + scene.duration_ms) {
+      return Boolean(scene.hide_captions);
+    }
+  }
+  return false;
+}
+
+/**
+ * Converts a BGM sidechain ducking target in dB (e.g. -22 dB) into a safe linear preview volume
+ * for `@remotion/player` live BGM auditioning.
+ */
+export function bgmDuckDbToPreviewVolume(bgmDuckDb: number): number {
+  const linear = 10 ** (bgmDuckDb / 20);
+  return Math.min(0.6, Math.max(0.03, Number(linear.toFixed(4))));
 }

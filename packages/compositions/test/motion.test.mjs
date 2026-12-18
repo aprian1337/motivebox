@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  bgmDuckDbToPreviewVolume,
   calculateDurationInFrames,
+  calculateWcagContrast,
   formatAnimatedStat,
   getReadableInk,
+  isCaptionsHiddenAtMs,
   parseStatValue,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
@@ -124,4 +127,40 @@ test("getReadableInk enforces WCAG AA/AAA ink contrast on dark and light Motive 
   assert.equal(getReadableInk("#0C0E12"), "#FFFFFF");
   assert.equal(getReadableInk("#EEF2F6"), "#07121C");
   assert.equal(getReadableInk("invalid"), "#FFFFFF");
+});
+
+test("calculateWcagContrast, isCaptionsHiddenAtMs, and bgmDuckDbToPreviewVolume work deterministically", () => {
+  assert.ok(calculateWcagContrast("#EEF2F6", "#0C0E12") > 15);
+  assert.ok(calculateWcagContrast("#07121C", "#3DA9F4") > 7.0);
+
+  const scenes = [
+    {
+      scene_id: "sc_01",
+      template: "hook_title_card",
+      start_ms: 0,
+      duration_ms: 2000,
+      narration_segment: "Hook",
+      visual_prompt: "Bg",
+      camera_motion: "static",
+      transition_out: "cut",
+      hide_captions: true,
+    },
+    {
+      scene_id: "sc_02",
+      template: "character_explain",
+      start_ms: 2000,
+      duration_ms: 2000,
+      narration_segment: "Body",
+      visual_prompt: "Bg",
+      camera_motion: "static",
+      transition_out: "cut",
+      hide_captions: false,
+    },
+  ];
+  assert.equal(isCaptionsHiddenAtMs(scenes, 500), true);
+  assert.equal(isCaptionsHiddenAtMs(scenes, 2500), false);
+
+  const vol = bgmDuckDbToPreviewVolume(-22);
+  assert.ok(vol > 0.05 && vol < 0.1);
+  assert.equal(bgmDuckDbToPreviewVolume(-60), 0.03);
 });
