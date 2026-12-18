@@ -24,6 +24,7 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 | Refactoring or reducing coupling | `improve-codebase-architecture` |
 | Pre-commit / pre-PR review | `code-review` (two-axis: Standards vs `docs/ARCHITECTURE.md` + Spec vs `docs/PHASE_0_SPEC.md`) |
 | Building or refining Motivebox Studio / Admin UI | `anti-ui-slop`, `ui-design`, `ui-ux-pro-max`, `uizze-ui` (always anchored to `DESIGN.md`) |
+| Authoring Remotion compositions, captions, AI motion edits, or renderer | `remotion-best-practices`, `remotion-markup`, `remotion-captions`, `remotion-render`, `remotion-saas`, `remotion-interactivity` |
 | Editing `AGENTS.md` or custom skills | `writing-for-agents` |
 
 ## Non-Negotiable Architecture & Compliance Invariants
