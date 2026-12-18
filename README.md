@@ -19,6 +19,34 @@ Motivebox is a creative production platform that helps creators and small studio
 - **[docs/PHASE_0_SPEC.md](./docs/PHASE_0_SPEC.md)** — 3-week Phase 0 validation plan, 9-table schema, `SceneDocumentV1` spec, Docker Compose topology, and 8 Go/No-Go acceptance criteria.
 - **[DESIGN.md](./DESIGN.md)** — Motivebox Brand Identity & Design System (WCAG-verified color tokens, typography, soft-oval shape language, component specifications) + vector assets in [assets/brand/](./assets/brand/).
 
+## Local-First Quick Start (Phase 0)
+
+```bash
+# 1. Start PostgreSQL 18 (migrations apply automatically on server boot)
+docker compose up -d postgres
+
+# 2. Copy local environment template and add your provider API keys
+cp .env.example .env
+
+# 3. Install & build workspace packages
+pnpm install
+pnpm --filter @motivebox/contracts run build
+pnpm --filter @motivebox/compositions run build
+pnpm --filter @motivebox/renderer run build
+
+# 4. Run the 3 local services (separate terminals)
+PORT=4001 RENDERER_HMAC_SECRET=<match-.env> pnpm --filter @motivebox/renderer run start
+cargo run --manifest-path backend/Cargo.toml --bin motivebox-server -- --mode all
+pnpm --filter @motivebox/studio run dev
+```
+
+Backup & restore local PostgreSQL + `./data/media`:
+
+```bash
+bash scripts/backup-local.sh
+bash scripts/restore-local.sh backups/<timestamp>
+```
+
 ## Current Status
 
-**Stage:** Pre-Phase 0 Baseline Consolidated (Ready to begin Phase 0 Week 1).
+**Stage:** Phase 0 End-to-End Local Stack Verified (Rust modular monolith + PostgreSQL 18 + Node.js Remotion Renderer + FFmpeg `-14 LUFS` mastering + Motivebox Studio Finishing Suite & `Cmd+K` AI Co-Editor). Ready for live AI provider keys (`OPENROUTER_API_KEY`, `FAL_API_KEY`, optional `ELEVENLABS_API_KEY`) to produce the 3 Phase 0 validation episodes.
