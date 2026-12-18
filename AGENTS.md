@@ -39,7 +39,7 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 
 Motivebox Studio is a **creative production workstation**, not a generic SaaS dashboard:
 
-1. **Anchor to `DESIGN.md` first:** Use the verified Motivebox tokens (Motive Cerulean `#3DA9F4` / Light `#0B6BB0`, Signal Cyan `#3DC2E6` / Light `#0A7592`, Cool Carbon `#0C0E12` / Alabaster `#F5F7FA`, `Plus Jakarta Sans` + `Inter` + `JetBrains Mono`, soft-squircle radius scale `5, 8, 12, 16, 22`). Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
+1. **Anchor to `DESIGN.md` first:** Use the verified Motivebox tokens (Motive Cerulean `#3DA9F4` / Light `#0B6BB0`, Signal Cyan `#3DC2E6` / Light `#0A7592`, Cool Carbon `#0C0E12` / Alabaster `#F5F7FA`, self-hosted `Instrument Sans` + `Geist` + `IBM Plex Mono`, soft-squircle radius scale `5, 8, 12, 16, 22`). Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
 2. **Prove the studio on first paint:** Lead with the creative workspace (canvas, timeline, character/identity inspector, live preview) rather than generic KPI cards, decorative sparkles, purple gradients, or placeholder copy.
 3. **Ship every real state:** Loading skeletons, intentional empty states, actionable error recovery, and clear cost estimates before AI/render execution.
 4. **Run the finish gate before shipping frontend changes:**
