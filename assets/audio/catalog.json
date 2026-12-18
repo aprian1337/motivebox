@@ -1,0 +1,65 @@
+{
+  "license": "CC0-1.0",
+  "bgm": [
+    {
+      "id": "bgm_editorial_warm",
+      "title": "Editorial Warmth",
+      "mood": "explainer",
+      "file": "bgm/editorial-warm.mp3",
+      "duration_sec": 12,
+      "loopable": true
+    },
+    {
+      "id": "bgm_curious_pulse",
+      "title": "Curious Pulse",
+      "mood": "science",
+      "file": "bgm/curious-pulse.mp3",
+      "duration_sec": 12,
+      "loopable": true
+    },
+    {
+      "id": "bgm_midnight_focus",
+      "title": "Midnight Focus",
+      "mood": "documentary",
+      "file": "bgm/midnight-focus.mp3",
+      "duration_sec": 12,
+      "loopable": true
+    },
+    {
+      "id": "bgm_bright_clarity",
+      "title": "Bright Clarity",
+      "mood": "educational",
+      "file": "bgm/bright-clarity.mp3",
+      "duration_sec": 12,
+      "loopable": true
+    },
+    {
+      "id": "bgm_calm_horizon",
+      "title": "Calm Horizon",
+      "mood": "storytelling",
+      "file": "bgm/calm-horizon.mp3",
+      "duration_sec": 12,
+      "loopable": true
+    },
+    {
+      "id": "bgm_subtle_tension",
+      "title": "Subtle Tension",
+      "mood": "mystery",
+      "file": "bgm/subtle-tension.mp3",
+      "duration_sec": 12,
+      "loopable": true
+    }
+  ],
+  "sfx": [
+    { "id": "sfx_soft_whoosh", "title": "Soft Whoosh", "trigger": "soft_wipe_left", "file": "sfx/soft-whoosh.wav" },
+    { "id": "sfx_lift_whoosh", "title": "Lift Whoosh", "trigger": "soft_wipe_up", "file": "sfx/lift-whoosh.wav" },
+    { "id": "sfx_gentle_crossfade", "title": "Gentle Crossfade Swell", "trigger": "crossfade", "file": "sfx/gentle-crossfade.wav" },
+    { "id": "sfx_stat_pop", "title": "Stat Counter Pop", "trigger": "kinetic_stat_callout", "file": "sfx/stat-pop.wav" },
+    { "id": "sfx_hook_chime", "title": "Opening Hook Chime", "trigger": "hook_title_card", "file": "sfx/hook-chime.wav" },
+    { "id": "sfx_card_snap", "title": "Card Snap", "trigger": "split_compare", "file": "sfx/card-snap.wav" },
+    { "id": "sfx_character_enter", "title": "Character Enter", "trigger": "character_explain", "file": "sfx/character-enter.wav" },
+    { "id": "sfx_outro_resolve", "title": "Outro Resolve Chord", "trigger": "outro_cta", "file": "sfx/outro-resolve.wav" },
+    { "id": "sfx_subtle_tick", "title": "Subtle Tick", "trigger": "caption_emphasis", "file": "sfx/subtle-tick.wav" },
+    { "id": "sfx_warm_riser", "title": "Warm Riser", "trigger": "scene_build", "file": "sfx/warm-riser.wav" }
+  ]
+}
