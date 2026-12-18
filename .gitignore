@@ -21,6 +21,7 @@ config/providers.secret.toml
 *.wav
 !assets/audio/**/*.mp3
 !assets/audio/**/*.wav
+!apps/studio/public/audio/**/*.mp3
 
 # Python caches
 __pycache__/

@@ -1,14 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import {
   ArrowDown,
   ArrowUp,
+  Copy,
   Film,
   Pause,
   Play,
   Plus,
+  Redo2,
   RefreshCw,
+  Scissors,
   Square,
+  Trash2,
+  Undo2,
+  Wand2,
 } from "lucide-react";
 import {
   MotiveboxComposition,
@@ -17,22 +23,36 @@ import {
 import {
   validateSceneDocumentV1,
   type CameraMotion,
-  type CaptionStyle,
+  type CharacterPosition,
   type SceneDocumentV1,
   type SceneSpec,
   type SceneTemplate,
+  type StyleTokens,
   type TransitionKind,
 } from "@motivebox/contracts";
+import { CaptionsInspectorTab } from "../components/CaptionsInspectorTab.js";
+import { CoEditorBar } from "../components/CoEditorBar.js";
+import { SafeZoneOverlay, type SafeZonePlatform } from "../components/SafeZoneOverlay.js";
+import { StyleInspectorTab } from "../components/StyleInspectorTab.js";
 import {
   formatIdr,
   formatTimecode,
   studioApi,
+  type CoEditorProposeResponse,
   type JobProgressEvent,
 } from "../lib/api.js";
+import { CC0_BGM_TRACKS } from "../lib/audioCatalog.js";
+import { proposeLocalCoEditorEdit } from "../lib/localCoEditor.js";
 
 export interface TimelineStudioProps {
   document: SceneDocumentV1;
   onChangeDocument: (next: SceneDocumentV1) => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  identityBaselineStyle: StyleTokens;
+  onPromoteStyleToIdentity: (style: StyleTokens) => void;
   assetUrls: Record<string, string>;
   serverOnline: boolean;
   activeVideoId: string | null;
@@ -63,6 +83,27 @@ const TRANSITION_OPTIONS: Array<{ value: TransitionKind; label: string }> = [
   { value: "soft_wipe_up", label: "Soft Wipe Up" },
 ];
 
+const CHARACTER_EXPRESSION_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "neutral", label: "Neutral" },
+  { value: "curious", label: "Curious" },
+  { value: "explaining", label: "Explaining" },
+  { value: "surprised", label: "Surprised" },
+];
+
+const CHARACTER_POSITION_OPTIONS: Array<{ value: CharacterPosition; label: string }> = [
+  { value: "bottom_center", label: "Bottom Center" },
+  { value: "bottom_left", label: "Bottom Left" },
+  { value: "bottom_right", label: "Bottom Right" },
+  { value: "center_stage", label: "Center Stage" },
+];
+
+const DEFAULT_HOST_CHARACTER_LAYER = {
+  character_id: "01950100-0000-7000-8000-000000000020",
+  sprite_asset_id: "01950100-0000-7000-8000-000000000021",
+  expression: "explaining",
+  position: "bottom_center" as CharacterPosition,
+};
+
 function recomputeContiguousStarts(scenes: SceneSpec[]): [SceneSpec, ...SceneSpec[]] {
   let cursor = 0;
   const updated = scenes.map((scene) => {
@@ -73,11 +114,32 @@ function recomputeContiguousStarts(scenes: SceneSpec[]): [SceneSpec, ...SceneSpe
   return updated as [SceneSpec, ...SceneSpec[]];
 }
 
+function nextUniqueSceneId(scenes: SceneSpec[]): string {
+  const used = new Set(scenes.map((s) => s.scene_id));
+  let counter = scenes.length + 1;
+  while (used.has(`sc_${String(counter).padStart(2, "0")}`)) {
+    counter += 1;
+  }
+  return `sc_${String(counter).padStart(2, "0")}`;
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
 const INITIAL_PREVIEW_FRAME = 18;
 
 export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   document,
   onChangeDocument,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  identityBaselineStyle,
+  onPromoteStyleToIdentity,
   assetUrls,
   serverOnline,
   activeVideoId,
@@ -85,7 +147,10 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 }) => {
   const playerRef = useRef<PlayerRef>(null);
   const [selectedSceneId, setSelectedSceneId] = useState<string>(document.scenes[0].scene_id);
-  const [inspectorTab, setInspectorTab] = useState<"scene" | "captions" | "export">("scene");
+  const [inspectorTab, setInspectorTab] = useState<"scene" | "style" | "captions" | "audio">(
+    "scene"
+  );
+  const [safeZone, setSafeZone] = useState<SafeZonePlatform>("off");
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentFrame, setCurrentFrame] = useState(INITIAL_PREVIEW_FRAME);
   const [statusNotice, setStatusNotice] = useState<{
@@ -95,23 +160,37 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Cmd+K AI Co-Editor State
+  const [coEditorOpen, setCoEditorOpen] = useState(false);
+  const [coEditorInstruction, setCoEditorInstruction] = useState("");
+  const [coEditorLoading, setCoEditorLoading] = useState(false);
+  const [coEditorError, setCoEditorError] = useState<string | null>(null);
+  const [coEditorProposal, setCoEditorProposal] = useState<CoEditorProposeResponse | null>(null);
+  const [selectedMediaIndices, setSelectedMediaIndices] = useState<number[]>([]);
+
+  // Active document shown on canvas switches transparently to dry-run proposal when previewing
+  const activeDocument = coEditorProposal ? coEditorProposal.proposed_document : document;
+
   const selectedIndex = useMemo(() => {
     const idx = document.scenes.findIndex((s) => s.scene_id === selectedSceneId);
     return idx >= 0 ? idx : 0;
   }, [document.scenes, selectedSceneId]);
 
   const selectedScene = document.scenes[selectedIndex];
-  const durationInFrames = useMemo(() => calculateDurationInFrames(document), [document]);
+  const durationInFrames = useMemo(
+    () => calculateDurationInFrames(activeDocument),
+    [activeDocument]
+  );
   const totalDurationMs = useMemo(
-    () => document.scenes.reduce((acc, s) => acc + s.duration_ms, 0),
-    [document.scenes]
+    () => activeDocument.scenes.reduce((acc, s) => acc + s.duration_ms, 0),
+    [activeDocument.scenes]
   );
 
   // Reference narration duration from word cues (or totalDurationMs if no cues yet)
   const narrationRefMs = useMemo(() => {
-    const lastCue = document.captions.words[document.captions.words.length - 1];
+    const lastCue = activeDocument.captions.words[activeDocument.captions.words.length - 1];
     return lastCue ? lastCue.end_ms : totalDurationMs;
-  }, [document.captions.words, totalDurationMs]);
+  }, [activeDocument.captions.words, totalDurationMs]);
 
   const driftMs = totalDurationMs - narrationRefMs;
   const withinDriftLimit = Math.abs(driftMs) <= 250;
@@ -136,19 +215,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     };
   }, []);
 
-  const currentMs = (currentFrame / document.canvas.fps) * 1000;
-  const isHorizontal = document.canvas.width > document.canvas.height;
-
-  const seekToScene = (scene: SceneSpec) => {
-    setSelectedSceneId(scene.scene_id);
-    // Land past spring entrance so clicking any scene strip immediately shows a fully composed frame.
-    const previewOffsetMs = Math.min(500, Math.floor(scene.duration_ms * 0.25));
-    const targetFrame = Math.round(((scene.start_ms + previewOffsetMs) / 1000) * document.canvas.fps);
-    playerRef.current?.seekTo(targetFrame);
-    setCurrentFrame(targetFrame);
-  };
-
-  const togglePlayback = () => {
+  const togglePlayback = useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
     if (isPlaying) {
@@ -156,6 +223,65 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     } else {
       player.play();
     }
+  }, [isPlaying]);
+
+  // Global Studio Workstation shortcuts (Cmd+K, Cmd+Z, Cmd+Shift+Z, Space, Esc)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCoEditorOpen((prev) => !prev);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (coEditorProposal) {
+          setCoEditorProposal(null);
+          setSelectedMediaIndices([]);
+        } else if (coEditorOpen) {
+          setCoEditorOpen(false);
+        }
+        return;
+      }
+      if (isEditableElement(e.target)) return;
+
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (canRedo) onRedo();
+        } else if (canUndo) {
+          onUndo();
+        }
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "y" && canRedo) {
+        e.preventDefault();
+        onRedo();
+        return;
+      }
+      if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        togglePlayback();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canUndo, canRedo, onUndo, onRedo, togglePlayback, coEditorOpen, coEditorProposal]);
+
+  const currentMs = (currentFrame / activeDocument.canvas.fps) * 1000;
+  const isHorizontal = activeDocument.canvas.width > activeDocument.canvas.height;
+
+  const seekToMs = (ms: number) => {
+    const clampedMs = Math.max(0, Math.min(totalDurationMs, ms));
+    const targetFrame = Math.round((clampedMs / 1000) * activeDocument.canvas.fps);
+    playerRef.current?.seekTo(targetFrame);
+    setCurrentFrame(targetFrame);
+  };
+
+  const seekToScene = (scene: SceneSpec) => {
+    setSelectedSceneId(scene.scene_id);
+    const previewOffsetMs = Math.min(500, Math.floor(scene.duration_ms * 0.25));
+    seekToMs(scene.start_ms + previewOffsetMs);
   };
 
   const updateSelectedScene = (patch: Partial<SceneSpec>) => {
@@ -180,17 +306,63 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     });
   };
 
+  const duplicateScene = (idx: number) => {
+    if (document.scenes.length >= 40) return;
+    const source = document.scenes[idx];
+    const newId = nextUniqueSceneId(document.scenes);
+    const copyScene: SceneSpec = {
+      ...source,
+      scene_id: newId,
+      overlay: source.overlay ? { ...source.overlay } : null,
+      character_layer: source.character_layer ? { ...source.character_layer } : null,
+    };
+    const nextList = [...document.scenes];
+    nextList.splice(idx + 1, 0, copyScene);
+    onChangeDocument({ ...document, scenes: recomputeContiguousStarts(nextList) });
+    setSelectedSceneId(newId);
+  };
+
+  const splitScene = (idx: number) => {
+    if (document.scenes.length >= 40) return;
+    const source = document.scenes[idx];
+    if (source.duration_ms < 1000) return;
+    const firstHalf = Math.max(500, Math.round(source.duration_ms / 2 / 50) * 50);
+    const secondHalf = Math.max(500, source.duration_ms - firstHalf);
+    const newId = nextUniqueSceneId(document.scenes);
+
+    const firstScene: SceneSpec = { ...source, duration_ms: firstHalf };
+    const secondScene: SceneSpec = {
+      ...source,
+      scene_id: newId,
+      duration_ms: secondHalf,
+      overlay: source.overlay ? { ...source.overlay } : null,
+      character_layer: source.character_layer ? { ...source.character_layer } : null,
+    };
+
+    const nextList = [...document.scenes];
+    nextList.splice(idx, 1, firstScene, secondScene);
+    onChangeDocument({ ...document, scenes: recomputeContiguousStarts(nextList) });
+    setSelectedSceneId(newId);
+  };
+
+  const deleteScene = (idx: number) => {
+    if (document.scenes.length <= 1) return;
+    const nextList = document.scenes.filter((_, i) => i !== idx);
+    const nextSelected = nextList[Math.min(idx, nextList.length - 1)];
+    onChangeDocument({ ...document, scenes: recomputeContiguousStarts(nextList) });
+    setSelectedSceneId(nextSelected.scene_id);
+  };
+
   const addScene = () => {
     if (document.scenes.length >= 40) return;
-    const nextNum = document.scenes.length + 1;
-    const newId = `sc_${String(nextNum).padStart(2, "0")}`;
+    const newId = nextUniqueSceneId(document.scenes);
     const newScene: SceneSpec = {
       scene_id: newId,
       template: "illustrated_pan",
       start_ms: totalDurationMs,
       duration_ms: 3000,
       narration_segment: "Tambahkan narasi adegan baru di sini.",
-      visual_prompt: "Warm editorial 2D studio illustration, clean lines, no text",
+      visual_prompt: "Cool carbon editorial 2D studio illustration, clean shapes, no text",
       background_asset_id: null,
       character_layer: null,
       overlay: { headline: "Adegan Baru", stat_value: null, badge: "BAB BARU" },
@@ -202,6 +374,42 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     setSelectedSceneId(newId);
   };
 
+  const handleAutoSync = () => {
+    if (driftMs === 0) return;
+    // Prefer adjusting the last scene if possible, else selected scene, keeping >= 500ms
+    const targetIdx = document.scenes.length - 1;
+    const target = document.scenes[targetIdx];
+    const proposed = target.duration_ms - driftMs;
+    if (proposed >= 500 && proposed <= 30000) {
+      const nextScenes = document.scenes.map((scene, i) =>
+        i === targetIdx ? { ...scene, duration_ms: proposed } : scene
+      );
+      onChangeDocument({ ...document, scenes: recomputeContiguousStarts(nextScenes) });
+      setStatusNotice({
+        tone: "ok",
+        text: `Auto-synced ${target.scene_id} duration to ${(proposed / 1000).toFixed(2)}s (0ms narration drift).`,
+      });
+    } else {
+      // Distribute proportionally across all scenes
+      const scale = narrationRefMs / Math.max(500, totalDurationMs);
+      let running = 0;
+      const nextScenes = document.scenes.map((scene, i) => {
+        if (i === document.scenes.length - 1) {
+          const rem = Math.max(500, narrationRefMs - running);
+          return { ...scene, duration_ms: rem };
+        }
+        const scaled = Math.max(500, Math.round((scene.duration_ms * scale) / 50) * 50);
+        running += scaled;
+        return { ...scene, duration_ms: scaled };
+      });
+      onChangeDocument({ ...document, scenes: recomputeContiguousStarts(nextScenes) });
+      setStatusNotice({
+        tone: "ok",
+        text: "Distributed scene pacing to match narration duration (0ms drift).",
+      });
+    }
+  };
+
   const toggleAspectRatio = () => {
     onChangeDocument({
       ...document,
@@ -209,6 +417,73 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
         ? { width: 1080, height: 1920, fps: document.canvas.fps }
         : { width: 1920, height: 1080, fps: document.canvas.fps },
     });
+  };
+
+  const handleCoEditorSubmit = async (promptOverride?: string) => {
+    const text = (promptOverride ?? coEditorInstruction).trim();
+    if (!text) return;
+
+    setCoEditorLoading(true);
+    setCoEditorError(null);
+    try {
+      let proposal: CoEditorProposeResponse;
+      if (serverOnline && activeVideoId) {
+        proposal = await studioApi.proposeCoEditorEdit(activeVideoId, {
+          instruction: text,
+          current_document: document,
+          selected_scene_id: selectedScene?.scene_id ?? null,
+          narration_duration_ms: narrationRefMs,
+          identity_locks: { enforce_palette: true, require_character_reference: true },
+        });
+      } else {
+        proposal = proposeLocalCoEditorEdit(
+          document,
+          text,
+          selectedScene?.scene_id ?? document.scenes[0].scene_id,
+          { enforce_palette: true, require_character_reference: true }
+        );
+      }
+      setCoEditorProposal(proposal);
+      setSelectedMediaIndices([]);
+    } catch (err) {
+      setCoEditorError(
+        err instanceof Error ? err.message : "Failed to draft Co-Editor patch proposal."
+      );
+    } finally {
+      setCoEditorLoading(false);
+    }
+  };
+
+  const handleApplyCoEditorProposal = async () => {
+    if (!coEditorProposal) return;
+    onChangeDocument(coEditorProposal.proposed_document);
+
+    const optInJobs = coEditorProposal.deferred_media_jobs.filter((_, idx) =>
+      selectedMediaIndices.includes(idx)
+    );
+    const totalCredits =
+      coEditorProposal.estimated_credits +
+      optInJobs.reduce((sum, j) => sum + j.estimated_credits, 0);
+
+    for (const job of optInJobs) {
+      if (job.kind === "scene_regen" && job.scene_id) {
+        const target = coEditorProposal.proposed_document.scenes.find(
+          (s) => s.scene_id === job.scene_id
+        );
+        if (target) {
+          await triggerSceneRegen({ ...target, visual_prompt: job.proposed_prompt });
+        }
+      }
+    }
+
+    setStatusNotice({
+      tone: "ok",
+      text: `Applied AI Co-Editor edit (${coEditorProposal.applied_patches.length} patches · ${totalCredits} cr). Press Cmd+Z to undo.`,
+    });
+    setCoEditorProposal(null);
+    setCoEditorInstruction("");
+    setSelectedMediaIndices([]);
+    setCoEditorOpen(false);
   };
 
   const triggerSceneRegen = async (scene: SceneSpec) => {
@@ -346,11 +621,12 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   </div>
 
                   <div className="mb-scene-meta">
-                    <span>{TEMPLATE_LABELS[scene.template]}</span>
+                    <span className="mb-scene-template-name">{TEMPLATE_LABELS[scene.template]}</span>
                     <div className="mb-scene-actions">
                       <button
                         type="button"
                         className="mb-micro-icon-btn"
+                        title="Move up"
                         aria-label={`Move ${scene.scene_id} up`}
                         disabled={idx === 0}
                         onClick={(e) => {
@@ -363,6 +639,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                       <button
                         type="button"
                         className="mb-micro-icon-btn"
+                        title="Move down"
                         aria-label={`Move ${scene.scene_id} down`}
                         disabled={idx === document.scenes.length - 1}
                         onClick={(e) => {
@@ -371,6 +648,45 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                         }}
                       >
                         <ArrowDown size={12} strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        className="mb-micro-icon-btn"
+                        title="Split scene in half"
+                        aria-label={`Split ${scene.scene_id}`}
+                        disabled={scene.duration_ms < 1000 || document.scenes.length >= 40}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          splitScene(idx);
+                        }}
+                      >
+                        <Scissors size={12} strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        className="mb-micro-icon-btn"
+                        title="Duplicate scene"
+                        aria-label={`Duplicate ${scene.scene_id}`}
+                        disabled={document.scenes.length >= 40}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          duplicateScene(idx);
+                        }}
+                      >
+                        <Copy size={12} strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        className="mb-micro-icon-btn mb-micro-icon-danger"
+                        title="Delete scene"
+                        aria-label={`Delete ${scene.scene_id}`}
+                        disabled={document.scenes.length <= 1}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteScene(idx);
+                        }}
+                      >
+                        <Trash2 size={12} strokeWidth={1.75} />
                       </button>
                     </div>
                   </div>
@@ -381,34 +697,66 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
         </div>
       </aside>
 
-      {/* Center Stage: Live @remotion/player + 2-Tier Broadcast Transport + Timeline */}
+      {/* Center Stage: Live @remotion/player + Safe Zone HUD + Cmd+K Co-Editor + 2-Tier Transport */}
       <main className="mb-stage">
         <div className="mb-stage-viewport">
+          {coEditorProposal ? (
+            <div className="mb-preview-pill" role="status">
+              <Wand2 size={12} strokeWidth={1.75} />
+              <span>Previewing AI Proposal · Click Apply Edit to commit</span>
+            </div>
+          ) : null}
+
           <div
             className="mb-player-frame"
             data-aspect={isHorizontal ? "16:9" : "9:16"}
+            data-previewing={Boolean(coEditorProposal)}
           >
             <Player
               ref={playerRef}
               component={MotiveboxComposition}
               inputProps={{
-                document,
+                document: activeDocument,
                 assetUrls,
                 includeAudioPreview: true,
               }}
               initialFrame={INITIAL_PREVIEW_FRAME}
               durationInFrames={durationInFrames}
-              fps={document.canvas.fps}
-              compositionWidth={document.canvas.width}
-              compositionHeight={document.canvas.height}
+              fps={activeDocument.canvas.fps}
+              compositionWidth={activeDocument.canvas.width}
+              compositionHeight={activeDocument.canvas.height}
               style={{ width: "100%", height: "100%" }}
               controls={false}
               loop
             />
+            <SafeZoneOverlay platform={safeZone} isHorizontal={isHorizontal} />
           </div>
         </div>
 
         <div className="mb-transport">
+          <CoEditorBar
+            open={coEditorOpen}
+            instruction={coEditorInstruction}
+            onInstructionChange={setCoEditorInstruction}
+            onSubmit={handleCoEditorSubmit}
+            onClose={() => setCoEditorOpen(false)}
+            loading={coEditorLoading}
+            serverOnline={serverOnline}
+            proposal={coEditorProposal}
+            selectedMediaIndices={selectedMediaIndices}
+            onToggleMediaIndex={(idx) =>
+              setSelectedMediaIndices((prev) =>
+                prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+              )
+            }
+            onApplyProposal={handleApplyCoEditorProposal}
+            onDiscardProposal={() => {
+              setCoEditorProposal(null);
+              setSelectedMediaIndices([]);
+            }}
+            errorText={coEditorError}
+          />
+
           {statusNotice ? (
             <div className="mb-inline-banner" role="status">
               <span
@@ -443,7 +791,10 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 }}
               >
                 <span>
-                  Stage: <span style={{ fontWeight: 600, color: "var(--mb-ink-primary)" }}>{latestJobEvent.stage}</span>
+                  Stage:{" "}
+                  <span style={{ fontWeight: 600, color: "var(--mb-ink-primary)" }}>
+                    {latestJobEvent.stage}
+                  </span>
                   {latestJobEvent.message ? ` — ${latestJobEvent.message}` : ""}
                 </span>
                 <span className="mb-mono">{latestJobEvent.progress_pct}%</span>
@@ -460,11 +811,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
           {/* Row 1: Action Deck — every interactive control locked to 32px height */}
           <div className="mb-transport-row">
             <div className="mb-transport-left">
-              <button
-                type="button"
-                className="mb-btn"
-                onClick={togglePlayback}
-              >
+              <button type="button" className="mb-btn" onClick={togglePlayback}>
                 {isPlaying ? (
                   <>
                     <Pause size={14} strokeWidth={1.75} />
@@ -472,11 +819,38 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   </>
                 ) : (
                   <>
-                    <Play size={14} strokeWidth={1.75} style={{ color: "var(--mb-brand-primary-text)" }} />
+                    <Play
+                      size={14}
+                      strokeWidth={1.75}
+                      style={{ color: "var(--mb-brand-primary-text)" }}
+                    />
                     <span>Play</span>
                   </>
                 )}
               </button>
+
+              <div className="mb-history-group" role="group" aria-label="Edit history">
+                <button
+                  type="button"
+                  className="mb-btn mb-btn-icon"
+                  title="Undo (Cmd+Z)"
+                  aria-label="Undo"
+                  disabled={!canUndo}
+                  onClick={onUndo}
+                >
+                  <Undo2 size={14} strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  className="mb-btn mb-btn-icon"
+                  title="Redo (Cmd+Shift+Z)"
+                  aria-label="Redo"
+                  disabled={!canRedo}
+                  onClick={onRedo}
+                >
+                  <Redo2 size={14} strokeWidth={1.75} />
+                </button>
+              </div>
 
               <span className="mb-timecode" aria-label="Playback timecode">
                 <span className="mb-timecode-current">{formatTimecode(currentMs)}</span>
@@ -486,6 +860,30 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             </div>
 
             <div className="mb-transport-right">
+              <button
+                type="button"
+                className="mb-btn mb-btn-coeditor"
+                data-active={coEditorOpen || Boolean(coEditorProposal)}
+                aria-expanded={coEditorOpen || Boolean(coEditorProposal)}
+                onClick={() => setCoEditorOpen((prev) => !prev)}
+              >
+                <Wand2 size={13} strokeWidth={1.75} />
+                <span>AI Edit</span>
+                <kbd className="mb-kbd">⌘K</kbd>
+              </button>
+
+              <select
+                aria-label="Platform safe zone overlay"
+                className="mb-toolbar-select"
+                value={safeZone}
+                onChange={(e) => setSafeZone(e.target.value as SafeZonePlatform)}
+              >
+                <option value="off">Safe: Off</option>
+                <option value="tiktok">TikTok</option>
+                <option value="reels">Reels</option>
+                <option value="shorts">Shorts</option>
+              </select>
+
               <div className="mb-segmented" role="group" aria-label="Canvas aspect ratio">
                 <button
                   type="button"
@@ -516,7 +914,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 onClick={triggerExportMp4}
               >
                 <Film size={14} strokeWidth={1.75} />
-                <span>Export 1080p MP4</span>
+                <span>Export MP4</span>
                 <span className="mb-cost-chip">{exportCredits} cr</span>
               </button>
             </div>
@@ -526,7 +924,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
           <div className="mb-timeline-section">
             <div className="mb-timeline-meta">
               <span className="mb-micro-label">
-                Timeline · {document.scenes.length} Scenes
+                Timeline · {activeDocument.scenes.length} Scenes
               </span>
               <span
                 className="mb-sync-telemetry"
@@ -538,49 +936,65 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 <span className="mb-sync-value">
                   {driftMs >= 0 ? `+${driftMs}` : driftMs}ms
                 </span>
+                {driftMs !== 0 && !coEditorProposal ? (
+                  <button
+                    type="button"
+                    className="mb-inline-action"
+                    onClick={handleAutoSync}
+                    title="Snap timeline duration to narration length (0ms drift)"
+                  >
+                    Auto-Sync
+                  </button>
+                ) : null}
                 <span className="mb-timecode-sep">·</span>
-                <span className="mb-sync-fps">{document.canvas.fps} FPS</span>
+                <span className="mb-sync-fps">{activeDocument.canvas.fps} FPS</span>
               </span>
             </div>
 
             <div className="mb-timeline-track" aria-label="Scene timeline track">
-              <div
-                className="mb-playhead-needle"
-                style={{
-                  left: `${Math.min(100, Math.max(0, totalDurationMs > 0 ? (currentMs / totalDurationMs) * 100 : 0))}%`,
-                }}
-              />
-              {document.scenes.map((scene, idx) => (
-                <button
-                  key={scene.scene_id}
-                  type="button"
-                  className="mb-timeline-block"
-                  data-selected={idx === selectedIndex}
-                  style={{ flexGrow: Math.max(500, scene.duration_ms), flexBasis: 0 }}
-                  onClick={() => seekToScene(scene)}
-                  title={`${scene.scene_id} · ${TEMPLATE_LABELS[scene.template]} · ${(scene.duration_ms / 1000).toFixed(1)}s`}
-                >
-                  <span className="mb-timeline-block-num">
-                    {String(idx + 1).padStart(2, "0")}
-                  </span>
-                  <span className="mb-timeline-block-label">
-                    {TEMPLATE_LABELS[scene.template]}
-                  </span>
-                </button>
-              ))}
+              <div className="mb-timeline-inner">
+                <div
+                  className="mb-playhead-needle"
+                  style={{
+                    left: `${Math.min(
+                      100,
+                      Math.max(0, totalDurationMs > 0 ? (currentMs / totalDurationMs) * 100 : 0)
+                    )}%`,
+                  }}
+                />
+                {activeDocument.scenes.map((scene, idx) => (
+                  <button
+                    key={scene.scene_id}
+                    type="button"
+                    className="mb-timeline-block"
+                    data-selected={idx === selectedIndex}
+                    style={{ flexGrow: Math.max(500, scene.duration_ms), flexBasis: 0 }}
+                    onClick={() => seekToScene(scene)}
+                    title={`${scene.scene_id} · ${TEMPLATE_LABELS[scene.template]} · ${(scene.duration_ms / 1000).toFixed(1)}s`}
+                  >
+                    <span className="mb-timeline-block-num">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <span className="mb-timeline-block-label">
+                      {TEMPLATE_LABELS[scene.template]}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </main>
 
-      {/* Right Inspector: Underline Tabs (44px aligned with Left Rail) */}
+      {/* Right Inspector: 4 Clean Underline Tabs (44px aligned with Left Rail) */}
       <aside className="mb-pane mb-pane-right" aria-label="Scene inspector">
         <div className="mb-inspector-tabs" role="tablist">
           {(
             [
               { id: "scene", label: "Scene" },
+              { id: "style", label: "Style" },
               { id: "captions", label: "Captions" },
-              { id: "export", label: "Audio & Export" },
+              { id: "audio", label: "Audio" },
             ] as const
           ).map((t) => (
             <button
@@ -665,7 +1079,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div className="mb-two-up">
                 <div className="mb-field-group">
                   <label className="mb-label" htmlFor="scene-badge">
                     <span>Badge</span>
@@ -708,7 +1122,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div className="mb-two-up">
                 <div className="mb-field-group">
                   <label className="mb-label" htmlFor="scene-camera">
                     <span>Camera</span>
@@ -751,6 +1165,75 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               </div>
 
               <div className="mb-field-group">
+                <label className="mb-check-row">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedScene.hide_captions)}
+                    onChange={(e) => updateSelectedScene({ hide_captions: e.target.checked })}
+                  />
+                  <span className="mb-check-label">Hide captions on this scene</span>
+                </label>
+              </div>
+
+              <div className="mb-field-group">
+                <label className="mb-check-row">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedScene.character_layer)}
+                    onChange={(e) =>
+                      updateSelectedScene({
+                        character_layer: e.target.checked ? { ...DEFAULT_HOST_CHARACTER_LAYER } : null,
+                      })
+                    }
+                  />
+                  <span className="mb-check-label">Show Host Character (Raka)</span>
+                </label>
+
+                {selectedScene.character_layer ? (
+                  <div className="mb-two-up" style={{ marginTop: 6 }}>
+                    <select
+                      aria-label="Character expression"
+                      className="mb-select"
+                      value={selectedScene.character_layer.expression}
+                      onChange={(e) =>
+                        updateSelectedScene({
+                          character_layer: {
+                            ...selectedScene.character_layer!,
+                            expression: e.target.value,
+                          },
+                        })
+                      }
+                    >
+                      {CHARACTER_EXPRESSION_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Character position"
+                      className="mb-select"
+                      value={selectedScene.character_layer.position}
+                      onChange={(e) =>
+                        updateSelectedScene({
+                          character_layer: {
+                            ...selectedScene.character_layer!,
+                            position: e.target.value as CharacterPosition,
+                          },
+                        })
+                      }
+                    >
+                      {CHARACTER_POSITION_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="mb-field-group">
                 <label className="mb-label" htmlFor="scene-prompt">
                   <span>Visual Prompt (Locked to Project Identity)</span>
                 </label>
@@ -778,125 +1261,73 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             </div>
           ) : null}
 
+          {inspectorTab === "style" ? (
+            <StyleInspectorTab
+              styleTokens={document.style_tokens}
+              identityBaselineStyle={identityBaselineStyle}
+              onChangeStyle={(patch) =>
+                onChangeDocument({
+                  ...document,
+                  style_tokens: { ...document.style_tokens, ...patch },
+                })
+              }
+              onResetToIdentity={() =>
+                onChangeDocument({
+                  ...document,
+                  style_tokens: { ...identityBaselineStyle },
+                })
+              }
+              onPromoteToIdentity={() => {
+                onPromoteStyleToIdentity(document.style_tokens);
+                setStatusNotice({
+                  tone: "ok",
+                  text: "Promoted video style overrides as the new Project Identity baseline.",
+                });
+              }}
+            />
+          ) : null}
+
           {inspectorTab === "captions" ? (
+            <CaptionsInspectorTab
+              captions={document.captions}
+              currentMs={currentMs}
+              onChangeCaptions={(nextCaptions) =>
+                onChangeDocument({ ...document, captions: nextCaptions })
+              }
+              onSeekToMs={seekToMs}
+            />
+          ) : null}
+
+          {inspectorTab === "audio" ? (
             <div>
               <div className="mb-field-group">
-                <label className="mb-label" htmlFor="caption-style">
-                  <span>Caption Style</span>
+                <label className="mb-label" htmlFor="audio-bgm-track">
+                  <span>Background Music (CC0 Library)</span>
+                  <span className="mb-mono">Live Preview</span>
                 </label>
                 <select
-                  id="caption-style"
+                  id="audio-bgm-track"
                   className="mb-select"
-                  value={document.captions.style}
+                  value={document.audio.bgm_asset_id ?? ""}
                   onChange={(e) =>
                     onChangeDocument({
                       ...document,
-                      captions: { ...document.captions, style: e.target.value as CaptionStyle },
-                    })
-                  }
-                >
-                  <option value="word_highlight_pill">Word Highlight Pill</option>
-                  <option value="clean_subtitle_bar">Clean Subtitle Bar</option>
-                  <option value="kinetic_pop">Kinetic Pop</option>
-                </select>
-              </div>
-
-              <div className="mb-field-group">
-                <label className="mb-label" htmlFor="caption-safe-bottom">
-                  <span>Bottom Safe Zone (Reels / Shorts)</span>
-                  <span className="mb-mono">{document.captions.safe_bottom_px}px</span>
-                </label>
-                <input
-                  id="caption-safe-bottom"
-                  type="range"
-                  className="mb-range"
-                  min={140}
-                  max={440}
-                  step={10}
-                  value={document.captions.safe_bottom_px}
-                  onChange={(e) =>
-                    onChangeDocument({
-                      ...document,
-                      captions: {
-                        ...document.captions,
-                        safe_bottom_px: Number.parseInt(e.target.value, 10),
+                      audio: {
+                        ...document.audio,
+                        bgm_asset_id: e.target.value || null,
                       },
                     })
                   }
-                />
+                >
+                  <option value="">None (Narration Only)</option>
+                  {CC0_BGM_TRACKS.map((track) => (
+                    <option key={track.assetId} value={track.assetId}>
+                      {track.title} · {track.mood}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div className="mb-label" style={{ marginBottom: 8 }}>
-                <span>Word Cues ({document.captions.words.length})</span>
-                <span className="mb-mono">ms</span>
-              </div>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                {document.captions.words.map((cue, idx) => (
-                  <div
-                    key={`${cue.start_ms}-${idx}`}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 68px 68px",
-                      gap: 6,
-                      alignItems: "center",
-                    }}
-                  >
-                    <input
-                      type="text"
-                      aria-label={`Word ${idx + 1}`}
-                      className="mb-input"
-                      value={cue.word}
-                      onChange={(e) => {
-                        const words = document.captions.words.map((w, i) =>
-                          i === idx ? { ...w, word: e.target.value } : w
-                        );
-                        onChangeDocument({
-                          ...document,
-                          captions: { ...document.captions, words },
-                        });
-                      }}
-                    />
-                    <input
-                      type="number"
-                      aria-label={`Word ${idx + 1} start ms`}
-                      className="mb-input mb-mono"
-                      value={cue.start_ms}
-                      onChange={(e) => {
-                        const val = Number.parseInt(e.target.value, 10) || 0;
-                        const words = document.captions.words.map((w, i) =>
-                          i === idx ? { ...w, start_ms: Math.max(0, val) } : w
-                        );
-                        onChangeDocument({
-                          ...document,
-                          captions: { ...document.captions, words },
-                        });
-                      }}
-                    />
-                    <input
-                      type="number"
-                      aria-label={`Word ${idx + 1} end ms`}
-                      className="mb-input mb-mono"
-                      value={cue.end_ms}
-                      onChange={(e) => {
-                        const val = Number.parseInt(e.target.value, 10) || 0;
-                        const words = document.captions.words.map((w, i) =>
-                          i === idx ? { ...w, end_ms: Math.max(w.start_ms, val) } : w
-                        );
-                        onChangeDocument({
-                          ...document,
-                          captions: { ...document.captions, words },
-                        });
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {inspectorTab === "export" ? (
-            <div>
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="bgm-duck">
                   <span>BGM Sidechain Ducking</span>
@@ -942,7 +1373,9 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               >
                 <div className="mb-label">
                   <span>Schema Gate (SceneDocumentV1)</span>
-                  <span className={`mb-badge ${schemaCheck.valid ? "mb-badge-ok" : "mb-badge-danger"}`}>
+                  <span
+                    className={`mb-badge ${schemaCheck.valid ? "mb-badge-ok" : "mb-badge-danger"}`}
+                  >
                     {schemaCheck.valid ? "Valid" : `${schemaCheck.errors.length} errors`}
                   </span>
                 </div>
