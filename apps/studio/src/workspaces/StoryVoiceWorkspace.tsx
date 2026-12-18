@@ -174,7 +174,7 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
               <div style={{ display: "flex", gap: 8 }}>
                 <span className="mb-badge mb-mono">{scriptStats.words} words</span>
                 <span className="mb-badge mb-mono">{scriptStats.chars} chars</span>
-                <span className="mb-badge mb-mono" style={{ color: "var(--mb-accent-ochre)" }}>
+                <span className="mb-badge mb-mono" style={{ color: "var(--mb-accent-cyan)" }}>
                   ~{formatTimecode(scriptStats.estDurationMs)}
                 </span>
               </div>
