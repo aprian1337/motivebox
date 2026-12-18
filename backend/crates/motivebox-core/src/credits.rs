@@ -1,0 +1,201 @@
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// Base retail anchor from MOTIVEBOX.md Section 5.1: 1 Credit = Rp 200.
+pub const CREDIT_BASE_IDR: i64 = 200;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceQualityTier {
+    Fast,
+    Studio,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BillableOperation {
+    TopicResearch,
+    ScriptAndHooks,
+    ScenePlan,
+    VoiceTts {
+        tier: VoiceQualityTier,
+        char_count: u32,
+    },
+    SceneImage,
+    CharacterTurnaroundSheet,
+    ImageVisionCheck,
+    SttAlignment {
+        duration_sec: u32,
+    },
+    PaygExport1080p {
+        duration_sec: u32,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CreditLineItem {
+    pub label: String,
+    pub credits: i64,
+    pub retail_idr: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct VideoCreditEstimate {
+    pub items: Vec<CreditLineItem>,
+    pub total_credits: i64,
+    pub total_retail_idr: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct VideoEstimateInput {
+    pub include_research: bool,
+    pub include_script: bool,
+    pub include_scene_plan: bool,
+    pub voice_tier: Option<VoiceQualityTier>,
+    pub narration_chars: u32,
+    pub image_generations: u32,
+    pub include_payg_export: bool,
+    pub duration_sec: u32,
+}
+
+/// Deterministic credit pricing matching MOTIVEBOX.md Section 5.1.
+pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
+    match op {
+        BillableOperation::TopicResearch => 4,
+        BillableOperation::ScriptAndHooks => 8,
+        BillableOperation::ScenePlan => 8,
+        BillableOperation::VoiceTts { tier, char_count } => {
+            if char_count == 0 {
+                return 0;
+            }
+            let blocks_500 = i64::from(char_count.div_ceil(500));
+            let per_block = match tier {
+                VoiceQualityTier::Fast => 5,
+                VoiceQualityTier::Studio => 10,
+            };
+            blocks_500 * per_block
+        }
+        BillableOperation::SceneImage => 8,
+        BillableOperation::CharacterTurnaroundSheet => 20,
+        BillableOperation::ImageVisionCheck => 1,
+        BillableOperation::SttAlignment { duration_sec } => {
+            if duration_sec == 0 {
+                return 0;
+            }
+            i64::from(duration_sec.div_ceil(60)) * 2
+        }
+        BillableOperation::PaygExport1080p { duration_sec } => {
+            if duration_sec == 0 {
+                return 0;
+            }
+            i64::from(duration_sec.div_ceil(30)) * 6
+        }
+    }
+}
+
+pub fn estimate_video_credits(input: &VideoEstimateInput) -> VideoCreditEstimate {
+    let mut items = Vec::new();
+    let mut push = |label: &str, credits: i64| {
+        if credits > 0 {
+            items.push(CreditLineItem {
+                label: label.to_string(),
+                credits,
+                retail_idr: credits * CREDIT_BASE_IDR,
+            });
+        }
+    };
+
+    if input.include_research {
+        push(
+            "Topic Research",
+            estimate_operation_credits(BillableOperation::TopicResearch),
+        );
+    }
+    if input.include_script {
+        push(
+            "Script & Hook Variations",
+            estimate_operation_credits(BillableOperation::ScriptAndHooks),
+        );
+    }
+    if input.include_scene_plan {
+        push(
+            "Scene Plan (SceneDocumentV1)",
+            estimate_operation_credits(BillableOperation::ScenePlan),
+        );
+    }
+    if let Some(tier) = input.voice_tier {
+        let cr = estimate_operation_credits(BillableOperation::VoiceTts {
+            tier,
+            char_count: input.narration_chars,
+        });
+        let label = match tier {
+            VoiceQualityTier::Fast => "Voice Synthesis (Fast)",
+            VoiceQualityTier::Studio => "Voice Synthesis (Studio)",
+        };
+        push(label, cr);
+    }
+    if input.image_generations > 0 {
+        let cr = i64::from(input.image_generations)
+            * estimate_operation_credits(BillableOperation::SceneImage);
+        push(
+            &format!("Scene Visuals ({} images)", input.image_generations),
+            cr,
+        );
+    }
+    if input.include_payg_export {
+        let cr = estimate_operation_credits(BillableOperation::PaygExport1080p {
+            duration_sec: input.duration_sec,
+        });
+        push("1080p MP4 Export (PAYG)", cr);
+    }
+
+    let total_credits: i64 = items.iter().map(|i| i.credits).sum();
+    VideoCreditEstimate {
+        items,
+        total_credits,
+        total_retail_idr: total_credits * CREDIT_BASE_IDR,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_spec_worked_example_sprite_reuse_60s_video() {
+        // Independent spec literal from MOTIVEBOX.md Section 5.1:
+        // Research(4) + Script(8) + ScenePlan(8) + Fast Voice 60s(10) + 6 images(48) + Export 60s(12) = 90 cr (Rp 18,000)
+        let est = estimate_video_credits(&VideoEstimateInput {
+            include_research: true,
+            include_script: true,
+            include_scene_plan: true,
+            voice_tier: Some(VoiceQualityTier::Fast),
+            narration_chars: 950,
+            image_generations: 6,
+            include_payg_export: true,
+            duration_sec: 60,
+        });
+
+        assert_eq!(est.total_credits, 90);
+        assert_eq!(est.total_retail_idr, 18_000);
+    }
+
+    #[test]
+    fn matches_spec_worked_example_full_illustrated_60s_video_with_regens() {
+        // Independent spec literal from MOTIVEBOX.md Section 5.1:
+        // Research(4) + Script(8) + ScenePlan(8) + Studio Voice 60s(20) + 12 images(96) + Export 60s(12) = 148 cr (Rp 29,600)
+        let est = estimate_video_credits(&VideoEstimateInput {
+            include_research: true,
+            include_script: true,
+            include_scene_plan: true,
+            voice_tier: Some(VoiceQualityTier::Studio),
+            narration_chars: 950,
+            image_generations: 12,
+            include_payg_export: true,
+            duration_sec: 60,
+        });
+
+        assert_eq!(est.total_credits, 148);
+        assert_eq!(est.total_retail_idr, 29_600);
+    }
+}

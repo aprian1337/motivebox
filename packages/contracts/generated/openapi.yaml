@@ -1,0 +1,833 @@
+openapi: 3.1.0
+info:
+  title: Motivebox Studio API
+  description: Phase 0 Rust + Axum control plane for Motivebox Studio.
+  license:
+    name: ''
+  version: 0.1.0
+paths:
+  /api/v1/costs:
+    get:
+      operationId: get_cost_summary
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostSummaryResponse'
+  /api/v1/events/jobs:
+    get:
+      operationId: stream_job_events
+      responses:
+        '200':
+          description: Server-Sent Events stream of tenant-scoped job progress
+  /api/v1/jobs/{job_id}:
+    get:
+      operationId: get_job
+      parameters:
+      - name: job_id
+        in: path
+        description: Job UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRecord'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/jobs/{job_id}/cancel:
+    post:
+      operationId: cancel_job
+      parameters:
+      - name: job_id
+        in: path
+        description: Job UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRecord'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects:
+    get:
+      operationId: list_projects
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectResponse'
+    post:
+      operationId: create_project
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/characters:
+    get:
+      operationId: list_characters
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CharacterResponse'
+    post:
+      operationId: create_character
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCharacterRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/identity:
+    post:
+      operationId: create_identity_version
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIdentityVersionRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityVersionResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/identity/latest:
+    get:
+      operationId: get_latest_identity_version
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityVersionResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos:
+    post:
+      operationId: create_video
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVideoRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}:
+    get:
+      operationId: get_video
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/estimate:
+    post:
+      operationId: estimate_video_cost
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoEstimateInput'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCreditEstimate'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/stages/{stage}:
+    post:
+      operationId: enqueue_video_stage
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: stage
+        in: path
+        description: Pipeline stage to enqueue
+        required: true
+        schema:
+          $ref: '#/components/schemas/JobStage'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnqueueStageRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRecord'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /health:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  schemas:
+    AspectRatio:
+      type: string
+      enum:
+      - 9:16
+      - 16:9
+    CharacterResponse:
+      type: object
+      required:
+      - id
+      - organization_id
+      - project_id
+      - name
+      - role
+      - traits_json
+      - approved_sprite_ids_json
+      - version_num
+      - created_at
+      - updated_at
+      properties:
+        approved_sprite_ids_json: {}
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+        traits_json: {}
+        turnaround_asset_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        updated_at:
+          type: string
+          format: date-time
+        version_num:
+          type: integer
+          format: int32
+    CostSummaryResponse:
+      type: object
+      required:
+      - total_usd_cost
+      - breakdown
+      properties:
+        breakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderCostRow'
+        total_usd_cost:
+          type: string
+    CreateCharacterRequest:
+      type: object
+      required:
+      - name
+      - traits_json
+      properties:
+        name:
+          type: string
+        role:
+          type:
+          - string
+          - 'null'
+        traits_json: {}
+        turnaround_asset_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    CreateIdentityVersionRequest:
+      type: object
+      required:
+      - style_bible_json
+      - voice_bible_json
+      - storytelling_bible_json
+      properties:
+        content_rules_json: {}
+        locks_json: {}
+        storytelling_bible_json: {}
+        style_bible_json: {}
+        voice_bible_json: {}
+    CreateProjectRequest:
+      type: object
+      required:
+      - name
+      properties:
+        default_aspect_ratio:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AspectRatio'
+        language:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+    CreateVideoRequest:
+      type: object
+      required:
+      - project_id
+      - identity_version_id
+      - title
+      - topic_brief
+      properties:
+        aspect_ratio:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AspectRatio'
+        identity_version_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        target_duration_sec:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        title:
+          type: string
+        topic_brief:
+          type: string
+    CreditLineItem:
+      type: object
+      required:
+      - label
+      - credits
+      - retail_idr
+      properties:
+        credits:
+          type: integer
+          format: int64
+        label:
+          type: string
+        retail_idr:
+          type: integer
+          format: int64
+    EnqueueStageRequest:
+      type: object
+      properties:
+        idempotency_key:
+          type:
+          - string
+          - 'null'
+        payload_json: {}
+        priority:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    ErrorBody:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    HealthResponse:
+      type: object
+      required:
+      - status
+      - mode
+      - configured_providers
+      properties:
+        configured_providers:
+          type: array
+          items:
+            type: string
+        mode:
+          type: string
+        status:
+          type: string
+    IdentityVersionResponse:
+      type: object
+      required:
+      - id
+      - organization_id
+      - project_id
+      - version_num
+      - style_bible_json
+      - voice_bible_json
+      - storytelling_bible_json
+      - content_rules_json
+      - locks_json
+      - created_at
+      properties:
+        content_rules_json: {}
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        locks_json: {}
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        storytelling_bible_json: {}
+        style_bible_json: {}
+        version_num:
+          type: integer
+          format: int32
+        voice_bible_json: {}
+    JobProgressEvent:
+      type: object
+      required:
+      - job_id
+      - organization_id
+      - stage
+      - status
+      - progress_pct
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        message:
+          type:
+          - string
+          - 'null'
+        organization_id:
+          type: string
+          format: uuid
+        progress_pct:
+          type: integer
+          format: int32
+        stage:
+          type: string
+        status:
+          type: string
+        video_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    JobRecord:
+      type: object
+      required:
+      - id
+      - organization_id
+      - stage
+      - status
+      - priority
+      - idempotency_key
+      - payload_json
+      - progress_pct
+      - attempt
+      - max_attempts
+      - run_after
+      - cancel_requested
+      - created_at
+      - updated_at
+      properties:
+        attempt:
+          type: integer
+          format: int32
+        cancel_requested:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        idempotency_key:
+          type: string
+        last_error:
+          type:
+          - string
+          - 'null'
+        lease_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        max_attempts:
+          type: integer
+          format: int32
+        organization_id:
+          type: string
+          format: uuid
+        payload_json: {}
+        priority:
+          type: integer
+          format: int32
+        progress_pct:
+          type: integer
+          format: int32
+        result_json: {}
+        run_after:
+          type: string
+          format: date-time
+        stage:
+          type: string
+        status:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        video_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    JobStage:
+      type: string
+      enum:
+      - research
+      - script
+      - voice
+      - scene_plan
+      - character_sheet
+      - scene_visuals
+      - scene_regen
+      - render
+    ProjectResponse:
+      type: object
+      required:
+      - id
+      - organization_id
+      - name
+      - language
+      - default_aspect_ratio
+      - created_at
+      - updated_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        default_aspect_ratio:
+          type: string
+        id:
+          type: string
+          format: uuid
+        language:
+          type: string
+        name:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        updated_at:
+          type: string
+          format: date-time
+    ProviderCostRow:
+      type: object
+      required:
+      - capability
+      - provider
+      - model
+      - billing_mode
+      - event_count
+      - total_usd_cost
+      properties:
+        billing_mode:
+          type: string
+        capability:
+          type: string
+        event_count:
+          type: integer
+          format: int64
+        model:
+          type: string
+        provider:
+          type: string
+        total_usd_cost:
+          type: string
+    VideoCreditEstimate:
+      type: object
+      required:
+      - items
+      - total_credits
+      - total_retail_idr
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditLineItem'
+        total_credits:
+          type: integer
+          format: int64
+        total_retail_idr:
+          type: integer
+          format: int64
+    VideoEstimateInput:
+      type: object
+      required:
+      - include_research
+      - include_script
+      - include_scene_plan
+      - narration_chars
+      - image_generations
+      - include_payg_export
+      - duration_sec
+      properties:
+        duration_sec:
+          type: integer
+          format: int32
+          minimum: 0
+        image_generations:
+          type: integer
+          format: int32
+          minimum: 0
+        include_payg_export:
+          type: boolean
+        include_research:
+          type: boolean
+        include_scene_plan:
+          type: boolean
+        include_script:
+          type: boolean
+        narration_chars:
+          type: integer
+          format: int32
+          minimum: 0
+        voice_tier:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/VoiceQualityTier'
+    VideoResponse:
+      type: object
+      required:
+      - id
+      - organization_id
+      - project_id
+      - identity_version_id
+      - title
+      - topic_brief
+      - aspect_ratio
+      - target_duration_sec
+      - current_stage
+      - created_at
+      - updated_at
+      properties:
+        aspect_ratio:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        current_stage:
+          type: string
+        id:
+          type: string
+          format: uuid
+        identity_version_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        target_duration_sec:
+          type: integer
+          format: int32
+        title:
+          type: string
+        topic_brief:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    VoiceQualityTier:
+      type: string
+      enum:
+      - fast
+      - studio

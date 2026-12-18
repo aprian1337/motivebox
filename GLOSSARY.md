@@ -1,0 +1,47 @@
+# Motivebox Domain Glossary
+
+Canonical domain vocabulary shared across product, design, backend, frontend, rendering, and tests.
+
+---
+
+### Asset
+A stored media file (image, character turnaround sheet, transparent character sprite, narration audio, background music, sound effect, or exported video) owned by an Organization and optionally scoped to a Project.
+
+### Billing Mode
+The commercial execution mode recorded on a usage cost event: `local` (personal local deployment), `personal_dev` (local development testing), `managed` (Motivebox-managed AI billed in Credits), or `byok` (executed with customer-owned provider credentials).
+
+### Character Bible
+A versioned character specification inside a Project Identity defining visual traits, role, personality, locked turnaround reference sheets, and approved expression/pose sprites.
+
+### Credit
+Motivebox's prepaid consumption unit (base retail anchor: 1 Credit = Rp 200) consumed by Managed AI operations and PAYG final cloud renders.
+
+### Job
+An asynchronous, durable unit of pipeline work (research, scripting, voice synthesis, visual generation, or video rendering) tracked with retries, idempotency, progress, and crash recovery.
+
+### Organization
+The top-level tenant, billing, and ownership boundary that holds Projects, Assets, Credit Wallets, Studio Pass subscriptions, and members.
+
+### PAYG (Pay-As-You-Go)
+Motivebox's zero-subscription purchasing track where creators buy prepaid QRIS/VA Credit Packs for Managed AI and cloud rendering, subject to 1 active Project, 2 GB storage, 90-day rolling asset retention, and 12-month rolling credit validity.
+
+### Project
+An independent channel, show, or brand workspace inside an Organization. Different Projects never share identity settings automatically.
+
+### Project Identity
+The versioned creative direction owned by a Project, combining Character Bible, Visual Style Bible, Voice Bible, Storytelling Bible, Content Rules, and Style Locks. Every Video binds to an immutable Project Identity snapshot so future edits never silently alter past videos.
+
+### Render Artifact
+A finished exported video file (such as a 1080p MP4) produced from a specific Video Version and Scene Document.
+
+### Scene Document (`SceneDocumentV1`)
+A strict, versioned, declarative JSON specification describing canvas geometry, locked style tokens, audio tracks, word-level captions, and ordered scenes using allowlisted motion-graphics templates. Never contains executable source code.
+
+### Studio Pass
+Motivebox's recurring platform subscription track (Editor, Pro, or Studio/Agency Pass) that unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
+
+### Video
+An individual production inside a Project, linked to an immutable Project Identity version and tracking its current production stage.
+
+### Video Version
+An immutable snapshot of a Video's working creative materials: cited research, script, narration audio with word timestamps, and validated Scene Document.

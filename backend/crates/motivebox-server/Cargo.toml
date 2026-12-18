@@ -1,0 +1,59 @@
+[package]
+name = "motivebox-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+# Local personal development CLI providers. NEVER enable in production cloud builds.
+dev-cli-providers = ["dep:motivebox-dev-providers"]
+
+[[bin]]
+name = "motivebox-server"
+path = "src/main.rs"
+
+[[bin]]
+name = "export-schemas"
+path = "src/bin/export_schemas.rs"
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clap.workspace = true
+dotenvy.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hmac.workspace = true
+motivebox-core = { path = "../motivebox-core" }
+motivebox-dev-providers = { path = "../motivebox-dev-providers", optional = true }
+object_store.workspace = true
+reqwest.workspace = true
+rust_decimal.workspace = true
+rustls.workspace = true
+schemars.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+toml.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+wiremock.workspace = true

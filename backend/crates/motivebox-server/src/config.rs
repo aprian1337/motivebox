@@ -1,0 +1,310 @@
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use motivebox_core::error::{MotiveboxError, Result};
+use secrecy::{ExposeSecret, SecretString};
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeploymentMode {
+    Local,
+    Cloud,
+}
+
+impl DeploymentMode {
+    pub fn parse(raw: &str) -> Result<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "local" => Ok(Self::Local),
+            "cloud" => Ok(Self::Cloud),
+            other => Err(MotiveboxError::Validation(format!(
+                "invalid MOTIVEBOX_MODE '{other}' (expected 'local' or 'cloud')"
+            ))),
+        }
+    }
+
+    pub fn is_local(self) -> bool {
+        matches!(self, Self::Local)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub mode: DeploymentMode,
+    pub bind_addr: String,
+    pub public_base_url: String,
+    /// Reachable from internal sibling containers (e.g. `http://motivebox-server:8080` in Docker Compose).
+    pub internal_base_url: String,
+    pub database_url: SecretString,
+    pub local_media_dir: PathBuf,
+    pub media_signing_secret: SecretString,
+    pub renderer_base_url: String,
+    pub renderer_hmac_secret: SecretString,
+    pub providers_config_path: PathBuf,
+    pub providers: ProvidersConfig,
+    // Cloud S3 / R2 storage settings (optional in Local mode)
+    pub r2_endpoint: Option<String>,
+    pub r2_bucket: Option<String>,
+    pub r2_access_key_id: Option<String>,
+    pub r2_secret_access_key: Option<SecretString>,
+    // Optional provider API keys from environment (Phase 0 local / Managed pool)
+    pub openrouter_api_key: Option<SecretString>,
+    pub fal_api_key: Option<SecretString>,
+    pub elevenlabs_api_key: Option<SecretString>,
+    pub openai_compat_api_key: Option<SecretString>,
+}
+
+impl AppConfig {
+    pub fn from_env() -> Result<Self> {
+        let mode = DeploymentMode::parse(
+            &env::var("MOTIVEBOX_MODE").unwrap_or_else(|_| "local".to_string()),
+        )?;
+
+        let bind_addr =
+            env::var("MOTIVEBOX_BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+        let public_base_url =
+            env::var("MOTIVEBOX_PUBLIC_BASE_URL").unwrap_or_else(|_| format!("http://{bind_addr}"));
+        let internal_base_url =
+            env::var("MOTIVEBOX_INTERNAL_BASE_URL").unwrap_or_else(|_| public_base_url.clone());
+        let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
+            "postgres://motivebox:motivebox_local@127.0.0.1:5432/motivebox".to_string()
+        });
+        let local_media_dir = PathBuf::from(
+            env::var("LOCAL_MEDIA_DIR").unwrap_or_else(|_| "./data/media".to_string()),
+        );
+        let media_signing_secret = env::var("MEDIA_SIGNING_SECRET").unwrap_or_else(|_| {
+            if mode.is_local() {
+                "dev-local-media-signing-secret-32c".to_string()
+            } else {
+                String::new()
+            }
+        });
+        let renderer_hmac_secret = env::var("RENDERER_HMAC_SECRET").unwrap_or_else(|_| {
+            if mode.is_local() {
+                "dev-local-renderer-hmac-secret-32c".to_string()
+            } else {
+                String::new()
+            }
+        });
+
+        validate_cloud_secrets(mode, &media_signing_secret, &renderer_hmac_secret)?;
+
+        let renderer_base_url =
+            env::var("RENDERER_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:4001".to_string());
+        let providers_config_path = PathBuf::from(
+            env::var("MOTIVEBOX_PROVIDERS_CONFIG")
+                .unwrap_or_else(|_| "config/providers.local.toml".to_string()),
+        );
+        let providers = ProvidersConfig::load_or_default(&providers_config_path)?;
+
+        let openai_compat_key_env = providers
+            .endpoints
+            .openai_compat
+            .as_ref()
+            .and_then(|e| e.api_key_env.clone())
+            .unwrap_or_else(|| "OPENAI_API_KEY".to_string());
+
+        Ok(Self {
+            mode,
+            bind_addr,
+            public_base_url,
+            internal_base_url,
+            database_url: SecretString::from(database_url),
+            local_media_dir,
+            media_signing_secret: SecretString::from(media_signing_secret),
+            renderer_base_url,
+            renderer_hmac_secret: SecretString::from(renderer_hmac_secret),
+            providers_config_path,
+            providers,
+            r2_endpoint: non_empty_env("R2_ENDPOINT"),
+            r2_bucket: non_empty_env("R2_BUCKET"),
+            r2_access_key_id: non_empty_env("R2_ACCESS_KEY_ID"),
+            r2_secret_access_key: non_empty_env("R2_SECRET_ACCESS_KEY").map(SecretString::from),
+            openrouter_api_key: non_empty_env("OPENROUTER_API_KEY").map(SecretString::from),
+            fal_api_key: non_empty_env("FAL_API_KEY").map(SecretString::from),
+            elevenlabs_api_key: non_empty_env("ELEVENLABS_API_KEY").map(SecretString::from),
+            openai_compat_api_key: non_empty_env(&openai_compat_key_env).map(SecretString::from),
+        })
+    }
+
+    /// Guardrail preventing accidental unauthenticated Cloud SaaS startup during Phase 0
+    /// before Phase 2 authentication, RLS, and restricted CORS are wired.
+    pub fn ensure_phase0_boot_safety(&self) -> Result<()> {
+        if !self.mode.is_local() {
+            return Err(MotiveboxError::Validation(
+                "MOTIVEBOX_MODE=cloud is disabled in Phase 0 until Phase 2 multi-tenant auth and RLS are enabled; use MOTIVEBOX_MODE=local".to_string(),
+            ));
+        }
+        if self.media_signing_secret.expose_secret() == self.renderer_hmac_secret.expose_secret() {
+            return Err(MotiveboxError::Validation(
+                "MEDIA_SIGNING_SECRET and RENDERER_HMAC_SECRET must be distinct".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub fn validate_cloud_secrets(
+    mode: DeploymentMode,
+    media_signing_secret: &str,
+    renderer_hmac_secret: &str,
+) -> Result<()> {
+    if !mode.is_local() {
+        if media_signing_secret.len() < 32 || renderer_hmac_secret.len() < 32 {
+            return Err(MotiveboxError::Validation(
+                "MEDIA_SIGNING_SECRET and RENDERER_HMAC_SECRET must be >= 32 characters in cloud mode"
+                    .to_string(),
+            ));
+        }
+        if media_signing_secret == renderer_hmac_secret {
+            return Err(MotiveboxError::Validation(
+                "MEDIA_SIGNING_SECRET and RENDERER_HMAC_SECRET must be distinct in cloud mode"
+                    .to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn non_empty_env(key: &str) -> Option<String> {
+    env::var(key).ok().filter(|v| !v.trim().is_empty())
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ProvidersConfig {
+    pub routing: RoutingConfig,
+    #[serde(default)]
+    pub endpoints: EndpointsConfig,
+}
+
+impl ProvidersConfig {
+    pub fn load_or_default(path: &Path) -> Result<Self> {
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let raw = fs::read_to_string(path).map_err(|err| {
+            MotiveboxError::Validation(format!(
+                "failed to read providers config '{}': {err}",
+                path.display()
+            ))
+        })?;
+        toml::from_str(&raw).map_err(|err| {
+            MotiveboxError::Validation(format!(
+                "failed to parse providers config '{}': {err}",
+                path.display()
+            ))
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RoutingConfig {
+    pub research: ResearchRouting,
+    pub script_and_scene: ScriptRouting,
+    pub image: ImageRouting,
+    pub voice: VoiceRouting,
+}
+
+impl Default for RoutingConfig {
+    fn default() -> Self {
+        Self {
+            research: ResearchRouting {
+                search_provider: "openrouter_exa".to_string(),
+                synthesis_provider: "openrouter".to_string(),
+                synthesis_model: "google/gemini-3.8-flash".to_string(),
+            },
+            script_and_scene: ScriptRouting {
+                provider: "openrouter".to_string(),
+                model: "anthropic/claude-sonnet-5.5".to_string(),
+                fallback_provider: Some("openrouter".to_string()),
+                fallback_model: Some("openai/gpt-5.6-sol".to_string()),
+            },
+            image: ImageRouting {
+                provider: "fal_flux".to_string(),
+                model: "fal-ai/flux-2/edit".to_string(),
+            },
+            voice: VoiceRouting {
+                provider: "openrouter_tts".to_string(),
+                model: "elevenlabs/eleven-v4".to_string(),
+                voice_id: "default".to_string(),
+                align_provider: Some("openrouter_stt".to_string()),
+                align_model: Some("elevenlabs/scribe-v2".to_string()),
+                fallback_provider: Some("openrouter_tts".to_string()),
+                fallback_model: Some("google/gemini-3.8-flash-tts".to_string()),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ResearchRouting {
+    pub search_provider: String,
+    pub synthesis_provider: String,
+    pub synthesis_model: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ScriptRouting {
+    pub provider: String,
+    pub model: String,
+    pub fallback_provider: Option<String>,
+    pub fallback_model: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImageRouting {
+    pub provider: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VoiceRouting {
+    pub provider: String,
+    pub model: String,
+    pub voice_id: String,
+    pub align_provider: Option<String>,
+    pub align_model: Option<String>,
+    pub fallback_provider: Option<String>,
+    pub fallback_model: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct EndpointsConfig {
+    pub openai_compat: Option<OpenAiCompatEndpointConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct OpenAiCompatEndpointConfig {
+    pub base_url: String,
+    pub api_key_env: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_checked_in_providers_local_toml() {
+        let path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../config/providers.local.toml");
+        let cfg = ProvidersConfig::load_or_default(&path).expect("valid providers.local.toml");
+        assert_eq!(cfg.routing.research.search_provider, "openrouter_exa");
+        assert_eq!(cfg.routing.script_and_scene.provider, "openrouter");
+        assert_eq!(cfg.routing.image.provider, "fal_flux");
+        assert_eq!(cfg.routing.voice.provider, "openrouter_tts");
+        assert_eq!(
+            cfg.routing.voice.align_provider.as_deref(),
+            Some("openrouter_stt")
+        );
+    }
+
+    #[test]
+    fn cloud_secrets_must_be_distinct_and_long() {
+        let same = "a".repeat(32);
+        assert!(validate_cloud_secrets(DeploymentMode::Cloud, &same, &same).is_err());
+        assert!(validate_cloud_secrets(DeploymentMode::Cloud, "short", &"b".repeat(32)).is_err());
+        assert!(
+            validate_cloud_secrets(DeploymentMode::Cloud, &"a".repeat(32), &"b".repeat(32)).is_ok()
+        );
+    }
+}

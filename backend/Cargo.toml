@@ -1,0 +1,62 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/motivebox-core",
+    "crates/motivebox-server",
+    "crates/motivebox-dev-providers",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Async & Web
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["macros"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace", "timeout", "limit"] }
+async-trait = "0.1"
+futures-util = "0.3"
+tokio-stream = { version = "0.1", features = ["sync"] }
+
+# Database
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "macros", "uuid", "chrono", "json", "rust_decimal", "migrate"] }
+
+# Storage & HTTP
+object_store = { version = "0.12", features = ["aws"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "multipart", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+# Serialization & Schemas
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+toml = "0.8"
+schemars = { version = "0.8", features = ["uuid1"] }
+utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono", "decimal"] }
+utoipa-axum = "0.2"
+
+# Domain primitives & Security
+uuid = { version = "1", features = ["v7", "v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+thiserror = "2"
+anyhow = "1"
+secrecy = "0.10"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+url = "2"
+
+# Observability & Config
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+dotenvy = "0.15"
+clap = { version = "4", features = ["derive", "env"] }
+
+# Testing
+wiremock = "0.6"
+tempfile = "3"

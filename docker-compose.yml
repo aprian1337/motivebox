@@ -1,0 +1,97 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: motivebox-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: motivebox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motivebox_local}
+      POSTGRES_DB: motivebox
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18+ stores cluster data under /var/lib/postgresql/<major>/docker
+      - motivebox_pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U motivebox -d motivebox"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - motivebox_internal
+
+  motivebox-server:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: motivebox-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MOTIVEBOX_MODE: local
+      MOTIVEBOX_RUN_MODE: all
+      MOTIVEBOX_BIND_ADDR: 0.0.0.0:8080
+      MOTIVEBOX_PUBLIC_BASE_URL: http://127.0.0.1:8080
+      MOTIVEBOX_INTERNAL_BASE_URL: http://motivebox-server:8080
+      MOTIVEBOX_PROVIDERS_CONFIG: /app/config/providers.local.toml
+      DATABASE_URL: postgres://motivebox:${POSTGRES_PASSWORD:-motivebox_local}@postgres:5432/motivebox
+      LOCAL_MEDIA_DIR: /data/media
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-dev-local-media-signing-secret-32c}
+      RENDERER_BASE_URL: http://motivebox-renderer:4001
+      RENDERER_HMAC_SECRET: ${RENDERER_HMAC_SECRET:-dev-local-renderer-hmac-secret-32c}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      FAL_API_KEY: ${FAL_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      RUST_LOG: ${RUST_LOG:-info,motivebox_server=debug}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - motivebox_media_data:/data/media
+      - ./config:/app/config:ro
+    networks:
+      - motivebox_internal
+
+  motivebox-renderer:
+    build:
+      context: .
+      dockerfile: workers/renderer/Dockerfile
+    container_name: motivebox-renderer
+    restart: unless-stopped
+    environment:
+      PORT: "4001"
+      MAX_CONCURRENT_RENDERS: "1"
+      RENDERER_HMAC_SECRET: ${RENDERER_HMAC_SECRET:-dev-local-renderer-hmac-secret-32c}
+    mem_limit: 4g
+    read_only: true
+    tmpfs:
+      - /tmp:size=2g
+    networks:
+      - motivebox_internal
+    profiles:
+      - full
+
+  studio:
+    build:
+      context: .
+      dockerfile: apps/studio/Dockerfile
+    container_name: motivebox-studio
+    restart: unless-stopped
+    depends_on:
+      - motivebox-server
+    ports:
+      - "127.0.0.1:5173:5173"
+    networks:
+      - motivebox_internal
+    profiles:
+      - full
+
+volumes:
+  motivebox_pg_data:
+  motivebox_media_data:
+
+networks:
+  motivebox_internal:
+    driver: bridge
