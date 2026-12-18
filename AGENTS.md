@@ -39,11 +39,11 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 
 Motivebox Studio is a **creative production workstation**, not a generic SaaS dashboard:
 
-1. **Anchor to `DESIGN.md` first:** Use the verified Motivebox tokens (Cobalt `#2850E8`, Amber `#E88B28`, Warm Stone `#FAF9F6` / Deep Slate `#0E1015`, `Plus Jakarta Sans` + `Inter` + `JetBrains Mono`, squircle radius scale). Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
+1. **Anchor to `DESIGN.md` first:** Use the verified Motivebox tokens (Motive Terracotta `#EE724C`, Studio Ochre `#E8AE3E`, Warm Obsidian `#0F1012` / Archival Paper `#FAF8F5`, `Plus Jakarta Sans` + `Inter` + `JetBrains Mono`, soft-squircle radius scale `5, 8, 12, 16, 22`). Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
 2. **Prove the studio on first paint:** Lead with the creative workspace (canvas, timeline, character/identity inspector, live preview) rather than generic KPI cards, decorative sparkles, purple gradients, or placeholder copy.
 3. **Ship every real state:** Loading skeletons, intentional empty states, actionable error recovery, and clear cost estimates before AI/render execution.
 4. **Run the finish gate before shipping frontend changes:**
-   - Execute `node .agents/skills/anti-ui-slop/scripts/count-finish.mjs --radius "4,8,12,16,20,9999" <changed-files>` and fix any failed count.
+   - Execute `node .agents/skills/anti-ui-slop/scripts/count-finish.mjs --radius "5,8,12,16,22" <changed-files>` and fix any failed count.
    - Render desktop and mobile viewports and run a fresh-context critique per `.agents/skills/anti-ui-slop/references/uizze-critique.md` (max 3 polish rounds).
 
 ## Git & Versioning Discipline
