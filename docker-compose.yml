@@ -42,7 +42,6 @@ services:
       RENDERER_BASE_URL: http://motivebox-renderer:4001
       RENDERER_HMAC_SECRET: ${RENDERER_HMAC_SECRET:-dev-local-renderer-hmac-secret-32c}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      FAL_API_KEY: ${FAL_API_KEY:-}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       RUST_LOG: ${RUST_LOG:-info,motivebox_server=debug}

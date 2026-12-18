@@ -3,12 +3,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use motivebox_core::domain::{
-    AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, ProviderVoiceRef, VideoStage,
+    AssetKind, BillingMode, CapabilityKind, JobStage, ProviderVoiceRef, VideoStage,
 };
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
-    ImageGenRequest, SearchRequest, StructuredLlmRequest, StructuredLlmResponse, SttAlignRequest,
-    TtsRequest, TtsResponse,
+    SearchRequest, StructuredLlmRequest, StructuredLlmResponse, SttAlignRequest, TtsRequest,
+    TtsResponse,
 };
 use motivebox_core::scene_dsl::{SceneDocumentV1, SceneValidationContext};
 use reqwest::Client;
@@ -733,99 +733,115 @@ async fn validate_scene_for_org(
 }
 
 async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
-    let routing = &ctx.config.providers.routing.image;
-    let image_gen = ctx.providers.image_gen(&routing.provider)?;
-
+    let routing = &ctx.config.providers.routing.motion;
     let prompt = job
         .payload_json
         .get("prompt")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| MotiveboxError::Validation("image job missing prompt".to_string()))?;
-    let aspect_ratio = job
+        .ok_or_else(|| MotiveboxError::Validation("scene motion job missing prompt".to_string()))?;
+    let scene_id = job
         .payload_json
-        .get("aspect_ratio")
-        .and_then(|v| serde_json::from_value::<AspectRatio>(v.clone()).ok())
-        .unwrap_or(AspectRatio::Vertical9x16);
-    let transparent_bg = job
-        .payload_json
-        .get("transparent_bg")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    let reference_image_urls: Vec<String> = job
-        .payload_json
-        .get("reference_image_urls")
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
-        .unwrap_or_default();
+        .get("scene_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("sc_01");
 
-    let res = image_gen
-        .generate(ImageGenRequest {
-            model: routing.model.clone(),
-            prompt: prompt.to_string(),
-            negative_constraints: job
-                .payload_json
-                .get("negative_constraints")
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            aspect_ratio,
-            reference_image_urls,
-            transparent_bg,
-        })
-        .await?;
+    let motion_schema = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["motion_elements"],
+        "properties": {
+            "motion_elements": {
+                "type": "array",
+                "maxItems": 24,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id", "kind", "x", "y", "enter", "loop_motion", "delay_ms", "duration_ms"],
+                    "properties": {
+                        "id": { "type": "string" },
+                        "kind": { "type": "string", "enum": ["rect", "circle", "ellipse", "line", "path", "text", "progress_ring"] },
+                        "x": { "type": "integer" },
+                        "y": { "type": "integer" },
+                        "width": { "type": ["integer", "null"] },
+                        "height": { "type": ["integer", "null"] },
+                        "radius": { "type": ["integer", "null"] },
+                        "x2": { "type": ["integer", "null"] },
+                        "y2": { "type": ["integer", "null"] },
+                        "path_d": { "type": ["string", "null"] },
+                        "text": { "type": ["string", "null"] },
+                        "font_size": { "type": ["integer", "null"] },
+                        "progress_pct": { "type": ["integer", "null"] },
+                        "fill": { "type": ["string", "null"] },
+                        "stroke": { "type": ["string", "null"] },
+                        "stroke_width": { "type": ["integer", "null"] },
+                        "opacity_pct": { "type": ["integer", "null"] },
+                        "enter": { "type": "string", "enum": ["fade", "pop", "slide_up", "slide_left", "draw_stroke", "scale_in"] },
+                        "loop_motion": { "type": "string", "enum": ["none", "float", "pulse", "breathe", "spin"] },
+                        "delay_ms": { "type": "integer" },
+                        "duration_ms": { "type": "integer" }
+                    }
+                }
+            }
+        }
+    });
+
+    let req = StructuredLlmRequest {
+        model: routing.model.clone(),
+        system_prompt: "You are Motivebox Motion Designer (Remotion best practices). Output ONLY valid JSON containing 4-12 clean declarative vector `motion_elements` in a 0..1000 coordinate stage. Use semantic colors ('brand_accent', 'highlight_accent', 'text_primary', 'surface_color', 'muted', 'none') and stagger delay_ms cleanly.".to_string(),
+        user_prompt: format!("Scene ID: {scene_id}\nVisual brief: {prompt}\nGenerate expressive animated vector diagram elements."),
+        images: vec![],
+        json_schema_name: "SceneMotionElementsV1".to_string(),
+        json_schema: motion_schema,
+        temperature: Some(0.3),
+    };
+
+    let primary = ctx.providers.text_llm(&routing.provider)?;
+    let llm_res = match primary.complete_structured(req.clone()).await {
+        Ok(res) => res,
+        Err(err) if err.is_retryable() => {
+            if let (Some(fb_provider), Some(fb_model)) = (
+                routing.fallback_provider.as_deref(),
+                routing.fallback_model.as_deref(),
+            ) {
+                let fb = ctx.providers.text_llm(fb_provider)?;
+                let mut fb_req = req;
+                fb_req.model = fb_model.to_string();
+                fb.complete_structured(fb_req).await?
+            } else {
+                return Err(err);
+            }
+        }
+        Err(err) => return Err(err),
+    };
+
+    let elements: Vec<motivebox_core::scene_dsl::MotionElement> = llm_res
+        .json_output
+        .get("motion_elements")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|err| {
+            MotiveboxError::Validation(format!("LLM returned invalid motion_elements: {err}"))
+        })?
+        .unwrap_or_default();
 
     record_cost_event(
         &ctx.pool,
         job,
-        CapabilityKind::ImageGen,
-        &res.provider,
-        &res.model,
-        1,
-        0,
-        res.usd_cost,
+        CapabilityKind::TextLlm,
+        &llm_res.provider,
+        &llm_res.model,
+        llm_res.input_tokens as i64,
+        llm_res.output_tokens as i64,
+        llm_res.reported_usd_cost,
     )
     .await;
 
-    let project_id = lookup_video_project_id(&ctx.pool, job.organization_id, job.video_id).await?;
-    let asset_id = Uuid::now_v7();
-    let ext = if res.mime_type.contains("png") {
-        "png"
-    } else {
-        "jpg"
-    };
-    let storage_key = format!("{}/visuals/{}.{}", job.organization_id, asset_id, ext);
-    let stored = ctx.storage.put_bytes(&storage_key, res.image_bytes).await?;
-
-    let kind = if job.stage == JobStage::CharacterSheet.as_str() {
-        AssetKind::CharacterSheet
-    } else if transparent_bg {
-        AssetKind::Sprite
-    } else {
-        AssetKind::Illustration
-    };
-
-    sqlx::query(
-        r#"
-        INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        "#,
-    )
-    .bind(asset_id)
-    .bind(job.organization_id)
-    .bind(project_id)
-    .bind(kind.as_str())
-    .bind(&stored.storage_key)
-    .bind(&res.mime_type)
-    .bind(&stored.sha256)
-    .bind(stored.bytes as i64)
-    .bind(json!({ "width": res.width, "height": res.height, "provider": res.provider }))
-    .execute(&ctx.pool)
-    .await
-    .map_err(|err| MotiveboxError::Internal(format!("failed to persist visual asset: {err}")))?;
-
     Ok(StageOutcome::Completed(json!({
-        "asset_id": asset_id,
-        "width": res.width,
-        "height": res.height,
-        "mime_type": res.mime_type
+        "scene_id": scene_id,
+        "motion_elements": elements,
+        "provider": llm_res.provider,
+        "model": llm_res.model
     })))
 }
 
