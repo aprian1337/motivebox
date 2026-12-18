@@ -588,6 +588,65 @@ export const OutroCta: React.FC<TemplateSceneProps> = ({ scene, styleTokens, ass
   );
 };
 
+/**
+ * 7. MotionCanvasScene — Full-stage LLM-authored declarative vector animation canvas
+ * with clean top editorial badge & headline framing.
+ */
+export const MotionCanvasScene: React.FC<TemplateSceneProps> = ({
+  scene,
+  styleTokens,
+  assetUrls,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const enter = spring({ frame, fps, config: { damping: 18, stiffness: 180 } });
+  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
+
+  return (
+    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
+      <AbsoluteFill
+        style={{
+          padding: "130px 72px 360px",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "flex-start",
+          alignItems: "flex-start",
+          gap: 18,
+          pointerEvents: "none",
+        }}
+      >
+        {scene.overlay?.badge ? (
+          <div style={{ opacity: enter }}>
+            <EditorialBadge
+              text={scene.overlay.badge}
+              accent={styleTokens.brand_accent}
+              font={styleTokens.font_display}
+            />
+          </div>
+        ) : null}
+
+        {scene.overlay?.headline ? (
+          <h2
+            style={{
+              margin: 0,
+              fontFamily: styleTokens.font_display,
+              fontSize: 54,
+              fontWeight: 800,
+              lineHeight: 1.12,
+              letterSpacing: "-0.025em",
+              color: styleTokens.text_primary,
+              opacity: enter,
+              transform: `translateY(${((1 - enter) * 24).toFixed(2)}px)`,
+            }}
+          >
+            {scene.overlay.headline}
+          </h2>
+        ) : null}
+      </AbsoluteFill>
+    </SceneFrame>
+  );
+};
+
 export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (props) => {
   switch (props.scene.template) {
     case "hook_title_card":
@@ -602,5 +661,7 @@ export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (props) => {
       return <IllustratedPan {...props} />;
     case "outro_cta":
       return <OutroCta {...props} />;
+    case "motion_canvas":
+      return <MotionCanvasScene {...props} />;
   }
 };
