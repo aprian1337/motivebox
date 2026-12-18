@@ -35,6 +35,17 @@ async function getServeUrl(): Promise<string> {
   cachedServeUrl = await bundle({
     entryPoint,
     outDir: "/tmp/motivebox-remotion-bundle",
+    webpackOverride: (config) => ({
+      ...config,
+      resolve: {
+        ...config.resolve,
+        extensionAlias: {
+          ...config.resolve?.extensionAlias,
+          ".js": [".ts", ".tsx", ".js"],
+          ".mjs": [".mts", ".mjs"],
+        },
+      },
+    }),
   });
   return cachedServeUrl;
 }
