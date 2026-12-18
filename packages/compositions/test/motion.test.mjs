@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  calculateDurationInFrames,
+  formatAnimatedStat,
+  parseStatValue,
+  resolveActiveCaptionWindow,
+  resolveCameraTransform,
+  splitComparisonPair,
+} from "../dist/motion.js";
+
+test("calculateDurationInFrames matches exact fps and furthest scene end", () => {
+  const frames = calculateDurationInFrames({
+    schema_version: "1.0",
+    video_id: "01950100-0000-7000-8000-000000000001",
+    identity_version_id: "01950100-0000-7000-8000-000000000002",
+    canvas: { width: 1080, height: 1920, fps: 30 },
+    style_tokens: {
+      preset: "editorial_2d",
+      surface_color: "#0E1015",
+      brand_accent: "#2850E8",
+      highlight_accent: "#E88B28",
+      text_primary: "#F4F5F7",
+      font_display: "Plus Jakarta Sans",
+      font_body: "Inter",
+    },
+    audio: {
+      narration_asset_id: "01950100-0000-7000-8000-000000000003",
+      bgm_asset_id: null,
+      bgm_duck_db: -22,
+      target_lufs: -14,
+    },
+    captions: { style: "word_highlight_pill", safe_bottom_px: 300, words: [] },
+    scenes: [
+      {
+        scene_id: "sc_01",
+        template: "hook_title_card",
+        start_ms: 0,
+        duration_ms: 2500,
+        narration_segment: "Hook",
+        visual_prompt: "Backdrop",
+        camera_motion: "slow_push_in",
+        transition_out: "crossfade",
+      },
+      {
+        scene_id: "sc_02",
+        template: "outro_cta",
+        start_ms: 2500,
+        duration_ms: 3500,
+        narration_segment: "Outro",
+        visual_prompt: "Outro",
+        camera_motion: "static",
+        transition_out: "cut",
+      },
+    ],
+  });
+
+  assert.equal(frames, 180); // 6000ms @ 30fps
+});
+
+test("resolveActiveCaptionWindow highlights Bahasa Indonesia word cue within 4-word line", () => {
+  const words = [
+    { word: "Kenapa", start_ms: 100, end_ms: 400 },
+    { word: "otot", start_ms: 450, end_ms: 750 },
+    { word: "terasa", start_ms: 800, end_ms: 1150 },
+    { word: "pegal", start_ms: 1200, end_ms: 1550 },
+    { word: "setelah", start_ms: 1650, end_ms: 2050 },
+    { word: "latihan?", start_ms: 2100, end_ms: 2500 },
+  ];
+
+  const firstLine = resolveActiveCaptionWindow(words, 900, 4);
+  assert.ok(firstLine);
+  assert.equal(firstLine.words.length, 4);
+  assert.equal(firstLine.activeIndex, 2);
+  assert.equal(firstLine.words[2].word, "terasa");
+
+  const secondLine = resolveActiveCaptionWindow(words, 2200, 4);
+  assert.ok(secondLine);
+  assert.equal(secondLine.words.length, 2);
+  assert.equal(secondLine.activeIndex, 1);
+  assert.equal(secondLine.words[1].word, "latihan?");
+
+  assert.equal(resolveActiveCaptionWindow(words, 5000, 4), null);
+});
+
+test("parseStatValue and formatAnimatedStat handle percentages, multipliers, and Indonesian Rupiah", () => {
+  const pct = parseStatValue("85%");
+  assert.equal(pct.targetNumber, 85);
+  assert.equal(formatAnimatedStat(pct, 1), "85%");
+
+  const mult = parseStatValue("3.5x");
+  assert.equal(mult.decimals, 1);
+  assert.equal(formatAnimatedStat(mult, 1), "3.5x");
+
+  const idr = parseStatValue("Rp 18.000");
+  assert.equal(idr.targetNumber, 18000);
+  assert.equal(idr.prefix, "Rp ");
+});
+
+test("resolveCameraTransform and splitComparisonPair behave deterministically", () => {
+  assert.equal(resolveCameraTransform("slow_push_in", 0), "scale(1.0000) translate3d(0%, 0%, 0)");
+  assert.equal(resolveCameraTransform("slow_push_in", 1), "scale(1.0800) translate3d(0%, 0%, 0)");
+
+  const pair = splitComparisonPair({
+    scene_id: "sc_cmp",
+    template: "split_compare",
+    start_ms: 0,
+    duration_ms: 3000,
+    narration_segment: "Compare",
+    visual_prompt: "Split",
+    camera_motion: "static",
+    transition_out: "cut",
+    overlay: { headline: "Asam Laktat vs Micro-Tear Otot" },
+  });
+  assert.deepEqual(pair, { left: "Asam Laktat", right: "Micro-Tear Otot" });
+});

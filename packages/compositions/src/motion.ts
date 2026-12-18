@@ -1,0 +1,163 @@
+import type {
+  CameraMotion,
+  SceneDocumentV1,
+  SceneSpec,
+  WordCue,
+} from "@motivebox/contracts";
+
+export function msToFrames(ms: number, fps: number): number {
+  return Math.max(1, Math.round((Math.max(0, ms) / 1000) * fps));
+}
+
+export function msToStartFrame(ms: number, fps: number): number {
+  return Math.max(0, Math.round((Math.max(0, ms) / 1000) * fps));
+}
+
+/**
+ * Computes exact total frame count for a SceneDocumentV1 from the furthest scene end timestamp.
+ */
+export function calculateDurationInFrames(doc: SceneDocumentV1): number {
+  const fps = Math.max(1, doc.canvas.fps);
+  const maxEndMs = doc.scenes.reduce((acc, scene) => {
+    const end = scene.start_ms + scene.duration_ms;
+    return end > acc ? end : acc;
+  }, 0);
+  return Math.max(1, msToFrames(maxEndMs, fps));
+}
+
+/**
+ * Computes deterministic CSS transform for scene camera motions (0 <= progress <= 1).
+ */
+export function resolveCameraTransform(motion: CameraMotion, progress: number): string {
+  const t = Math.min(1, Math.max(0, progress));
+  switch (motion) {
+    case "static":
+      return "scale(1) translate3d(0%, 0%, 0)";
+    case "slow_push_in": {
+      const scale = 1 + 0.08 * t;
+      return `scale(${scale.toFixed(4)}) translate3d(0%, 0%, 0)`;
+    }
+    case "slow_pull_out": {
+      const scale = 1.08 - 0.08 * t;
+      return `scale(${scale.toFixed(4)}) translate3d(0%, 0%, 0)`;
+    }
+    case "pan_left": {
+      const tx = 2.5 - 5.0 * t;
+      return `scale(1.08) translate3d(${tx.toFixed(3)}%, 0%, 0)`;
+    }
+    case "pan_right": {
+      const tx = -2.5 + 5.0 * t;
+      return `scale(1.08) translate3d(${tx.toFixed(3)}%, 0%, 0)`;
+    }
+  }
+}
+
+export interface ActiveCaptionWindow {
+  words: WordCue[];
+  activeIndex: number;
+}
+
+/**
+ * Groups caption WordCues into readable lines (default 4 words per line) and resolves
+ * the currently visible line plus active word index at `currentMs`.
+ */
+export function resolveActiveCaptionWindow(
+  words: readonly WordCue[],
+  currentMs: number,
+  maxWordsPerLine = 4
+): ActiveCaptionWindow | null {
+  if (words.length === 0) {
+    return null;
+  }
+
+  const chunkSize = Math.max(1, maxWordsPerLine);
+  let activeWordIdx = -1;
+
+  for (let i = 0; i < words.length; i += 1) {
+    const cue = words[i];
+    if (currentMs >= cue.start_ms && currentMs <= cue.end_ms) {
+      activeWordIdx = i;
+      break;
+    }
+    if (currentMs > cue.end_ms) {
+      const next = words[i + 1];
+      if (next && currentMs < next.start_ms && next.start_ms - cue.end_ms <= 350) {
+        activeWordIdx = i;
+        break;
+      }
+    }
+  }
+
+  if (activeWordIdx === -1) {
+    return null;
+  }
+
+  const chunkStart = Math.floor(activeWordIdx / chunkSize) * chunkSize;
+  const slice = words.slice(chunkStart, chunkStart + chunkSize);
+  return {
+    words: slice,
+    activeIndex: activeWordIdx - chunkStart,
+  };
+}
+
+export interface ParsedStatValue {
+  prefix: string;
+  targetNumber: number | null;
+  decimals: number;
+  suffix: string;
+  raw: string;
+}
+
+/**
+ * Parses editorial callout values like "Rp 18.000", "85%", "3.5x", or "72 jam"
+ * so KineticStatCallout can animate the numeric portion cleanly.
+ */
+export function parseStatValue(raw: string): ParsedStatValue {
+  const match = raw.match(/^(.*?)(\d+(?:[.,]\d+)?)(.*)$/);
+  if (!match) {
+    return { prefix: "", targetNumber: null, decimals: 0, suffix: "", raw };
+  }
+  const [, prefix, numText, suffix] = match;
+  // Treat thousands-separator dots like "18.000" (3 digits after dot) as integers.
+  const isThousandsDot = /^\d+\.\d{3}$/.test(numText);
+  const normalized = isThousandsDot ? numText.replace(/\./g, "") : numText.replace(",", ".");
+  const parsed = Number.parseFloat(normalized);
+  if (!Number.isFinite(parsed)) {
+    return { prefix: "", targetNumber: null, decimals: 0, suffix: "", raw };
+  }
+  const decimalPart = !isThousandsDot && normalized.includes(".") ? normalized.split(".")[1] : "";
+  return {
+    prefix,
+    targetNumber: parsed,
+    decimals: decimalPart.length,
+    suffix,
+    raw,
+  };
+}
+
+export function formatAnimatedStat(parsed: ParsedStatValue, progress: number): string {
+  if (parsed.targetNumber === null) {
+    return parsed.raw;
+  }
+  const t = Math.min(1, Math.max(0, progress));
+  const current = parsed.targetNumber * t;
+  const formatted =
+    parsed.decimals > 0
+      ? current.toFixed(parsed.decimals)
+      : Math.round(current).toLocaleString("id-ID");
+  return `${parsed.prefix}${formatted}${parsed.suffix}`;
+}
+
+export function splitComparisonPair(scene: SceneSpec): { left: string; right: string } {
+  const headline = scene.overlay?.headline?.trim() ?? "";
+  for (const sep of [" vs ", " VS ", " | ", " / "]) {
+    if (headline.includes(sep)) {
+      const [left, right] = headline.split(sep, 2);
+      return { left: left.trim(), right: right.trim() };
+    }
+  }
+  return {
+    left: headline || "Mitos",
+    right: scene.overlay?.stat_value?.trim() || "Fakta",
+  };
+}
