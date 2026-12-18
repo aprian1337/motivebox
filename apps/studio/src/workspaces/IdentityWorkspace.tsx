@@ -245,29 +245,29 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
   return (
     <main className="mb-workspace" aria-label="Project Identity and Character Bible">
       <div className="mb-workspace-header">
-        <div>
-          <h1 className="mb-workspace-title">Project Identity & Character Bible</h1>
+        <div className="mb-workspace-intro">
+          <div className="mb-workspace-title-row">
+            <h1 className="mb-workspace-title">Project Identity & Character Bible</h1>
+            <span className="mb-badge">
+              <Lock size={11} strokeWidth={1.75} />
+              <span className="mb-mono">v{versionNum}</span>
+            </span>
+          </div>
           <p className="mb-workspace-desc">
             Lock visual style, recurring characters, voice identity, and storytelling rules as
             immutable versions. Edits apply live to Timeline Studio without mutating past episodes.
           </p>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span className="mb-badge">
-            <Lock size={12} strokeWidth={1.75} />
-            <span className="mb-mono">Identity v{versionNum}</span>
-          </span>
-          <button
-            type="button"
-            className="mb-btn mb-btn-primary"
-            disabled={saving}
-            onClick={handleSaveIdentityVersion}
-          >
-            <Save size={15} strokeWidth={1.75} />
-            <span>{saving ? "Saving..." : "Save Identity Version"}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="mb-btn mb-btn-primary"
+          disabled={saving}
+          onClick={handleSaveIdentityVersion}
+        >
+          <Save size={14} strokeWidth={1.75} />
+          <span>{saving ? "Saving..." : "Save Identity Version"}</span>
+        </button>
       </div>
 
       {notice ? (
@@ -292,48 +292,26 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <section className="mb-panel">
             <h2 className="mb-panel-title">Visual Style Bible</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className="mb-style-grid">
               {STYLE_PRESETS.map((preset) => {
                 const active = document.style_tokens.preset === preset.id;
                 return (
                   <button
                     key={preset.id}
                     type="button"
-                    className="mb-scene-strip"
+                    className="mb-scene-strip mb-style-card"
                     data-selected={active}
                     onClick={() => applyPreset(preset)}
                   >
                     <div className="mb-scene-strip-top">
                       <span className="mb-scene-title">{preset.name}</span>
-                      <div style={{ display: "flex", gap: 4 }}>
-                        <span
-                          style={{
-                            width: 12,
-                            height: 12,
-                            borderRadius: 5,
-                            background: preset.surface,
-                            border: "1px solid var(--mb-border-strong)",
-                          }}
-                        />
-                        <span
-                          style={{
-                            width: 12,
-                            height: 12,
-                            borderRadius: 5,
-                            background: preset.accent,
-                          }}
-                        />
-                        <span
-                          style={{
-                            width: 12,
-                            height: 12,
-                            borderRadius: 5,
-                            background: preset.highlight,
-                          }}
-                        />
+                      <div className="mb-swatch-stack" aria-hidden="true">
+                        <span className="mb-swatch-dot" style={{ background: preset.surface }} />
+                        <span className="mb-swatch-dot" style={{ background: preset.accent }} />
+                        <span className="mb-swatch-dot" style={{ background: preset.highlight }} />
                       </div>
                     </div>
-                    <span style={{ fontSize: 12, color: "var(--mb-ink-secondary)" }}>
+                    <span style={{ fontSize: 12, lineHeight: 1.45, color: "var(--mb-ink-secondary)" }}>
                       {preset.desc}
                     </span>
                   </button>
@@ -431,41 +409,29 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
             }}
           >
             <h2 className="mb-panel-title" style={{ margin: 0 }}>
-              Character Bible ({characters.length})
+              Character Bible <span className="mb-pane-count">{characters.length}</span>
             </h2>
             <span className="mb-badge">Sprite-Reuse Ready</span>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {characters.map((ch) => (
-              <div
-                key={ch.id}
-                style={{
-                  padding: 14,
-                  borderRadius: "var(--mb-radius-md)",
-                  border: "1px solid var(--mb-border-subtle)",
-                  background: "var(--mb-bg-canvas)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 10,
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <UserCheck size={15} strokeWidth={1.75} />
-                    <strong>{ch.name}</strong>
-                    <span className="mb-badge">{ch.role}</span>
+              <div key={ch.id} className="mb-char-card">
+                <div className="mb-char-header">
+                  <div className="mb-char-identity">
+                    <UserCheck
+                      size={15}
+                      strokeWidth={1.75}
+                      style={{ color: "var(--mb-brand-primary-text)", marginTop: 2, flexShrink: 0 }}
+                    />
+                    <div>
+                      <div className="mb-char-name">{ch.name}</div>
+                      <div className="mb-char-role">{ch.role}</div>
+                    </div>
                   </div>
                   <button
                     type="button"
-                    className="mb-btn"
-                    style={{ padding: "5px 10px" }}
+                    className="mb-btn mb-btn-sm"
                     onClick={() =>
                       setNotice({
                         tone: "info",
@@ -473,13 +439,13 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
                       })
                     }
                   >
-                    <RefreshCw size={13} strokeWidth={1.75} />
+                    <RefreshCw size={12} strokeWidth={1.75} />
                     <span>Turnaround Sheet</span>
                     <span className="mb-cost-chip">20 cr</span>
                   </button>
                 </div>
 
-                <p style={{ margin: 0, fontSize: 13, color: "var(--mb-ink-secondary)" }}>
+                <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--mb-ink-secondary)" }}>
                   {ch.traits}
                 </p>
 
