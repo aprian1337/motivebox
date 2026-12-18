@@ -15,7 +15,7 @@
   },
   "scripts": {
     "generate": "openapi-typescript generated/openapi.yaml -o src/api.d.ts && json2ts -i generated/scene-document.v1.schema.json -o src/scene-dsl.ts --bannerComment '/* Auto-generated from Rust SceneDocumentV1 via schemars. Do not edit manually. */'",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && cp src/api.d.ts dist/src/api.d.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "pnpm run build && node --test test/contracts.test.mjs"
   },
