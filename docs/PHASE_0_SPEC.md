@@ -103,10 +103,10 @@ Exported from `motivebox-core` via `schemars` to `packages/contracts/scene-docum
   },
   "style_tokens": {
     "preset": "editorial_2d",
-    "surface_color": "#111318",
-    "brand_accent": "#EE724C",
-    "highlight_accent": "#E8AE3E",
-    "text_primary": "#F4F1EC",
+    "surface_color": "#0C0E12",
+    "brand_accent": "#3DA9F4",
+    "highlight_accent": "#3DC2E6",
+    "text_primary": "#EEF2F6",
     "font_display": "Plus Jakarta Sans",
     "font_body": "Inter"
   },

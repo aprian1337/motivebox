@@ -65,7 +65,7 @@
 |---|---|---|
 | **Premium & Craft-Led** | Generous alignment, restrained color accents, tabular timecodes, deliberate motion. | Never add glossy gradients, glassmorphism, or decorative flair. |
 | **Thoughtful & Structured** | Clear hierarchy, upfront cost previews, calm error recovery messages. | Never overwhelm users with 40 raw configuration fields on onboarding. |
-| **Warm & Human-Centered** | Warm stone/obsidian neutrals, terracotta studio ink, direct plain language. | Never feel sterile, cold corporate blue, or robotic. |
+| **Clear & Human-Centered** | Cool Carbon studio neutrals, luminous Motive Cerulean accents, direct plain language. | Never feel sterile, neon cyberpunk, or generic AI-slop orange/purple. |
 | **Confident & Established** | Quiet visual restraint; let the creator's artwork and video canvas own the color. | Never compete visually with the user's video preview. |
 
 ---
@@ -74,13 +74,13 @@
 
 ### 4.1 Symbol Concept — "The Open Modular Frame"
 The Motivebox mark avoids all AI/video clichés (zero sparkles, play triangles, cameras, or gradient orbs). Built on an exact **64×64 grid** (scaling cleanly to an integer **16×16 pixel grid** for favicons):
-- **Two interlocking soft-rounded architectural L-frames** (Slate/Ivory + Motive Terracotta) form an open modular container with deliberate `4px` corner apertures—representing spatial composition, layered framing, and an open creative vessel.
+- **Two interlocking soft-rounded architectural L-frames** (Deep Navy Slate / Cool Ink + Motive Cerulean) form an open modular container with deliberate `4px` corner apertures—representing spatial composition, layered framing, and an open creative vessel.
 - **A centered inner motif block** (`16×16`, `rx=4`) anchors the frame—representing the core idea (*motive*) held inside the container (*box*).
 
 ### 4.2 Official Asset Inventory (`assets/brand/`)
 - **Standalone Brand Symbol (Color):** [assets/brand/motivebox-symbol-color.svg](./assets/brand/motivebox-symbol-color.svg)
 - **Monochrome Symbol (Dark Ink for Light Surfaces):** [assets/brand/motivebox-symbol-mono-dark.svg](./assets/brand/motivebox-symbol-mono-dark.svg)
-- **Monochrome Symbol (Warm Ivory for Dark Surfaces):** [assets/brand/motivebox-symbol-mono-light.svg](./assets/brand/motivebox-symbol-mono-light.svg)
+- **Monochrome Symbol (Cool Ink for Dark Surfaces):** [assets/brand/motivebox-symbol-mono-light.svg](./assets/brand/motivebox-symbol-mono-light.svg)
 - **Primary Wordmark (Light Surface):** [assets/brand/motivebox-wordmark-light.svg](./assets/brand/motivebox-wordmark-light.svg)
 - **Primary Wordmark (Dark Surface):** [assets/brand/motivebox-wordmark-dark.svg](./assets/brand/motivebox-wordmark-dark.svg)
 - **Secondary Lockup (`Motivebox Studio`):** [assets/brand/motivebox-studio-lockup-dark.svg](./assets/brand/motivebox-studio-lockup-dark.svg)
@@ -95,50 +95,56 @@ The Motivebox mark avoids all AI/video clichés (zero sparkles, play triangles, 
 
 ## 5. Color System & Verified Accessibility Contrast
 
-Motivebox rejects generic SaaS blue and AI neon purple in favor of **tactile creative studio materials**: warm obsidian & archival paper neutrals, grounded **Studio Slate**, **Motive Terracotta** (warm editorial vermilion-clay), and restrained **Studio Ochre** for playhead/credit cues.
+Motivebox rejects AI-slop warm orange/terracotta clichés, purple/indigo neon gradients, and generic Tailwind defaults in favor of **precision creative workstation materials**: color-neutral **Cool Carbon** surfaces (`216°–220°`), **Motive Cerulean** (`205°`, Gemini-inspired luminous blue-cyan), and **Signal Cyan** (`193°`) for timeline playheads and credit cues—all locked inside ONE cohesive blue-cyan harmonic family.
 
 **Every primary foreground/background pair below is mathematically verified against WCAG 2.1 AA (≥ 4.5:1) or AAA (≥ 7.0:1).**
 
 ### 5.1 Dark Theme Tokens (Default for Motivebox Studio)
-Video and illustration creators judge color accurately only against neutral dark surfaces. **Dark Mode is the default for Motivebox Studio.**
+Video and illustration creators judge color accurately only against color-neutral dark carbon surfaces. **Dark Mode is the default for Motivebox Studio.**
 
 | Token | Hex | Intended Usage | Verified Contrast |
 |---|---|---|---|
-| `--mb-bg-canvas` | `#0F1012` | Primary obsidian studio canvas & timeline backdrop | Base |
-| `--mb-bg-surface` | `#17191D` | Elevated panels, navigation rail, inspector drawers | Base |
-| `--mb-bg-subtle` | `#1F2228` | Input fields, hover fills, secondary containers | Base |
-| `--mb-border-subtle` | `#282C34` | Hairline dividers between studio panes | Non-text |
-| `--mb-border-strong` | `#3A3F4B` | Active inputs, focus frames, selected timeline clip | Non-text |
-| `--mb-ink-primary` | `#F4F1EC` | Warm paper-white primary copy (reduces glare) | **16.90:1 (AAA)** on canvas |
-| `--mb-ink-secondary` | `#A8A39B` | Metadata, helper labels, timestamps | **7.59:1 (AAA)** on canvas |
-| `--mb-ink-muted` | `#74706A` | Placeholders, disabled labels | Large/UI |
-| `--mb-brand-primary` | `#EE724C` | Primary CTA fills (paired with `#0F1012` ink) | **6.48:1 (AA)** w/ `#0F1012` |
-| `--mb-brand-primary-text` | `#F27B57` | Brand links, active indicators on dark surfaces | **7.02:1 (AAA)** on canvas |
-| `--mb-brand-secondary` | `#2B3E54` | Secondary pills, Identity lock badges | Supporting |
-| `--mb-accent-ochre` | `#E8AE3E` | Timeline playhead, credit cost chips, active cues | **9.57:1 (AAA)** on canvas |
-| `--mb-semantic-success` | `#4ADE80` | Render complete, verified source, active Pass | **10.92:1 (AAA)** on canvas |
-| `--mb-semantic-warning` | `#FBBF24` | Low credits, Day-75 retention warning, unverified claim | High contrast |
-| `--mb-semantic-danger` | `#F87171` | Failed job, destructive confirmation, expired key | **6.88:1 (AA)** on canvas |
+| `--mb-stage-void` | `#080A0D` | Deepest backdrop framing `@remotion/player` viewport | Base (Stage) |
+| `--mb-bg-canvas` | `#0C0E12` | Primary cool carbon studio canvas & timeline backdrop | Base |
+| `--mb-bg-surface` | `#13171D` | Elevated panels, navigation rail, inspector drawers | Base |
+| `--mb-bg-subtle` | `#1B2029` | Input fields, hover fills, secondary containers | Base |
+| `--mb-border-subtle` | `#262D38` | Hairline `1px` dividers between studio panes | Non-text |
+| `--mb-border-strong` | `#394352` | Active inputs, focus frames, selected timeline dividers | Non-text |
+| `--mb-ink-primary` | `#EEF2F6` | Cool alabaster primary copy (glare-free crispness) | **17.17:1 (AAA)** on canvas |
+| `--mb-ink-secondary` | `#9BA5B4` | Metadata, helper labels, timestamps | **7.76:1 (AAA)** on canvas |
+| `--mb-ink-muted` | `#7D8899` | Placeholders, table captions, subtle labels | **5.38:1 (AA)** on canvas |
+| `--mb-brand-primary` | `#3DA9F4` | Primary CTA fills (paired with `#07121C` ink) | **7.35:1 (AAA)** w/ `#07121C` |
+| `--mb-brand-primary-hover` | `#5EB9F7` | Primary CTA hover state (clean luminance lift) | **8.77:1 (AAA)** w/ `#07121C` |
+| `--mb-brand-primary-ink` | `#07121C` | Deep obsidian-azure ink on `--mb-brand-primary` CTAs | **7.35:1 (AAA)** on `#3DA9F4` |
+| `--mb-brand-primary-text` | `#5AB8F7` | Brand links, active indicators on dark surfaces | **8.86:1 (AAA)** on canvas |
+| `--mb-brand-secondary` | `#192D40` | Secondary pills, Identity lock badges | **12.52:1 (AAA)** w/ `#EEF2F6` |
+| `--mb-accent-cyan` | `#3DC2E6` | Timeline playhead, credit cost chips, active cues | **9.25:1 (AAA)** on canvas |
+| `--mb-semantic-success` | `#38CA8E` | Render complete, verified source, active Pass | **9.20:1 (AAA)** on canvas |
+| `--mb-semantic-warning` | `#EAB646` | Strictly semantic caution (low credits, Day-75 warning) | **10.37:1 (AAA)** on canvas |
+| `--mb-semantic-danger` | `#F06A6A` | Failed job, destructive confirmation, expired key | **6.42:1 (AA)** on canvas |
 
 ### 5.2 Light Theme Tokens (Docs, Marketing, Optional Light Studio & Default Admin Option)
 
 | Token | Hex | Intended Usage | Verified Contrast |
 |---|---|---|---|
-| `--mb-bg-canvas` | `#FAF8F5` | Warm archival paper page canvas | Base |
+| `--mb-stage-void` | `#0C0E12` | Video stage surround stays dark for color fidelity | Base (Stage) |
+| `--mb-bg-canvas` | `#F5F7FA` | Cool mineral-alabaster page canvas | Base |
 | `--mb-bg-surface` | `#FFFFFF` | Cards, tables, primary containers | Base |
-| `--mb-bg-subtle` | `#F2EEE8` | Recessed panels, table headers, input fills | Base |
-| `--mb-border-subtle` | `#E4DFD7` | Subtle panel & table dividers | Non-text |
-| `--mb-border-strong` | `#CFC8BD` | Active borders & focused controls | Non-text |
-| `--mb-ink-primary` | `#181716` | Primary warm charcoal ink | **16.89:1 (AAA)** on canvas |
-| `--mb-ink-secondary` | `#5C5852` | Secondary descriptions & captions | **6.66:1 (AA)** on canvas |
-| `--mb-ink-muted` | `#736E67` | Subtle labels & table meta | **4.77:1 (AA)** on canvas |
-| `--mb-brand-primary` | `#C8461F` | Primary CTA buttons (paired with `#FFFFFF` ink) | **4.83:1 (AA)** w/ `#FFFFFF` |
-| `--mb-brand-primary-text` | `#B83E19` | Brand links & active tabs on light canvas | **5.30:1 (AA)** on canvas |
-| `--mb-brand-secondary` | `#1F2D3D` | Secondary dark slate buttons & badges | **13.99:1 (AAA)** w/ `#FFFFFF` |
-| `--mb-accent-ochre` | `#B4760F` | Credit indicator & timeline marker on light | Accent |
-| `--mb-semantic-success` | `#166534` | Verified / settled / healthy status | **6.73:1 (AA)** on canvas |
-| `--mb-semantic-warning` | `#92400E` | Pending / caution / low balance | **6.69:1 (AA)** on canvas |
-| `--mb-semantic-danger` | `#B91C1C` | Error / failed / destructive action | **6.10:1 (AA)** on canvas |
+| `--mb-bg-subtle` | `#EAEFF5` | Recessed panels, table headers, input fills | Base |
+| `--mb-border-subtle` | `#D9E0EA` | Subtle panel & table dividers | Non-text |
+| `--mb-border-strong` | `#B8C3D2` | Active borders & focused controls | Non-text |
+| `--mb-ink-primary` | `#10161F` | Deep cool carbon primary ink | **16.92:1 (AAA)** on canvas |
+| `--mb-ink-secondary` | `#475466` | Secondary descriptions & captions | **7.17:1 (AAA)** on canvas |
+| `--mb-ink-muted` | `#5F6D80` | Subtle labels & table meta | **4.91:1 (AA)** on canvas |
+| `--mb-brand-primary` | `#0B6BB0` | Primary CTA buttons (paired with `#FFFFFF` ink) | **5.61:1 (AA)** w/ `#FFFFFF` |
+| `--mb-brand-primary-hover` | `#095A96` | Primary CTA hover state | **7.21:1 (AAA)** w/ `#FFFFFF` |
+| `--mb-brand-primary-ink` | `#FFFFFF` | Pure white ink on `--mb-brand-primary` CTAs | **5.61:1 (AA)** on `#0B6BB0` |
+| `--mb-brand-primary-text` | `#0962A3` | Brand links & active tabs on light canvas | **5.95:1 (AA)** on canvas |
+| `--mb-brand-secondary` | `#162A3E` | Secondary dark slate-azure buttons & badges | **14.64:1 (AAA)** w/ `#FFFFFF` |
+| `--mb-accent-cyan` | `#0A7592` | Credit indicator & timeline marker on light | **4.93:1 (AA)** on canvas |
+| `--mb-semantic-success` | `#157149` | Verified / settled / healthy status | **5.61:1 (AA)** on canvas |
+| `--mb-semantic-warning` | `#945808` | Pending / caution / low balance | **5.35:1 (AA)** on canvas |
+| `--mb-semantic-danger` | `#BE2B2B` | Error / failed / destructive action | **5.48:1 (AA)** on canvas |
 
 ---
 
@@ -196,11 +202,11 @@ Motivebox avoids sharp `0–2px` legacy enterprise boxes and avoids overly bubbl
 
 ## 9. Elevation & Shadows
 
-In Dark Mode, communicate depth primarily through **surface luminance steps** (`#0F1012` -> `#17191D` -> `#1F2228`) and crisp `1px` borders (`--mb-border-subtle`)—never muddy heavy shadows. Use subtle shadows exclusively for floating layers (popovers, modals, toasts).
+In Dark Mode, communicate depth primarily through **surface luminance steps** (`#0C0E12` -> `#13171D` -> `#1B2029`) and crisp `1px` borders (`--mb-border-subtle`)—never muddy heavy shadows. Use subtle shadows exclusively for floating layers (popovers, modals, toasts).
 
-- `--mb-shadow-sm` (Light cards): `0 1px 2px rgba(24, 23, 22, 0.05)`
-- `--mb-shadow-md` (Dropdowns / popovers): `0 8px 24px -4px rgba(15, 16, 18, 0.16)` (Dark: `0 10px 28px -4px rgba(0, 0, 0, 0.48)`)
-- `--mb-shadow-lg` (Modals / command palette): `0 20px 48px -12px rgba(15, 16, 18, 0.28)` (Dark: `0 24px 56px -12px rgba(0, 0, 0, 0.65)`)
+- `--mb-shadow-sm` (Light cards): `0 1px 2px rgba(16, 22, 31, 0.05)`
+- `--mb-shadow-md` (Dropdowns / popovers): `0 8px 24px -4px rgba(12, 14, 18, 0.16)` (Dark: `0 10px 28px -4px rgba(0, 0, 0, 0.48)`)
+- `--mb-shadow-lg` (Modals / command palette): `0 20px 48px -12px rgba(12, 14, 18, 0.28)` (Dark: `0 24px 56px -12px rgba(0, 0, 0, 0.65)`)
 
 ---
 
@@ -226,7 +232,7 @@ In Dark Mode, communicate depth primarily through **surface luminance steps** (`
 - **Project Library / Home:** Compact top bar (`52px`: Motivebox mark, Project switcher, Credit balance chip / Studio Pass badge, User menu) + direct visual grid of recent videos + one prominent **New Video** button. No vanity KPI dashboard.
 - **Scene & Timeline Studio (3-Pane Creative IDE):**
   - Left Rail (`260px`, collapsible): Vertical numbered scene list with thumbnail, duration, and quick regen icon.
-  - Center Stage (`flex: 1`): Centered `@remotion/player` viewport (`9:16` or `16:9` framed cleanly on `#0F1012` obsidian) with play/pause, frame scrubber, and timecode bar underneath.
+  - Center Stage (`flex: 1`): Centered `@remotion/player` viewport (`9:16` or `16:9` framed cleanly on `#080A0D` cool stage void) with play/pause, frame scrubber, and timecode bar underneath.
   - Right Inspector (`320px`): Context-sensitive tabs (`Scene`, `Character`, `Audio`, `Style Lock`) with zero modal hopping.
 
 ### 12.2 Motivebox Admin Layout
@@ -276,31 +282,32 @@ Motion should feel **physical, weighted, and editorial**—like studio equipment
 
 ## 17. Light & Dark Theme CSS Token Baseline
 
-Ready for direct inclusion in `packages/ui/src/tokens.css`:
+Ready for direct inclusion in `apps/studio/src/styles/tokens.css`:
 
 ```css
 :root,
-[data-theme="light"] {
-  --mb-bg-canvas: #FAF8F5;
-  --mb-bg-surface: #FFFFFF;
-  --mb-bg-subtle: #F2EEE8;
-  --mb-border-subtle: #E4DFD7;
-  --mb-border-strong: #CFC8BD;
+[data-theme="dark"] {
+  --mb-stage-void: #080A0D;
+  --mb-bg-canvas: #0C0E12;
+  --mb-bg-surface: #13171D;
+  --mb-bg-subtle: #1B2029;
+  --mb-border-subtle: #262D38;
+  --mb-border-strong: #394352;
 
-  --mb-ink-primary: #181716;
-  --mb-ink-secondary: #5C5852;
-  --mb-ink-muted: #736E67;
+  --mb-ink-primary: #EEF2F6;
+  --mb-ink-secondary: #9BA5B4;
+  --mb-ink-muted: #7D8899;
 
-  --mb-brand-primary: #C8461F;
-  --mb-brand-primary-hover: #B23C19;
-  --mb-brand-primary-text: #B83E19;
-  --mb-brand-on-primary: #FFFFFF;
-  --mb-brand-secondary: #1F2D3D;
-  --mb-accent-ochre: #B4760F;
+  --mb-brand-primary: #3DA9F4;
+  --mb-brand-primary-hover: #5EB9F7;
+  --mb-brand-primary-ink: #07121C;
+  --mb-brand-primary-text: #5AB8F7;
+  --mb-brand-secondary: #192D40;
+  --mb-accent-cyan: #3DC2E6;
 
-  --mb-semantic-success: #166534;
-  --mb-semantic-warning: #92400E;
-  --mb-semantic-danger: #B91C1C;
+  --mb-semantic-success: #38CA8E;
+  --mb-semantic-warning: #EAB646;
+  --mb-semantic-danger: #F06A6A;
 
   --mb-radius-xs: 5px;
   --mb-radius-sm: 8px;
@@ -309,27 +316,28 @@ Ready for direct inclusion in `packages/ui/src/tokens.css`:
   --mb-radius-xl: 22px;
 }
 
-[data-theme="dark"] {
-  --mb-bg-canvas: #0F1012;
-  --mb-bg-surface: #17191D;
-  --mb-bg-subtle: #1F2228;
-  --mb-border-subtle: #282C34;
-  --mb-border-strong: #3A3F4B;
+[data-theme="light"] {
+  --mb-stage-void: #0C0E12;
+  --mb-bg-canvas: #F5F7FA;
+  --mb-bg-surface: #FFFFFF;
+  --mb-bg-subtle: #EAEFF5;
+  --mb-border-subtle: #D9E0EA;
+  --mb-border-strong: #B8C3D2;
 
-  --mb-ink-primary: #F4F1EC;
-  --mb-ink-secondary: #A8A39B;
-  --mb-ink-muted: #74706A;
+  --mb-ink-primary: #10161F;
+  --mb-ink-secondary: #475466;
+  --mb-ink-muted: #5F6D80;
 
-  --mb-brand-primary: #EE724C;
-  --mb-brand-primary-hover: #F58462;
-  --mb-brand-primary-text: #F27B57;
-  --mb-brand-on-primary: #0F1012;
-  --mb-brand-secondary: #2B3E54;
-  --mb-accent-ochre: #E8AE3E;
+  --mb-brand-primary: #0B6BB0;
+  --mb-brand-primary-hover: #095A96;
+  --mb-brand-primary-ink: #FFFFFF;
+  --mb-brand-primary-text: #0962A3;
+  --mb-brand-secondary: #162A3E;
+  --mb-accent-cyan: #0A7592;
 
-  --mb-semantic-success: #4ADE80;
-  --mb-semantic-warning: #FBBF24;
-  --mb-semantic-danger: #F87171;
+  --mb-semantic-success: #157149;
+  --mb-semantic-warning: #945808;
+  --mb-semantic-danger: #BE2B2B;
 }
 ```
 
@@ -339,11 +347,11 @@ Ready for direct inclusion in `packages/ui/src/tokens.css`:
 
 | Do | Don't |
 |---|---|
-| Default Motivebox Studio to warm Dark Mode (`#0F1012`) so video colors pop accurately. | Use cold `#000000` or glaring bright white canvases around video previews. |
+| Default Motivebox Studio to cool carbon Dark Mode (`#0C0E12`) so video colors pop accurately. | Use glaring bright white canvases or neon cyberpunk `#00FFFF` glows around video previews. |
+| Lock all interactive brand accents inside the single Motive Cerulean (`#3DA9F4`) / Signal Cyan (`#3DC2E6`) family. | Mix warm orange/terracotta accents with cool slate surfaces, or use AI-slop purple gradients. |
 | Show upfront monospace credit chips (`8 cr`) or `BYOK` labels next to generative triggers. | Hide AI consumption behind vague "Generate" buttons that surprise users. |
-| Let user artwork, character sprites, and `@remotion/player` be the visual hero. | Fill screens with purple gradients, glassmorphism cards, or sparkle icons. |
-| Separate active Admin modules cleanly from Roadmap status views. | Render 60 disabled "Coming Soon" sidebar links or fake charts. |
-| Maintain soft `8px / 12px / 16px` corners consistently across Studio & Admin. | Mix razor-sharp `0px` tables with fully rounded `9999px` pill containers. |
+| Let user artwork, character sprites, and `@remotion/player` be the visual hero. | Fill screens with decorative KPI stat cards, glassmorphism blur boxes, or sparkle icons. |
+| Maintain soft `5px / 8px / 12px / 16px / 22px` corners consistently across Studio & Admin. | Mix razor-sharp `0px` tables with fully rounded `9999px` pill containers. |
 
 ---
 
@@ -351,14 +359,14 @@ Ready for direct inclusion in `packages/ui/src/tokens.css`:
 
 ### 19.1 Primary Action Button (with Optional Credit Chip)
 - **Height:** `36px` (`sm: 30px`, `lg: 42px`) · **Padding:** `0 14px` · **Radius:** `--mb-radius-sm` (`8px`).
-- **Fill (Dark):** `--mb-brand-primary` (`#EE724C`), text `--mb-brand-on-primary` (`#0F1012`), font `Inter 600 13px`.
-- **Credit Sub-Chip (inside right edge):** `rgba(15, 16, 18, 0.14)` fill, `JetBrains Mono 500 11px`, `4px` radius, e.g. `8 cr`.
-- **Disabled / Running State:** `opacity: 0.6`, inline subtle spinner + live label (`Generating...`), preserves button width to prevent layout shift.
+- **Fill (Dark):** `--mb-brand-primary` (`#3DA9F4`), text `--mb-brand-primary-ink` (`#07121C`, 7.35:1 AAA), font `Inter 600 13px`.
+- **Credit Sub-Chip (inside right edge):** `rgba(7, 18, 28, 0.22)` fill (Light: `rgba(255, 255, 255, 0.18)`), `JetBrains Mono 500 11px`, `5px` radius, e.g. `8 cr`.
+- **Disabled / Running State:** `opacity: 0.6`, inline subtle progress state + live label (`Generating...`), preserves button width to prevent layout shift.
 
 ### 19.2 Scene Timeline Card (Left Rail)
-- **Container:** `--mb-bg-surface`, `1px solid --mb-border-subtle`, `--mb-radius-md` (`12px`), `10px` padding.
-- **Selected State:** Border upgrades to `1.5px solid --mb-brand-primary`, subtle warm surface tint `rgba(238, 114, 76, 0.06)`.
-- **Anatomy:** Top row (`#01` mono index · template label · `4.2s` mono duration), `16:9` or `9:16` crisp asset thumbnail (`6px` inner radius), 2-line truncated narration excerpt, hover-revealed quick `Regenerate (8 cr)` icon button.
+- **Container:** `--mb-bg-surface`, `1px solid --mb-border-subtle`, `--mb-radius-md` (`12px`), `12px` padding.
+- **Selected State:** Border upgrades to `1px solid --mb-brand-primary`, subtle cool cerulean tint `rgba(61, 169, 244, 0.12)`.
+- **Anatomy:** Top row (`01 · sc_01` mono index · reorder buttons), headline/narration excerpt, bottom row (template label · `3.5s` mono duration).
 
 ### 19.3 Credit Estimate Confirmation Popover (Pre-Execution Gate)
 - **Trigger:** Any multi-scene generation or PAYG Final Export (`> 15 cr`).
