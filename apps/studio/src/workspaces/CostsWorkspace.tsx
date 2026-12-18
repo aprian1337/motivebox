@@ -108,7 +108,7 @@ export const CostsWorkspace: React.FC<CostsWorkspaceProps> = ({ serverOnline }) 
               <span style={{ color: "var(--mb-ink-secondary)", marginRight: 12 }}>
                 Total Recorded Direct Cost
               </span>
-              <strong className="mb-mono" style={{ fontSize: 16, color: "var(--mb-accent-ochre)" }}>
+              <strong className="mb-mono" style={{ fontSize: 16, color: "var(--mb-accent-cyan)" }}>
                 ${totalUsd.toFixed(4)} USD · {formatIdr(totalIdr)}
               </strong>
             </div>

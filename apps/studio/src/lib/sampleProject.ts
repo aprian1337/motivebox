@@ -11,10 +11,10 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
   canvas: { width: 1080, height: 1920, fps: 30 },
   style_tokens: {
     preset: "editorial_2d",
-    surface_color: "#0F1012",
-    brand_accent: "#EE724C",
-    highlight_accent: "#E8AE3E",
-    text_primary: "#F4F1EC",
+    surface_color: "#0C0E12",
+    brand_accent: "#3DA9F4",
+    highlight_accent: "#3DC2E6",
+    text_primary: "#EEF2F6",
     font_display: "Plus Jakarta Sans, sans-serif",
     font_body: "Inter, sans-serif",
   },
@@ -67,7 +67,8 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
       start_ms: 0,
       duration_ms: 3500,
       narration_segment: "Kenapa otot terasa pegal dua hari setelah latihan?",
-      visual_prompt: "Warm editorial 2D gym interior at dawn, flat shading, clean shapes, no text",
+      visual_prompt:
+        "Cool carbon editorial 2D gym interior at dawn, cerulean rim lighting, flat shading, clean shapes, no text",
       background_asset_id: null,
       character_layer: null,
       overlay: {
@@ -101,7 +102,8 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
       start_ms: 6000,
       duration_ms: 2500,
       narration_segment: "Saat kamu tidur, tubuh memperbaiki robekan mikro itu agar otot makin kuat.",
-      visual_prompt: "Clean studio science desk background, warm obsidian and terracotta highlights",
+      visual_prompt:
+        "Cool carbon studio science desk background with soft cerulean-cyan rim lighting",
       background_asset_id: null,
       character_layer: {
         character_id: "01950100-0000-7000-8000-000000000020",
@@ -123,7 +125,7 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
       start_ms: 8500,
       duration_ms: 3300,
       narration_segment: "Puncak rasa pegal DOMS biasanya muncul tepat di 48 jam pertama.",
-      visual_prompt: "Minimal editorial data backdrop, crisp warm contrast",
+      visual_prompt: "Minimal editorial data backdrop, crisp cool carbon contrast",
       background_asset_id: null,
       character_layer: null,
       overlay: {
@@ -140,7 +142,7 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
       start_ms: 11800,
       duration_ms: 3400,
       narration_segment: "Simpan episode ini untuk panduan latihan berikutnya.",
-      visual_prompt: "Editorial dark obsidian closing studio backdrop",
+      visual_prompt: "Editorial cool carbon closing studio backdrop",
       background_asset_id: null,
       character_layer: null,
       overlay: {

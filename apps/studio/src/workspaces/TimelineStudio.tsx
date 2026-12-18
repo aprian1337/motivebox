@@ -479,7 +479,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               </button>
 
               <span className="mb-mono" style={{ fontSize: 13 }}>
-                <strong style={{ color: "var(--mb-accent-ochre)" }}>
+                <strong style={{ color: "var(--mb-accent-cyan)" }}>
                   {formatTimecode(currentMs)}
                 </strong>{" "}
                 <span style={{ color: "var(--mb-ink-secondary)" }}>
@@ -917,7 +917,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
                 <div className="mb-label">
                   <span>Estimated Export Cost (PAYG)</span>
-                  <span className="mb-mono" style={{ color: "var(--mb-accent-ochre)" }}>
+                  <span className="mb-mono" style={{ color: "var(--mb-accent-cyan)" }}>
                     {exportCredits} cr · {formatIdr(exportIdr)}
                   </span>
                 </div>

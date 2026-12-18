@@ -1,75 +1,77 @@
 /* Motivebox Design System Tokens — Source of Truth: DESIGN.md */
-/* Warm obsidian & archival paper neutrals + Motive Terracotta accent + Studio Ochre cues */
+/* Cool Carbon neutrals + Motive Cerulean accent + Signal Cyan cues */
 
 :root,
 [data-theme="dark"] {
-  --mb-bg-canvas: #0f1012;
-  --mb-bg-surface: #17191d;
-  --mb-bg-subtle: #1f2228;
-  --mb-border-subtle: #282c34;
-  --mb-border-strong: #3a3f4b;
+  --mb-stage-void: #080a0d;
+  --mb-bg-canvas: #0c0e12;
+  --mb-bg-surface: #13171d;
+  --mb-bg-subtle: #1b2029;
+  --mb-border-subtle: #262d38;
+  --mb-border-strong: #394352;
 
-  --mb-ink-primary: #f4f1ec;
-  --mb-ink-secondary: #a8a39b;
-  --mb-ink-muted: #74706a;
+  --mb-ink-primary: #eef2f6;
+  --mb-ink-secondary: #9ba5b4;
+  --mb-ink-muted: #7d8899;
 
-  /* Single primary brand accent: Motive Terracotta */
-  --mb-brand-primary: #ee724c;
-  --mb-brand-primary-hover: #f28360;
-  --mb-brand-primary-ink: #0f1012;
-  --mb-brand-primary-text: #f27b57;
-  --mb-brand-secondary: #2b3e54;
+  /* Single primary brand accent family: Motive Cerulean (205°) */
+  --mb-brand-primary: #3da9f4;
+  --mb-brand-primary-hover: #5eb9f7;
+  --mb-brand-primary-ink: #07121c;
+  --mb-brand-primary-text: #5ab8f7;
+  --mb-brand-secondary: #192d40;
 
-  /* Functional studio cues */
-  --mb-accent-ochre: #e8ae3e;
-  --mb-semantic-success: #4ade80;
-  --mb-semantic-warning: #fbbf24;
-  --mb-semantic-danger: #f87171;
+  /* Functional studio cues: Signal Cyan (193°) + semantics */
+  --mb-accent-cyan: #3dc2e6;
+  --mb-semantic-success: #38ca8e;
+  --mb-semantic-warning: #eab646;
+  --mb-semantic-danger: #f06a6a;
 
-  --mb-brand-tint: rgba(238, 114, 76, 0.14);
-  --mb-chip-bg: rgba(15, 16, 18, 0.2);
-  --mb-stage-void: #08090b;
-  --mb-success-border: rgba(74, 222, 128, 0.3);
-  --mb-warn-border: rgba(232, 174, 62, 0.35);
-  --mb-danger-border: rgba(248, 113, 113, 0.35);
+  --mb-brand-tint: rgba(61, 169, 244, 0.12);
+  --mb-chip-bg: rgba(7, 18, 28, 0.45);
+  --mb-primary-chip-bg: rgba(255, 255, 255, 0.28);
+  --mb-success-border: rgba(56, 202, 142, 0.3);
+  --mb-warn-border: rgba(234, 182, 70, 0.34);
+  --mb-danger-border: rgba(240, 106, 106, 0.34);
 
-  --mb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --mb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   --mb-shadow-md: 0 10px 28px -4px rgba(0, 0, 0, 0.48);
 
   color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --mb-bg-canvas: #faf8f5;
+  --mb-stage-void: #0c0e12;
+  --mb-bg-canvas: #f5f7fa;
   --mb-bg-surface: #ffffff;
-  --mb-bg-subtle: #f2eee8;
-  --mb-border-subtle: #e4dfd7;
-  --mb-border-strong: #cfc8bd;
+  --mb-bg-subtle: #eaeff5;
+  --mb-border-subtle: #d9e0ea;
+  --mb-border-strong: #b8c3d2;
 
-  --mb-ink-primary: #181716;
-  --mb-ink-secondary: #5c5852;
-  --mb-ink-muted: #736e67;
+  --mb-ink-primary: #10161f;
+  --mb-ink-secondary: #475466;
+  --mb-ink-muted: #5f6d80;
 
-  --mb-brand-primary: #c8461f;
-  --mb-brand-primary-hover: #b83e19;
+  --mb-brand-primary: #0b6bb0;
+  --mb-brand-primary-hover: #095a96;
   --mb-brand-primary-ink: #ffffff;
-  --mb-brand-primary-text: #b83e19;
-  --mb-brand-secondary: #1f2d3d;
+  --mb-brand-primary-text: #0962a3;
+  --mb-brand-secondary: #162a3e;
 
-  --mb-accent-ochre: #b4760f;
-  --mb-semantic-success: #166534;
-  --mb-semantic-warning: #92400e;
-  --mb-semantic-danger: #b91c1c;
+  --mb-accent-cyan: #0a7592;
+  --mb-semantic-success: #157149;
+  --mb-semantic-warning: #945808;
+  --mb-semantic-danger: #be2b2b;
 
-  --mb-brand-tint: rgba(200, 70, 31, 0.12);
-  --mb-chip-bg: rgba(24, 23, 22, 0.14);
-  --mb-stage-void: #121316;
-  --mb-success-border: rgba(22, 101, 52, 0.3);
-  --mb-warn-border: rgba(180, 118, 15, 0.35);
-  --mb-danger-border: rgba(185, 28, 28, 0.35);
+  --mb-brand-tint: rgba(11, 107, 176, 0.1);
+  --mb-chip-bg: rgba(16, 22, 31, 0.08);
+  --mb-primary-chip-bg: rgba(7, 18, 28, 0.24);
+  --mb-success-border: rgba(21, 113, 73, 0.28);
+  --mb-warn-border: rgba(148, 88, 8, 0.3);
+  --mb-danger-border: rgba(190, 43, 43, 0.3);
 
-  --mb-shadow-sm: 0 1px 2px rgba(24, 23, 22, 0.05);
-  --mb-shadow-md: 0 8px 24px -4px rgba(15, 16, 18, 0.16);
+  --mb-shadow-sm: 0 1px 2px rgba(16, 22, 31, 0.05);
+  --mb-shadow-md: 0 8px 24px -4px rgba(12, 14, 18, 0.16);
 
   color-scheme: light;
 }

@@ -82,10 +82,12 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-.mb-brand-mark img {
+.mb-brand-mark img,
+.mb-brand-mark svg {
   width: 24px;
   height: 24px;
   display: block;
+  flex-shrink: 0;
 }
 
 .mb-brand-sub {
@@ -174,7 +176,7 @@ textarea:focus-visible {
 }
 
 .mb-status-dot[data-state="offline"] {
-  background: var(--mb-accent-ochre);
+  background: var(--mb-semantic-warning);
 }
 
 /* Reusable Studio Controls */
@@ -248,6 +250,10 @@ textarea:focus-visible {
   background: var(--mb-chip-bg);
 }
 
+.mb-btn-primary .mb-cost-chip {
+  background: var(--mb-primary-chip-bg);
+}
+
 .mb-badge {
   display: inline-flex;
   align-items: center;
@@ -267,7 +273,7 @@ textarea:focus-visible {
 }
 
 .mb-badge-warn {
-  color: var(--mb-accent-ochre);
+  color: var(--mb-semantic-warning);
   border-color: var(--mb-warn-border);
 }
 
@@ -518,6 +524,12 @@ textarea:focus-visible {
   border-color: var(--mb-brand-primary);
 }
 
+.mb-input::placeholder,
+.mb-textarea::placeholder {
+  color: var(--mb-ink-muted);
+  opacity: 1;
+}
+
 /* Multi-section Workspaces (Story & Voice, Identity & Cast, Costs) */
 .mb-workspace {
   max-width: 1240px;
@@ -651,6 +663,9 @@ textarea:focus-visible {
     width: 100%;
     min-width: 0;
   }
+  .mb-brand-sub {
+    display: none;
+  }
   .mb-project-select {
     min-width: 0;
     flex: 1;
@@ -663,16 +678,23 @@ textarea:focus-visible {
   .mb-nav-tabs {
     order: 3;
     width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-  .mb-nav-tabs::-webkit-scrollbar {
-    display: none;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
   }
   .mb-nav-tab {
-    padding: 5px 10px;
-    font-size: 12px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    font-size: 10.5px;
+    line-height: 1.2;
+    min-width: 0;
+  }
+  .mb-nav-tab span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .mb-studio-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -700,6 +722,13 @@ textarea:focus-visible {
     max-width: 100%;
     max-height: 440px;
   }
+  .mb-transport-row > div:last-child {
+    width: 100%;
+  }
+  .mb-transport-row .mb-btn-primary {
+    flex: 1 1 100%;
+    width: 100%;
+  }
   .mb-timeline-track {
     overflow-x: auto;
     min-width: 0;
@@ -707,6 +736,10 @@ textarea:focus-visible {
   }
   .mb-timeline-track::-webkit-scrollbar {
     display: none;
+  }
+  .mb-timeline-block {
+    flex: 0 0 auto !important;
+    min-width: 112px;
   }
   .mb-two-col {
     grid-template-columns: minmax(0, 1fr);
