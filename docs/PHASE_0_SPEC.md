@@ -107,8 +107,8 @@ Exported from `motivebox-core` via `schemars` to `packages/contracts/scene-docum
     "brand_accent": "#3DA9F4",
     "highlight_accent": "#3DC2E6",
     "text_primary": "#EEF2F6",
-    "font_display": "Plus Jakarta Sans",
-    "font_body": "Inter"
+    "font_display": "Instrument Sans",
+    "font_body": "Geist"
   },
   "audio": {
     "narration_asset_id": "01941234-5678-7000-8000-000000000010",

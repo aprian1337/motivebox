@@ -150,22 +150,23 @@ Video and illustration creators judge color accurately only against color-neutra
 
 ## 6. Typography System
 
-All three typefaces are **SIL Open Font License (OFL)**—commercially free for web UI and safe to bundle directly inside `workers/renderer` for Remotion video compositions.
+All three typefaces are **SIL Open Font License (OFL 1.1)** and **self-hosted via `@fontsource`** directly inside `@motivebox/studio` and `workers/renderer`—guaranteeing 100% deterministic offline Local-First fidelity with zero Google Fonts CDN dependence and zero synthetic faux-bolding.
 
-- **Display & Brand UI Font:** `Plus Jakarta Sans` (Weights `500`, `600`, `700`) — Warm geometric humanism with subtle oval counters matching Motivebox's shape language (and proud Indonesian design roots via Tokotype).
-- **Body & Dense Data UI Font:** `Inter` (Weights `400`, `500`, `600`) — Unmatched screen legibility for scripts, research citations, and dense Motivebox Admin tables.
-- **Technical / Timecode / Ledger Font:** `JetBrains Mono` (Weights `400`, `500`) — Always rendered with `font-variant-numeric: tabular-nums` for video timecodes (`00:42.18`), frame counts, credit costs (`8 cr`), and IDR amounts (`Rp 149,000`).
+- **Display, Brand & Editorial Headings:** `Instrument Sans` (`@fontsource-variable/instrument-sans`, Weights `500`, `600`, `700`) — Tight, architectural creative-director geometry with assertive editorial authority and zero generic fintech/AI-slop softness.
+- **Studio UI, Controls & Scripts:** `Geist` (`@fontsource-variable/geist`, Weights `400`, `500`, `600`) — Engineered for dense `12–14px` dark-mode creative workbenches with crisp open apertures and clean Bahasa Indonesia legibility.
+- **Timecodes, Telemetry & Credit Ledger:** `IBM Plex Mono` (`@fontsource/ibm-plex-mono`, Weights `400`, `500`, `600`) — Precision broadcast-deck voice rendered strictly with `font-variant-numeric: tabular-nums` for timecodes (`00:42.18`), frame offsets (`+200ms`), aspect ratios (`9:16`), credits (`6 cr`), and IDR amounts (`Rp 149,000`). **Never apply monospace to prose labels or scene titles.**
 
 | Token | Font | Size / Line-Height | Tracking | Usage |
 |---|---|---|---|---|
-| `text-display-xl` | Plus Jakarta Sans 700 | `40px / 1.12` | `-0.03em` | Marketing hero headlines |
-| `text-heading-lg` | Plus Jakarta Sans 600 | `24px / 1.25` | `-0.02em` | Workspace headers & project titles |
-| `text-heading-md` | Plus Jakarta Sans 600 | `18px / 1.33` | `-0.015em` | Section titles & modal headers |
-| `text-heading-sm` | Plus Jakarta Sans 600 | `15px / 1.40` | `-0.01em` | Inspector pane titles & scene cards |
-| `text-body` | Inter 400 | `14px / 1.55` | `0` | Scripts, briefs, standard body copy |
-| `text-ui-sm` | Inter 500 | `13px / 1.40` | `0` | Buttons, nav items, form labels, Admin tables |
-| `text-caption` | Inter 500 | `12px / 1.35` | `+0.01em` | Badges, helper hints, metadata |
-| `text-mono-sm` | JetBrains Mono 500 | `12px / 1.35` | `0` | Timecodes, credit pills, ledger balances, IDs |
+| `text-display-xl` | Instrument Sans 700 | `40px / 1.12` | `-0.03em` | Marketing hero headlines |
+| `text-heading-lg` | Instrument Sans 600 | `22px / 1.20` | `-0.025em` | Workspace headers & project titles |
+| `text-heading-md` | Instrument Sans 600 | `16px / 1.30` | `-0.015em` | Section titles & modal headers |
+| `text-heading-sm` | Instrument Sans 600 | `14px / 1.30` | `-0.015em` | Inspector pane titles & panel headers |
+| `text-body` | Geist 400 | `13.5px / 1.55` | `-0.005em` | Scripts, briefs, standard body copy |
+| `text-ui-sm` | Geist 500 | `12.5px / 1.20` | `-0.005em` | Buttons, nav items, inputs, scene titles |
+| `text-caption` | Geist 500 | `11.5px / 1.30` | `0em` | Form labels, helper hints, metadata |
+| `text-micro` | Geist 600 | `10.5px / 1.20` | `+0.06em` | Uppercase track/section datums |
+| `text-mono-sm` | IBM Plex Mono 500 | `12.5px / 1.00` | `-0.01em` | Timecodes, credit pills, sync telemetry, IDs |
 
 ---
 

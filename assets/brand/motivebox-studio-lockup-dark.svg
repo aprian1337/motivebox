@@ -4,7 +4,7 @@
     <path d="M56 22V46C56 51.5228 51.5228 56 46 56H22C19.7909 56 18 54.2091 18 52C18 49.7909 19.7909 48 22 48H44C46.2091 48 48 46.2091 48 44V22C48 19.7909 49.7909 18 52 18C54.2091 18 56 19.7909 56 22Z" fill="#3DA9F4"/>
     <rect x="24" y="24" width="16" height="16" rx="4.5" fill="#3DA9F4"/>
   </g>
-  <text x="58" y="33" fill="#EEF2F6" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-size="25" font-weight="700" letter-spacing="-0.03em">Motivebox</text>
+  <text x="58" y="33" fill="#EEF2F6" font-family="'Instrument Sans', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif" font-size="25" font-weight="700" letter-spacing="-0.03em">Motivebox</text>
   <rect x="200" y="13" width="1.5" height="22" rx="0.75" fill="#394352"/>
-  <text x="214" y="32" fill="#9BA5B4" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="500" letter-spacing="-0.015em">Studio</text>
+  <text x="214" y="32" fill="#9BA5B4" font-family="'Instrument Sans', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="500" letter-spacing="-0.015em">Studio</text>
 </svg>

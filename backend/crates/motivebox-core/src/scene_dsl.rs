@@ -391,8 +391,8 @@ mod tests {
                 brand_accent: "#3DA9F4".to_string(),
                 highlight_accent: "#3DC2E6".to_string(),
                 text_primary: "#EEF2F6".to_string(),
-                font_display: "Plus Jakarta Sans".to_string(),
-                font_body: "Inter".to_string(),
+                font_display: "Instrument Sans".to_string(),
+                font_body: "Geist".to_string(),
             },
             audio: AudioSpec {
                 narration_asset_id: narration_id,
