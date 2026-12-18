@@ -66,6 +66,7 @@ const TEMPLATE_LABELS: Record<SceneTemplate, string> = {
   kinetic_stat_callout: "Kinetic Stat Callout",
   illustrated_pan: "Illustrated Pan",
   outro_cta: "Outro CTA",
+  motion_canvas: "Motion Canvas",
 };
 
 const CAMERA_OPTIONS: Array<{ value: CameraMotion; label: string }> = [
@@ -490,7 +491,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     if (!serverOnline || !activeVideoId) {
       setStatusNotice({
         tone: "info",
-        text: `Preview Mode: scene "${scene.scene_id}" queued locally (8 cr). Connect motivebox-server to run live fal.ai generation.`,
+        text: `Preview Mode: scene "${scene.scene_id}" motion regen queued locally. Connect motivebox-server to run live LLM motion generation.`,
       });
       return;
     }
