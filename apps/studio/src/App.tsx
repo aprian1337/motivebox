@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   AudioWaveform,
   Layers,
@@ -17,14 +17,21 @@ import {
 import { DEFAULT_BGM_ASSET_URLS } from "./lib/audioCatalog.js";
 import { STARTER_SCENE_DOCUMENT } from "./lib/sampleProject.js";
 import { useDocumentHistory } from "./lib/useDocumentHistory.js";
+import { HomePage } from "./pages/HomePage.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
 import { StoryVoiceWorkspace } from "./workspaces/StoryVoiceWorkspace.js";
 import { TimelineStudio } from "./workspaces/TimelineStudio.js";
 
 export type StudioTab = "timeline" | "story" | "identity" | "costs";
+export type AppRoute = "home" | "studio";
+
+function resolveRoute(pathname: string): AppRoute {
+  return pathname === "/studio" || pathname.startsWith("/studio/") ? "studio" : "home";
+}
 
 export const App: React.FC = () => {
+  const [route, setRoute] = useState<AppRoute>(() => resolveRoute(window.location.pathname));
   const [activeTab, setActiveTab] = useState<StudioTab>("timeline");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -36,11 +43,33 @@ export const App: React.FC = () => {
   );
   const [latestJobEvent, setLatestJobEvent] = useState<JobProgressEvent | null>(null);
 
+  const navigate = useCallback((nextPath: "/" | "/studio") => {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, "", nextPath);
+    }
+    setRoute(resolveRoute(nextPath));
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setRoute(resolveRoute(window.location.pathname));
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    document.title =
+      route === "studio"
+        ? "Motivebox Studio — Animated Storytelling Workstation"
+        : "Motivebox — A home for creative possibilities.";
+  }, [route]);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
   useEffect(() => {
+    if (route !== "studio") return;
     let active = true;
     let unsubscribe: (() => void) | undefined;
 
@@ -70,7 +99,17 @@ export const App: React.FC = () => {
       active = false;
       unsubscribe?.();
     };
-  }, []);
+  }, [route]);
+
+  if (route === "home") {
+    return (
+      <HomePage
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onOpenStudio={() => navigate("/studio")}
+      />
+    );
+  }
 
   const handleIdentityDocumentChange = (next: SceneDocumentV1) => {
     history.push(next);
@@ -94,7 +133,16 @@ export const App: React.FC = () => {
     <div className="mb-shell">
       <header className="mb-topbar">
         <div className="mb-brand-group">
-          <div className="mb-brand-mark">
+          <a
+            href="/"
+            className="mb-brand-mark"
+            style={{ textDecoration: "none" }}
+            title="Back to Motivebox Homepage"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/");
+            }}
+          >
             <svg
               viewBox="0 0 64 64"
               width="22"
@@ -116,7 +164,7 @@ export const App: React.FC = () => {
             <span className="mb-brand-wordmark">
               Motivebox <span className="mb-brand-sub">Studio</span>
             </span>
-          </div>
+          </a>
           <div className="mb-divider-v" />
           <select
             aria-label="Active project"
