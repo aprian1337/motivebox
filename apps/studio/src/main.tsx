@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./styles/tokens.css";
 import "./styles/studio.css";
+import "./styles/home.css";
 import { App } from "./App.js";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
