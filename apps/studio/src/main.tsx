@@ -12,6 +12,7 @@ import "./styles/workspace-editorial.css";
 import "./styles/identity-workspace.css";
 import "./styles/homepage-craft.css";
 import "./styles/timeline-craft.css";
+import "./styles/theme-contrast.css";
 import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 
