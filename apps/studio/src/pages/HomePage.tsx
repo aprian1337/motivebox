@@ -292,7 +292,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   aria-hidden="true"
                   className="mb-home-side-frame mb-home-side-frame-left hidden w-[180px] -translate-x-4 -rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
                 >
-                  <StaticSceneCard variant="compare" />
+                  <img
+                    src="https://images.unsplash.com/photo-1781127445209-f02336fa36a0?auto=format&fit=crop&fm=jpg&ixlib=rb-4.1.0&q=72&w=1000"
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="mb-home-film-still block aspect-[9/16] w-full object-cover"
+                  />
                 </div>
 
                 {/* Primary Center Live Interactive Frame (ONLY 1 @remotion/player on Homepage) */}
