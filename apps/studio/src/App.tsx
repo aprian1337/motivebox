@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
-  AudioWaveform,
-  Layers,
+  FilmStrip,
   Moon,
+  Palette,
   Receipt,
-  SlidersHorizontal,
   Sun,
-} from "lucide-react";
+  Waveform,
+} from "@phosphor-icons/react";
 import type { SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 import { BrandMark } from "./components/BrandMark.js";
 import {
@@ -53,6 +53,31 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
+  const handleOpenStudioFromHome = useCallback(
+    (initialPrompt?: string) => {
+      if (initialPrompt && initialPrompt.trim().length > 0) {
+        const nextDoc: SceneDocumentV1 = {
+          ...history.document,
+          scenes: history.document.scenes.map((scene, idx) =>
+            idx === 0
+              ? {
+                  ...scene,
+                  overlay: {
+                    ...scene.overlay,
+                    headline: initialPrompt.trim(),
+                  },
+                }
+              : scene
+          ) as SceneDocumentV1["scenes"],
+        };
+        history.push(nextDoc);
+      }
+      setActiveTab("timeline");
+      navigate("/studio");
+    },
+    [history, navigate]
+  );
+
   useEffect(() => {
     const onPopState = () => setRoute(resolveRoute(window.location.pathname));
     window.addEventListener("popstate", onPopState);
@@ -62,8 +87,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.title =
       route === "studio"
-        ? "Motivebox Studio: Animated Storytelling Workstation"
-        : "Motivebox: A home for creative possibilities.";
+        ? "Motivebox Studio: Editor Video Animasi"
+        : "Motivebox: Studio Produksi Cerita Animasi";
   }, [route]);
 
   useEffect(() => {
@@ -108,7 +133,7 @@ export const App: React.FC = () => {
       <HomePage
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-        onOpenStudio={() => navigate("/studio")}
+        onOpenStudio={handleOpenStudioFromHome}
       />
     );
   }
@@ -121,27 +146,27 @@ export const App: React.FC = () => {
   const navItems: Array<{ id: StudioTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
     {
       id: "timeline",
-      label: "Timeline Studio",
+      label: "Timeline",
       shortLabel: "Timeline",
-      icon: <Layers size={15} strokeWidth={1.75} />,
+      icon: <FilmStrip size={18} weight="regular" />,
     },
     {
       id: "story",
-      label: "Story & Voice",
-      shortLabel: "Story",
-      icon: <AudioWaveform size={15} strokeWidth={1.75} />,
+      label: "Naskah & Suara",
+      shortLabel: "Naskah",
+      icon: <Waveform size={18} weight="regular" />,
     },
     {
       id: "identity",
-      label: "Identity & Cast",
-      shortLabel: "Identity",
-      icon: <SlidersHorizontal size={15} strokeWidth={1.75} />,
+      label: "Identitas & Cast",
+      shortLabel: "Identitas",
+      icon: <Palette size={18} weight="regular" />,
     },
     {
       id: "costs",
-      label: "Costs",
-      shortLabel: "Costs",
-      icon: <Receipt size={15} strokeWidth={1.75} />,
+      label: "Biaya & Kredit",
+      shortLabel: "Biaya",
+      icon: <Receipt size={18} weight="regular" />,
     },
   ];
 
@@ -153,13 +178,14 @@ export const App: React.FC = () => {
       onValueChange={(val) => setActiveTab(val as StudioTab)}
       className="flex min-h-screen flex-col bg-canvas text-ink"
     >
+      {/* Pro NLE Top Bar (52px desktop, flat #181818 surface) */}
       <header className="sticky top-0 z-40 border-b border-line bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:h-[52px] md:flex-nowrap md:px-4 md:py-0">
           {/* Left: Brand + Project Switcher */}
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 md:flex-initial">
+          <div className="flex min-w-0 flex-1 items-center gap-3 md:flex-initial">
             <a
               href="/"
-              title="Back to Motivebox Homepage"
+              title="Kembali ke beranda Motivebox"
               onClick={(e) => {
                 e.preventDefault();
                 navigate("/");
@@ -167,17 +193,16 @@ export const App: React.FC = () => {
               className="inline-flex min-h-[44px] shrink-0 items-center gap-2 text-ink no-underline md:min-h-[32px]"
             >
               <BrandMark size={20} />
-              <span className="font-display text-sm font-semibold tracking-[-0.02em]">
-                Motivebox{" "}
-                <span className="hidden font-normal text-ink-muted sm:inline">Studio</span>
+              <span className="title-4 font-semibold text-ink">
+                Motivebox <span className="hidden font-normal text-ink-muted sm:inline">Studio</span>
               </span>
             </a>
 
             <span aria-hidden="true" className="hidden h-4 w-px bg-line-strong sm:block" />
 
             <select
-              aria-label="Active project"
-              className="h-9 min-w-0 flex-1 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-ink focus:border-accent md:h-8 md:w-48 md:flex-initial"
+              aria-label="Proyek aktif"
+              className="caption-4 h-9 min-w-0 flex-1 rounded-lg border border-line bg-elevated px-2.5 text-ink focus:border-accent md:h-8 md:w-48 md:flex-initial"
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
             >
@@ -193,16 +218,16 @@ export const App: React.FC = () => {
             </select>
           </div>
 
-          {/* Center: Radix UI Accessible Workspace Tabs */}
+          {/* Center: Workspace Switcher (Mobile grid / Desktop segmented bar) */}
           <Tabs.List
-            aria-label="Studio workspaces"
-            className="order-3 grid w-full grid-cols-4 gap-1 border-t border-line pt-2 md:order-2 md:flex md:w-auto md:items-center md:border-none md:pt-0"
+            aria-label="Ruang kerja Studio"
+            className="order-3 grid w-full grid-cols-4 gap-1 border-t border-line pt-2 md:order-2 md:flex md:w-auto md:items-center md:rounded-lg md:border md:border-line md:bg-canvas md:p-1"
           >
             {navItems.map((item) => (
               <Tabs.Trigger
                 key={item.id}
                 value={item.id}
-                className="inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-md px-2 text-[11px] font-medium text-ink-secondary transition-colors duration-150 hover:bg-elevated hover:text-ink data-[state=active]:bg-accent-soft data-[state=active]:text-accent md:min-h-[32px] md:flex-row md:gap-1.5 md:px-3 md:text-xs"
+                className="caption-4 inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-md px-2 text-ink-secondary transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-ink data-[state=active]:bg-elevated data-[state=active]:text-ink md:min-h-[30px] md:flex-row md:gap-1.5 md:px-3"
               >
                 {item.icon}
                 <span className="hidden sm:inline">{item.label}</span>
@@ -214,31 +239,27 @@ export const App: React.FC = () => {
           {/* Right: Runtime Status + Theme Toggle */}
           <div className="order-2 flex shrink-0 items-center gap-2 md:order-3">
             <div
-              className="hidden items-center gap-2 rounded-md border border-line bg-inset px-2.5 py-1 font-mono text-[11px] text-ink-secondary sm:inline-flex"
+              className="caption-4 hidden items-center gap-2 rounded-lg border border-line bg-elevated px-2.5 py-1.5 font-mono text-ink-secondary sm:inline-flex"
               title={
                 health
-                  ? `Connected to local server (${health.mode})`
-                  : "Preview Mode: local server offline"
+                  ? `Terhubung ke server lokal (${health.mode})`
+                  : "Mode Pratinjau: server lokal offline"
               }
             >
               <span
                 aria-hidden="true"
                 className={`h-2 w-2 rounded-full ${health ? "bg-ok" : "bg-ink-muted"}`}
               />
-              <span>{health ? `Local · ${health.mode}` : "Preview Mode"}</span>
+              <span>{health ? `Lokal · ${health.mode}` : "Pratinjau"}</span>
             </div>
 
             <button
               type="button"
-              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label={theme === "dark" ? "Ganti ke mode terang" : "Ganti ke mode gelap"}
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-line bg-inset text-ink-secondary transition-colors duration-150 hover:border-line-strong hover:text-ink md:h-8 md:w-8"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary transition-colors duration-300 hover:border-line-strong hover:text-ink active:scale-[0.98] md:h-8 md:w-8"
             >
-              {theme === "dark" ? (
-                <Sun size={15} strokeWidth={1.75} />
-              ) : (
-                <Moon size={15} strokeWidth={1.75} />
-              )}
+              {theme === "dark" ? <Sun size={16} weight="regular" /> : <Moon size={16} weight="regular" />}
             </button>
           </div>
         </div>
