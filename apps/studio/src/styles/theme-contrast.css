@@ -15,3 +15,44 @@ input:disabled,
 textarea:disabled {
   cursor: not-allowed;
 }
+
+
+/* Shared controls use the same cut geometry across every workspace. */
+.mb-btn,
+.mb-input,
+.mb-select,
+.mb-textarea,
+.mb-toolbar-select,
+.mb-segmented,
+.mb-segmented-btn,
+.mb-badge,
+.mb-cost-chip,
+.mb-status-chip {
+  border-radius: 4px;
+}
+.mb-btn-primary {
+  background-image: none;
+  background-color: var(--mb-brand-primary);
+  color: #17100D;
+  font-weight: 650;
+}
+[data-theme="light"] .mb-btn-primary {
+  color: #FFFFFF;
+}
+.mb-btn-primary:hover:not(:disabled) {
+  background-color: var(--mb-brand-primary-hover);
+}
+.mb-btn:focus-visible,
+.mb-input:focus-visible,
+.mb-select:focus-visible,
+.mb-textarea:focus-visible {
+  outline-offset: 3px;
+}
+.mb-workspace-title,
+.mb-pane-title,
+.mb-section-heading h2,
+.mb-identity-character-heading h3,
+.mb-ledger-section-heading h2 {
+  font-family: var(--mb-font-display);
+  font-variation-settings: "wdth" 92;
+}
