@@ -1,7 +1,12 @@
-/* Light theme contrast correction.
-   #697683 fell below 4.5:1 on the Alabaster canvas; this token is 4.59:1. */
+/* Theme contrast corrections.
+   Muted ink is used on canvas, surfaces, inset fields and selected rows.
+   These values keep small metadata at or above 4.5:1 across those grounds. */
+[data-theme="dark"] {
+  --mb-ink-muted: #82909D;
+}
+
 [data-theme="light"] {
-  --mb-ink-muted: #65727F;
+  --mb-ink-muted: #5B6875;
 }
 
 button:disabled,
