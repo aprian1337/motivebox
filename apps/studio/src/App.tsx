@@ -155,11 +155,11 @@ export const App: React.FC = () => {
       : "Preview Mode";
 
   return (
-    <div className="flex min-h-screen bg-canvas text-ink">
+    <div className="mb-app-shell flex min-h-screen bg-canvas text-ink">
       {/* Left Dedicated Studio Navigation Sidebar (Desktop >= lg) */}
       <aside
         aria-label="Studio sidebar"
-        className="hidden w-[204px] shrink-0 flex-col justify-between border-r border-line bg-surface p-3 lg:flex"
+        className="mb-app-sidebar hidden w-[204px] shrink-0 flex-col justify-between border-r border-line bg-surface p-3 lg:flex"
       >
         <div>
           <a
@@ -250,9 +250,9 @@ export const App: React.FC = () => {
       </aside>
 
       {/* Main Workspace Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="mb-app-main flex min-w-0 flex-1 flex-col">
         {/* Top Workspace Breadcrumb Header */}
-        <header className="sticky top-0 z-40 border-b border-line bg-surface">
+        <header className="mb-app-topbar sticky top-0 z-40 border-b border-line bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:h-[54px] md:flex-nowrap md:px-5 md:py-0">
             {/* Breadcrumb: My Workspace > Project Selector */}
             <div className="flex min-w-0 flex-1 items-center gap-2">
