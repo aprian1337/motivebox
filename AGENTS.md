@@ -23,7 +23,7 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 | Debugging failures or regressions | `diagnosing-bugs` |
 | Refactoring or reducing coupling | `improve-codebase-architecture` |
 | Pre-commit / pre-PR review (major milestones only) | `code-review` (two-axis: Standards vs `docs/ARCHITECTURE.md` + Spec vs `docs/PHASE_0_SPEC.md`) — reserve for very large multi-package changes or architectural overhauls |
-| Building or refining Motivebox Studio / Admin UI | `anti-ui-slop`, `antislop`, `antislop-ui`, `antislop-layoutmobile`, `antislop-copywriting`, `antislop-human`, `antislop-pixel`, `scrolltide-ai-studio`, `ui-design`, `ui-ux-pro-max`, `uizze-ui` (always anchored to `DESIGN.md`) |
+| Building or refining Motivebox Studio / Admin UI | `landing-page-design`, `figma-designer`, `anti-ui-slop`, `antislop`, `antislop-ui`, `antislop-layoutmobile`, `antislop-copywriting`, `antislop-human`, `antislop-pixel`, `scrolltide-ai-studio`, `ui-design`, `ui-ux-pro-max`, `uizze-ui` (always anchored to `DESIGN.md`) |
 | Authoring Remotion compositions, captions, AI motion edits, or renderer | `remotion-best-practices`, `remotion-markup`, `remotion-captions`, `remotion-render`, `remotion-saas`, `remotion-interactivity` |
 | Editing `AGENTS.md` or custom skills | `writing-for-agents` |
 
