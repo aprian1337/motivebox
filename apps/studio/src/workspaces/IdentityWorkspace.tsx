@@ -23,7 +23,7 @@ const STYLE_PRESETS: Array<{
   { id: "editorial_2d", name: "Editorial 2D", desc: "Cool carbon canvas with clean, flat shapes for explainers.", surface: "#0C0E12", accent: "#E77A55", highlight: "#E6A58C", text: "#EEF2F6" },
   { id: "clean_motion_graphics", name: "Clean Motion Graphics", desc: "High contrast layouts for kinetic data and callouts.", surface: "#10151E", accent: "#E77A55", highlight: "#EEF2F6", text: "#EEF2F6" },
   { id: "paper_cutout", name: "Editorial Daylight Paper", desc: "Warm paper surface with vermilion accents and charcoal typography.", surface: "#F5F7FA", accent: "#B64A2B", highlight: "#8F412B", text: "#10161F" },
-  { id: "cinematic_illustration", name: "Cinematic Illustration", desc: "Dark framing for layered, illustrated scenes.", surface: "#080A0D", accent: "#3DA9F4", highlight: "#3DC2E6", text: "#EEF2F6" },
+  { id: "cinematic_illustration", name: "Cinematic Illustration", desc: "Dark framing for layered, illustrated scenes.", surface: "#080A0D", accent: "#E77A55", highlight: "#E6A58C", text: "#EEF2F6" },
 ];
 
 interface LocalCharacter {
