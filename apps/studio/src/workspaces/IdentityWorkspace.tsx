@@ -194,6 +194,9 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
     }
   };
 
+  const activePreset =
+    STYLE_PRESETS.find((preset) => preset.id === document.style_tokens.preset) ?? STYLE_PRESETS[0];
+
   const handleAddCharacter = async () => {
     const name = newCharName.trim();
     const traits = newCharTraits.trim();
@@ -394,6 +397,62 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
         </div>
 
         <aside className="mb-identity-cast">
+          <section className="mb-identity-specimen" aria-label="Current identity style specimen">
+            <div className="mb-identity-specimen-heading">
+              <div>
+                <span className="mb-workspace-eyebrow">LIVE STYLE SPECIMEN</span>
+                <h2>Visual signature</h2>
+              </div>
+              <span className="mb-mono">01 / 04</span>
+            </div>
+            <div
+              className="mb-identity-specimen-canvas"
+              style={{
+                background: document.style_tokens.surface_color,
+                color: document.style_tokens.text_primary,
+              }}
+            >
+              <div className="mb-identity-specimen-meta">
+                <span>MOTIVEBOX STUDIO</span>
+                <span>16:9 / {activePreset.id.replaceAll("_", " ").toUpperCase()}</span>
+              </div>
+              <div className="mb-identity-specimen-copy">
+                <span>THE STORY, IN FRAME</span>
+                <h3 style={{ fontFamily: document.style_tokens.font_display }}>
+                  Make the idea<br />impossible to miss.
+                </h3>
+                <p style={{ fontFamily: document.style_tokens.font_body }}>
+                  A consistent visual language gives every episode its own point of view.
+                </p>
+                <span
+                  className="mb-identity-specimen-signal"
+                  style={{ background: document.style_tokens.brand_accent, color: "#FFFFFF" }}
+                >
+                  PRIMARY SIGNAL
+                </span>
+              </div>
+              <div className="mb-identity-specimen-footer">
+                <span>STYLE / {activePreset.name.toUpperCase()}</span>
+                <span>V{versionNum}</span>
+              </div>
+            </div>
+            <div className="mb-identity-token-row" aria-label="Current color tokens">
+              {[
+                { label: "Surface", value: document.style_tokens.surface_color },
+                { label: "Accent", value: document.style_tokens.brand_accent },
+                { label: "Signal", value: document.style_tokens.highlight_accent },
+                { label: "Ink", value: document.style_tokens.text_primary },
+              ].map((token) => (
+                <div className="mb-identity-token" key={token.label}>
+                  <span style={{ background: token.value }} />
+                  <div>
+                    <strong>{token.label}</strong>
+                    <code>{token.value.toUpperCase()}</code>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
           <section className="mb-editorial-section">
             <div className="mb-section-heading">
               <span className="mb-section-index">04</span>
