@@ -747,6 +747,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <p>{HOME_CONTENT.closing.subcopy}</p>
           <button type="button" onClick={onOpenStudio}>{HOME_CONTENT.closing.cta}<ArrowRight size={16} /></button>
         </section>
+      </main>
 
       {/* FOOTER */}
       <footer className="border-t border-line px-5 py-10 sm:px-8">
