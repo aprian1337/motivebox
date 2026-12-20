@@ -50,7 +50,7 @@
    - `illustrated_pan`: Full-bleed multi-ref scene illustration with controlled slow camera pan/push-in + depth vignette.
    - `outro_cta`: Clean branded closing card with subtle recurring visual motif.
 2. Build `workers/renderer` HTTP service (`POST /render`, HMAC-authenticated, AJV schema validation) + FFmpeg post-processing chain (narration `0 dB` + sidechain-ducked royalty-free BGM `-22 dB` + transition SFX + `loudnorm=I=-14:TP=-1.5:LRA=11`).
-3. Build `apps/studio` using Motivebox `DESIGN.md` cool-carbon & Signal Vermilion tokens so Phase 0 validation videos require **zero CapCut post-processing**:
+3. Build `apps/studio` using Motivebox `DESIGN.md` cool-carbon & Cobalt Signal tokens so Phase 0 validation videos require **zero CapCut post-processing**:
    - Project Identity setup (preset selector, Character Turnaround gallery, Voice selector, Tone).
    - Story & Voice workspace (Topic -> Cited Research -> Script Editor -> Generate Voice with real duration display).
    - Scene & Timeline Studio (**`@remotion/player`** live preview with TikTok/Reels/Shorts safe-zone HUD overlay, 50-step Undo/Redo, scene reorder/delete/duplicate/split & 1-click Auto-Sync durations, live **Style Tab** with per-video override vs. Promote to Identity vN+1, clickable **Transcript Caption Editor** with Bulk Find & Replace / per-word `emphasis` / `max_words_per_chunk` / `hide_captions`, Character sprite/expression/position picker, CC0 BGM picker with live preview, single-scene visual regen, **v0.5 `Cmd+K` AI Co-Editor** dry-run JSON Patch bar, and 1-click Export MP4).
@@ -104,8 +104,8 @@ Exported from `motivebox-core` via `schemars` to `packages/contracts/scene-docum
   "style_tokens": {
     "preset": "editorial_2d",
     "surface_color": "#0C0E12",
-    "brand_accent": "#E77A55",
-    "highlight_accent": "#E6A58C",
+    "brand_accent": "#718BFF",
+    "highlight_accent": "#A8B4E8",
     "text_primary": "#EEF2F6",
     "font_display": "Archivo",
     "font_body": "IBM Plex Sans"
