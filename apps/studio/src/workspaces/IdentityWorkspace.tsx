@@ -19,42 +19,10 @@ const STYLE_PRESETS: Array<{
   highlight: string;
   text: string;
 }> = [
-  {
-    id: "editorial_2d",
-    name: "Editorial 2D",
-    desc: "Cool carbon canvas with clean, flat shapes for explainers.",
-    surface: "#0C0E12",
-    accent: "#3DA9F4",
-    highlight: "#3DC2E6",
-    text: "#EEF2F6",
-  },
-  {
-    id: "clean_motion_graphics",
-    name: "Clean Motion Graphics",
-    desc: "High contrast layouts for kinetic data and callouts.",
-    surface: "#10151E",
-    accent: "#3DA9F4",
-    highlight: "#EEF2F6",
-    text: "#EEF2F6",
-  },
-  {
-    id: "paper_cutout",
-    name: "Editorial Daylight Paper",
-    desc: "Cool paper surface with deep blue ink and slate typography.",
-    surface: "#F5F7FA",
-    accent: "#0B6BB0",
-    highlight: "#0A7592",
-    text: "#10161F",
-  },
-  {
-    id: "cinematic_illustration",
-    name: "Cinematic Illustration",
-    desc: "Dark framing for layered, illustrated scenes.",
-    surface: "#080A0D",
-    accent: "#3DA9F4",
-    highlight: "#3DC2E6",
-    text: "#EEF2F6",
-  },
+  { id: "editorial_2d", name: "Editorial 2D", desc: "Cool carbon canvas with clean, flat shapes for explainers.", surface: "#0C0E12", accent: "#3DA9F4", highlight: "#3DC2E6", text: "#EEF2F6" },
+  { id: "clean_motion_graphics", name: "Clean Motion Graphics", desc: "High contrast layouts for kinetic data and callouts.", surface: "#10151E", accent: "#3DA9F4", highlight: "#EEF2F6", text: "#EEF2F6" },
+  { id: "paper_cutout", name: "Editorial Daylight Paper", desc: "Cool paper surface with deep blue ink and slate typography.", surface: "#F5F7FA", accent: "#0B6BB0", highlight: "#0A7592", text: "#10161F" },
+  { id: "cinematic_illustration", name: "Cinematic Illustration", desc: "Dark framing for layered, illustrated scenes.", surface: "#080A0D", accent: "#3DA9F4", highlight: "#3DC2E6", text: "#EEF2F6" },
 ];
 
 interface LocalCharacter {
@@ -82,14 +50,10 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
   document,
   onChangeDocument,
 }) => {
-  const [voiceProvider, setVoiceProvider] = useState<"openrouter_tts" | "elevenlabs_direct">(
-    "openrouter_tts"
-  );
+  const [voiceProvider, setVoiceProvider] = useState<"openrouter_tts" | "elevenlabs_direct">("openrouter_tts");
   const [voiceModel, setVoiceModel] = useState("elevenlabs/eleven-v4");
   const [voiceId, setVoiceId] = useState("default");
-  const [pronunciationText, setPronunciationText] = useState(
-    "DOMS = doms\nLUFS = lafs\nQRIS = kris"
-  );
+  const [pronunciationText, setPronunciationText] = useState("DOMS = doms\nLUFS = lafs\nQRIS = kris");
   const [toneRules, setToneRules] = useState(
     "Conversational Bahasa Indonesia (aku/kamu), hook in first 2.5 seconds, zero clickbait exaggeration, cite peer-reviewed sources."
   );
@@ -140,18 +104,14 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
         text_primary: preset.text,
       },
     });
-    setNotice({
-      tone: "info",
-      text: `Applied "${preset.name}" to the live Timeline Studio preview.`,
-    });
+    setNotice({ tone: "info", text: `Applied "${preset.name}" to the live Timeline Studio preview.` });
   };
 
   const handleSaveIdentityVersion = async () => {
     if (!serverOnline || !projectId) {
-      setVersionNum((current) => current + 1);
       setNotice({
         tone: "info",
-        text: `Preview only: local identity snapshot v${versionNum + 1} updated. Connect the server to persist a version.`,
+        text: "Connect the server and open a project to persist an identity version. Style changes still update the local preview.",
       });
       return;
     }
@@ -193,9 +153,6 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
       setSaving(false);
     }
   };
-
-  const activePreset =
-    STYLE_PRESETS.find((preset) => preset.id === document.style_tokens.preset) ?? STYLE_PRESETS[0];
 
   const handleAddCharacter = async () => {
     const name = newCharName.trim();
@@ -241,7 +198,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
 
     setNewCharName("");
     setNewCharTraits("");
-    setNotice({ tone: "ok", text: `Added "${name}" to the local Character Bible.` });
+    setNotice({ tone: "ok", text: `Added "${name}" to the Character Bible.` });
   };
 
   return (
@@ -263,7 +220,8 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
         <button
           type="button"
           className="mb-btn mb-btn-primary"
-          disabled={saving}
+          disabled={saving || !serverOnline || !projectId}
+          title={!serverOnline || !projectId ? "Connect the server and open a project to save an identity version" : "Save a new identity version"}
           onClick={handleSaveIdentityVersion}
         >
           <Save size={14} aria-hidden="true" />
@@ -277,6 +235,13 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
         </div>
       ) : null}
 
+      {!serverOnline || !projectId ? (
+        <div className="mb-workspace-mode-note" role="note">
+          <span className="mb-workspace-mode-dot" aria-hidden="true" />
+          <span>Preview mode. Style changes update the local canvas; saving a version needs a connected server and project.</span>
+        </div>
+      ) : null}
+
       <div className="mb-identity-layout">
         <div className="mb-identity-settings">
           <section className="mb-editorial-section">
@@ -287,7 +252,6 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
                 <p>Choose the base treatment inherited by each scene.</p>
               </div>
             </div>
-
             <div className="mb-identity-style-list">
               {STYLE_PRESETS.map((preset) => {
                 const selected = document.style_tokens.preset === preset.id;
@@ -309,9 +273,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
                       <strong>{preset.name}</strong>
                       <span>{preset.desc}</span>
                     </span>
-                    <span className="mb-identity-style-check" aria-hidden="true">
-                      {selected ? "SELECTED" : ""}
-                    </span>
+                    <span className="mb-identity-style-check" aria-hidden="true">{selected ? "SELECTED" : ""}</span>
                   </button>
                 );
               })}
@@ -326,7 +288,6 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
                 <p>Provider and pronunciation settings for narration synthesis.</p>
               </div>
             </div>
-
             <div className="mb-identity-form-grid">
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="voice-provider">TTS provider</label>
@@ -346,32 +307,15 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
               </div>
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="voice-model">Model ID</label>
-                <input
-                  id="voice-model"
-                  type="text"
-                  className="mb-input mb-mono"
-                  value={voiceModel}
-                  onChange={(event) => setVoiceModel(event.target.value)}
-                />
+                <input id="voice-model" type="text" className="mb-input mb-mono" value={voiceModel} onChange={(event) => setVoiceModel(event.target.value)} />
               </div>
               <div className="mb-field-group mb-identity-full">
                 <label className="mb-label" htmlFor="voice-id">Provider voice ID</label>
-                <input
-                  id="voice-id"
-                  type="text"
-                  className="mb-input mb-mono"
-                  value={voiceId}
-                  onChange={(event) => setVoiceId(event.target.value)}
-                />
+                <input id="voice-id" type="text" className="mb-input mb-mono" value={voiceId} onChange={(event) => setVoiceId(event.target.value)} />
               </div>
               <div className="mb-field-group mb-identity-full">
                 <label className="mb-label" htmlFor="pronunciation-rules">Pronunciation rules <span className="mb-label-hint">term = phonetic</span></label>
-                <textarea
-                  id="pronunciation-rules"
-                  className="mb-textarea mb-mono"
-                  value={pronunciationText}
-                  onChange={(event) => setPronunciationText(event.target.value)}
-                />
+                <textarea id="pronunciation-rules" className="mb-textarea mb-mono" value={pronunciationText} onChange={(event) => setPronunciationText(event.target.value)} />
               </div>
             </div>
           </section>
@@ -386,73 +330,12 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
             </div>
             <div className="mb-field-group">
               <label className="mb-label" htmlFor="tone-rules">Voice and content rules</label>
-              <textarea
-                id="tone-rules"
-                className="mb-textarea mb-identity-tone"
-                value={toneRules}
-                onChange={(event) => setToneRules(event.target.value)}
-              />
+              <textarea id="tone-rules" className="mb-textarea mb-identity-tone" value={toneRules} onChange={(event) => setToneRules(event.target.value)} />
             </div>
           </section>
         </div>
 
         <aside className="mb-identity-cast">
-          <section className="mb-identity-specimen" aria-label="Current identity style specimen">
-            <div className="mb-identity-specimen-heading">
-              <div>
-                <span className="mb-workspace-eyebrow">LIVE STYLE SPECIMEN</span>
-                <h2>Visual signature</h2>
-              </div>
-              <span className="mb-mono">01 / 04</span>
-            </div>
-            <div
-              className="mb-identity-specimen-canvas"
-              style={{
-                background: document.style_tokens.surface_color,
-                color: document.style_tokens.text_primary,
-              }}
-            >
-              <div className="mb-identity-specimen-meta">
-                <span>MOTIVEBOX STUDIO</span>
-                <span>16:9 / {activePreset.id.replaceAll("_", " ").toUpperCase()}</span>
-              </div>
-              <div className="mb-identity-specimen-copy">
-                <span>THE STORY, IN FRAME</span>
-                <h3 style={{ fontFamily: document.style_tokens.font_display }}>
-                  Make the idea<br />impossible to miss.
-                </h3>
-                <p style={{ fontFamily: document.style_tokens.font_body }}>
-                  A consistent visual language gives every episode its own point of view.
-                </p>
-                <span
-                  className="mb-identity-specimen-signal"
-                  style={{ background: document.style_tokens.brand_accent, color: "#FFFFFF" }}
-                >
-                  PRIMARY SIGNAL
-                </span>
-              </div>
-              <div className="mb-identity-specimen-footer">
-                <span>STYLE / {activePreset.name.toUpperCase()}</span>
-                <span>V{versionNum}</span>
-              </div>
-            </div>
-            <div className="mb-identity-token-row" aria-label="Current color tokens">
-              {[
-                { label: "Surface", value: document.style_tokens.surface_color },
-                { label: "Accent", value: document.style_tokens.brand_accent },
-                { label: "Signal", value: document.style_tokens.highlight_accent },
-                { label: "Ink", value: document.style_tokens.text_primary },
-              ].map((token) => (
-                <div className="mb-identity-token" key={token.label}>
-                  <span style={{ background: token.value }} />
-                  <div>
-                    <strong>{token.label}</strong>
-                    <code>{token.value.toUpperCase()}</code>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
           <section className="mb-editorial-section">
             <div className="mb-section-heading">
               <span className="mb-section-index">04</span>
@@ -462,61 +345,35 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
               </div>
               <span className="mb-identity-cast-count mb-mono">{characters.length}</span>
             </div>
-
             <div className="mb-identity-character-list">
               {characters.map((character) => (
                 <article key={character.id} className="mb-identity-character">
                   <div className="mb-identity-character-heading">
-                    <div className="mb-identity-character-mark" aria-hidden="true">
-                      <UserCheck size={16} />
-                    </div>
+                    <div className="mb-identity-character-mark" aria-hidden="true"><UserCheck size={16} /></div>
                     <div>
                       <h3>{character.name}</h3>
                       <p>{character.role}</p>
                     </div>
-                    {character.id === "char-raka" ? (
-                      <span className="mb-identity-character-origin">STARTER</span>
-                    ) : null}
+                    {character.id === "char-raka" ? <span className="mb-identity-character-origin">STARTER</span> : null}
                   </div>
                   <p className="mb-identity-character-traits">{character.traits}</p>
                   <div className="mb-identity-expressions" aria-label="Defined expressions">
-                    {character.expressions.map((expression) => (
-                      <span key={expression}>{expression}</span>
-                    ))}
+                    {character.expressions.map((expression) => <span key={expression}>{expression}</span>)}
                   </div>
                 </article>
               ))}
             </div>
-
             <div className="mb-identity-add">
               <h3>Add a recurring character</h3>
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="new-char-name">Character name</label>
-                <input
-                  id="new-char-name"
-                  type="text"
-                  className="mb-input"
-                  placeholder="e.g. Dr. Nadia"
-                  value={newCharName}
-                  onChange={(event) => setNewCharName(event.target.value)}
-                />
+                <input id="new-char-name" type="text" className="mb-input" placeholder="e.g. Dr. Nadia" value={newCharName} onChange={(event) => setNewCharName(event.target.value)} />
               </div>
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="new-char-traits">Permanent visual traits</label>
-                <textarea
-                  id="new-char-traits"
-                  className="mb-textarea"
-                  placeholder="Describe the outfit, silhouette, palette, and other recurring visual markers."
-                  value={newCharTraits}
-                  onChange={(event) => setNewCharTraits(event.target.value)}
-                />
+                <textarea id="new-char-traits" className="mb-textarea" placeholder="Describe the outfit, silhouette, palette, and other recurring visual markers." value={newCharTraits} onChange={(event) => setNewCharTraits(event.target.value)} />
               </div>
-              <button
-                type="button"
-                className="mb-btn"
-                disabled={!newCharName.trim() || !newCharTraits.trim()}
-                onClick={handleAddCharacter}
-              >
+              <button type="button" className="mb-btn" disabled={!newCharName.trim() || !newCharTraits.trim()} onClick={handleAddCharacter}>
                 <Plus size={14} aria-hidden="true" />
                 <span>Add to character bible</span>
               </button>
