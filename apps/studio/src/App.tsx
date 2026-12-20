@@ -75,8 +75,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.title =
       route === "studio"
-        ? "MOTIVEBOX Studio: Creative Production Workspace"
-        : "MOTIVEBOX: Make ideas move.";
+        ? "Motivebox Studio — Explainer production workspace"
+        : "Motivebox — Explainer production, end to end.";
   }, [route]);
 
   useEffect(() => {
