@@ -50,7 +50,7 @@ Motivebox should feel like a considered creative instrument: expressive in its e
 | Inset | #E9EDF1 | Inputs, preview wells |
 | Primary ink | #171C22 | Main text |
 | Secondary ink | #4D5965 | Supporting text |
-| Muted ink | #697683 | Metadata |
+| Muted ink | #65727F | Metadata with WCAG AA contrast on the main canvas |
 | Border | rgba(25,39,52,.11) | Structural separators |
 | Motive Cerulean | #0B6BB0 | Primary action and active state |
 | Signal Cyan | #0A7592 | Secondary signal / timeline playhead |
