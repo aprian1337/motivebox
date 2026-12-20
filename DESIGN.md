@@ -3,7 +3,7 @@
 **Product:** Motivebox Studio  
 **Tagline:** Make ideas move.  
 **Design direction:** Editorial Creative Technology × Premium Creative Workstation.  
-**Brand:** Motive Cerulean + Signal Cyan.  
+**Brand:** Signal Vermilion.  
 **Themes:** Light, Dark, and System.  
 **Default theme preference:** System. Respect an explicit saved Light or Dark choice.
 
@@ -11,7 +11,7 @@ This is the single source of truth for visual decisions. Do not introduce a seco
 
 ## 1. Art direction
 
-Motivebox should feel like a considered creative instrument: expressive in its editorial moments, calm and exact in its working surfaces. Distinctive, not decorative. Minimal, not bland. Premium, not generic.
+Motivebox should feel like a working edit suite with the judgement of an independent print studio: tactile, direct, visually authored, and exact where the work gets dense. Distinctive, not decorative. Premium, not generic.
 
 - Homepage: editorial storytelling, confident typography, asymmetrical composition, generous negative space, real product media.
 - Studio: a focused creative workstation. Canvas, timeline, scene structure, and inspector are the product; avoid admin-dashboard patterns.
@@ -23,7 +23,7 @@ Motivebox should feel like a considered creative instrument: expressive in its e
 
 - **Homepage:** ENERGY 3 / RHYTHM 3 / MOTION 2. The opening uses a decisive editorial statement and asymmetric product proof; later sections change composition to keep the story moving. Motion is reserved for the live product preview and restrained reveal feedback.
 - **Studio:** ENERGY 2 / RHYTHM 2 / MOTION 1. The editing surface stays calm and information-dense; variation comes from the distinct jobs of the canvas, timeline, story, identity, and cost ledger. Motion is limited to playback and direct interaction feedback.
-- **Identity motif:** an editorial cut line. A precise vertical rule marks the active workspace or selected creative object, while Instrument Serif is reserved for a few high-impact editorial moments. The line is a location/selection cue, not decoration.
+- **Identity motif:** the edit mark. A precise vertical rule, frame index, or trim edge marks the active workspace or selected creative object. Use these only to locate the user's attention.
 - **Design Read:** homepage as an experience for creators who need repeatable visual storytelling; Studio as an operational creative workstation for building, refining, and exporting those stories.
 
 ## 2. Color system
@@ -64,8 +64,8 @@ Color rules:
 
 ## 3. Typography
 
-- **UI / body:** Instrument Sans.
-- **Editorial display:** Instrument Serif, used selectively for homepage display moments and occasional section titles.
+- **Display / interface headings:** Archivo variable. Use its width axis for compact, assertive headlines; avoid fake italic emphasis.
+- **UI / body:** IBM Plex Sans. Keep dense controls and long-form copy legible with real weights, not synthetic bold.
 - **Technical metadata:** IBM Plex Mono, reserved for timecodes, frame counts, IDs, and numeric telemetry.
 - Avoid using serif for dense controls or long body copy.
 - Headings use tight tracking and clear scale contrast; do not make every heading oversized or bold.
