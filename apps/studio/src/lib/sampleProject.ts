@@ -12,11 +12,11 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
   style_tokens: {
     preset: "editorial_2d",
     surface_color: "#0C0E12",
-    brand_accent: "#3DA9F4",
-    highlight_accent: "#3DC2E6",
+    brand_accent: "#E77A55",
+    highlight_accent: "#E6A58C",
     text_primary: "#EEF2F6",
-    font_display: "'Instrument Sans Variable', 'Instrument Sans', sans-serif",
-    font_body: "'Geist Variable', 'Geist', sans-serif",
+    font_display: "'Archivo', 'Arial', sans-serif",
+    font_body: "'IBM Plex Sans', 'Arial', sans-serif",
   },
   audio: {
     narration_asset_id: "01950100-0000-7000-8000-000000000010",
