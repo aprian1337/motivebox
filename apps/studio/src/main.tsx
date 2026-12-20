@@ -10,6 +10,8 @@ import "./styles/studio.css";
 import "./styles/studio-shell.css";
 import "./styles/workspace-editorial.css";
 import "./styles/identity-workspace.css";
+import "./styles/homepage-craft.css";
+import "./styles/timeline-craft.css";
 import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 
