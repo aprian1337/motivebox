@@ -419,7 +419,7 @@ strong.mb-mono,
 .mb-studio-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr) 328px;
+  grid-template-columns: 224px minmax(0, 1fr) 296px;
   min-height: 0;
   height: calc(100vh - var(--mb-topbar-h));
 }
@@ -737,7 +737,7 @@ strong.mb-mono,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .mb-transport-left,
