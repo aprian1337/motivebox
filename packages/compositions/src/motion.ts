@@ -202,8 +202,8 @@ export function calculateWcagContrast(fgHex: string, bgHex: string): number {
 
 /**
  * Selects high-contrast ink ("#07121C" dark ink or "#FFFFFF" white) for any hex fill
- * using WCAG 2.1 sRGB relative luminance. Keeps bright accents like Motive Cerulean
- * (#3DA9F4) at AAA contrast (7.35:1) while preserving white text on deep fills (#0B6BB0).
+ * using WCAG 2.1 sRGB relative luminance. Signal Vermilion uses dark ink on bright
+ * fills and white ink on deeper fills to maintain accessible contrast.
  */
 export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
   const relLuminance = hexToRelativeLuminance(hex);
