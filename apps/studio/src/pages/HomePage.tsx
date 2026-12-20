@@ -441,8 +441,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <span className="text-xs text-ink-muted">Visual Style Tokens</span>
                         <div className="mt-3 flex items-center gap-2">
                           <span className="h-7 w-7 rounded-lg border border-line bg-[#050D1A]" />
-                          <span className="h-7 w-7 rounded-lg border border-line bg-[#0284C7]" />
-                          <span className="h-7 w-7 rounded-lg border border-line bg-[#22D3EE]" />
+                          <span className="h-7 w-7 rounded-lg border border-line bg-[#718BFF]" />
+                          <span className="h-7 w-7 rounded-lg border border-line bg-[#A8B4E8]" />
                           <span className="h-7 w-7 rounded-lg border border-line bg-[#F6FAFF]" />
                         </div>
                         <p className="mt-2 font-mono text-[11px] text-ink-secondary">
@@ -467,7 +467,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <div className="flex flex-col items-center justify-center rounded-xl border border-line bg-[#050D1A] px-6 py-12 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-2 text-2xl font-semibold text-white">
                         <span>Make</span>
-                        <span className="rounded-lg bg-[#22D3EE] px-2.5 py-0.5 text-[#041322]">
+                        <span className="rounded-lg bg-[#A8B4E8] px-2.5 py-0.5 text-[#041322]">
                           ideas
                         </span>
                         <span>move</span>
@@ -637,9 +637,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                       style={
                         isFeatured
                           ? {
-                              backgroundImage:
-                                "linear-gradient(155deg, #06B6D4 0%, #0284C7 52%, #0C4A6E 100%)",
-                              boxShadow: "0 28px 64px -16px rgba(2, 132, 199, 0.45)",
+                              backgroundColor: "var(--mb-bg-surface)",
+                              boxShadow: "none",
                             }
                           : { boxShadow: "var(--mb-shadow-sm)" }
                       }
@@ -658,7 +657,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           </div>
 
                           {isFeatured && (
-                            <span className="rounded-full bg-[#FACC15] px-3 py-1 text-[11px] font-bold tracking-wider text-[#0B192C] uppercase">
+                            <span className="rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold tracking-wider text-accent uppercase">
                               Most Popular
                             </span>
                           )}
@@ -754,7 +753,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         onClick={onOpenStudio}
                         className={`mt-8 flex min-h-[48px] w-full items-center justify-center rounded-full px-5 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
                           isFeatured
-                            ? "bg-white text-[#075985] hover:bg-white/92"
+                            ? "bg-accent-soft text-accent hover:bg-accent hover:text-white"
                             : idx === 2
                               ? "bg-ink text-canvas hover:opacity-90"
                               : "bg-accent-soft text-accent hover:bg-accent hover:text-white"
@@ -782,9 +781,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                       style={
                         isFeatured
                           ? {
-                              backgroundImage:
-                                "linear-gradient(155deg, #06B6D4 0%, #0284C7 52%, #0C4A6E 100%)",
-                              boxShadow: "0 24px 56px -16px rgba(2, 132, 199, 0.42)",
+                              backgroundColor: "var(--mb-bg-surface)",
+                              boxShadow: "none",
                             }
                           : { boxShadow: "var(--mb-shadow-sm)" }
                       }
@@ -801,7 +799,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                             <Coins size={19} weight="fill" />
                           </div>
                           {isFeatured && (
-                            <span className="rounded-full bg-[#FACC15] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#0B192C] uppercase">
+                            <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-accent uppercase">
                               Popular
                             </span>
                           )}
@@ -880,7 +878,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         onClick={onOpenStudio}
                         className={`mt-7 flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-xs font-semibold transition-all duration-200 ${
                           isFeatured
-                            ? "bg-white text-[#075985] hover:bg-white/92"
+                            ? "bg-accent-soft text-accent hover:bg-accent hover:text-white"
                             : "bg-accent-soft text-accent hover:bg-accent hover:text-white"
                         }`}
                       >
