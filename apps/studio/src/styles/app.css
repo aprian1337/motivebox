@@ -41,7 +41,7 @@
   --mb-border-strong: rgba(231, 122, 85, 0.42);
   --mb-player-border: rgba(205, 218, 230, 0.16);
 
-  /* Motive Cerulean + Signal Cyan: accent, never ambient decoration. */
+  /* Signal Vermilion: a functional accent, never ambient decoration. */
   --mb-brand-primary: #E77A55;
   --mb-brand-ocean: #B95737;
   --mb-brand-primary-hover: #F39472;
@@ -467,7 +467,7 @@
 .mb-home-capabilities > div { max-width: 1360px !important; }
 .mb-home-featured h2,
 .mb-home-capabilities h2 {
-  font-family: var(--mb-font-editorial, "Instrument Serif", Georgia, serif);
+  font-family: var(--mb-font-editorial, "Archivo", Arial, sans-serif);
   font-weight: 400 !important;
   letter-spacing: -.04em !important;
   font-size: clamp(2rem, 3.6vw, 3.6rem) !important;
