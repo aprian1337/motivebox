@@ -361,6 +361,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       document: STARTER_SCENE_DOCUMENT,
                       assetUrls: DEFAULT_BGM_ASSET_URLS,
                     }}
+                    initialFrame={24}
                     durationInFrames={TOTAL_FRAMES}
                     compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
                     compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
@@ -497,6 +498,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         document: STARTER_SCENE_DOCUMENT,
                         assetUrls: DEFAULT_BGM_ASSET_URLS,
                       }}
+                      initialFrame={24}
                       durationInFrames={TOTAL_FRAMES}
                       compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
                       compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
