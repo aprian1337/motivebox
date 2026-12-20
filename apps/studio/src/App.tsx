@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
-  CaretRight,
   Desktop,
   FilmStrip,
   Moon,
@@ -35,6 +34,16 @@ export type AppRoute = "home" | "studio";
 function resolveRoute(pathname: string): AppRoute {
   return pathname === "/studio" || pathname.startsWith("/studio/") ? "studio" : "home";
 }
+
+const THEME_OPTIONS: Array<{
+  id: ThemePreference;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { id: "light", label: "Light", icon: <Sun size={14} aria-hidden="true" /> },
+  { id: "dark", label: "Dark", icon: <Moon size={14} aria-hidden="true" /> },
+  { id: "system", label: "System", icon: <Desktop size={14} aria-hidden="true" /> },
+];
 
 export const App: React.FC = () => {
   const [route, setRoute] = useState<AppRoute>(() => resolveRoute(window.location.pathname));
@@ -119,35 +128,40 @@ export const App: React.FC = () => {
     setIdentityBaselineStyle(next.style_tokens);
   };
 
-  const navItems: Array<{ id: StudioTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
+  const navItems: Array<{
+    id: StudioTab;
+    label: string;
+    shortLabel: string;
+    icon: React.ReactNode;
+  }> = [
     {
       id: "timeline",
       label: "Studio Canvas",
       shortLabel: "Canvas",
-      icon: <FilmStrip size={18} weight="regular" />,
+      icon: <FilmStrip size={18} weight="regular" aria-hidden="true" />,
     },
     {
       id: "story",
       label: "Story & Voice",
       shortLabel: "Story",
-      icon: <Waveform size={18} weight="regular" />,
+      icon: <Waveform size={18} weight="regular" aria-hidden="true" />,
     },
     {
       id: "identity",
       label: "Identity & Cast",
       shortLabel: "Identity",
-      icon: <Palette size={18} weight="regular" />,
+      icon: <Palette size={18} weight="regular" aria-hidden="true" />,
     },
     {
       id: "costs",
       label: "Activity & Costs",
       shortLabel: "Costs",
-      icon: <Receipt size={18} weight="regular" />,
+      icon: <Receipt size={18} weight="regular" aria-hidden="true" />,
     },
   ];
 
+  const activeWorkspace = navItems.find((item) => item.id === activeTab) ?? navItems[0];
   const liveProjectId = selectedProjectId === "local-starter" ? null : selectedProjectId;
-
   const jobBadgeLabel = latestJobEvent
     ? `${latestJobEvent.stage}: ${latestJobEvent.status} (${latestJobEvent.progress_pct}%)`
     : health
@@ -156,26 +170,35 @@ export const App: React.FC = () => {
 
   return (
     <div className="mb-app-shell flex min-h-screen bg-canvas text-ink">
-      {/* Left Dedicated Studio Navigation Sidebar (Desktop >= lg) */}
-      <aside
-        aria-label="Studio sidebar"
-        className="mb-app-sidebar hidden w-[204px] shrink-0 flex-col justify-between border-r border-line bg-surface p-3 lg:flex"
+      <a
+        href="#studio-workspace"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:bg-surface focus:px-4 focus:py-3 focus:text-ink"
       >
-        <div>
+        Skip to workspace
+      </a>
+
+      <aside aria-label="Studio navigation" className="mb-app-sidebar hidden lg:flex">
+        <div className="mb-sidebar-main">
           <a
             href="/"
-            title="Back to MOTIVEBOX Homepage"
+            title="Back to Motivebox homepage"
             onClick={(e) => {
               e.preventDefault();
               navigate("/");
             }}
-            className="flex h-11 items-center gap-2.5 rounded-xl px-2 text-ink no-underline transition-colors hover:bg-elevated"
+            className="mb-sidebar-brand"
           >
-            <BrandMark size={20} />
-            <span className="text-[13px] font-bold tracking-[0.06em] text-ink">MOTIVEBOX</span>
+            <BrandMark size={22} />
+            <span>MOTIVEBOX</span>
           </a>
 
-          <nav aria-label="Studio workspaces" className="mt-4 flex flex-col gap-1">
+          <div className="mb-sidebar-product">
+            <span className="mb-sidebar-kicker">CREATIVE WORKSPACE</span>
+            <span className="mb-sidebar-product-name">Studio</span>
+          </div>
+
+          <nav aria-label="Studio workspaces" className="mb-sidebar-nav">
+            <span className="mb-sidebar-section-label">WORKSPACES</span>
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -184,64 +207,46 @@ export const App: React.FC = () => {
                   type="button"
                   aria-current={active ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium transition-colors duration-200 ${
-                    active
-                      ? "bg-accent-soft text-accent"
-                      : "text-ink-secondary hover:bg-elevated hover:text-ink"
-                  }`}
+                  className="mb-sidebar-nav-item"
+                  data-active={active}
                 >
-                  {item.icon}
-                  <span>{item.label}</span>
+                  <span className="mb-sidebar-nav-icon">{item.icon}</span>
+                  <span className="mb-sidebar-nav-label">{item.label}</span>
                 </button>
               );
             })}
           </nav>
         </div>
 
-        {/* Bottom Plan Card & 3-Way Theme Switcher (Light / Dark / System) */}
-        <div className="space-y-3">
-          <div className="mb-featured-panel rounded-xl border border-line-strong p-3">
-            <p className="text-xs font-semibold text-ink">Studio Pass</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">
-              BYOK keys, permanent storage, and multi-channel workspaces.
-            </p>
-            <button
-              type="button"
-              onClick={() => setActiveTab("costs")}
-              className="mt-2.5 text-[11px] font-semibold text-accent hover:underline"
-            >
-              View plan & usage
-            </button>
+        <div className="mb-sidebar-footer">
+          <div className="mb-sidebar-session" data-connected={Boolean(health)}>
+            <span className="mb-sidebar-session-dot" aria-hidden="true" />
+            <div className="mb-sidebar-session-copy">
+              <span className="mb-sidebar-session-label">
+                {health ? "LOCAL SERVER" : "PREVIEW MODE"}
+              </span>
+              <span className="mb-sidebar-session-detail">
+                {health ? `Connected · ${health.mode}` : "Connect a server to run jobs"}
+              </span>
+            </div>
           </div>
 
-          <div
-            role="radiogroup"
-            aria-label="Color theme"
-            className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-inset p-1"
-          >
-            {(
-              [
-                { id: "light", label: "Light", icon: <Sun size={14} /> },
-                { id: "dark", label: "Dark", icon: <Moon size={14} /> },
-                { id: "system", label: "System", icon: <Desktop size={14} /> },
-              ] as Array<{ id: ThemePreference; label: string; icon: React.ReactNode }>
-            ).map((opt) => {
-              const active = theme.preference === opt.id;
+          <div role="radiogroup" aria-label="Color theme" className="mb-sidebar-theme">
+            {THEME_OPTIONS.map((option) => {
+              const active = theme.preference === option.id;
               return (
                 <button
-                  key={opt.id}
+                  key={option.id}
                   type="button"
                   role="radio"
+                  aria-label={option.label}
                   aria-checked={active}
-                  title={`Theme: ${opt.label}`}
-                  onClick={() => theme.setPreference(opt.id)}
-                  className={`flex h-8 items-center justify-center rounded-lg text-xs transition-colors ${
-                    active
-                      ? "bg-surface text-accent shadow-xs"
-                      : "text-ink-muted hover:text-ink"
-                  }`}
+                  title={`Theme: ${option.label}`}
+                  onClick={() => theme.setPreference(option.id)}
+                  data-active={active}
                 >
-                  {opt.icon}
+                  {option.icon}
+                  <span>{option.label}</span>
                 </button>
               );
             })}
@@ -249,60 +254,55 @@ export const App: React.FC = () => {
         </div>
       </aside>
 
-      {/* Main Workspace Column */}
       <div className="mb-app-main flex min-w-0 flex-1 flex-col">
-        {/* Top Workspace Breadcrumb Header */}
-        <header className="mb-app-topbar sticky top-0 z-40 border-b border-line bg-surface">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:h-[54px] md:flex-nowrap md:px-5 md:py-0">
-            {/* Breadcrumb: My Workspace > Project Selector */}
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+        <header className="mb-app-topbar sticky top-0 z-40">
+          <div className="mb-app-topbar-inner">
+            <div className="mb-topbar-location">
               <a
                 href="/"
-                title="Back to MOTIVEBOX Homepage"
+                title="Back to Motivebox homepage"
                 onClick={(e) => {
                   e.preventDefault();
                   navigate("/");
                 }}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-2 text-ink no-underline lg:hidden"
+                className="mb-topbar-mobile-brand lg:hidden"
               >
-                <BrandMark size={18} />
+                <BrandMark size={19} />
               </a>
+              <span className="mb-topbar-kicker">STUDIO</span>
+              <span className="mb-topbar-divider" aria-hidden="true">/</span>
+              <strong>{activeWorkspace.label}</strong>
+            </div>
 
-              <span className="hidden text-xs font-medium text-ink-muted sm:inline">
-                My Workspace
-              </span>
-              <CaretRight size={12} className="hidden text-ink-muted sm:inline" />
-
+            <label className="mb-topbar-project">
+              <span className="sr-only">Active project</span>
               <select
                 aria-label="Active project"
-                className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-inset px-2.5 text-xs font-semibold text-ink focus:border-accent md:h-8 md:w-52 md:flex-initial"
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
               >
                 {projects.length === 0 ? (
                   <option value="local-starter">Project Aurora (Starter)</option>
                 ) : (
-                  projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
+                  projects.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
                     </option>
                   ))
                 )}
               </select>
-            </div>
+            </label>
 
-            {/* Right Workspace Controls: Undo/Redo, Generation Status, Mobile Theme */}
-            <div className="flex shrink-0 items-center gap-2">
-              <div className="hidden items-center gap-1 rounded-lg border border-line bg-inset p-0.5 sm:inline-flex">
+            <div className="mb-topbar-actions">
+              <div className="mb-topbar-history" role="group" aria-label="Edit history">
                 <button
                   type="button"
                   onClick={history.undo}
                   disabled={!history.canUndo}
                   aria-label="Undo"
                   title="Undo (Cmd+Z)"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary hover:bg-surface hover:text-ink disabled:opacity-35"
                 >
-                  <ArrowCounterClockwise size={14} />
+                  <ArrowCounterClockwise size={15} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -310,53 +310,46 @@ export const App: React.FC = () => {
                   disabled={!history.canRedo}
                   aria-label="Redo"
                   title="Redo (Cmd+Shift+Z)"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary hover:bg-surface hover:text-ink disabled:opacity-35"
                 >
-                  <ArrowClockwise size={14} />
+                  <ArrowClockwise size={15} aria-hidden="true" />
                 </button>
               </div>
 
-              <div
-                className="hidden items-center gap-2 rounded-full border border-line bg-inset px-3 py-1 font-mono text-[11px] text-ink-secondary sm:inline-flex"
-                title={jobBadgeLabel}
-              >
+              <div className="mb-topbar-status" title={jobBadgeLabel}>
                 <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 rounded-full ${
+                  className="mb-topbar-status-dot"
+                  data-state={
                     latestJobEvent?.status === "failed"
-                      ? "bg-err"
+                      ? "error"
                       : latestJobEvent?.status === "running"
-                        ? "bg-accent"
+                        ? "running"
                         : health
-                          ? "bg-ok"
-                          : "bg-ink-muted"
-                  }`}
+                          ? "connected"
+                          : "preview"
+                  }
+                  aria-hidden="true"
                 />
-                <span className="max-w-[160px] truncate">{jobBadgeLabel}</span>
+                <span>{jobBadgeLabel}</span>
               </div>
 
               <button
                 type="button"
                 aria-label={`Cycle theme (${theme.preference})`}
                 onClick={theme.cyclePreference}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-inset text-ink-secondary hover:border-line-strong hover:text-ink lg:hidden"
+                className="mb-topbar-mobile-theme lg:hidden"
               >
                 {theme.preference === "system" ? (
-                  <Desktop size={16} />
+                  <Desktop size={16} aria-hidden="true" />
                 ) : theme.resolvedTheme === "dark" ? (
-                  <Sun size={16} />
+                  <Sun size={16} aria-hidden="true" />
                 ) : (
-                  <Moon size={16} />
+                  <Moon size={16} aria-hidden="true" />
                 )}
               </button>
             </div>
           </div>
 
-          {/* Mobile/Tablet Horizontal Workspace Tabs (< lg) */}
-          <nav
-            aria-label="Studio workspaces"
-            className="grid grid-cols-4 gap-1 border-t border-line px-2 py-1.5 lg:hidden"
-          >
+          <nav aria-label="Studio workspaces" className="mb-mobile-workspace-nav lg:hidden">
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -365,11 +358,7 @@ export const App: React.FC = () => {
                   type="button"
                   aria-current={active ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium transition-colors ${
-                    active
-                      ? "bg-accent-soft text-accent"
-                      : "text-ink-secondary hover:bg-elevated hover:text-ink"
-                  }`}
+                  data-active={active}
                 >
                   {item.icon}
                   <span>{item.shortLabel}</span>
@@ -379,8 +368,7 @@ export const App: React.FC = () => {
           </nav>
         </header>
 
-        {/* Active Creative Workspace */}
-        <main className="flex min-h-0 flex-1 flex-col">
+        <main id="studio-workspace" className="flex min-h-0 flex-1 flex-col">
           {activeTab === "timeline" ? (
             <TimelineStudio
               document={history.document}
