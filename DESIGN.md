@@ -3,7 +3,7 @@
 **Product:** Motivebox Studio  
 **Tagline:** A complete desk for short-form production.  
 **Design direction:** Editorial Creative Technology × Premium Creative Workstation.  
-**Brand:** Signal Vermilion.  
+**Brand:** Cobalt Signal.  
 **Themes:** Light, Dark, and System.  
 **Default theme preference:** System. Respect an explicit saved Light or Dark choice.
 
@@ -39,8 +39,8 @@ Motivebox should feel like a working edit suite with the judgement of an indepen
 | Secondary ink | #A7B0BA | Supporting text |
 | Muted ink | #82909D | Metadata with WCAG AA contrast on common dark surfaces |
 | Border | rgba(205,218,230,.11) | Structural separators |
-| Signal Vermilion | #E77A55 | Primary action and active state |
-| Warm Signal | #E6A58C | Secondary signal / timeline playhead |
+| Cobalt Signal | #718BFF | Primary action and active state |
+| cobalt signal | #A8B4E8 | Secondary signal / timeline playhead |
 
 ### Light — Alabaster
 | Token | Value | Role |
@@ -53,12 +53,12 @@ Motivebox should feel like a working edit suite with the judgement of an indepen
 | Secondary ink | #4D5965 | Supporting text |
 | Muted ink | #5B6875 | Metadata with WCAG AA contrast on common light surfaces |
 | Border | rgba(25,39,52,.11) | Structural separators |
-| Signal Vermilion | #B64A2B | Primary action and active state |
-| Warm Signal | #8F412B | Secondary signal / timeline playhead |
+| Cobalt Signal | #3657D6 | Primary action and active state |
+| cobalt signal | #8F412B | Secondary signal / timeline playhead |
 
 Color rules:
 - Accent is a functional signal, not a background theme. Use it for primary actions, active selection, focus, and meaningful progress.
-- No full-screen blue/purple gradients, neon glow, or cyan text as a default. Warm accent is reserved for action and selection, not sprayed across decoration.
+- No full-screen blue/purple gradients, neon glow, or cyan text as a default. cobalt accent is reserved for action and selection, not sprayed across decoration.
 - Keep preview media neutral and true to the actual creative content.
 - Validate WCAG AA contrast for text and controls in both themes.
 
