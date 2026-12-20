@@ -14,7 +14,7 @@ function readInitialPreference(): ThemePreference {
   } catch {
     // Ignore storage access restrictions
   }
-  return "dark";
+  return "system";
 }
 
 function getSystemTheme(): ResolvedTheme {
