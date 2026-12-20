@@ -38,14 +38,14 @@
   --mb-ink-secondary: #A7B0BA;
   --mb-ink-muted: #77828E;
   --mb-border-subtle: rgba(205, 218, 230, 0.11);
-  --mb-border-strong: rgba(61, 169, 244, 0.38);
+  --mb-border-strong: rgba(231, 122, 85, 0.42);
   --mb-player-border: rgba(205, 218, 230, 0.16);
 
   /* Motive Cerulean + Signal Cyan: accent, never ambient decoration. */
   --mb-brand-primary: #E77A55;
   --mb-brand-ocean: #B95737;
   --mb-brand-primary-hover: #F39472;
-  --mb-brand-primary-ink: #07131D;
+  --mb-brand-primary-ink: #17100D;
   --mb-brand-primary-text: #F09A79;
   --mb-brand-deep: #B95737;
   --mb-brand-secondary: #35251F;
@@ -101,7 +101,7 @@
   --mb-ink-secondary: #4D5965;
   --mb-ink-muted: #697683;
   --mb-border-subtle: rgba(25, 39, 52, 0.11);
-  --mb-border-strong: rgba(11, 107, 176, 0.32);
+  --mb-border-strong: rgba(182, 74, 43, 0.34);
   --mb-player-border: rgba(25, 39, 52, 0.16);
 
   --mb-brand-primary: #B64A2B;
