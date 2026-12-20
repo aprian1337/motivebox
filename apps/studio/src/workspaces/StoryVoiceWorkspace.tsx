@@ -90,7 +90,7 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
       <header className="mb-workspace-header mb-editorial-workspace-header">
         <div className="mb-workspace-intro">
           <span className="mb-workspace-eyebrow">01 / STORY DEVELOPMENT</span>
-          <h1 className="mb-workspace-title">Give the story a voice.</h1>
+          <h1 className="mb-workspace-title">Script & voice</h1>
           <p className="mb-workspace-desc">
             Research the subject, shape the spoken narrative, then prepare word-aligned voice for the edit.
           </p>
