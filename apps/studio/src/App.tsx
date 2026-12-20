@@ -87,8 +87,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.title =
       route === "studio"
-        ? "Motivebox Studio: Editor Video Animasi"
-        : "Motivebox: Studio Produksi Cerita Animasi";
+        ? "Motivebox Studio: Animated Storytelling Editor"
+        : "Motivebox: Animated Storytelling Studio";
   }, [route]);
 
   useEffect(() => {
@@ -152,20 +152,20 @@ export const App: React.FC = () => {
     },
     {
       id: "story",
-      label: "Naskah & Suara",
-      shortLabel: "Naskah",
+      label: "Story & Voice",
+      shortLabel: "Story",
       icon: <Waveform size={18} weight="regular" />,
     },
     {
       id: "identity",
-      label: "Identitas & Cast",
-      shortLabel: "Identitas",
+      label: "Identity & Cast",
+      shortLabel: "Identity",
       icon: <Palette size={18} weight="regular" />,
     },
     {
       id: "costs",
-      label: "Biaya & Kredit",
-      shortLabel: "Biaya",
+      label: "Costs",
+      shortLabel: "Costs",
       icon: <Receipt size={18} weight="regular" />,
     },
   ];
@@ -178,14 +178,12 @@ export const App: React.FC = () => {
       onValueChange={(val) => setActiveTab(val as StudioTab)}
       className="flex min-h-screen flex-col bg-canvas text-ink"
     >
-      {/* Pro NLE Top Bar (52px desktop, flat #181818 surface) */}
       <header className="sticky top-0 z-40 border-b border-line bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:h-[52px] md:flex-nowrap md:px-4 md:py-0">
-          {/* Left: Brand + Project Switcher */}
           <div className="flex min-w-0 flex-1 items-center gap-3 md:flex-initial">
             <a
               href="/"
-              title="Kembali ke beranda Motivebox"
+              title="Back to Motivebox Homepage"
               onClick={(e) => {
                 e.preventDefault();
                 navigate("/");
@@ -201,13 +199,13 @@ export const App: React.FC = () => {
             <span aria-hidden="true" className="hidden h-4 w-px bg-line-strong sm:block" />
 
             <select
-              aria-label="Proyek aktif"
+              aria-label="Active project"
               className="caption-4 h-9 min-w-0 flex-1 rounded-lg border border-line bg-elevated px-2.5 text-ink focus:border-accent md:h-8 md:w-48 md:flex-initial"
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
             >
               {projects.length === 0 ? (
-                <option value="local-starter">Sains Tubuh ID (Starter)</option>
+                <option value="local-starter">Body Science Sample</option>
               ) : (
                 projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -218,16 +216,15 @@ export const App: React.FC = () => {
             </select>
           </div>
 
-          {/* Center: Workspace Switcher (Mobile grid / Desktop segmented bar) */}
           <Tabs.List
-            aria-label="Ruang kerja Studio"
-            className="order-3 grid w-full grid-cols-4 gap-1 border-t border-line pt-2 md:order-2 md:flex md:w-auto md:items-center md:rounded-lg md:border md:border-line md:bg-canvas md:p-1"
+            aria-label="Studio workspaces"
+            className="order-3 grid w-full grid-cols-4 gap-1 border-t border-line pt-2 md:order-2 md:flex md:w-auto md:items-center md:rounded-full md:border md:border-line md:bg-canvas md:p-1"
           >
             {navItems.map((item) => (
               <Tabs.Trigger
                 key={item.id}
                 value={item.id}
-                className="caption-4 inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-md px-2 text-ink-secondary transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-ink data-[state=active]:bg-elevated data-[state=active]:text-ink md:min-h-[30px] md:flex-row md:gap-1.5 md:px-3"
+                className="caption-4 inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-full px-2.5 text-ink-secondary transition-colors duration-300 hover:text-ink data-[state=active]:bg-elevated data-[state=active]:text-ink md:min-h-[30px] md:flex-row md:gap-1.5 md:px-3.5"
               >
                 {item.icon}
                 <span className="hidden sm:inline">{item.label}</span>
@@ -236,30 +233,29 @@ export const App: React.FC = () => {
             ))}
           </Tabs.List>
 
-          {/* Right: Runtime Status + Theme Toggle */}
           <div className="order-2 flex shrink-0 items-center gap-2 md:order-3">
             <div
-              className="caption-4 hidden items-center gap-2 rounded-lg border border-line bg-elevated px-2.5 py-1.5 font-mono text-ink-secondary sm:inline-flex"
+              className="caption-4 hidden items-center gap-2 rounded-full border border-line bg-elevated px-3 py-1 font-mono text-ink-secondary sm:inline-flex"
               title={
                 health
-                  ? `Terhubung ke server lokal (${health.mode})`
-                  : "Mode Pratinjau: server lokal offline"
+                  ? `Connected to local server (${health.mode})`
+                  : "Preview mode: local server offline"
               }
             >
               <span
                 aria-hidden="true"
                 className={`h-2 w-2 rounded-full ${health ? "bg-ok" : "bg-ink-muted"}`}
               />
-              <span>{health ? `Lokal · ${health.mode}` : "Pratinjau"}</span>
+              <span>{health ? `Local · ${health.mode}` : "Preview"}</span>
             </div>
 
             <button
               type="button"
-              aria-label={theme === "dark" ? "Ganti ke mode terang" : "Ganti ke mode gelap"}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary transition-colors duration-300 hover:border-line-strong hover:text-ink active:scale-[0.98] md:h-8 md:w-8"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-elevated text-ink-secondary transition-colors duration-300 hover:border-line-strong hover:text-ink md:h-8 md:w-8"
             >
-              {theme === "dark" ? <Sun size={16} weight="regular" /> : <Moon size={16} weight="regular" />}
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             </button>
           </div>
         </div>
