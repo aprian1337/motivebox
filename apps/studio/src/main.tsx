@@ -5,9 +5,12 @@ import "@fontsource-variable/geist-mono";
 import "./styles/app.css";
 import "./styles/studio.css";
 import { App } from "./App.js";
+import { ErrorBoundary } from "./components/ErrorBoundary.js";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary fallbackTitle="Motivebox encountered a rendering error.">
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>
 );
