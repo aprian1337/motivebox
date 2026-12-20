@@ -8,6 +8,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "./styles/app.css";
 import "./styles/studio.css";
 import "./styles/studio-shell.css";
+import "./styles/workspace-editorial.css";
 import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 
