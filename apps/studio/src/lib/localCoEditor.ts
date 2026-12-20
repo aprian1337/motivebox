@@ -59,8 +59,8 @@ export function proposeLocalCoEditorEdit(
     patches.push(
       { op: "replace", path: "/style_tokens/preset", value: "paper_cutout" },
       { op: "replace", path: "/style_tokens/surface_color", value: "#F5F7FA" },
-      { op: "replace", path: "/style_tokens/brand_accent", value: "#0B6BB0" },
-      { op: "replace", path: "/style_tokens/highlight_accent", value: "#0A7592" },
+      { op: "replace", path: "/style_tokens/brand_accent", value: "#B64A2B" },
+      { op: "replace", path: "/style_tokens/highlight_accent", value: "#8F412B" },
       { op: "replace", path: "/style_tokens/text_primary", value: "#10161F" }
     );
     if (identityLocks?.enforce_palette) {
@@ -76,8 +76,8 @@ export function proposeLocalCoEditorEdit(
     patches.push(
       { op: "replace", path: "/style_tokens/preset", value: "editorial_2d" },
       { op: "replace", path: "/style_tokens/surface_color", value: "#0C0E12" },
-      { op: "replace", path: "/style_tokens/brand_accent", value: "#3DA9F4" },
-      { op: "replace", path: "/style_tokens/highlight_accent", value: "#3DC2E6" },
+      { op: "replace", path: "/style_tokens/brand_accent", value: "#E77A55" },
+      { op: "replace", path: "/style_tokens/highlight_accent", value: "#E6A58C" },
       { op: "replace", path: "/style_tokens/text_primary", value: "#EEF2F6" }
     );
     notes.push("Tema dikembalikan ke Cool Carbon & Signal Vermilion");
