@@ -2370,3 +2370,95 @@ strong.mb-mono,
   .mb-identity-specimen-canvas { min-height: 240px; }
   .mb-identity-specimen-copy h3 { font-size: 31px; }
 }
+
+
+/* Cost ledger composition: ranked, proportional spend rather than decorative KPI tiles. */
+.mb-cost-composition {
+  padding: 20px 0 24px;
+  border-bottom: 1px solid var(--mb-border-subtle);
+}
+.mb-cost-composition-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.mb-cost-composition-heading h2 {
+  margin: 5px 0 0;
+  color: var(--mb-ink-primary);
+  font-family: var(--mb-font-editorial, "Instrument Serif", Georgia, serif);
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+.mb-cost-composition-heading > span {
+  color: var(--mb-ink-muted);
+  font-size: 10px;
+}
+.mb-cost-composition-list { display: grid; gap: 14px; }
+.mb-cost-composition-row {
+  display: grid;
+  grid-template-columns: minmax(140px, .9fr) minmax(90px, 1.4fr) minmax(112px, .65fr);
+  align-items: center;
+  gap: 16px;
+}
+.mb-cost-composition-label { display: grid; min-width: 0; gap: 3px; }
+.mb-cost-composition-label strong {
+  overflow: hidden;
+  color: var(--mb-ink-primary);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-cost-composition-label span {
+  overflow: hidden;
+  color: var(--mb-ink-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-cost-composition-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--mb-bg-inset);
+}
+.mb-cost-composition-track > span {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  background: var(--mb-brand-primary);
+  transition: width 180ms ease-out;
+}
+.mb-cost-composition-value {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+}
+.mb-cost-composition-value strong {
+  color: var(--mb-ink-primary);
+  font-size: 11px;
+  font-weight: 550;
+}
+.mb-cost-composition-value span {
+  min-width: 42px;
+  color: var(--mb-ink-muted);
+  font-size: 9px;
+  text-align: right;
+}
+@media (max-width: 680px) {
+  .mb-cost-composition-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 12px;
+  }
+  .mb-cost-composition-track { grid-column: 1 / -1; grid-row: 2; }
+  .mb-cost-composition-value { grid-column: 2; grid-row: 1; gap: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-cost-composition-track > span { transition: none; }
+}
