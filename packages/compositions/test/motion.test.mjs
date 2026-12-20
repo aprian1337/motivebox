@@ -26,7 +26,7 @@ test("calculateDurationInFrames matches exact fps and furthest scene end", () =>
       highlight_accent: "#E6A58C",
       text_primary: "#EEF2F6",
       font_display: "Archivo",
-      font_body: "Geist",
+      font_body: "IBM Plex Sans",
     },
     audio: {
       narration_asset_id: "01950100-0000-7000-8000-000000000003",
