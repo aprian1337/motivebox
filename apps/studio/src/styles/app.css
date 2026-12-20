@@ -1,8 +1,9 @@
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Sans:wght@400;450;500;550;600;650;700&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Instrument Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans", "Arial", sans-serif;
+  --font-display: "Archivo", "Arial", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-canvas: var(--mb-bg-canvas);
@@ -41,21 +42,21 @@
   --mb-player-border: rgba(205, 218, 230, 0.16);
 
   /* Motive Cerulean + Signal Cyan: accent, never ambient decoration. */
-  --mb-brand-primary: #3DA9F4;
+  --mb-brand-primary: #E77A55;
   --mb-brand-ocean: #247DB8;
-  --mb-brand-primary-hover: #62B9F7;
+  --mb-brand-primary-hover: #F39472;
   --mb-brand-primary-ink: #07131D;
-  --mb-brand-primary-text: #75C5FA;
-  --mb-brand-deep: #247DB8;
+  --mb-brand-primary-text: #F09A79;
+  --mb-brand-deep: #B95737;
   --mb-brand-secondary: #202B35;
-  --mb-brand-soft: rgba(61, 169, 244, 0.12);
-  --mb-brand-tint: rgba(61, 169, 244, 0.10);
-  --mb-selected-border: rgba(61, 169, 244, 0.58);
+  --mb-brand-soft: rgba(231, 122, 85, 0.12);
+  --mb-brand-tint: rgba(231, 122, 85, 0.10);
+  --mb-selected-border: rgba(231, 122, 85, 0.58);
 
-  --mb-cta-grad: linear-gradient(110deg, #3DA9F4 0%, #247DB8 100%);
-  --mb-cta-ink: #07131D;
-  --mb-hero-aura: linear-gradient(115deg, rgba(61, 169, 244, 0.055), transparent 48%);
-  --mb-featured-card-bg: linear-gradient(145deg, #202A34 0%, #1A2027 72%);
+  --mb-cta-grad: #E77A55;
+  --mb-cta-ink: #17100D;
+  --mb-hero-aura: none;
+  --mb-featured-card-bg: #20272F;
 
   --mb-nav-glass: rgba(16, 19, 23, 0.94);
   --mb-glass-panel: rgba(28, 35, 42, 0.9);
@@ -103,21 +104,21 @@
   --mb-border-strong: rgba(11, 107, 176, 0.32);
   --mb-player-border: rgba(25, 39, 52, 0.16);
 
-  --mb-brand-primary: #0B6BB0;
+  --mb-brand-primary: #B64A2B;
   --mb-brand-ocean: #247DB8;
-  --mb-brand-primary-hover: #095B97;
+  --mb-brand-primary-hover: #963B22;
   --mb-brand-primary-ink: #FFFFFF;
-  --mb-brand-primary-text: #0B6BB0;
-  --mb-brand-deep: #095B97;
+  --mb-brand-primary-text: #A94327;
+  --mb-brand-deep: #963B22;
   --mb-brand-secondary: #E6F1F8;
-  --mb-brand-soft: rgba(11, 107, 176, 0.09);
-  --mb-brand-tint: rgba(11, 107, 176, 0.075);
-  --mb-selected-border: #0B6BB0;
+  --mb-brand-soft: rgba(182, 74, 43, 0.09);
+  --mb-brand-tint: rgba(182, 74, 43, 0.075);
+  --mb-selected-border: #B64A2B;
 
-  --mb-cta-grad: linear-gradient(110deg, #1686CC 0%, #0B6BB0 100%);
+  --mb-cta-grad: #B64A2B;
   --mb-cta-ink: #FFFFFF;
-  --mb-hero-aura: linear-gradient(115deg, rgba(61, 169, 244, 0.09), transparent 48%);
-  --mb-featured-card-bg: linear-gradient(145deg, #EAF3F9 0%, #FFFFFF 72%);
+  --mb-hero-aura: none;
+  --mb-featured-card-bg: #FFFFFF;
 
   --mb-nav-glass: rgba(245, 247, 250, 0.94);
   --mb-glass-panel: rgba(255, 255, 255, 0.92);
@@ -150,9 +151,9 @@
 }
 
 :root {
-  --mb-font-display: "Instrument Sans", system-ui, -apple-system, sans-serif;
-  --mb-font-editorial: "Instrument Serif", Georgia, serif;
-  --mb-font-body: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --mb-font-display: "Archivo", "Arial", sans-serif;
+  --mb-font-editorial: "Archivo", "Arial", sans-serif;
+  --mb-font-body: "IBM Plex Sans", "Arial", sans-serif;
   --mb-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
   --mb-topbar-h: 54px;
