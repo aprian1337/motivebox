@@ -247,7 +247,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </header>
 
       <main id="main-content">
-        {/* HERO SECTION — "Make ideas move." + Layered Perspective Floating Media Frames */}
+        {/* HERO SECTION: "Make ideas move." + layered product frames */}
         <section id="top" className="mb-hero-bg relative overflow-hidden pt-28 pb-16 sm:pt-36 sm:pb-24">
           <div className="mb-home-hero-layout mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
             {/* Left Editorial Column */}
@@ -617,7 +617,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </section>
 
-        {/* PRICING SECTION — 3-Column Elevated SaaS Table (Cyan & Ocean Blue) + PAYG QRIS Toggle */}
+        {/* PRICING SECTION: tier comparison and PAYG QRIS toggle */}
         <section id="pricing" className="scroll-mt-24 border-t border-line py-24 sm:py-32">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             {/* Centered Header + Toggle Pill */}

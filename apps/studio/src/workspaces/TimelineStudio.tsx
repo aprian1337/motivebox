@@ -805,7 +805,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             </div>
           ) : null}
 
-          {/* Row 1: Action Deck — every interactive control locked to 32px height */}
+          {/* Row 1: action deck with compact workstation controls */}
           <div className="mb-transport-row">
             <div className="mb-transport-left">
               <button type="button" className="mb-btn" onClick={togglePlayback}>

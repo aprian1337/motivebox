@@ -663,7 +663,7 @@ strong.mb-mono,
   aspect-ratio: 16 / 9;
 }
 
-/* Platform Safe-Zone Visual HUD Overlay (Preview Only — Never Exported) */
+/* Platform Safe-Zone Visual HUD Overlay (preview only, never exported) */
 .mb-safe-overlay {
   position: absolute;
   inset: 0;
@@ -1911,7 +1911,7 @@ strong.mb-mono,
 
 
 /* --------------------------------------------------------------------------
-   Motivebox workstation — quiet tool surfaces, visible hierarchy
+   Motivebox workstation: quiet tool surfaces, visible hierarchy
    -------------------------------------------------------------------------- */
 .mb-app-shell { background: var(--mb-bg-canvas); }
 .mb-app-sidebar {
@@ -2029,7 +2029,7 @@ strong.mb-mono,
 
 
 /* --------------------------------------------------------------------------
-   Full-product workspace art direction — Story, Identity, Costs & Timeline
+   Full-product workspace art direction: Story, Identity, Costs & Timeline
    -------------------------------------------------------------------------- */
 .mb-workspace {
   width: 100%;
