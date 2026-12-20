@@ -594,35 +594,31 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             {document.scenes.map((scene, idx) => {
               const selected = idx === selectedIndex;
               return (
-                <div
+                <article
                   key={scene.scene_id}
                   className="mb-scene-strip"
                   data-selected={selected}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => seekToScene(scene)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      seekToScene(scene);
-                    }
-                  }}
                 >
-                  <div className="mb-scene-strip-top">
-                    <span className="mb-scene-index">
-                      {String(idx + 1).padStart(2, "0")}
+                  <button
+                    type="button"
+                    className="mb-scene-strip-main"
+                    aria-pressed={selected}
+                    onClick={() => seekToScene(scene)}
+                  >
+                    <span className="mb-scene-strip-top">
+                      <span className="mb-scene-index">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span className="mb-scene-duration">
+                        {(scene.duration_ms / 1000).toFixed(1)}s
+                      </span>
                     </span>
-                    <span className="mb-scene-duration">
-                      {(scene.duration_ms / 1000).toFixed(1)}s
+                    <span className="mb-scene-title">
+                      {scene.overlay?.headline || scene.narration_segment}
                     </span>
-                  </div>
-
-                  <div className="mb-scene-title">
-                    {scene.overlay?.headline || scene.narration_segment}
-                  </div>
-
-                  <div className="mb-scene-meta">
                     <span className="mb-scene-template-name">{TEMPLATE_LABELS[scene.template]}</span>
+                  </button>
+                  <div className="mb-scene-meta">
                     <div className="mb-scene-actions">
                       <button
                         type="button"
@@ -691,7 +687,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                       </button>
                     </div>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
