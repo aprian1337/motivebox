@@ -20,7 +20,7 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
   const [topicBrief, setTopicBrief] = useState(
     "Kenapa otot terasa pegal dua hari setelah latihan (DOMS)? Jelaskan secara ilmiah tapi santai untuk audiens Indonesia."
   );
-  const [selectedHook, setSelectedHook] = useState(0);
+  const [selectedHook, setSelectedHook] = useState<number | null>(null);
   const [hooks] = useState([
     "Kenapa otot justru paling pegal DUA hari setelah olahraga, bukan langsung saat latihan?",
     "Bukan asam laktat! Ini alasan sebenarnya ototmu sakit setelah angkat beban.",
@@ -45,10 +45,18 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
       words,
       chars,
       estDurationMs,
-      fastCredits: ttsBlocks * 5,
       studioCredits: ttsBlocks * 10,
     };
   }, [scriptText]);
+
+  const selectHook = (hook: string, index: number) => {
+    setSelectedHook(index);
+    setScriptText((current) => {
+      const firstSentenceEnd = current.search(/[.!?](?:\s|$)/);
+      const remaining = firstSentenceEnd >= 0 ? current.slice(firstSentenceEnd + 1).trim() : "";
+      return remaining ? `${hook}\n\n${remaining}` : hook;
+    });
+  };
 
   const runStage = async (
     stage: "research" | "script" | "voice",
@@ -66,10 +74,7 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
     setNotice(null);
     try {
       const job = await studioApi.enqueueStage(activeVideoId, stage, payload);
-      setNotice({
-        tone: "ok",
-        text: `${label} queued (Job ${job.id.slice(0, 8)}).`,
-      });
+      setNotice({ tone: "ok", text: `${label} queued (Job ${job.id.slice(0, 8)}).` });
     } catch (err) {
       setNotice({
         tone: "error",
@@ -177,7 +182,7 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
                     className="mb-story-hook"
                     data-selected={selectedHook === index}
                     aria-pressed={selectedHook === index}
-                    onClick={() => setSelectedHook(index)}
+                    onClick={() => selectHook(hook, index)}
                   >
                     <span className="mb-story-hook-index">0{index + 1}</span>
                     <span>{hook}</span>
