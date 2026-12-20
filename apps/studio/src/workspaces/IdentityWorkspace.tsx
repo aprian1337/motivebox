@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Lock, Plus, RefreshCw, Save, UserCheck } from "lucide-react";
+import { Lock, Plus, Save, UserCheck } from "lucide-react";
 import type { SceneDocumentV1, VisualStylePreset } from "@motivebox/contracts";
 import { studioApi, type CharacterResponse } from "../lib/api.js";
 
@@ -22,7 +22,7 @@ const STYLE_PRESETS: Array<{
   {
     id: "editorial_2d",
     name: "Editorial 2D",
-    desc: "Cool carbon canvas, Motive Cerulean key accent, clean flat shapes for explainers.",
+    desc: "Cool carbon canvas with clean, flat shapes for explainers.",
     surface: "#0C0E12",
     accent: "#3DA9F4",
     highlight: "#3DC2E6",
@@ -31,7 +31,7 @@ const STYLE_PRESETS: Array<{
   {
     id: "clean_motion_graphics",
     name: "Clean Motion Graphics",
-    desc: "High-contrast deep carbon backdrop with luminous cerulean-cyan stat callouts.",
+    desc: "High contrast layouts for kinetic data and callouts.",
     surface: "#10151E",
     accent: "#3DA9F4",
     highlight: "#EEF2F6",
@@ -40,7 +40,7 @@ const STYLE_PRESETS: Array<{
   {
     id: "paper_cutout",
     name: "Editorial Daylight Paper",
-    desc: "Crisp cool mist surface with deep cerulean ink and high-contrast slate typography.",
+    desc: "Cool paper surface with deep blue ink and slate typography.",
     surface: "#F5F7FA",
     accent: "#0B6BB0",
     highlight: "#0A7592",
@@ -49,7 +49,7 @@ const STYLE_PRESETS: Array<{
   {
     id: "cinematic_illustration",
     name: "Cinematic Illustration",
-    desc: "Deep studio void framing full-bleed multi-reference illustrated scenes.",
+    desc: "Dark framing for layered, illustrated scenes.",
     surface: "#080A0D",
     accent: "#3DA9F4",
     highlight: "#3DC2E6",
@@ -98,9 +98,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
   const [newCharTraits, setNewCharTraits] = useState("");
   const [versionNum, setVersionNum] = useState<number>(1);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(
-    null
-  );
+  const [notice, setNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(null);
 
   useEffect(() => {
     if (!serverOnline || !projectId) return;
@@ -110,20 +108,20 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
       .then((rows: CharacterResponse[]) => {
         if (!active || rows.length === 0) return;
         setCharacters(
-          rows.map((r) => ({
-            id: r.id,
-            name: r.name,
-            role: r.role,
+          rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            role: row.role,
             traits:
-              typeof r.traits_json === "object" && r.traits_json && "description" in r.traits_json
-                ? String((r.traits_json as Record<string, unknown>).description)
-                : JSON.stringify(r.traits_json),
+              typeof row.traits_json === "object" && row.traits_json && "description" in row.traits_json
+                ? String((row.traits_json as Record<string, unknown>).description)
+                : JSON.stringify(row.traits_json),
             expressions: ["neutral", "curious", "explaining", "surprised"],
           }))
         );
       })
       .catch(() => {
-        // Keep starter cast if project has none yet
+        // Keep the starter cast when the project has no saved characters.
       });
     return () => {
       active = false;
@@ -144,16 +142,16 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
     });
     setNotice({
       tone: "info",
-      text: `Applied "${preset.name}" style tokens live to Timeline Studio preview.`,
+      text: `Applied "${preset.name}" to the live Timeline Studio preview.`,
     });
   };
 
   const handleSaveIdentityVersion = async () => {
     if (!serverOnline || !projectId) {
-      setVersionNum((v) => v + 1);
+      setVersionNum((current) => current + 1);
       setNotice({
         tone: "info",
-        text: `Preview Mode: Identity snapshot v${versionNum + 1} updated locally. Connect motivebox-server to persist immutable version in PostgreSQL.`,
+        text: `Preview only: local identity snapshot v${versionNum + 1} updated. Connect the server to persist a version.`,
       });
       return;
     }
@@ -169,7 +167,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
           voice_id: voiceId,
           pronunciation_rules: pronunciationText
             .split("\n")
-            .map((l) => l.split("=").map((s) => s.trim()))
+            .map((line) => line.split("=").map((part) => part.trim()))
             .filter((pair) => pair.length === 2 && pair[0] && pair[1]),
         },
         storytelling_bible_json: {
@@ -184,7 +182,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
       setVersionNum(saved.version_num);
       setNotice({
         tone: "ok",
-        text: `Saved immutable Project Identity v${saved.version_num}. Existing videos remain pinned to their original version.`,
+        text: `Saved Project Identity v${saved.version_num}. Existing videos remain pinned to their original version.`,
       });
     } catch (err) {
       setNotice({
@@ -208,8 +206,8 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
           role: "Supporting Cast",
           traits_json: { description: traits },
         });
-        setCharacters((prev) => [
-          ...prev,
+        setCharacters((previous) => [
+          ...previous,
           {
             id: created.id,
             name: created.name,
@@ -221,13 +219,13 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
       } catch (err) {
         setNotice({
           tone: "error",
-          text: `Failed to add character: ${err instanceof Error ? err.message : "unknown error"}`,
+          text: `Could not add character: ${err instanceof Error ? err.message : "unknown error"}`,
         });
         return;
       }
     } else {
-      setCharacters((prev) => [
-        ...prev,
+      setCharacters((previous) => [
+        ...previous,
         {
           id: `char-${Date.now()}`,
           name,
@@ -237,82 +235,79 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
         },
       ]);
     }
+
     setNewCharName("");
     setNewCharTraits("");
-    setNotice({ tone: "ok", text: `Added "${name}" to the locked Character Bible.` });
+    setNotice({ tone: "ok", text: `Added "${name}" to the local Character Bible.` });
   };
 
   return (
-    <main className="mb-workspace" aria-label="Project Identity and Character Bible">
-      <div className="mb-workspace-header">
+    <main className="mb-workspace mb-identity-workspace" aria-label="Project identity and character bible">
+      <header className="mb-workspace-header mb-editorial-workspace-header">
         <div className="mb-workspace-intro">
-          <div className="mb-workspace-title-row">
-            <h1 className="mb-workspace-title">Project Identity & Character Bible</h1>
-            <span className="mb-badge">
-              <Lock size={11} strokeWidth={1.75} />
+          <span className="mb-workspace-eyebrow">03 / PROJECT SYSTEM</span>
+          <div className="mb-identity-title-row">
+            <h1 className="mb-workspace-title">Build a world that stays consistent.</h1>
+            <span className="mb-identity-version" aria-label={`Identity version ${versionNum}`}>
+              <Lock size={11} aria-hidden="true" />
               <span className="mb-mono">v{versionNum}</span>
             </span>
           </div>
           <p className="mb-workspace-desc">
-            Lock visual style, recurring characters, voice identity, and storytelling rules as
-            immutable versions. Edits apply live to Timeline Studio without mutating past episodes.
+            Set the visual language, recurring cast, voice configuration, and editorial rules that carry across episodes.
           </p>
         </div>
-
         <button
           type="button"
           className="mb-btn mb-btn-primary"
           disabled={saving}
           onClick={handleSaveIdentityVersion}
         >
-          <Save size={14} strokeWidth={1.75} />
-          <span>{saving ? "Saving..." : "Save Identity Version"}</span>
+          <Save size={14} aria-hidden="true" />
+          <span>{saving ? "Saving..." : "Save identity version"}</span>
         </button>
-      </div>
+      </header>
 
       {notice ? (
-        <div className="mb-inline-banner" role="status">
-          <span
-            style={{
-              color:
-                notice.tone === "error"
-                  ? "var(--mb-semantic-danger)"
-                  : notice.tone === "ok"
-                    ? "var(--mb-semantic-success)"
-                    : "var(--mb-ink-secondary)",
-            }}
-          >
-            {notice.text}
-          </span>
+        <div className="mb-inline-banner" role="status" aria-live="polite">
+          <span data-tone={notice.tone}>{notice.text}</span>
         </div>
       ) : null}
 
-      <div className="mb-two-col">
-        {/* Left: Style Bible + Voice Bible + Storytelling Rules */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <section className="mb-panel">
-            <h2 className="mb-panel-title">Visual Style Bible</h2>
-            <div className="mb-style-grid">
+      <div className="mb-identity-layout">
+        <div className="mb-identity-settings">
+          <section className="mb-editorial-section">
+            <div className="mb-section-heading">
+              <span className="mb-section-index">01</span>
+              <div>
+                <h2>Visual language</h2>
+                <p>Choose the base treatment inherited by each scene.</p>
+              </div>
+            </div>
+
+            <div className="mb-identity-style-list">
               {STYLE_PRESETS.map((preset) => {
-                const active = document.style_tokens.preset === preset.id;
+                const selected = document.style_tokens.preset === preset.id;
                 return (
                   <button
                     key={preset.id}
                     type="button"
-                    className="mb-scene-strip mb-style-card"
-                    data-selected={active}
+                    className="mb-identity-style-choice"
+                    data-selected={selected}
+                    aria-pressed={selected}
                     onClick={() => applyPreset(preset)}
                   >
-                    <div className="mb-scene-strip-top">
-                      <span className="mb-scene-title">{preset.name}</span>
-                      <div className="mb-swatch-stack" aria-hidden="true">
-                        <span className="mb-swatch-dot" style={{ background: preset.surface }} />
-                        <span className="mb-swatch-dot" style={{ background: preset.accent }} />
-                        <span className="mb-swatch-dot" style={{ background: preset.highlight }} />
-                      </div>
-                    </div>
-                    <span style={{ fontSize: 12, lineHeight: 1.45, color: "var(--mb-ink-secondary)" }}>
-                      {preset.desc}
+                    <span className="mb-identity-style-swatches" aria-hidden="true">
+                      <span style={{ background: preset.surface }} />
+                      <span style={{ background: preset.accent }} />
+                      <span style={{ background: preset.highlight }} />
+                    </span>
+                    <span className="mb-identity-style-copy">
+                      <strong>{preset.name}</strong>
+                      <span>{preset.desc}</span>
+                    </span>
+                    <span className="mb-identity-style-check" aria-hidden="true">
+                      {selected ? "SELECTED" : ""}
                     </span>
                   </button>
                 );
@@ -320,191 +315,155 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
             </div>
           </section>
 
-          <section className="mb-panel">
-            <h2 className="mb-panel-title">Voice Bible (Provider-Scoped)</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <section className="mb-editorial-section">
+            <div className="mb-section-heading">
+              <span className="mb-section-index">02</span>
+              <div>
+                <h2>Voice configuration</h2>
+                <p>Provider and pronunciation settings for narration synthesis.</p>
+              </div>
+            </div>
+
+            <div className="mb-identity-form-grid">
               <div className="mb-field-group">
-                <label className="mb-label" htmlFor="voice-provider">
-                  <span>TTS Provider</span>
-                </label>
+                <label className="mb-label" htmlFor="voice-provider">TTS provider</label>
                 <select
                   id="voice-provider"
                   className="mb-select"
                   value={voiceProvider}
-                  onChange={(e) => {
-                    const next = e.target.value as "openrouter_tts" | "elevenlabs_direct";
+                  onChange={(event) => {
+                    const next = event.target.value as "openrouter_tts" | "elevenlabs_direct";
                     setVoiceProvider(next);
                     setVoiceModel(next === "openrouter_tts" ? "elevenlabs/eleven-v4" : "eleven_v4");
                   }}
                 >
-                  <option value="openrouter_tts">OpenRouter TTS + Scribe STT (No Sub)</option>
-                  <option value="elevenlabs_direct">ElevenLabs Direct (/with-timestamps)</option>
+                  <option value="openrouter_tts">OpenRouter TTS + Scribe STT</option>
+                  <option value="elevenlabs_direct">ElevenLabs Direct</option>
                 </select>
               </div>
-
               <div className="mb-field-group">
-                <label className="mb-label" htmlFor="voice-model">
-                  <span>Model ID</span>
-                </label>
+                <label className="mb-label" htmlFor="voice-model">Model ID</label>
                 <input
                   id="voice-model"
                   type="text"
                   className="mb-input mb-mono"
                   value={voiceModel}
-                  onChange={(e) => setVoiceModel(e.target.value)}
+                  onChange={(event) => setVoiceModel(event.target.value)}
+                />
+              </div>
+              <div className="mb-field-group mb-identity-full">
+                <label className="mb-label" htmlFor="voice-id">Provider voice ID</label>
+                <input
+                  id="voice-id"
+                  type="text"
+                  className="mb-input mb-mono"
+                  value={voiceId}
+                  onChange={(event) => setVoiceId(event.target.value)}
+                />
+              </div>
+              <div className="mb-field-group mb-identity-full">
+                <label className="mb-label" htmlFor="pronunciation-rules">Pronunciation rules <span className="mb-label-hint">term = phonetic</span></label>
+                <textarea
+                  id="pronunciation-rules"
+                  className="mb-textarea mb-mono"
+                  value={pronunciationText}
+                  onChange={(event) => setPronunciationText(event.target.value)}
                 />
               </div>
             </div>
-
-            <div className="mb-field-group">
-              <label className="mb-label" htmlFor="voice-id">
-                <span>Provider Voice ID</span>
-              </label>
-              <input
-                id="voice-id"
-                type="text"
-                className="mb-input mb-mono"
-                value={voiceId}
-                onChange={(e) => setVoiceId(e.target.value)}
-              />
-            </div>
-
-            <div className="mb-field-group" style={{ marginBottom: 0 }}>
-              <label className="mb-label" htmlFor="pronunciation-rules">
-                <span>Bahasa Indonesia Pronunciation Rules (term = phonetic)</span>
-              </label>
-              <textarea
-                id="pronunciation-rules"
-                className="mb-textarea mb-mono"
-                value={pronunciationText}
-                onChange={(e) => setPronunciationText(e.target.value)}
-              />
-            </div>
           </section>
 
-          <section className="mb-panel">
-            <h2 className="mb-panel-title">Storytelling Bible & Content Rules</h2>
-            <div className="mb-field-group" style={{ marginBottom: 0 }}>
-              <label className="mb-label" htmlFor="tone-rules">
-                <span>Editorial Voice & Guardrails</span>
-              </label>
+          <section className="mb-editorial-section">
+            <div className="mb-section-heading">
+              <span className="mb-section-index">03</span>
+              <div>
+                <h2>Editorial guardrails</h2>
+                <p>Keep the tone and factual standards consistent between episodes.</p>
+              </div>
+            </div>
+            <div className="mb-field-group">
+              <label className="mb-label" htmlFor="tone-rules">Voice and content rules</label>
               <textarea
                 id="tone-rules"
-                className="mb-textarea"
+                className="mb-textarea mb-identity-tone"
                 value={toneRules}
-                onChange={(e) => setToneRules(e.target.value)}
+                onChange={(event) => setToneRules(event.target.value)}
               />
             </div>
           </section>
         </div>
 
-        {/* Right: Character Bible & Sprite Pack */}
-        <section className="mb-panel">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: 14,
-            }}
-          >
-            <h2 className="mb-panel-title" style={{ margin: 0 }}>
-              Character Bible <span className="mb-pane-count">{characters.length}</span>
-            </h2>
-            <span className="mb-badge">Sprite-Reuse Ready</span>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {characters.map((ch) => (
-              <div key={ch.id} className="mb-char-card">
-                <div className="mb-char-header">
-                  <div className="mb-char-identity">
-                    <UserCheck
-                      size={15}
-                      strokeWidth={1.75}
-                      style={{ color: "var(--mb-brand-primary-text)", marginTop: 2, flexShrink: 0 }}
-                    />
-                    <div>
-                      <div className="mb-char-name">{ch.name}</div>
-                      <div className="mb-char-role">{ch.role}</div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="mb-btn mb-btn-sm"
-                    onClick={() =>
-                      setNotice({
-                        tone: "info",
-                        text: `Vector expression kit (4 poses) for "${ch.name}" is generated once by the LLM and reused across all future episodes at Rp 0.`,
-                      })
-                    }
-                  >
-                    <RefreshCw size={12} strokeWidth={1.75} />
-                    <span>Vector Expression Kit</span>
-                  </button>
-                </div>
-
-                <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--mb-ink-secondary)" }}>
-                  {ch.traits}
-                </p>
-
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {ch.expressions.map((expr) => (
-                    <span key={expr} className="mb-badge mb-mono">
-                      pose:{expr}
-                    </span>
-                  ))}
-                </div>
+        <aside className="mb-identity-cast">
+          <section className="mb-editorial-section">
+            <div className="mb-section-heading">
+              <span className="mb-section-index">04</span>
+              <div>
+                <h2>Recurring cast</h2>
+                <p>Character descriptions and expression vocabulary for visual continuity.</p>
               </div>
-            ))}
-          </div>
-
-          <div
-            style={{
-              marginTop: 18,
-              paddingTop: 16,
-              borderTop: "1px solid var(--mb-border-subtle)",
-            }}
-          >
-            <div className="mb-field-group">
-              <label className="mb-label" htmlFor="new-char-name">
-                <span>Add Recurring Character</span>
-              </label>
-              <input
-                id="new-char-name"
-                type="text"
-                className="mb-input"
-                placeholder="Character name (e.g. Dr. Nadia)"
-                value={newCharName}
-                onChange={(e) => setNewCharName(e.target.value)}
-              />
+              <span className="mb-identity-cast-count mb-mono">{characters.length}</span>
             </div>
 
-            <div className="mb-field-group">
-              <label className="mb-label" htmlFor="new-char-traits">
-                <span>Locked Visual Traits (outfit, hair, silhouette, palette)</span>
-              </label>
-              <textarea
-                id="new-char-traits"
-                className="mb-textarea"
-                placeholder="Describe permanent visual markers used for consistent Remotion vector character & motion scenes..."
-                value={newCharTraits}
-                onChange={(e) => setNewCharTraits(e.target.value)}
-              />
+            <div className="mb-identity-character-list">
+              {characters.map((character) => (
+                <article key={character.id} className="mb-identity-character">
+                  <div className="mb-identity-character-heading">
+                    <div className="mb-identity-character-mark" aria-hidden="true">
+                      <UserCheck size={16} />
+                    </div>
+                    <div>
+                      <h3>{character.name}</h3>
+                      <p>{character.role}</p>
+                    </div>
+                    {character.id === "char-raka" ? (
+                      <span className="mb-identity-character-origin">STARTER</span>
+                    ) : null}
+                  </div>
+                  <p className="mb-identity-character-traits">{character.traits}</p>
+                  <div className="mb-identity-expressions" aria-label="Defined expressions">
+                    {character.expressions.map((expression) => (
+                      <span key={expression}>{expression}</span>
+                    ))}
+                  </div>
+                </article>
+              ))}
             </div>
 
-            <button
-              type="button"
-              className="mb-btn"
-              style={{ width: "100%" }}
-              disabled={!newCharName.trim() || !newCharTraits.trim()}
-              onClick={handleAddCharacter}
-            >
-              <Plus size={14} strokeWidth={1.75} />
-              <span>Add to Character Bible</span>
-            </button>
-          </div>
-        </section>
+            <div className="mb-identity-add">
+              <h3>Add a recurring character</h3>
+              <div className="mb-field-group">
+                <label className="mb-label" htmlFor="new-char-name">Character name</label>
+                <input
+                  id="new-char-name"
+                  type="text"
+                  className="mb-input"
+                  placeholder="e.g. Dr. Nadia"
+                  value={newCharName}
+                  onChange={(event) => setNewCharName(event.target.value)}
+                />
+              </div>
+              <div className="mb-field-group">
+                <label className="mb-label" htmlFor="new-char-traits">Permanent visual traits</label>
+                <textarea
+                  id="new-char-traits"
+                  className="mb-textarea"
+                  placeholder="Describe the outfit, silhouette, palette, and other recurring visual markers."
+                  value={newCharTraits}
+                  onChange={(event) => setNewCharTraits(event.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="mb-btn"
+                disabled={!newCharName.trim() || !newCharTraits.trim()}
+                onClick={handleAddCharacter}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>Add to character bible</span>
+              </button>
+            </div>
+          </section>
+        </aside>
       </div>
     </main>
   );
