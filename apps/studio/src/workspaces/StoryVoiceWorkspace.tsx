@@ -27,22 +27,27 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
     "48 jam setelah latihan, hal tak terlihat ini sedang membangun ulang ototmu.",
   ]);
   const [scriptText, setScriptText] = useState(
-    document.scenes.map((s) => s.narration_segment).join(" ")
+    document.scenes.map((scene) => scene.narration_segment).join(" ")
   );
   const [sources] = useState(STARTER_RESEARCH_SOURCES);
   const [busyStage, setBusyStage] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(
-    null
-  );
+  const [notice, setNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(null);
+
+  const canRunLiveStages = serverOnline && Boolean(activeVideoId);
 
   const scriptStats = useMemo(() => {
     const trimmed = scriptText.trim();
     const words = trimmed ? trimmed.split(/\s+/).length : 0;
     const chars = trimmed.length;
-    // Indonesian conversational narration averages ~145–155 wpm
     const estDurationMs = Math.round((words / 150) * 60_000);
     const ttsBlocks = Math.max(1, Math.ceil(chars / 500));
-    return { words, chars, estDurationMs, fastCredits: ttsBlocks * 5, studioCredits: ttsBlocks * 10 };
+    return {
+      words,
+      chars,
+      estDurationMs,
+      fastCredits: ttsBlocks * 5,
+      studioCredits: ttsBlocks * 10,
+    };
   }, [scriptText]);
 
   const runStage = async (
@@ -50,10 +55,10 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
     label: string,
     payload: Record<string, unknown>
   ) => {
-    if (!serverOnline || !activeVideoId) {
+    if (!canRunLiveStages || !activeVideoId) {
       setNotice({
         tone: "info",
-        text: `Preview Mode: "${label}" payload validated. Start motivebox-server with your provider keys to run live AI orchestration.`,
+        text: "This is a local preview. Connect the server and open an active video to run production stages.",
       });
       return;
     }
@@ -63,7 +68,7 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
       const job = await studioApi.enqueueStage(activeVideoId, stage, payload);
       setNotice({
         tone: "ok",
-        text: `${label} queued (Job ${job.id.slice(0, 8)}). Progress streams live via PostgreSQL SSE.`,
+        text: `${label} queued (Job ${job.id.slice(0, 8)}).`,
       });
     } catch (err) {
       setNotice({
@@ -76,250 +81,199 @@ export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
   };
 
   return (
-    <main className="mb-workspace" aria-label="Story and Voice workspace">
-      <div className="mb-workspace-header">
-        <div>
-          <h1 className="mb-workspace-title">Story, Cited Research & Voice</h1>
+    <main className="mb-workspace mb-story-workspace" aria-label="Story and Voice workspace">
+      <header className="mb-workspace-header mb-editorial-workspace-header">
+        <div className="mb-workspace-intro">
+          <span className="mb-workspace-eyebrow">01 / STORY DEVELOPMENT</span>
+          <h1 className="mb-workspace-title">Give the story a voice.</h1>
           <p className="mb-workspace-desc">
-            Verify facts with real web sources, refine the Bahasa Indonesia spoken script, and
-            synthesize word-aligned narration before assembling scenes.
+            Research the subject, shape the spoken narrative, then prepare word-aligned voice for the edit.
           </p>
         </div>
-
-        <button type="button" className="mb-btn" onClick={onJumpToTimeline}>
-          <span>Open in Timeline Studio</span>
+        <button type="button" className="mb-btn mb-btn-primary" onClick={onJumpToTimeline}>
+          <span>Continue to timeline</span>
         </button>
-      </div>
+      </header>
 
       {notice ? (
-        <div className="mb-inline-banner" role="status">
-          <span
-            style={{
-              color:
-                notice.tone === "error"
-                  ? "var(--mb-semantic-danger)"
-                  : notice.tone === "ok"
-                    ? "var(--mb-semantic-success)"
-                    : "var(--mb-ink-secondary)",
-            }}
-          >
-            {notice.text}
-          </span>
+        <div className="mb-inline-banner" role="status" aria-live="polite">
+          <span data-tone={notice.tone}>{notice.text}</span>
         </div>
       ) : null}
 
-      <div className="mb-two-col">
-        {/* Left: Topic Brief + Hook Picker + Script Editor */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <section className="mb-panel">
-            <h2 className="mb-panel-title">1. Topic Brief & Fact Research</h2>
+      {!canRunLiveStages ? (
+        <div className="mb-workspace-mode-note" role="note">
+          <span className="mb-workspace-mode-dot" aria-hidden="true" />
+          <span>Preview mode. Editing stays local; production actions need a connected server and an active video.</span>
+        </div>
+      ) : null}
+
+      <div className="mb-story-layout">
+        <div className="mb-story-main">
+          <section className="mb-editorial-section mb-story-brief">
+            <div className="mb-section-heading">
+              <span className="mb-section-index">01</span>
+              <div>
+                <h2>Start with the subject</h2>
+                <p>Give research and scripting a clear editorial brief.</p>
+              </div>
+            </div>
+
             <div className="mb-field-group">
-              <label className="mb-label" htmlFor="topic-brief">
-                <span>Episode Brief</span>
-              </label>
+              <label className="mb-label" htmlFor="topic-brief">Episode brief</label>
               <textarea
                 id="topic-brief"
-                className="mb-textarea"
+                className="mb-textarea mb-story-brief-input"
                 value={topicBrief}
-                onChange={(e) => setTopicBrief(e.target.value)}
+                onChange={(event) => setTopicBrief(event.target.value)}
               />
             </div>
 
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div className="mb-story-action-row">
               <button
                 type="button"
                 className="mb-btn"
-                disabled={busyStage !== null}
-                onClick={() =>
-                  runStage("research", "Topic Research", {
-                    topic_brief: topicBrief,
-                    language: "id",
-                  })
-                }
+                disabled={!canRunLiveStages || busyStage !== null || !topicBrief.trim()}
+                title={!canRunLiveStages ? "Connect the server and open an active video first" : undefined}
+                onClick={() => runStage("research", "Topic research", { topic_brief: topicBrief, language: "id" })}
               >
-                <BookOpen size={14} strokeWidth={1.75} />
-                <span>{busyStage === "research" ? "Researching..." : "Run Cited Research"}</span>
+                <BookOpen size={14} aria-hidden="true" />
+                <span>{busyStage === "research" ? "Researching..." : "Run cited research"}</span>
                 <span className="mb-cost-chip">4 cr</span>
               </button>
-
               <button
                 type="button"
                 className="mb-btn mb-btn-primary"
-                disabled={busyStage !== null}
-                onClick={() =>
-                  runStage("script", "Script & Hooks", {
-                    topic_brief: topicBrief,
-                  })
-                }
+                disabled={!canRunLiveStages || busyStage !== null || !topicBrief.trim()}
+                title={!canRunLiveStages ? "Connect the server and open an active video first" : undefined}
+                onClick={() => runStage("script", "Script and hooks", { topic_brief: topicBrief })}
               >
-                <FileText size={14} strokeWidth={1.75} />
-                <span>{busyStage === "script" ? "Drafting..." : "Draft Script & 3 Hooks"}</span>
+                <FileText size={14} aria-hidden="true" />
+                <span>{busyStage === "script" ? "Drafting..." : "Draft script and hooks"}</span>
                 <span className="mb-cost-chip">8 cr</span>
               </button>
             </div>
           </section>
 
-          <section className="mb-panel">
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-              }}
-            >
-              <h2 className="mb-panel-title" style={{ margin: 0 }}>
-                2. Spoken Narration Script
-              </h2>
-              <div style={{ display: "flex", gap: 8 }}>
-                <span className="mb-badge mb-mono">{scriptStats.words} words</span>
-                <span className="mb-badge mb-mono">{scriptStats.chars} chars</span>
-                <span className="mb-badge mb-mono" style={{ color: "var(--mb-accent-cyan)" }}>
-                  ~{formatTimecode(scriptStats.estDurationMs)}
-                </span>
+          <section className="mb-editorial-section mb-story-script">
+            <div className="mb-section-heading">
+              <span className="mb-section-index">02</span>
+              <div>
+                <h2>Shape the spoken story</h2>
+                <p>Choose an opening direction, then refine the narration in your own words.</p>
               </div>
             </div>
 
-            <div className="mb-field-group">
-              <div className="mb-label">
-                <span>Opening Hook Variations</span>
+            <div className="mb-story-hook-block">
+              <div className="mb-story-subheading">
+                <span>Opening directions</span>
+                <span className="mb-mono">{hooks.length} variations</span>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                {hooks.map((hook, idx) => (
+              <div className="mb-story-hook-list">
+                {hooks.map((hook, index) => (
                   <button
-                    key={idx}
+                    key={index}
                     type="button"
-                    className="mb-scene-strip"
-                    data-selected={selectedHook === idx}
-                    onClick={() => setSelectedHook(idx)}
+                    className="mb-story-hook"
+                    data-selected={selectedHook === index}
+                    aria-pressed={selectedHook === index}
+                    onClick={() => setSelectedHook(index)}
                   >
-                    <span className="mb-scene-index">Hook 0{idx + 1}</span>
-                    <span style={{ fontSize: 13 }}>{hook}</span>
+                    <span className="mb-story-hook-index">0{index + 1}</span>
+                    <span>{hook}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="mb-field-group">
-              <label className="mb-label" htmlFor="script-editor">
-                <span>Approved Narration Copy (Bahasa Indonesia)</span>
-              </label>
+            <div className="mb-field-group mb-story-script-field">
+              <div className="mb-story-subheading">
+                <label htmlFor="script-editor">Narration script</label>
+                <div className="mb-story-script-stats">
+                  <span>{scriptStats.words} words</span>
+                  <span>{scriptStats.chars} chars</span>
+                  <strong>~{formatTimecode(scriptStats.estDurationMs)}</strong>
+                </div>
+              </div>
               <textarea
                 id="script-editor"
-                className="mb-textarea"
-                style={{ minHeight: 140 }}
+                className="mb-textarea mb-story-script-input"
                 value={scriptText}
-                onChange={(e) => setScriptText(e.target.value)}
+                onChange={(event) => setScriptText(event.target.value)}
+                spellCheck
               />
             </div>
 
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div className="mb-story-action-row">
               <button
                 type="button"
                 className="mb-btn mb-btn-primary"
-                disabled={busyStage !== null || !scriptText.trim()}
-                onClick={() =>
-                  runStage("voice", "Voice Synthesis & Word Alignment", {
-                    script_text: scriptText,
-                    language: "id",
-                  })
-                }
+                disabled={!canRunLiveStages || busyStage !== null || !scriptText.trim()}
+                title={!canRunLiveStages ? "Connect the server and open an active video first" : undefined}
+                onClick={() => runStage("voice", "Voice synthesis and word alignment", {
+                  script_text: scriptText,
+                  language: "id",
+                })}
               >
-                <AudioWaveform size={15} strokeWidth={1.75} />
-                <span>
-                  {busyStage === "voice" ? "Synthesizing..." : "Generate Voice & Word Cues"}
-                </span>
+                <AudioWaveform size={15} aria-hidden="true" />
+                <span>{busyStage === "voice" ? "Synthesizing..." : "Generate voice and word cues"}</span>
                 <span className="mb-cost-chip">{scriptStats.studioCredits} cr</span>
               </button>
             </div>
           </section>
         </div>
 
-        {/* Right: Cited Sources & Word Timestamp Check */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <section className="mb-panel">
-            <h2 className="mb-panel-title">Cited Sources ({sources.length})</h2>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {sources.map((src) => (
-                <article
-                  key={src.title}
-                  style={{
-                    padding: 12,
-                    borderRadius: "var(--mb-radius-sm)",
-                    border: "1px solid var(--mb-border-subtle)",
-                    background: "var(--mb-bg-canvas)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 6,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
-                    }}
-                  >
-                    <span className="mb-badge mb-mono">{src.domain}</span>
-                    <a
-                      href={src.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{
-                        color: "var(--mb-brand-primary-text)",
-                        fontSize: 12,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4,
-                        textDecoration: "none",
-                      }}
-                    >
-                      <span>Source</span>
-                      <ExternalLink size={12} strokeWidth={1.75} />
+        <aside className="mb-story-reference-rail" aria-label="Research and timing references">
+          <section className="mb-editorial-section mb-story-sources">
+            <div className="mb-section-heading mb-section-heading-compact">
+              <span className="mb-section-index">03</span>
+              <div>
+                <h2>Research references</h2>
+                <p>Starter sources attached to this sample project.</p>
+              </div>
+            </div>
+            <div className="mb-source-list">
+              {sources.map((source) => (
+                <article key={source.title} className="mb-source-item">
+                  <div className="mb-source-meta">
+                    <span className="mb-mono">{source.domain}</span>
+                    <a href={source.url} target="_blank" rel="noreferrer" aria-label={`Open source: ${source.title}`}>
+                      <ExternalLink size={13} aria-hidden="true" />
                     </a>
                   </div>
-                  <strong style={{ fontSize: 13 }}>{src.title}</strong>
-                  <p style={{ margin: 0, fontSize: 12, color: "var(--mb-ink-secondary)" }}>
-                    {src.snippet}
-                  </p>
+                  <h3>{source.title}</h3>
+                  <p>{source.snippet}</p>
                 </article>
               ))}
             </div>
           </section>
 
-          <section className="mb-panel">
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-              }}
-            >
-              <h2 className="mb-panel-title" style={{ margin: 0 }}>
-                Word Alignment Preview
-              </h2>
-              <span className="mb-badge mb-badge-ok mb-mono">
-                {document.captions.words.length} cues
-              </span>
+          <section className="mb-editorial-section mb-story-alignment">
+            <div className="mb-section-heading mb-section-heading-compact">
+              <span className="mb-section-index">04</span>
+              <div>
+                <h2>Word alignment</h2>
+                <p>Timing cues currently in the project.</p>
+              </div>
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {document.captions.words.slice(0, 18).map((cue, idx) => (
-                <span
-                  key={`${cue.start_ms}-${idx}`}
-                  className="mb-badge"
-                  style={{ gap: 6, padding: "4px 8px" }}
-                >
-                  <span style={{ color: "var(--mb-ink-primary)" }}>{cue.word}</span>
-                  <span className="mb-mono" style={{ color: "var(--mb-ink-muted)" }}>
-                    {cue.start_ms}ms
+            <div className="mb-word-preview-meta">
+              <strong className="mb-mono">{document.captions.words.length}</strong>
+              <span>caption cues</span>
+            </div>
+            {document.captions.words.length > 0 ? (
+              <div className="mb-word-preview-list">
+                {document.captions.words.slice(0, 18).map((cue, index) => (
+                  <span key={`${cue.start_ms}-${index}`} className="mb-word-preview-token">
+                    <span>{cue.word}</span>
+                    <time className="mb-mono">{cue.start_ms}ms</time>
                   </span>
-                </span>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mb-workspace-empty-note">Word timing will appear here after voice alignment.</p>
+            )}
           </section>
-        </div>
+        </aside>
       </div>
     </main>
   );
