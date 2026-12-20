@@ -150,7 +150,8 @@
 }
 
 :root {
-  --mb-font-display: "Instrument Serif", Georgia, serif;
+  --mb-font-display: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --mb-font-editorial: "Instrument Serif", Georgia, serif;
   --mb-font-body: "Instrument Sans", system-ui, -apple-system, sans-serif;
   --mb-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
@@ -285,7 +286,7 @@
   pointer-events: none;
 }
 .mb-hero-bg h1 {
-  font-family: var(--mb-font-display);
+  font-family: var(--mb-font-editorial);
   font-weight: 400;
   letter-spacing: -0.045em;
   line-height: 0.98;
@@ -297,4 +298,26 @@
 .mb-hero-bg .mb-glass {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+}
+
+/* A more deliberate editorial rhythm for the marketing surface. */
+#main-content > section:not(#top) h2 {
+  letter-spacing: -0.035em;
+}
+#main-content > section:not(#top) [data-reveal] {
+  transition-duration: 520ms;
+}
+#main-content .mb-hero-bg,
+#main-content .mb-hero-bg > div {
+  isolation: isolate;
+}
+@media (min-width: 1024px) {
+  .mb-hero-bg > div:first-of-type {
+    column-gap: clamp(2rem, 5vw, 5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #main-content > section [data-reveal] {
+    transition: none;
+  }
 }
