@@ -50,7 +50,7 @@ export const CostsWorkspace: React.FC<CostsWorkspaceProps> = ({ serverOnline }) 
       <header className="mb-workspace-header mb-editorial-workspace-header">
         <div className="mb-workspace-intro">
           <span className="mb-workspace-eyebrow">04 / PRODUCTION ACCOUNTING</span>
-          <h1 className="mb-workspace-title">Know what each cut costs.</h1>
+          <h1 className="mb-workspace-title">Production costs</h1>
           <p className="mb-workspace-desc">
             Provider charges recorded in <code>usage_cost_events</code>, grouped by production capability.
           </p>
