@@ -51,34 +51,34 @@ export const HOME_CONTENT = {
   nav: {
     brand: "MOTIVEBOX",
     links: [
-      { label: "Product", href: "#workflow" },
-      { label: "Templates", href: "#featured" },
+      { label: "Workflow", href: "#workflow" },
+      { label: "Scene examples", href: "#featured" },
       { label: "Pricing", href: "#pricing" },
-      { label: "Resources", href: "#faq" },
+      { label: "FAQ", href: "#faq" },
     ],
     secondaryAction: "Studio",
-    primaryCta: "Start creating",
+    primaryCta: "Open Studio",
   },
   hero: {
     headlineTop: "Make ideas",
     headlineAccent: "move.",
     subcopy:
-      "Turn your concepts into production-ready visual stories with consistent characters, timed captions, and full timeline control.",
-    primaryCta: "Start creating",
-    secondaryCta: "Explore the studio",
+      "Turn a topic into an editable visual story. Keep recurring characters, timed captions, and scene level control in one workspace.",
+    primaryCta: "Open the Studio",
+    secondaryCta: "See the live editor",
   },
   workflow: [
-    { id: "imagine", title: "Imagine", subtitle: "Bring your ideas to life" },
-    { id: "create", title: "Create", subtitle: "Generate structured visuals" },
-    { id: "refine", title: "Refine", subtitle: "Perfect every detail" },
-    { id: "deliver", title: "Deliver", subtitle: "Share your story" },
+    { id: "imagine", title: "Set the idea", subtitle: "Start with a topic and point of view" },
+    { id: "create", title: "Build the scenes", subtitle: "Shape visuals around the narration" },
+    { id: "refine", title: "Edit the details", subtitle: "Tune timing, captions, and style" },
+    { id: "deliver", title: "Prepare the export", subtitle: "Review the finished composition" },
   ] as WorkflowStage[],
   featured: {
-    heading: "Create without limits",
+    heading: "Scene formats, ready to shape",
     subcopy:
-      "From short vertical explainers to recurring animated series, Motivebox helps you produce more, faster.",
-    planCardHeading: "Flexible credits. Studio Pass available.",
-    planCardCta: "Explore plans",
+      "Build explainers from opening hooks, side by side comparisons, and kinetic data callouts. Each example belongs to an editable timeline.",
+    planCardHeading: "Choose how you fund production.",
+    planCardCta: "Compare pricing",
     pieces: [
       { id: "feat-hook", title: "Opening Hook", tag: "Motion Canvas", previewFrame: 24 },
       { id: "feat-compare", title: "Split Compare", tag: "Myth vs Fact", previewFrame: 125 },
@@ -86,48 +86,48 @@ export const HOME_CONTENT = {
     ] as FeaturedPiece[],
   },
   capabilities: {
-    heading: "Designed for real production workflows",
+    heading: "The parts stay editable.",
     subcopy:
-      "Every stage of animated storytelling stays editable inside one workspace, from Project Identity to broadcast loudness export.",
+      "Keep project identity, captions, scene changes, and audio finishing in the same production workspace.",
     items: [
       {
         id: "identity",
         number: "01",
         title: "Project Identity System",
-        summary: "Keep characters, palette tokens, typography, and voice rules locked per channel.",
+        summary: "Keep characters, palette tokens, typography, and voice rules together.",
         detail:
-          "Every episode inherits your approved visual and storytelling bible. Proposed identity updates always require explicit approval.",
+          "Episodes inherit the approved visual and storytelling bible. Proposed identity updates require explicit approval.",
       },
       {
         id: "captions",
         number: "02",
         title: "Timed Captions & Safe Zones",
-        summary: "Word-level highlight timing with live TikTok, Reels, and Shorts safe margin guides.",
+        summary: "Edit word level timing and check TikTok, Reels, and Shorts safe margins.",
         detail:
           "Switch caption presets, edit transcript words inline, and adjust safe margins without regenerating audio.",
       },
       {
         id: "coeditor",
         number: "03",
-        title: "Contextual AI Co-Editor (Cmd+K)",
-        summary: "Describe targeted edits in plain English and preview exact patch diffs on canvas.",
+        title: "Contextual Co-Editor",
+        summary: "Describe a targeted edit and inspect the proposed changes before applying them.",
         detail:
-          "Inspect changes before applying, undo or redo freely, and see upfront credit costs before any visual regeneration.",
+          "Review patch diffs on the canvas, undo or redo edits, and see estimated credit costs before media regeneration.",
       },
       {
         id: "mastering",
         number: "04",
-        title: "Local-First & Cloud Mastering",
-        summary: "Render deterministic 30 fps 1080p MP4s normalized to broadcast -14 LUFS loudness.",
+        title: "Local and Cloud Mastering",
+        summary: "Prepare 1080p MP4 output with audio normalized to the project target.",
         detail:
-          "Run the full Rust, PostgreSQL, Remotion, and FFmpeg pipeline locally with Docker Compose or scale on cloud workers.",
+          "Run the Rust, PostgreSQL, Remotion, and FFmpeg pipeline locally with Docker Compose or use cloud workers.",
       },
     ] as CapabilityPillar[],
   },
   pricing: {
-    heading: "Simple pricing for every creator",
+    heading: "Choose how you fund production",
     subcopy:
-      "Choose a monthly Studio Pass with BYOK and permanent storage, or top up one-time QRIS credit packs with zero subscription.",
+      "Use one time QRIS credit packs or a monthly Studio Pass with BYOK keys, project storage, and included cloud render minutes.",
     trustRow: [
       "QRIS & local Indonesian payments",
       "Cancel or switch anytime",
@@ -141,7 +141,7 @@ export const HOME_CONTENT = {
         tagline: "For solo creators building consistent channels",
         monthlyPrice: "Rp99k",
         yearlyPrice: "Rp79k",
-        ctaLabel: "Start with Editor",
+        ctaLabel: "Open Studio preview",
         features: [
           { label: "3 active projects & 10 characters", included: true },
           { label: "15 GB permanent project storage", included: true },
@@ -158,7 +158,7 @@ export const HOME_CONTENT = {
         tagline: "For active creators publishing multiple series",
         monthlyPrice: "Rp199k",
         yearlyPrice: "Rp159k",
-        ctaLabel: "Start with Pro",
+        ctaLabel: "Open Studio preview",
         featured: true,
         features: [
           { label: "10 active projects & 30 characters", included: true },
@@ -176,7 +176,7 @@ export const HOME_CONTENT = {
         tagline: "For small content studios and production teams",
         monthlyPrice: "Rp399k",
         yearlyPrice: "Rp319k",
-        ctaLabel: "Launch Studio Plan",
+        ctaLabel: "Open Studio preview",
         features: [
           { label: "Unlimited projects & 50 characters", included: true },
           { label: "150 GB permanent project storage", included: true },
@@ -221,7 +221,7 @@ export const HOME_CONTENT = {
       {
         id: "pack-249",
         name: "Pro Pack",
-        tagline: "Built for multi-part series and daily sprints",
+        tagline: "For multi part series and regular production",
         priceIdr: "Rp249k",
         credits: "1,400 credits",
         videoEstimate: "~10 to 15 videos (60s)",
@@ -235,7 +235,7 @@ export const HOME_CONTENT = {
       {
         id: "pack-499",
         name: "Studio Pack",
-        tagline: "Highest volume pack for production batches",
+        tagline: "For larger batches and recurring series",
         priceIdr: "Rp499k",
         credits: "3,000 credits",
         videoEstimate: "~20 to 33 videos (60s)",
@@ -249,7 +249,7 @@ export const HOME_CONTENT = {
     ] as CreditPack[],
   },
   faq: {
-    heading: "Frequently asked questions",
+    heading: "Questions before you make the first cut",
     items: [
       {
         id: "faq-1",
@@ -280,8 +280,8 @@ export const HOME_CONTENT = {
   closing: {
     heading: "Make ideas move.",
     subcopy:
-      "Launch Motivebox Studio in your browser to inspect the timeline, live Remotion canvas, and Cmd+K co-editor.",
-    cta: "Start creating",
+      "Open the editor to inspect the scene list, live Remotion canvas, and contextual edit controls.",
+    cta: "Open Studio",
   },
   footer: {
     copyright: "MOTIVEBOX. Make ideas move.",
