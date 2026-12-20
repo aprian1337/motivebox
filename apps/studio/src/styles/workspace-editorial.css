@@ -548,3 +548,47 @@
     align-items: flex-start;
   }
 }
+
+
+/* Interface typography and control rhythm */
+.mb-editorial-workspace-header .mb-workspace-title {
+  max-width: 16ch;
+  font-family: var(--mb-font-display);
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 720;
+  font-variation-settings: "wdth" 88, "wght" 720;
+  letter-spacing: -.06em;
+  line-height: .98;
+}
+.mb-workspace-eyebrow {
+  letter-spacing: .16em;
+}
+.mb-section-heading h2,
+.mb-ledger-section-heading h2 {
+  font-family: var(--mb-font-display);
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+.mb-story-hook,
+.mb-source-item h3,
+.mb-story-script-input,
+.mb-story-brief-input {
+  font-family: var(--mb-font-body);
+}
+.mb-story-hook {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.mb-story-hook[data-selected="true"] {
+  border-left-width: 3px;
+}
+.mb-source-item h3 {
+  font-size: 13px;
+  letter-spacing: -.015em;
+}
+.mb-word-preview-token {
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-story-hook { transition: none; }
+}
