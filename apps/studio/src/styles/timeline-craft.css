@@ -1,0 +1,130 @@
+/* Timeline workstation
+   Keep the preview dominant; use the scene rail and inspector as quiet tools. */
+.mb-studio-grid {
+  grid-template-columns: minmax(188px, 208px) minmax(0, 1fr) minmax(264px, 284px) !important;
+  min-height: calc(100svh - var(--mb-topbar-h, 54px));
+}
+
+.mb-pane-left {
+  background: var(--mb-bg-canvas) !important;
+}
+
+.mb-pane-right {
+  background: var(--mb-bg-surface) !important;
+}
+
+.mb-pane-header,
+.mb-inspector-tabs {
+  border-color: var(--mb-border-subtle) !important;
+}
+
+.mb-scene-list {
+  gap: 3px !important;
+}
+
+.mb-scene-strip {
+  border: 0 !important;
+  border-left: 2px solid transparent !important;
+  border-radius: 3px !important;
+  padding: 11px 10px !important;
+  background: transparent !important;
+}
+
+.mb-scene-strip:hover {
+  background: var(--mb-bg-elevated) !important;
+}
+
+.mb-scene-strip[data-selected="true"] {
+  border-left-color: var(--mb-brand-primary) !important;
+  background: var(--mb-brand-tint) !important;
+  box-shadow: none !important;
+}
+
+.mb-scene-index {
+  color: var(--mb-brand-primary-text) !important;
+  font-family: var(--mb-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mb-stage {
+  background: var(--mb-stage-matte) !important;
+}
+
+.mb-stage-viewport {
+  background: var(--mb-stage-matte) !important;
+  padding: clamp(18px, 2.4vw, 32px) !important;
+}
+
+.mb-player-frame {
+  border: 1px solid rgba(255, 255, 255, .16) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 24px 58px -44px rgba(0, 0, 0, .82) !important;
+}
+
+.mb-transport {
+  border-top: 1px solid var(--mb-border-subtle) !important;
+  background: var(--mb-bg-surface) !important;
+}
+
+.mb-timeline-section {
+  border-top: 1px solid var(--mb-border-subtle) !important;
+  background: var(--mb-bg-surface) !important;
+}
+
+.mb-timeline-meta {
+  min-height: 34px;
+  color: var(--mb-ink-muted) !important;
+}
+
+.mb-timeline-track {
+  border: 1px solid var(--mb-border-subtle) !important;
+  border-radius: 3px !important;
+  background: var(--mb-bg-inset) !important;
+}
+
+.mb-timeline-block {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+.mb-timeline-block[aria-selected="true"] {
+  outline: 2px solid var(--mb-brand-primary);
+  outline-offset: 1px;
+}
+
+.mb-inspector-tab {
+  border-radius: 0 !important;
+}
+
+.mb-inspector-tab[aria-selected="true"] {
+  color: var(--mb-brand-primary-text) !important;
+  box-shadow: inset 0 -2px 0 var(--mb-brand-primary) !important;
+}
+
+.mb-inspector-footer {
+  border-top: 1px solid var(--mb-border-subtle) !important;
+  background: var(--mb-bg-surface) !important;
+}
+
+@media (max-width: 1180px) {
+  .mb-studio-grid {
+    grid-template-columns: 184px minmax(0, 1fr) 252px !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .mb-studio-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .mb-stage {
+    min-height: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-scene-strip,
+  .mb-timeline-block {
+    transition: none !important;
+  }
+}
