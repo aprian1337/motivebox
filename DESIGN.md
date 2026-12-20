@@ -1,4 +1,4 @@
-# Motivebox Design System (v9)
+# Motivebox Design System (v10)
 
 **Product:** Motivebox Studio  
 **Tagline:** A complete desk for short-form production.  
@@ -40,7 +40,7 @@ Motivebox should feel like a working edit suite with the judgement of an indepen
 | Muted ink | #82909D | Metadata with WCAG AA contrast on common dark surfaces |
 | Border | rgba(205,218,230,.11) | Structural separators |
 | Cobalt Signal | #718BFF | Primary action and active state |
-| cobalt signal | #A8B4E8 | Secondary signal / timeline playhead |
+| Secondary signal | #A8B4E8 | Secondary signal / timeline playhead |
 
 ### Light — Alabaster
 | Token | Value | Role |
@@ -91,10 +91,13 @@ The Studio is a creative production workstation, not an admin dashboard.
 
 ## 6. Homepage
 
-- Lead with the product promise and actual product output.
-- Use an editorial typographic hierarchy and asymmetry to establish a memorable visual signature.
-- Product previews should feel like evidence, not decorative floating UI.
-- Avoid repetitive feature-card grids and generic SaaS marketing sections.
+- The hero pairs a clear product promise with one authentic, interactive edit-suite preview. Show scene structure, preview, inspector context, and timeline as one coherent workspace—not a collage of floating device cards.
+- The workflow is a quiet four-step sequence; use numbering and alignment instead of icon tiles.
+- Show scene formats as finished creative outputs in an editorial gallery. Keep the content visible and the frames secondary.
+- Explain capabilities through one selectable feature list and one contextual preview surface, not a grid of feature cards.
+- Present Studio Pass and PAYG as calm, comparable pricing columns with clear inclusions. No gradient hero plan or decorative popularity badges.
+- FAQs are simple disclosure rows. The closing action is typographic and left-aligned, not another rounded promotional card.
+- Reuse the product's cobalt accent only for actions, active states, and meaningful signals. Keep the rest of the page on quiet carbon/alabaster surfaces.
 
 ## 7. Accessibility and responsive behavior
 
