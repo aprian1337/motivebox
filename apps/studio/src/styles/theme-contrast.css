@@ -1,0 +1,12 @@
+/* Light theme contrast correction.
+   #697683 fell below 4.5:1 on the Alabaster canvas; this token is 4.59:1. */
+[data-theme="light"] {
+  --mb-ink-muted: #65727F;
+}
+
+button:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
