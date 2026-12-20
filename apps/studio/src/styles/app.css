@@ -218,7 +218,8 @@
 
 @layer components {
   .mb-cta-primary {
-    background-image: var(--mb-cta-grad);
+    background-color: var(--mb-brand-primary);
+    background-image: none;
     color: var(--mb-cta-ink);
     font-weight: 600;
     transition: opacity 220ms var(--mb-ease-out), transform 180ms var(--mb-ease-out);
