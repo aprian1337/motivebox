@@ -7,16 +7,12 @@ import {
   Check,
   Coins,
   Desktop,
-  Lightbulb,
   Lightning,
   List,
-  MonitorPlay,
   Moon,
-  PaperPlaneTilt,
   Pause,
   Play,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkle,
   Sun,
   X,
@@ -54,13 +50,6 @@ interface HomePageProps {
 
 const TOTAL_FRAMES = calculateDurationInFrames(STARTER_SCENE_DOCUMENT);
 const FPS = STARTER_SCENE_DOCUMENT.canvas.fps;
-
-const WORKFLOW_ICONS = {
-  imagine: Lightbulb,
-  create: MonitorPlay,
-  refine: SlidersHorizontal,
-  deliver: PaperPlaneTilt,
-} as const;
 
 export const HomePage: React.FC<HomePageProps> = ({
   themePreference,
