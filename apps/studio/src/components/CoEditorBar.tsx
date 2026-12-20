@@ -19,11 +19,11 @@ export interface CoEditorBarProps {
 }
 
 const QUICK_PROMPTS: Array<{ label: string; prompt: string }> = [
-  { label: "Highlight kata kunci", prompt: "Highlight kata kunci penting di caption" },
-  { label: "Tema Daylight", prompt: "Ubah tema video ke editorial daylight terang" },
-  { label: "Sembunyikan caption Hook", prompt: "Sembunyikan caption di adegan hook" },
-  { label: "Split Compare", prompt: "Ganti template adegan aktif ke split compare" },
-  { label: "3 kata / baris", prompt: "Ubah caption menjadi maksimal 3 kata per baris" },
+  { label: "Highlight key words", prompt: "Highlight key words in the captions" },
+  { label: "Daylight theme", prompt: "Switch video theme to bright editorial daylight" },
+  { label: "Hide hook captions", prompt: "Hide captions on the opening hook scene" },
+  { label: "Split compare", prompt: "Change active scene template to split compare" },
+  { label: "3 words / line", prompt: "Limit captions to 3 words per line" },
 ];
 
 export const CoEditorBar: React.FC<CoEditorBarProps> = ({
@@ -99,7 +99,7 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
               ref={inputRef}
               type="text"
               aria-label="AI Co-Editor instruction"
-              placeholder="Perintah edit (mis. Highlight kata kunci, ubah ke Daylight, 3 kata/baris...)"
+              placeholder="Describe an edit (e.g., Highlight key words, switch to Daylight, 3 words/line...)"
               value={instruction}
               onChange={(e) => onInstructionChange(e.target.value)}
               disabled={loading}

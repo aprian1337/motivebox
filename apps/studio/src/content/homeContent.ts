@@ -1,22 +1,33 @@
-export interface HeroPresetTopic {
+export interface HeroPreset {
   id: string;
   label: string;
   prompt: string;
 }
 
-export interface ShowcaseScene {
+export interface TimelineSceneItem {
   id: string;
   index: string;
+  shortLabel: string;
   title: string;
-  templateLabel: string;
-  durationLabel: string;
+  template: string;
+  durationSec: number;
   seekFrame: number;
 }
 
-export interface WorkflowStep {
+export interface CapabilityItem {
+  id: "identity" | "captions" | "coeditor" | "export";
   number: string;
   title: string;
+  summary: string;
+  detail: string;
+}
+
+export interface TemplateSlide {
+  id: string;
+  name: string;
+  tag: string;
   description: string;
+  previewFrame: number;
 }
 
 export interface CreditPack {
@@ -47,272 +58,316 @@ export const HOME_CONTENT = {
   nav: {
     brand: "Motivebox",
     links: [
-      { label: "Studio", href: "#showcase" },
-      { label: "Cara kerja", href: "#workflow" },
-      { label: "Harga", href: "#pricing" },
-      { label: "FAQ", href: "#faq" },
+      { label: "Showcase", href: "#showcase" },
+      { label: "Capabilities", href: "#capabilities" },
+      { label: "Templates", href: "#templates" },
+      { label: "Pricing", href: "#pricing" },
     ],
-    cta: "Buka Studio",
+    cta: "Open Studio",
   },
   hero: {
-    headlineLine1: "Ubah satu ide cerita",
-    headlineLine2: "jadi video animasi utuh",
+    headlineLine1: "Turn one story into",
+    headlineLine2: "an animated episode",
     subheadline:
-      "Motivebox Studio menyusun naskah, karakter konsisten, caption karaoke, dan animasi vertikal yang tetap bisa kamu edit adegan demi adegan sebelum ekspor.",
-    inputPlaceholder: "Tulis topik videomu, misalnya: Kenapa otot pegal 2 hari setelah latihan",
-    primaryCta: "Buka di Studio",
+      "Write your script, lock your character and visual identity, and direct every 9:16 scene, caption, and audio track before exporting broadcast-ready MP4s.",
+    inputPlaceholder: "Describe a story idea or paste a short script...",
+    primaryCta: "Create in Studio",
+    secondaryCta: "Try Sample",
     proofLine:
-      "Bisa dijalankan lokal di perangkatmu atau pakai kredit QRIS tanpa langganan bulanan.",
+      "Run locally on your own machine with Docker, or top up with QRIS credits with zero monthly lock in.",
     presets: [
       {
-        id: "sains-otot",
-        label: "Kenapa otot pegal 2 hari setelah latihan",
-        prompt: "Kenapa otot terasa pegal dua hari setelah latihan beban?",
+        id: "muscle-soreness",
+        label: "Why muscles ache 48 hours after training",
+        prompt: "Why do muscles feel sore two days after a workout?",
       },
       {
-        id: "bunga-majemuk",
-        label: "Cara kerja bunga majemuk dalam 60 detik",
-        prompt: "Jelaskan efek bunga majemuk untuk tabungan bulanan anak muda.",
+        id: "compound-interest",
+        label: "How compound interest grows in 60 seconds",
+        prompt: "Explain how compound interest multiplies small monthly savings.",
       },
       {
-        id: "kopi-fokus",
-        label: "Kenapa kafein membuat mata tetap terjaga",
-        prompt: "Bagaimana kafein memblokir adenosin di otak dalam 45 detik.",
+        id: "caffeine-brain",
+        label: "How caffeine blocks sleep signals",
+        prompt: "Show how caffeine blocks adenosine receptors in 45 seconds.",
       },
-    ] as HeroPresetTopic[],
+    ] as HeroPreset[],
   },
-  showcase: {
-    projectLabel: "Sains Tubuh ID",
-    scenes: [
-      {
-        id: "sc_01",
-        index: "01",
-        title: "Kenapa Otot Pegal 2 Hari Kemudian?",
-        templateLabel: "Hook Title",
-        durationLabel: "3.5d",
-        seekFrame: 24,
-      },
-      {
-        id: "sc_02",
-        index: "02",
-        title: "Mitos Asam Laktat vs Fakta Mikro",
-        templateLabel: "Split Compare",
-        durationLabel: "2.5d",
-        seekFrame: 125,
-      },
-      {
-        id: "sc_03",
-        index: "03",
-        title: "Adaptasi Serat Otot Baru",
-        templateLabel: "Character Explain",
-        durationLabel: "2.5d",
-        seekFrame: 205,
-      },
-      {
-        id: "sc_04",
-        index: "04",
-        title: "Puncak Pemulihan 48 Jam Pertama",
-        templateLabel: "Stat Callout",
-        durationLabel: "3.3d",
-        seekFrame: 295,
-      },
-      {
-        id: "sc_05",
-        index: "05",
-        title: "Simpan Episode Sains Tubuh",
-        templateLabel: "Outro CTA",
-        durationLabel: "3.4d",
-        seekFrame: 395,
-      },
-    ] as ShowcaseScene[],
-  },
+  scenes: [
+    {
+      id: "sc_01",
+      index: "01",
+      shortLabel: "Hook",
+      title: "Opening Hook Title",
+      template: "Hook Title Card",
+      durationSec: 3.5,
+      seekFrame: 24,
+    },
+    {
+      id: "sc_02",
+      index: "02",
+      shortLabel: "Compare",
+      title: "Myth vs Mechanism",
+      template: "Split Compare",
+      durationSec: 2.5,
+      seekFrame: 125,
+    },
+    {
+      id: "sc_03",
+      index: "03",
+      shortLabel: "Explain",
+      title: "Muscle Fiber Adaptation",
+      template: "Character Explain",
+      durationSec: 2.5,
+      seekFrame: 205,
+    },
+    {
+      id: "sc_04",
+      index: "04",
+      shortLabel: "Stat",
+      title: "48 Hour Recovery Peak",
+      template: "Kinetic Stat Callout",
+      durationSec: 3.3,
+      seekFrame: 295,
+    },
+    {
+      id: "sc_05",
+      index: "05",
+      shortLabel: "Outro",
+      title: "Channel Sign Off",
+      template: "Outro CTA",
+      durationSec: 3.4,
+      seekFrame: 395,
+    },
+  ] as TimelineSceneItem[],
   taglineReveal:
-    "Bukan generator video sekali jadi yang mengunci hasilmu. Setiap adegan, teks, warna, dan suara tetap berada di tanganmu.",
-  capabilities: {
-    identity: {
-      title: "Identitas channel tetap konsisten di setiap episode",
-      description:
-        "Simpan panduan karakter, palet warna, tipografi, dan gaya narasi per proyek. Setiap video baru mengikuti aturan visual yang sama tanpa perlu menata ulang dari nol.",
-      bullets: [
-        "Profil karakter, warna aksen, dan gaya caption tersimpan per channel.",
-        "Perubahan identitas proyek selalu meminta persetujuanmu dan mencatat riwayat versi.",
-        "Mendukung gaya gelap maupun terang sesuai karakter kontenmu.",
-      ],
-    },
-    coeditor: {
-      title: "Edit dengan tombol cepat atau perintah bahasa natural",
-      description:
-        "Ubah teks caption, posisi zona aman TikTok, atau gaya visual langsung di inspektor. Atau tekan Cmd+K untuk mengusulkan perubahan terstruktur dan melihat pratinjau langsung sebelum diterapkan.",
-      bullets: [
-        "Pratinjau perubahan langsung di kanvas sebelum disimpan ke timeline.",
-        "Undo dan redo instan untuk setiap perubahan adegan.",
-        "Estimasi biaya kredit selalu tampil jelas sebelum proses render berjalan.",
-      ],
-    },
-  },
-  workflow: {
-    heading: "Dari ide singkat ke video siap unggah dalam tiga langkah",
+    "Not a black box generator that locks your output. Every scene, caption, color, and frame stays under your direction.",
+  splitCompare: {
+    heading: "From plain script to animated frame",
     subheading:
-      "Alur produksi dirancang agar kreator solo dan tim kecil bisa menerbitkan episode rutin tanpa membuka banyak aplikasi terpisah.",
-    steps: [
+      "Drag the divider to compare a structured scene draft against the live 1080x1920 Remotion render.",
+    leftLabel: "Structured Script",
+    rightLabel: "Animated Frame",
+  },
+  capabilities: {
+    heading: "Built like a real editing room",
+    subheading:
+      "Every stage of animated storytelling lives in one unified workspace, from brand lock to final loudness mastering.",
+    items: [
       {
+        id: "identity",
         number: "01",
-        title: "Tulis topik atau tempel naskah",
-        description:
-          "Masukkan ide cerita atau naskah Bahasa Indonesia. Studio membagi narasi menjadi adegan terstruktur lengkap dengan tempo dan sorotan kata kunci.",
+        title: "Project Identity Lock",
+        summary: "Keep characters, colors, typography, and voice tone consistent across every episode.",
+        detail:
+          "Define your channel bible once. Proposed updates always ask for explicit approval and keep full version history.",
       },
       {
+        id: "captions",
         number: "02",
-        title: "Sesuaikan visual, caption, dan suara",
-        description:
-          "Pilih tata letak adegan, atur ukuran serta posisi caption dalam zona aman Reels dan TikTok, lalu dengarkan pratinjau secara langsung di browser.",
+        title: "Karaoke Captions & Safe Zones",
+        summary: "Word level timing with live TikTok, Reels, and YouTube Shorts safe margin guides.",
+        detail:
+          "Switch between Word Highlight, Clean Subtitle Bar, and Kinetic Pop without re rendering your narration.",
       },
       {
+        id: "coeditor",
         number: "03",
-        title: "Ekspor MP4 1080p siap publikasi",
-        description:
-          "Render deterministik 30 fps dengan normalisasi audio standar siaran 14 LUFS, siap langsung diunggah ke TikTok, Reels, atau YouTube Shorts.",
+        title: "Cmd+K AI Co Editor",
+        summary: "Describe targeted edits in plain language and preview the exact patch diff live.",
+        detail:
+          "Inspect every change directly on the canvas before applying, with instant undo and clear credit estimates.",
       },
-    ] as WorkflowStep[],
+      {
+        id: "export",
+        number: "04",
+        title: "Local First & Cloud Mastering",
+        summary: "Export deterministic 30 fps H.264 MP4s normalized to broadcast loudness.",
+        detail:
+          "Run the full Rust, PostgreSQL, Remotion, and FFmpeg pipeline locally or scale on managed cloud workers.",
+      },
+    ] as CapabilityItem[],
+  },
+  templates: {
+    heading: "Scene templates engineered for retention",
+    subheading:
+      "Every beat renders from deterministic vector motion and structured layouts that stay crisp at 1080x1920.",
+    slides: [
+      {
+        id: "tpl-hook",
+        name: "Hook Title Card",
+        tag: "Opening 3s",
+        description: "High contrast headline entrance with animated MotionCanvas vector arcs and channel badge.",
+        previewFrame: 24,
+      },
+      {
+        id: "tpl-split",
+        name: "Split Compare",
+        tag: "Myth vs Fact",
+        description: "Side by side visual contrast card built to clarify comparisons in a single glance.",
+        previewFrame: 125,
+      },
+      {
+        id: "tpl-char",
+        name: "Character Explain",
+        tag: "Host Beat",
+        description: "Consistent host presenter layout anchored to your channel palette and caption safe zone.",
+        previewFrame: 205,
+      },
+      {
+        id: "tpl-stat",
+        name: "Kinetic Stat Callout",
+        tag: "Data Proof",
+        description: "Animated numeric callout synchronized with narrated word timestamps.",
+        previewFrame: 295,
+      },
+      {
+        id: "tpl-outro",
+        name: "Outro CTA",
+        tag: "Closing",
+        description: "Consistent episode sign off with brand accent lock and smooth audio fade.",
+        previewFrame: 395,
+      },
+    ] as TemplateSlide[],
   },
   pricing: {
-    heading: "Harga transparan dalam Rupiah",
+    heading: "Simple pricing in Indonesian Rupiah",
     subheading:
-      "Mulai dengan paket kredit QRIS tanpa komitmen bulanan, atau aktifkan Studio Pass untuk membawa API key sendiri dan menyimpan banyak channel.",
+      "Start with Pay As You Go QRIS credit packs with zero monthly commitment, or unlock BYOK API keys and permanent multi channel storage with Studio Pass.",
     payg: {
-      title: "Kredit QRIS",
-      subtitle: "Bayar sesuai pemakaian tanpa langganan bulanan.",
-      cta: "Coba estimator di Studio",
+      title: "Pay As You Go Credits",
+      subtitle: "Top up with QRIS whenever you produce. No recurring monthly bill.",
+      cta: "Preview Cost Estimator",
       rules: [
-        "Termasuk 1 proyek aktif dengan akses penuh editor Studio",
-        "Masa berlaku kredit 12 bulan sejak isi ulang terakhir",
-        "Penyimpanan aset media selama 90 hari berjalan",
-        "Estimasi biaya kredit tampil sebelum setiap proses render",
+        "1 active project with full Studio timeline and editor access",
+        "12 month rolling credit validity from your latest top up",
+        "90 day rolling asset retention for generated media",
+        "Upfront credit estimate shown before every render",
       ],
       packs: [
         {
           id: "pack-50",
           name: "Starter",
           priceIdr: "Rp50.000",
-          credits: "500 kredit",
-          estimate: "Cocok untuk mencoba 3 sampai 5 video pendek pertama.",
+          credits: "500 credits",
+          estimate: "Great for testing your first 3 to 5 short animated episodes.",
         },
         {
           id: "pack-99",
           name: "Creator",
           priceIdr: "Rp99.000",
-          credits: "1.050 kredit",
-          estimate: "Ideal untuk kreator rutin dengan 8 sampai 10 episode vertikal.",
+          credits: "1,050 credits",
+          estimate: "Built for weekly solo channels producing 8 to 10 shorts.",
         },
         {
           id: "pack-249",
           name: "Series",
           priceIdr: "Rp249.000",
-          credits: "2.800 kredit",
-          estimate: "Pas untuk produksi serial harian dan konten edukasi berseri.",
+          credits: "2,800 credits",
+          estimate: "Ideal for daily publishing sprints and multi part series.",
         },
         {
           id: "pack-499",
           name: "Batch",
           priceIdr: "Rp499.000",
-          credits: "5.900 kredit",
-          estimate: "Tarif per kredit paling hemat untuk tim konten kecil.",
+          credits: "5,900 credits",
+          estimate: "Lowest per credit rate for small production studios.",
         },
       ] as CreditPack[],
     },
     pass: {
       title: "Studio Pass + BYOK",
-      subtitle: "Hubungkan API key OpenRouter, Anthropic, OpenAI, Gemini, atau ElevenLabs milikmu.",
-      cta: "Buka Motivebox Studio",
+      subtitle: "Connect your own OpenRouter, Anthropic, OpenAI, Gemini, or ElevenLabs API keys.",
+      cta: "Open Motivebox Studio",
       rules: [
-        "Dukungan penuh Bring Your Own Key di semua paket berbayar",
-        "Penyimpanan proyek permanen sesuai kuota paket",
-        "Termasuk menit render cloud bulanan dan ruang kerja banyak channel",
-        "Jika langganan berakhir, proyek tetap bisa dibuka dan diekspor selama 30 hari",
+        "Bring Your Own Key across all paid Studio Pass tiers",
+        "Permanent project storage within plan fair use quotas",
+        "Included monthly cloud render minutes and multi channel workspaces",
+        "Projects remain readable and exportable for 30 days if a pass expires",
       ],
       tiers: [
         {
           id: "pass-creator",
           name: "Creator",
           priceIdr: "Rp99.000",
-          projects: "3 proyek",
-          storage: "25 GB permanen",
-          renderCap: "45 menit render / bln",
-          byokNote: "BYOK penuh",
+          projects: "3 projects",
+          storage: "25 GB permanent",
+          renderCap: "45 render min / mo",
+          byokNote: "Full BYOK",
         },
         {
           id: "pass-pro",
           name: "Creator Pro",
           priceIdr: "Rp199.000",
-          projects: "10 proyek",
-          storage: "100 GB permanen",
-          renderCap: "150 menit render / bln",
-          byokNote: "BYOK + antrean prioritas",
+          projects: "10 projects",
+          storage: "100 GB permanent",
+          renderCap: "150 render min / mo",
+          byokNote: "BYOK + priority queue",
         },
         {
           id: "pass-studio",
           name: "Studio",
           priceIdr: "Rp399.000",
-          projects: "Proyek tak terbatas",
-          storage: "300 GB permanen",
-          renderCap: "400 menit render / bln",
-          byokNote: "Ruang tim + BYOK",
+          projects: "Unlimited projects",
+          storage: "300 GB permanent",
+          renderCap: "400 render min / mo",
+          byokNote: "Team workspaces + BYOK",
         },
       ] as PassTier[],
     },
   },
   faq: {
-    heading: "Pertanyaan yang sering diajukan",
+    heading: "Frequently asked questions",
     items: [
       {
         id: "faq-1",
-        question: "Apa bedanya Kredit QRIS dan Studio Pass?",
+        question: "What is the difference between QRIS Credits and Studio Pass?",
         answer:
-          "Kredit QRIS cocok jika kamu ingin langsung memproduksi video tanpa repot menyiapkan API key dan tanpa tagihan bulanan. Studio Pass ditujukan bagi kreator rutin yang ingin menghubungkan API key sendiri, menyimpan banyak channel secara permanen, dan mendapatkan kuota render bulanan.",
+          "QRIS Credits let you generate and render videos with zero monthly subscription and no API key setup. Studio Pass is built for regular creators who want to connect their own AI provider keys, store multiple channels permanently, and receive monthly cloud render minutes.",
       },
       {
         id: "faq-2",
-        question: "Apakah hasil video masih bisa diedit setelah dibuat?",
+        question: "Can I edit scenes and captions after generation?",
         answer:
-          "Ya. Setiap adegan, teks caption, palet warna, durasi, dan latar musik tetap bisa diubah langsung di Motivebox Studio tanpa harus mengulang generasi dari awal.",
+          "Yes. Every scene template, caption word, color token, duration, and background track stays editable directly inside Motivebox Studio without regenerating the whole episode.",
       },
       {
         id: "faq-3",
-        question: "Apakah Motivebox bisa dijalankan secara lokal di komputer sendiri?",
+        question: "Can I run Motivebox locally on my own computer?",
         answer:
-          "Bisa. Arsitektur Motivebox dirancang agar berjalan penuh secara lokal menggunakan Docker Compose tanpa ketergantungan layanan cloud berbayar.",
+          "Yes. Motivebox runs locally via Docker Compose with its Rust backend, PostgreSQL job queue, Remotion renderer, and FFmpeg normalizer with no mandatory cloud infrastructure.",
       },
       {
         id: "faq-4",
-        question: "Provider AI apa saja yang didukung untuk mode BYOK?",
+        question: "Which AI providers are supported in BYOK mode?",
         answer:
-          "Mode BYOK mendukung OpenRouter, API resmi Anthropic, OpenAI, Google Gemini, ElevenLabs, serta endpoint lain yang kompatibel dengan standar API OpenAI.",
+          "BYOK supports OpenRouter, official Anthropic, OpenAI, Google Gemini, ElevenLabs, and custom OpenAI compatible endpoints.",
       },
       {
         id: "faq-5",
-        question: "Apa yang terjadi pada proyek jika langganan Studio Pass saya berakhir?",
+        question: "What happens to my projects if my Studio Pass expires?",
         answer:
-          "Proyek dan asetmu tidak langsung dihapus. Kamu tetap bisa membuka, meninjau, dan mengekspor seluruh proyek selama masa tenggang 30 hari.",
+          "Your projects are never deleted immediately. You retain read and export access for 30 days so you can renew or download all assets safely.",
       },
       {
         id: "faq-6",
-        question: "Format dan kualitas ekspor apa yang dihasilkan?",
+        question: "What export resolution and audio loudness do I get?",
         answer:
-          "Ekspor menghasilkan berkas MP4 H.264 1080x1920 atau 1920x1080 pada 30 fps dengan audio AAC yang dinormalisasi ke standar 14 LUFS agar suara jernih di TikTok, Reels, dan YouTube Shorts.",
+          "Exports render deterministic 1080x1920 or 1920x1080 H.264 MP4 files at 30 fps with AAC audio mastered to broadcast loudness (14 LUFS).",
       },
     ] as FaqItem[],
   },
   finalCta: {
-    heading: "Mulai arahkan episode pertamamu hari ini",
+    heading: "Direct your next episode in Motivebox Studio",
     subheading:
-      "Buka Motivebox Studio langsung di browser untuk mencoba editor timeline, pratinjau animasi, dan pengatur caption tanpa perlu instalasi.",
-    cta: "Buka Motivebox Studio",
+      "Open the live browser workstation right now to scrub scenes, test caption styles, and inspect Cmd+K edits.",
+    cta: "Open Motivebox Studio",
   },
   footer: {
-    copyright: "Motivebox Studio. Platform produksi cerita animasi untuk kreator.",
+    copyright: "Motivebox Studio. Animated storytelling platform for creators.",
     privacyBody:
-      "Motivebox menyimpan proyek lokal di perangkatmu saat berjalan pada mode lokal. Pada mode cloud, kredensial BYOK dienkripsi saat disimpan dan hanya digunakan untuk menjalankan tugas yang kamu picu secara eksplisit.",
+      "In local mode, all projects and assets remain on your own machine. In cloud mode, BYOK provider credentials are encrypted at rest and used strictly for jobs you explicitly trigger.",
     termsBody:
-      "Seluruh naskah, karakter, dan video yang kamu produksi di Motivebox Studio tetap menjadi milikmu sepenuhnya. Kredit QRIS berlaku selama 12 bulan berjalan sejak pengisian terakhir.",
+      "You own 100% of the scripts, identities, and exported videos you create in Motivebox Studio. QRIS credit packs remain valid for 12 rolling months from your latest top up.",
   },
 } as const;
