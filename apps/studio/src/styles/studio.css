@@ -3283,3 +3283,11 @@ strong.mb-mono,
   .mb-topbar-location { gap: 7px; }
   .mb-topbar-location strong { max-width: 90px; }
 }
+
+
+/* Workspace roots and section anchors keep each route self-contained. */
+.mb-story-workspace,
+.mb-identity-workspace,
+.mb-costs-workspace { min-width: 0; width: 100%; }
+.mb-story-brief,
+.mb-story-script { min-width: 0; scroll-margin-top: 76px; }
