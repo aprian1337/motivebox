@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Highlighter, Replace } from "lucide-react";
+import { ArrowsLeftRight, TextAa } from "@phosphor-icons/react";
 import type { CaptionPosition, CaptionStyle, CaptionTrack, WordCue } from "@motivebox/contracts";
 
 export interface CaptionsInspectorTabProps {
@@ -74,7 +74,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
     <div>
       <div className="mb-field-group">
         <label className="mb-label" htmlFor="caption-style">
-          <span>Caption Style</span>
+          <span>Caption Preset</span>
         </label>
         <select
           id="caption-style"
@@ -92,7 +92,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
 
       <div className="mb-field-group">
         <div className="mb-label">
-          <span>Placement</span>
+          <span>Vertical Anchor</span>
           <span className="mb-mono">{position}</span>
         </div>
         <div className="mb-segmented mb-segmented-full" role="group" aria-label="Caption placement">
@@ -163,7 +163,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
       {position === "bottom" ? (
         <div className="mb-field-group">
           <label className="mb-label" htmlFor="caption-safe-bottom">
-            <span>Bottom Safe Offset</span>
+            <span>Bottom Safe Margin</span>
             <span className="mb-mono">{captions.safe_bottom_px}px</span>
           </label>
           <input
@@ -184,9 +184,9 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
         </div>
       ) : null}
 
-      <form className="mb-field-group" onSubmit={handleBulkReplace}>
+      <form className="mb-field-group border-t border-line pt-3" onSubmit={handleBulkReplace}>
         <div className="mb-label">
-          <span>Bulk Find &amp; Replace</span>
+          <span>Find &amp; Replace Cues</span>
           {replaceNotice ? <span className="mb-replace-note">{replaceNotice}</span> : null}
         </div>
         <div className="mb-replace-row">
@@ -213,14 +213,14 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
             aria-label="Replace all matching word cues"
             disabled={!findText.trim()}
           >
-            <Replace size={14} strokeWidth={1.75} />
+            <ArrowsLeftRight size={14} aria-hidden="true" />
           </button>
         </div>
       </form>
 
-      <div className="mb-field-group">
+      <div className="mb-field-group border-t border-line pt-3">
         <div className="mb-label">
-          <span>Interactive Transcript ({captions.words.length} words)</span>
+          <span>Transcript Cues ({captions.words.length})</span>
           <span className="mb-mono">Click to seek</span>
         </div>
         <div className="mb-transcript-box" role="listbox" aria-label="Transcript word cues">
@@ -252,9 +252,9 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
       {selectedCue ? (
         <div className="mb-word-editor">
           <div className="mb-label">
-            <span>Selected Cue #{safeSelectedIdx + 1}</span>
+            <span>Cue #{String(safeSelectedIdx + 1).padStart(2, "0")}</span>
             <span className="mb-mono">
-              {selectedCue.start_ms}–{selectedCue.end_ms}ms
+              {selectedCue.start_ms} to {selectedCue.end_ms} ms
             </span>
           </div>
 
@@ -273,7 +273,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
               aria-pressed={Boolean(selectedCue.emphasis)}
               onClick={() => updateCue(safeSelectedIdx, { emphasis: !selectedCue.emphasis })}
             >
-              <Highlighter size={13} strokeWidth={1.75} />
+              <TextAa size={14} aria-hidden="true" />
               <span>Emphasize</span>
             </button>
           </div>

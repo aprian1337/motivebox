@@ -1,21 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
   ArrowDown,
   ArrowUp,
+  ArrowsClockwise,
   Copy,
-  Film,
+  Export,
+  GitDiff,
   Pause,
   Play,
   Plus,
-  Redo2,
-  RefreshCw,
   Scissors,
+  SkipBack,
   Square,
-  Trash2,
-  Undo2,
-  Wand2,
-} from "lucide-react";
+  Trash,
+} from "@phosphor-icons/react";
 import {
   MotiveboxComposition,
   calculateDurationInFrames,
@@ -32,6 +33,7 @@ import {
 } from "@motivebox/contracts";
 import { CaptionsInspectorTab } from "../components/CaptionsInspectorTab.js";
 import { CoEditorBar } from "../components/CoEditorBar.js";
+import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { SafeZoneOverlay, type SafeZonePlatform } from "../components/SafeZoneOverlay.js";
 import { StyleInspectorTab } from "../components/StyleInspectorTab.js";
 import {
@@ -131,6 +133,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 const INITIAL_PREVIEW_FRAME = 18;
+const RULER_STEPS = [0, 0.2, 0.4, 0.6, 0.8, 1];
 
 export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   document,
@@ -147,10 +150,12 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   latestJobEvent,
 }) => {
   const playerRef = useRef<PlayerRef>(null);
+  const rulerRef = useRef<HTMLDivElement>(null);
   const [selectedSceneId, setSelectedSceneId] = useState<string>(document.scenes[0].scene_id);
   const [inspectorTab, setInspectorTab] = useState<"scene" | "style" | "captions" | "audio">(
     "scene"
   );
+  const [mobilePanel, setMobilePanel] = useState<"scenes" | "inspector">("scenes");
   const [safeZone, setSafeZone] = useState<SafeZonePlatform>("off");
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentFrame, setCurrentFrame] = useState(INITIAL_PREVIEW_FRAME);
@@ -169,7 +174,6 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   const [coEditorProposal, setCoEditorProposal] = useState<CoEditorProposeResponse | null>(null);
   const [selectedMediaIndices, setSelectedMediaIndices] = useState<number[]>([]);
 
-  // Active document shown on canvas switches transparently to dry-run proposal when previewing
   const activeDocument = coEditorProposal ? coEditorProposal.proposed_document : document;
 
   const selectedIndex = useMemo(() => {
@@ -187,7 +191,6 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     [activeDocument.scenes]
   );
 
-  // Reference narration duration from word cues (or totalDurationMs if no cues yet)
   const narrationRefMs = useMemo(() => {
     const lastCue = activeDocument.captions.words[activeDocument.captions.words.length - 1];
     return lastCue ? lastCue.end_ms : totalDurationMs;
@@ -197,7 +200,6 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
   const withinDriftLimit = Math.abs(driftMs) <= 250;
   const schemaCheck = useMemo(() => validateSceneDocumentV1(document), [document]);
 
-  // Sync playhead readout from @remotion/player
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
@@ -226,7 +228,6 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     }
   }, [isPlaying]);
 
-  // Global Studio Workstation shortcuts (Cmd+K, Cmd+Z, Cmd+Shift+Z, Space, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -271,6 +272,10 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
   const currentMs = (currentFrame / activeDocument.canvas.fps) * 1000;
   const isHorizontal = activeDocument.canvas.width > activeDocument.canvas.height;
+  const playheadPct = Math.min(
+    100,
+    Math.max(0, totalDurationMs > 0 ? (currentMs / totalDurationMs) * 100 : 0)
+  );
 
   const seekToMs = (ms: number) => {
     const clampedMs = Math.max(0, Math.min(totalDurationMs, ms));
@@ -283,6 +288,13 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     setSelectedSceneId(scene.scene_id);
     const previewOffsetMs = Math.min(500, Math.floor(scene.duration_ms * 0.25));
     seekToMs(scene.start_ms + previewOffsetMs);
+  };
+
+  const handleRulerScrub = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = rulerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    seekToMs(ratio * totalDurationMs);
   };
 
   const updateSelectedScene = (patch: Partial<SceneSpec>) => {
@@ -362,11 +374,11 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
       template: "illustrated_pan",
       start_ms: totalDurationMs,
       duration_ms: 3000,
-      narration_segment: "Tambahkan narasi adegan baru di sini.",
+      narration_segment: "Add spoken narration for this scene.",
       visual_prompt: "Cool carbon editorial 2D studio illustration, clean shapes, no text",
       background_asset_id: null,
       character_layer: null,
-      overlay: { headline: "Adegan Baru", stat_value: null, badge: "BAB BARU" },
+      overlay: { headline: "New Scene", stat_value: null, badge: "NEW CHAPTER" },
       camera_motion: "slow_push_in",
       transition_out: "crossfade",
     };
@@ -377,7 +389,6 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
   const handleAutoSync = () => {
     if (driftMs === 0) return;
-    // Prefer adjusting the last scene if possible, else selected scene, keeping >= 500ms
     const targetIdx = document.scenes.length - 1;
     const target = document.scenes[targetIdx];
     const proposed = target.duration_ms - driftMs;
@@ -391,7 +402,6 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
         text: `Auto-synced ${target.scene_id} duration to ${(proposed / 1000).toFixed(2)}s (0ms narration drift).`,
       });
     } else {
-      // Distribute proportionally across all scenes
       const scale = narrationRefMs / Math.max(500, totalDurationMs);
       let running = 0;
       const nextScenes = document.scenes.map((scene, i) => {
@@ -479,7 +489,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
     setStatusNotice({
       tone: "ok",
-      text: `Applied AI Co-Editor edit (${coEditorProposal.applied_patches.length} patches · ${totalCredits} cr). Press Cmd+Z to undo.`,
+      text: `Applied Co-Editor patch (${coEditorProposal.applied_patches.length} patches · ${totalCredits} cr). Press Cmd+Z to undo.`,
     });
     setCoEditorProposal(null);
     setCoEditorInstruction("");
@@ -491,7 +501,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     if (!serverOnline || !activeVideoId) {
       setStatusNotice({
         tone: "info",
-        text: `Preview Mode: scene "${scene.scene_id}" motion regen queued locally. Connect motivebox-server to run live LLM motion generation.`,
+        text: `Preview Mode: scene "${scene.scene_id}" motion regen validated locally. Start motivebox-server to run live LLM motion generation.`,
       });
       return;
     }
@@ -506,7 +516,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
       setActiveJobId(job.id);
       setStatusNotice({
         tone: "ok",
-        text: `Regenerating ${scene.scene_id} (Job ${job.id.slice(0, 8)}). Neighboring scenes stay locked.`,
+        text: `Regenerating ${scene.scene_id} (Job ${job.id.slice(0, 8)}). Neighboring scenes remain locked.`,
       });
     } catch (err) {
       setStatusNotice({
@@ -570,26 +580,29 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
     }
   };
 
-  // Transparent PAYG export estimate (6 cr per 30s block)
   const exportCredits = Math.max(1, Math.ceil(totalDurationMs / 30000)) * 6;
   const exportIdr = exportCredits * 200;
 
   return (
-    <section className="mb-studio-grid" aria-label="Scene and Timeline Studio">
-      {/* Left Rail: Numbered Scene Strips */}
-      <aside className="mb-pane mb-pane-left" aria-label="Scene list">
+    <section
+      className="mb-studio-grid"
+      data-mobile-panel={mobilePanel}
+      aria-label="Scene and Timeline Studio"
+    >
+      {/* Left Pane: Flush Hairline Scene Sequence List */}
+      <aside className="mb-pane mb-pane-left" aria-label="Scene sequence">
         <div className="mb-pane-header">
           <h2 className="mb-pane-title">
-            <span>Scenes</span>
-            <span className="mb-pane-count">{document.scenes.length}</span>
+            <span>SCENE SEQUENCE</span>
+            <span className="mb-pane-count">{String(document.scenes.length).padStart(2, "0")}</span>
           </h2>
           <button type="button" className="mb-btn mb-btn-sm" onClick={addScene}>
-            <Plus size={13} strokeWidth={1.75} />
+            <Plus size={12} weight="bold" aria-hidden="true" />
             <span>Add</span>
           </button>
         </div>
 
-        <div className="mb-pane-scroll">
+        <div className="mb-pane-scroll mb-pane-scroll-flush">
           <div className="mb-scene-list">
             {document.scenes.map((scene, idx) => {
               const selected = idx === selectedIndex;
@@ -610,7 +623,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 >
                   <div className="mb-scene-strip-top">
                     <span className="mb-scene-index">
-                      {String(idx + 1).padStart(2, "0")}
+                      {String(idx + 1).padStart(2, "0")} · {formatTimecode(scene.start_ms)}
                     </span>
                     <span className="mb-scene-duration">
                       {(scene.duration_ms / 1000).toFixed(1)}s
@@ -627,7 +640,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                       <button
                         type="button"
                         className="mb-micro-icon-btn"
-                        title="Move up"
+                        title="Move scene up"
                         aria-label={`Move ${scene.scene_id} up`}
                         disabled={idx === 0}
                         onClick={(e) => {
@@ -635,12 +648,12 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                           moveScene(idx, -1);
                         }}
                       >
-                        <ArrowUp size={12} strokeWidth={1.75} />
+                        <ArrowUp size={12} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         className="mb-micro-icon-btn"
-                        title="Move down"
+                        title="Move scene down"
                         aria-label={`Move ${scene.scene_id} down`}
                         disabled={idx === document.scenes.length - 1}
                         onClick={(e) => {
@@ -648,7 +661,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                           moveScene(idx, 1);
                         }}
                       >
-                        <ArrowDown size={12} strokeWidth={1.75} />
+                        <ArrowDown size={12} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -661,7 +674,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                           splitScene(idx);
                         }}
                       >
-                        <Scissors size={12} strokeWidth={1.75} />
+                        <Scissors size={12} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -674,7 +687,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                           duplicateScene(idx);
                         }}
                       >
-                        <Copy size={12} strokeWidth={1.75} />
+                        <Copy size={12} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -687,7 +700,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                           deleteScene(idx);
                         }}
                       >
-                        <Trash2 size={12} strokeWidth={1.75} />
+                        <Trash size={12} aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -698,13 +711,65 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
         </div>
       </aside>
 
-      {/* Center Stage: Live @remotion/player + Safe Zone HUD + Cmd+K Co-Editor + 2-Tier Transport */}
-      <main className="mb-stage">
+      {/* Center Stage: Monitor HUD + Dark Video Backdrop + 2-Tier Sequence Bay */}
+      <div className="mb-stage">
+        {/* Monitor Framing & Technical HUD Bar */}
+        <div className="mb-stage-hud">
+          <div className="mb-stage-hud-left">
+            <span className="mb-mono">
+              F {String(currentFrame).padStart(3, "0")} / {durationInFrames}
+            </span>
+            <span className="mb-stage-hud-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="mb-mono">
+              {selectedScene?.scene_id ?? "sc_01"} ({selectedScene ? TEMPLATE_LABELS[selectedScene.template] : ""})
+            </span>
+          </div>
+
+          <div className="mb-stage-hud-right">
+            <select
+              aria-label="Platform safe zone overlay"
+              className="mb-stage-select"
+              value={safeZone}
+              onChange={(e) => setSafeZone(e.target.value as SafeZonePlatform)}
+            >
+              <option value="off">Safe: Off</option>
+              <option value="tiktok">TikTok Guide</option>
+              <option value="reels">Reels Guide</option>
+              <option value="shorts">Shorts Guide</option>
+            </select>
+
+            <div className="mb-stage-aspect" role="group" aria-label="Canvas aspect ratio">
+              <button
+                type="button"
+                className="mb-stage-aspect-btn"
+                aria-pressed={!isHorizontal}
+                onClick={() => {
+                  if (isHorizontal) toggleAspectRatio();
+                }}
+              >
+                9:16
+              </button>
+              <button
+                type="button"
+                className="mb-stage-aspect-btn"
+                aria-pressed={isHorizontal}
+                onClick={() => {
+                  if (!isHorizontal) toggleAspectRatio();
+                }}
+              >
+                16:9
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div className="mb-stage-viewport">
           {coEditorProposal ? (
             <div className="mb-preview-pill" role="status">
-              <Wand2 size={12} strokeWidth={1.75} />
-              <span>Previewing AI Proposal · Click Apply Edit to commit</span>
+              <GitDiff size={13} aria-hidden="true" />
+              <span>Dry-Run Patch Active · Click Apply Patch to commit</span>
             </div>
           ) : null}
 
@@ -713,27 +778,31 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             data-aspect={isHorizontal ? "16:9" : "9:16"}
             data-previewing={Boolean(coEditorProposal)}
           >
-            <Player
-              ref={playerRef}
-              component={MotiveboxComposition}
-              inputProps={{
-                document: activeDocument,
-                assetUrls,
-                includeAudioPreview: true,
-              }}
-              initialFrame={INITIAL_PREVIEW_FRAME}
-              durationInFrames={durationInFrames}
-              fps={activeDocument.canvas.fps}
-              compositionWidth={activeDocument.canvas.width}
-              compositionHeight={activeDocument.canvas.height}
-              style={{ width: "100%", height: "100%" }}
-              controls={false}
-              loop
-            />
+            <ErrorBoundary fallbackTitle="Remotion preview could not mount in this viewport.">
+              <Player
+                ref={playerRef}
+                component={MotiveboxComposition}
+                inputProps={{
+                  document: activeDocument,
+                  assetUrls,
+                  includeAudioPreview: true,
+                }}
+                initialFrame={INITIAL_PREVIEW_FRAME}
+                durationInFrames={durationInFrames}
+                fps={activeDocument.canvas.fps}
+                compositionWidth={activeDocument.canvas.width}
+                compositionHeight={activeDocument.canvas.height}
+                acknowledgeRemotionLicense
+                style={{ width: "100%", height: "100%" }}
+                controls={false}
+                loop
+              />
+            </ErrorBoundary>
             <SafeZoneOverlay platform={safeZone} isHorizontal={isHorizontal} />
           </div>
         </div>
 
+        {/* Bottom 2-Tier Sequence Bay */}
         <div className="mb-transport">
           <CoEditorBar
             open={coEditorOpen}
@@ -761,20 +830,19 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
           {statusNotice ? (
             <div className="mb-inline-banner" role="status">
               <span
-                style={{
-                  color:
-                    statusNotice.tone === "error"
-                      ? "var(--mb-semantic-danger)"
-                      : statusNotice.tone === "ok"
-                        ? "var(--mb-semantic-success)"
-                        : "var(--mb-ink-secondary)",
-                }}
+                className={
+                  statusNotice.tone === "error"
+                    ? "text-err"
+                    : statusNotice.tone === "ok"
+                      ? "text-ok"
+                      : "text-ink-secondary"
+                }
               >
                 {statusNotice.text}
               </span>
               {activeJobId ? (
                 <button type="button" className="mb-btn mb-btn-sm" onClick={handleCancelActiveJob}>
-                  <Square size={12} strokeWidth={1.75} />
+                  <Square size={12} aria-hidden="true" />
                   <span>Cancel</span>
                 </button>
               ) : null}
@@ -782,20 +850,10 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
           ) : null}
 
           {latestJobEvent && latestJobEvent.status === "running" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 12,
-                  color: "var(--mb-ink-secondary)",
-                }}
-              >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-ink-secondary">
                 <span>
-                  Stage:{" "}
-                  <span style={{ fontWeight: 600, color: "var(--mb-ink-primary)" }}>
-                    {latestJobEvent.stage}
-                  </span>
+                  Stage: <strong className="text-ink">{latestJobEvent.stage}</strong>
                   {latestJobEvent.message ? `: ${latestJobEvent.message}` : ""}
                 </span>
                 <span className="mb-mono">{latestJobEvent.progress_pct}%</span>
@@ -809,22 +867,28 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             </div>
           ) : null}
 
-          {/* Row 1: Action Deck — every interactive control locked to 32px height */}
+          {/* Tier 1: Transport & Primary Actions */}
           <div className="mb-transport-row">
             <div className="mb-transport-left">
+              <button
+                type="button"
+                className="mb-btn mb-btn-icon"
+                title="Jump to start (00:00)"
+                aria-label="Jump to start"
+                onClick={() => seekToMs(0)}
+              >
+                <SkipBack size={14} weight="fill" aria-hidden="true" />
+              </button>
+
               <button type="button" className="mb-btn" onClick={togglePlayback}>
                 {isPlaying ? (
                   <>
-                    <Pause size={14} strokeWidth={1.75} />
+                    <Pause size={14} weight="fill" aria-hidden="true" />
                     <span>Pause</span>
                   </>
                 ) : (
                   <>
-                    <Play
-                      size={14}
-                      strokeWidth={1.75}
-                      style={{ color: "var(--mb-brand-primary-text)" }}
-                    />
+                    <Play size={14} weight="fill" className="text-accent-text" aria-hidden="true" />
                     <span>Play</span>
                   </>
                 )}
@@ -839,7 +903,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   disabled={!canUndo}
                   onClick={onUndo}
                 >
-                  <Undo2 size={14} strokeWidth={1.75} />
+                  <ArrowCounterClockwise size={14} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -849,7 +913,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   disabled={!canRedo}
                   onClick={onRedo}
                 >
-                  <Redo2 size={14} strokeWidth={1.75} />
+                  <ArrowClockwise size={14} aria-hidden="true" />
                 </button>
               </div>
 
@@ -868,45 +932,10 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 aria-expanded={coEditorOpen || Boolean(coEditorProposal)}
                 onClick={() => setCoEditorOpen((prev) => !prev)}
               >
-                <Wand2 size={13} strokeWidth={1.75} />
-                <span>AI Edit</span>
+                <GitDiff size={14} aria-hidden="true" />
+                <span>Patch Edit</span>
                 <kbd className="mb-kbd">⌘K</kbd>
               </button>
-
-              <select
-                aria-label="Platform safe zone overlay"
-                className="mb-toolbar-select"
-                value={safeZone}
-                onChange={(e) => setSafeZone(e.target.value as SafeZonePlatform)}
-              >
-                <option value="off">Safe: Off</option>
-                <option value="tiktok">TikTok</option>
-                <option value="reels">Reels</option>
-                <option value="shorts">Shorts</option>
-              </select>
-
-              <div className="mb-segmented" role="group" aria-label="Canvas aspect ratio">
-                <button
-                  type="button"
-                  className="mb-segmented-btn"
-                  aria-pressed={!isHorizontal}
-                  onClick={() => {
-                    if (isHorizontal) toggleAspectRatio();
-                  }}
-                >
-                  9:16
-                </button>
-                <button
-                  type="button"
-                  className="mb-segmented-btn"
-                  aria-pressed={isHorizontal}
-                  onClick={() => {
-                    if (!isHorizontal) toggleAspectRatio();
-                  }}
-                >
-                  16:9
-                </button>
-              </div>
 
               <button
                 type="button"
@@ -914,26 +943,26 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 disabled={submitting}
                 onClick={triggerExportMp4}
               >
-                <Film size={14} strokeWidth={1.75} />
+                <Export size={14} weight="bold" aria-hidden="true" />
                 <span>Export MP4</span>
                 <span className="mb-cost-chip">{exportCredits} cr</span>
               </button>
             </div>
           </div>
 
-          {/* Row 2 & 3: Quiet Track Meta Strip + Proportional Scene Track w/ Playhead Needle */}
+          {/* Tier 2: Calibrated Timecode Scrub Ruler + Scene Sequence Track + Word-Cue Sub-Track */}
           <div className="mb-timeline-section">
             <div className="mb-timeline-meta">
               <span className="mb-micro-label">
-                Timeline · {activeDocument.scenes.length} Scenes
+                SEQUENCE · {activeDocument.scenes.length} SCENES · {activeDocument.captions.words.length} CUES
               </span>
               <span
                 className="mb-sync-telemetry"
                 data-state={withinDriftLimit ? "ok" : "warn"}
                 title="Sum of scene durations compared to narration audio (±250ms Phase 0 limit)"
               >
-                <span className="mb-sync-dot" />
-                <span>Sync</span>
+                <span className="mb-sync-dot" aria-hidden="true" />
+                <span>Drift</span>
                 <span className="mb-sync-value">
                   {driftMs >= 0 ? `+${driftMs}` : driftMs}ms
                 </span>
@@ -952,17 +981,43 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               </span>
             </div>
 
-            <div className="mb-timeline-track" aria-label="Scene timeline track">
+            <div className="mb-sequence-bay" aria-label="Multi-track sequence timeline">
+              <div
+                className="mb-playhead-needle"
+                style={{ left: `${playheadPct}%` }}
+                aria-hidden="true"
+              />
+
+              {/* Click-to-Scrub Timecode Ruler */}
+              <div
+                ref={rulerRef}
+                role="slider"
+                tabIndex={0}
+                aria-label="Timeline scrub ruler"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(totalDurationMs)}
+                aria-valuenow={Math.round(currentMs)}
+                onClick={handleRulerScrub}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    seekToMs(currentMs + 500);
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    seekToMs(currentMs - 500);
+                  }
+                }}
+                className="mb-time-ruler"
+              >
+                {RULER_STEPS.map((ratio) => (
+                  <span key={ratio} className="mb-time-ruler-mark">
+                    {((totalDurationMs * ratio) / 1000).toFixed(1)}s
+                  </span>
+                ))}
+              </div>
+
+              {/* Proportional Scene Track */}
               <div className="mb-timeline-inner">
-                <div
-                  className="mb-playhead-needle"
-                  style={{
-                    left: `${Math.min(
-                      100,
-                      Math.max(0, totalDurationMs > 0 ? (currentMs / totalDurationMs) * 100 : 0)
-                    )}%`,
-                  }}
-                />
                 {activeDocument.scenes.map((scene, idx) => (
                   <button
                     key={scene.scene_id}
@@ -982,12 +1037,56 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   </button>
                 ))}
               </div>
+
+              {/* Word-Cue Rhythm Sub-Track */}
+              <div className="mb-cue-track" aria-hidden="true">
+                {activeDocument.captions.words.map((cue, idx) => {
+                  const leftPct = totalDurationMs > 0 ? (cue.start_ms / totalDurationMs) * 100 : 0;
+                  const widthPct =
+                    totalDurationMs > 0
+                      ? Math.max(0.8, ((cue.end_ms - cue.start_ms) / totalDurationMs) * 100)
+                      : 1;
+                  return (
+                    <span
+                      key={`${cue.start_ms}-${idx}`}
+                      className="mb-cue-pip"
+                      data-emphasis={Boolean(cue.emphasis)}
+                      style={{
+                        left: `${Math.min(99, leftPct)}%`,
+                        width: `${Math.min(100 - leftPct, widthPct)}%`,
+                      }}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
-      </main>
 
-      {/* Right Inspector: 4 Clean Underline Tabs (44px aligned with Left Rail) */}
+        {/* Mobile Panel Switcher (< 700px: 1-tap toggle between Scenes and Inspector) */}
+        <div className="mb-mobile-panel-switch" role="tablist" aria-label="Mobile workspace panel">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePanel === "scenes"}
+            className="mb-mobile-panel-tab"
+            onClick={() => setMobilePanel("scenes")}
+          >
+            Scenes ({document.scenes.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePanel === "inspector"}
+            className="mb-mobile-panel-tab"
+            onClick={() => setMobilePanel("inspector")}
+          >
+            Inspector ({inspectorTab})
+          </button>
+        </div>
+      </div>
+
+      {/* Right Contextual Inspector: 4 Underline Tabs */}
       <aside className="mb-pane mb-pane-right" aria-label="Scene inspector">
         <div className="mb-inspector-tabs" role="tablist">
           {(
@@ -1062,7 +1161,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="scene-headline">
-                  <span>Headline</span>
+                  <span>Overlay Headline</span>
                 </label>
                 <input
                   id="scene-headline"
@@ -1083,7 +1182,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               <div className="mb-two-up">
                 <div className="mb-field-group">
                   <label className="mb-label" htmlFor="scene-badge">
-                    <span>Badge</span>
+                    <span>Topic Tag</span>
                   </label>
                   <input
                     id="scene-badge"
@@ -1109,7 +1208,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                     id="scene-stat"
                     type="text"
                     className="mb-input"
-                    placeholder="e.g. 48 jam"
+                    placeholder="e.g. 48 hrs"
                     value={selectedScene.overlay?.stat_value ?? ""}
                     onChange={(e) =>
                       updateSelectedScene({
@@ -1126,7 +1225,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               <div className="mb-two-up">
                 <div className="mb-field-group">
                   <label className="mb-label" htmlFor="scene-camera">
-                    <span>Camera</span>
+                    <span>Camera Motion</span>
                   </label>
                   <select
                     id="scene-camera"
@@ -1146,7 +1245,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
                 <div className="mb-field-group">
                   <label className="mb-label" htmlFor="scene-transition">
-                    <span>Exit Transition</span>
+                    <span>Exit Cut</span>
                   </label>
                   <select
                     id="scene-transition"
@@ -1165,18 +1264,17 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 </div>
               </div>
 
-              <div className="mb-field-group">
+              {/* Clean Flush Hairline Toggles (No Boxed Checkbox Cards) */}
+              <div className="mb-toggle-list">
                 <label className="mb-check-row">
                   <input
                     type="checkbox"
                     checked={Boolean(selectedScene.hide_captions)}
                     onChange={(e) => updateSelectedScene({ hide_captions: e.target.checked })}
                   />
-                  <span className="mb-check-label">Hide captions on this scene</span>
+                  <span className="mb-check-label">Suppress captions on this scene</span>
                 </label>
-              </div>
 
-              <div className="mb-field-group">
                 <label className="mb-check-row">
                   <input
                     type="checkbox"
@@ -1191,7 +1289,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 </label>
 
                 {selectedScene.character_layer ? (
-                  <div className="mb-two-up" style={{ marginTop: 6 }}>
+                  <div className="mb-two-up pt-2">
                     <select
                       aria-label="Character expression"
                       className="mb-select"
@@ -1234,9 +1332,9 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 ) : null}
               </div>
 
-              <div className="mb-field-group">
+              <div className="mb-field-group border-t border-line pt-3">
                 <label className="mb-label" htmlFor="scene-prompt">
-                  <span>Visual Prompt (Locked to Project Identity)</span>
+                  <span>Visual Direction (Locked to Identity)</span>
                 </label>
                 <textarea
                   id="scene-prompt"
@@ -1249,12 +1347,11 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
               <div className="mb-inspector-footer">
                 <button
                   type="button"
-                  className="mb-btn mb-btn-lg"
-                  style={{ width: "100%" }}
+                  className="mb-btn mb-btn-lg w-full"
                   disabled={submitting}
                   onClick={() => triggerSceneRegen(selectedScene)}
                 >
-                  <RefreshCw size={14} strokeWidth={1.75} />
+                  <ArrowsClockwise size={14} aria-hidden="true" />
                   <span>Regenerate Scene Visual</span>
                   <span className="mb-cost-chip">8 cr</span>
                 </button>
@@ -1303,7 +1400,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
             <div>
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="audio-bgm-track">
-                  <span>Background Music (CC0 Library)</span>
+                  <span>Background Score (CC0)</span>
                   <span className="mb-mono">Live Preview</span>
                 </label>
                 <select
@@ -1331,7 +1428,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
 
               <div className="mb-field-group">
                 <label className="mb-label" htmlFor="bgm-duck">
-                  <span>BGM Sidechain Ducking</span>
+                  <span>Sidechain Ducking</span>
                   <span className="mb-mono">{document.audio.bgm_duck_db} dB</span>
                 </label>
                 <input
@@ -1354,24 +1451,17 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 />
               </div>
 
-              <div className="mb-field-group">
+              <div className="mb-field-group border-t border-line pt-3">
                 <div className="mb-label">
                   <span>Mastering Target (EBU R128)</span>
                   <span className="mb-mono">{document.audio.target_lufs} LUFS</span>
                 </div>
-                <div style={{ fontSize: 12, color: "var(--mb-ink-secondary)" }}>
-                  2-pass FFmpeg loudnorm (TP -1.5 dB, LRA 11) with bundled CC0 transition SFX.
-                </div>
+                <p className="text-xs leading-relaxed text-ink-secondary">
+                  Two-pass FFmpeg loudnorm (TP -1.5 dB, LRA 11) with bundled CC0 transition cues.
+                </p>
               </div>
 
-              <div
-                className="mb-inspector-footer"
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                }}
-              >
+              <div className="mb-inspector-footer space-y-2.5">
                 <div className="mb-label">
                   <span>Schema Gate (SceneDocumentV1)</span>
                   <span
@@ -1382,26 +1472,23 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                 </div>
 
                 {!schemaCheck.valid ? (
-                  <div style={{ fontSize: 12, color: "var(--mb-semantic-danger)" }}>
-                    {schemaCheck.errors.join("; ")}
-                  </div>
+                  <div className="text-xs text-err">{schemaCheck.errors.join("; ")}</div>
                 ) : null}
 
                 <div className="mb-label">
                   <span>Estimated Export Cost (PAYG)</span>
-                  <span className="mb-mono" style={{ color: "var(--mb-accent-cyan)" }}>
+                  <span className="mb-mono text-accent-text">
                     {exportCredits} cr · {formatIdr(exportIdr)}
                   </span>
                 </div>
 
                 <button
                   type="button"
-                  className="mb-btn mb-btn-primary mb-btn-lg"
-                  style={{ width: "100%", marginTop: 8 }}
+                  className="mb-btn mb-btn-primary mb-btn-lg mt-1 w-full"
                   disabled={submitting || !schemaCheck.valid}
                   onClick={triggerExportMp4}
                 >
-                  <Film size={14} strokeWidth={1.75} />
+                  <Export size={14} weight="bold" aria-hidden="true" />
                   <span>Export 1080p MP4</span>
                   <span className="mb-cost-chip">{exportCredits} cr</span>
                 </button>

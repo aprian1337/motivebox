@@ -1,5 +1,11 @@
 import React, { useEffect, useRef } from "react";
-import { AlertTriangle, Check, CornerDownLeft, Wand2, X } from "lucide-react";
+import {
+  Check,
+  GitDiff,
+  KeyReturn,
+  Warning,
+  X,
+} from "@phosphor-icons/react";
 import type { CoEditorProposeResponse } from "../lib/api.js";
 
 export interface CoEditorBarProps {
@@ -61,28 +67,28 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
   return (
     <div
       role="region"
-      aria-label="AI Co-Editor"
-      className="rounded-xl border border-line-strong bg-surface p-3.5"
+      aria-label="Cmd+K Co-Editor"
+      className="mb-glass rounded-md p-3.5"
       style={{ boxShadow: "var(--mb-modal-shadow)" }}
     >
       <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <Wand2 size={14} strokeWidth={1.75} className="text-accent" />
-          <span className="font-display text-xs font-semibold text-ink">AI Co-Editor</span>
-          <span className="rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-            {serverOnline ? "Fast Tier · Live" : "Preview Engine"}
+          <GitDiff size={15} className="text-accent-text" aria-hidden="true" />
+          <span className="font-display text-xs font-semibold text-ink">Cmd+K Patch Co-Editor</span>
+          <span className="rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+            {serverOnline ? "Fast Tier · Live" : "Local Dry-Run"}
           </span>
-          <span className="mb-tabular rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
+          <span className="mb-tabular rounded-sm bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-text">
             1 cr
           </span>
         </div>
         <button
           type="button"
-          aria-label="Close AI Co-Editor"
+          aria-label="Close Co-Editor"
           onClick={proposal ? onDiscardProposal : onClose}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary hover:bg-elevated hover:text-ink"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-secondary hover:bg-elevated hover:text-ink"
         >
-          <X size={14} strokeWidth={1.75} />
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
 
@@ -98,19 +104,19 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
             <input
               ref={inputRef}
               type="text"
-              aria-label="AI Co-Editor instruction"
-              placeholder="Describe an edit (e.g., Highlight key words, switch to Daylight, 3 words/line...)"
+              aria-label="Co-Editor instruction"
+              placeholder="Describe a targeted patch (e.g. Highlight key words, switch to Daylight, 3 words/line)"
               value={instruction}
               onChange={(e) => onInstructionChange(e.target.value)}
               disabled={loading}
-              className="h-10 flex-1 rounded-md border border-line-strong bg-inset px-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent sm:h-9"
+              className="h-10 flex-1 rounded border border-line-strong bg-inset px-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent sm:h-9"
             />
             <button
               type="submit"
               disabled={loading || !instruction.trim()}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md bg-accent-deep px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-45 sm:h-9"
+              className="mb-cta-primary inline-flex h-10 items-center justify-center gap-1.5 px-4 text-xs disabled:opacity-45 sm:h-9"
             >
-              <CornerDownLeft size={13} strokeWidth={1.75} />
+              <KeyReturn size={14} aria-hidden="true" />
               <span>{loading ? "Drafting..." : "Preview Diff"}</span>
             </button>
           </form>
@@ -125,7 +131,7 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
                   onInstructionChange(item.prompt);
                   onSubmit(item.prompt);
                 }}
-                className="min-h-[32px] rounded-md border border-line bg-inset px-2.5 text-[11px] text-ink-secondary transition-colors hover:border-line-strong hover:text-ink"
+                className="min-h-[32px] rounded-sm border border-line bg-inset px-2.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink"
               >
                 {item.label}
               </button>
@@ -133,7 +139,7 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
           </div>
 
           {errorText ? (
-            <div className="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-xs text-err">
+            <div className="rounded-sm border border-err/35 bg-err/10 px-3 py-2 text-xs text-err">
               {errorText}
             </div>
           ) : null}
@@ -146,25 +152,25 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
               <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-ink-muted">
                 <span className="mb-tabular">{proposal.applied_patches.length} JSON patches</span>
                 <span>·</span>
-                <span>Live preview active on canvas</span>
+                <span>Dry-run active on canvas</span>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onDiscardProposal}
-                className="inline-flex h-9 items-center rounded-md border border-line-strong bg-inset px-3 text-xs font-medium text-ink hover:bg-elevated"
+                className="inline-flex h-9 items-center rounded-sm border border-line-strong bg-inset px-3 text-xs font-medium text-ink hover:bg-elevated"
               >
                 Discard
               </button>
               <button
                 type="button"
                 onClick={onApplyProposal}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-accent-deep px-3.5 text-xs font-semibold text-white hover:opacity-90"
+                className="mb-cta-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs"
               >
-                <Check size={13} strokeWidth={2} />
+                <Check size={13} weight="bold" aria-hidden="true" />
                 <span>
-                  Apply Edit
+                  Apply Patch
                   {extraMediaCredits > 0 ? ` (+${extraMediaCredits} cr)` : ""}
                 </span>
               </button>
@@ -172,8 +178,8 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
           </div>
 
           {proposal.identity_warnings.length > 0 ? (
-            <div className="flex items-start gap-2 rounded-md border border-warn/35 bg-warn/10 px-3 py-2 text-xs text-warn">
-              <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 rounded-sm border border-warn/35 bg-warn/10 px-3 py-2 text-xs text-warn">
+              <Warning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>{proposal.identity_warnings.join(" ")}</span>
             </div>
           ) : null}
@@ -185,7 +191,7 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
                 return (
                   <label
                     key={`${job.kind}-${job.scene_id ?? idx}`}
-                    className="flex items-center justify-between gap-2 rounded-md border border-line bg-inset px-2.5 py-2 text-xs text-ink-secondary"
+                    className="flex items-center justify-between gap-2 rounded-sm border border-line bg-inset px-2.5 py-2 text-xs text-ink-secondary"
                   >
                     <span className="flex items-center gap-2">
                       <input
@@ -198,7 +204,7 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
                         {job.scene_id ? ` (${job.scene_id})` : ""}
                       </span>
                     </span>
-                    <span className="mb-tabular font-mono text-[11px] font-medium text-accent">
+                    <span className="mb-tabular font-mono text-[11px] font-semibold text-accent-text">
                       +{job.estimated_credits} cr
                     </span>
                   </label>

@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowUpRight, RotateCcw } from "lucide-react";
+import { ArrowCounterClockwise, ArrowUpRight } from "@phosphor-icons/react";
 import { calculateWcagContrast, getReadableInk } from "@motivebox/compositions";
 import type { StyleTokens } from "@motivebox/contracts";
 
@@ -99,7 +99,7 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
         <div className="mb-override-card">
           <div className="mb-override-top">
             <span className="mb-badge mb-badge-warn">Local Style Override</span>
-            <span className="mb-override-note">Project Identity unchanged</span>
+            <span className="mb-override-note">Identity locked</span>
           </div>
           <div className="mb-override-actions">
             <button
@@ -107,7 +107,7 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
               className="mb-btn mb-btn-sm"
               onClick={onResetToIdentity}
             >
-              <RotateCcw size={12} strokeWidth={1.75} />
+              <ArrowCounterClockwise size={12} aria-hidden="true" />
               <span>Reset</span>
             </button>
             <button
@@ -115,7 +115,7 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
               className="mb-btn mb-btn-sm"
               onClick={onPromoteToIdentity}
             >
-              <ArrowUpRight size={12} strokeWidth={1.75} />
+              <ArrowUpRight size={12} aria-hidden="true" />
               <span>Promote to Identity</span>
             </button>
           </div>
@@ -149,9 +149,9 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
         </div>
       </div>
 
-      <div className="mb-field-group">
+      <div className="mb-field-group border-t border-line pt-3">
         <div className="mb-label">
-          <span>Color Tokens</span>
+          <span>Composition Palette</span>
           <span className="mb-mono">{styleTokens.preset}</span>
         </div>
         <div className="mb-color-grid">
@@ -191,7 +191,7 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
         </div>
       </div>
 
-      <div className="mb-field-group">
+      <div className="mb-field-group border-t border-line pt-3">
         <label className="mb-label" htmlFor="style-font-pairing">
           <span>Typography Pairing</span>
         </label>

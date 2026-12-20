@@ -179,7 +179,7 @@ export function proposeLocalCoEditorEdit(
     const quoted = Array.from(instruction.matchAll(/["'“”]([^"'“”]+)["'“”]/g)).map((m) =>
       m[1].toLowerCase()
     );
-    const defaultKeywords = ["pegal", "laktat", "robekan", "mikro", "48", "jam", "otot"];
+    const defaultKeywords = ["sore", "lactic", "tears", "tiny", "48", "hours", "muscles"];
     const targets = quoted.length > 0 ? quoted : defaultKeywords;
     let emphasizedCount = 0;
 
@@ -217,7 +217,7 @@ export function proposeLocalCoEditorEdit(
     notes.push(`Usulan regenerasi visual untuk ${targetScene.scene_id} (+8 cr opt-in)`);
   }
 
-  // 7. Fallback sensible finishing polish if user wrote a free-form Bahasa Indonesia request
+  // 7. Fallback sensible finishing polish if user wrote a free-form English request
   if (patches.length === 0 && deferredMedia.length === 0 && activeScene) {
     next.captions.max_words_per_chunk = 3;
     next.captions.font_scale_pct = 108;
@@ -225,7 +225,7 @@ export function proposeLocalCoEditorEdit(
       { op: "replace", path: "/captions/max_words_per_chunk", value: 3 },
       { op: "replace", path: "/captions/font_scale_pct", value: 108 }
     );
-    const highlightTargets = ["pegal", "48", "jam", "mikro"];
+    const highlightTargets = ["sore", "48", "hours", "tiny"];
     next.captions.words.forEach((cue, i) => {
       const clean = cue.word.toLowerCase().replace(/[.,!?]/g, "");
       if (highlightTargets.includes(clean)) {
