@@ -22,11 +22,24 @@ import {
   calculateDurationInFrames,
 } from "@motivebox/compositions";
 import { BrandMark } from "../components/BrandMark.js";
+import { ErrorBoundary } from "../components/ErrorBoundary.js";
+import { StaticSceneCard, type StaticSceneVariant } from "../components/StaticSceneCard.js";
 import { HOME_CONTENT } from "../content/homeContent.js";
 import { DEFAULT_BGM_ASSET_URLS } from "../lib/audioCatalog.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
-import { scrollToTarget, startScroll, watchReveals } from "../lib/scrollEngine.js";
+import { watchReveals } from "../lib/scrollEngine.js";
 import type { ResolvedTheme, ThemePreference } from "../lib/useTheme.js";
+
+function scrollToSection(target: string | number): void {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const behavior: ScrollBehavior = reduced ? "instant" : "smooth";
+  if (typeof target === "number") {
+    window.scrollTo({ top: target, behavior });
+    return;
+  }
+  const el = document.querySelector<HTMLElement>(target);
+  el?.scrollIntoView({ behavior, block: "start" });
+}
 
 interface HomePageProps {
   themePreference: ThemePreference;
@@ -65,11 +78,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [legalDialog, setLegalDialog] = useState<"privacy" | "terms" | null>(null);
 
   useEffect(() => {
-    const stopScroll = startScroll();
     const stopReveals = watchReveals(pageRef.current ?? document);
     return () => {
       stopReveals();
-      stopScroll();
     };
   }, []);
 
@@ -132,7 +143,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               href="#top"
               onClick={(e) => {
                 e.preventDefault();
-                scrollToTarget(0);
+                scrollToSection(0);
               }}
               className="inline-flex min-h-[44px] items-center gap-2.5 text-ink no-underline"
             >
@@ -149,7 +160,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   href={link.href}
                   onClick={(e) => {
                     e.preventDefault();
-                    scrollToTarget(link.href);
+                    scrollToSection(link.href);
                   }}
                   className="text-sm font-medium text-ink-secondary transition-colors duration-200 hover:text-ink"
                 >
@@ -216,7 +227,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   onClick={(e) => {
                     e.preventDefault();
                     setMobileMenuOpen(false);
-                    scrollToTarget(link.href);
+                    scrollToSection(link.href);
                   }}
                   className="flex min-h-[44px] items-center rounded-lg px-3 text-base font-medium text-ink-secondary hover:bg-elevated hover:text-ink"
                 >
@@ -282,72 +293,46 @@ export const HomePage: React.FC<HomePageProps> = ({
                 {/* Back-Left Perspective Frame */}
                 <div
                   aria-hidden="true"
-                  className="hidden w-[180px] -translate-x-4 -rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-80 shadow-lg sm:block"
+                  className="hidden w-[180px] -translate-x-4 -rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
                 >
-                  <div className="overflow-hidden rounded-xl bg-black">
-                    <Player
-                      component={MotiveboxComposition}
-                      inputProps={{
-                        document: STARTER_SCENE_DOCUMENT,
-                        assetUrls: DEFAULT_BGM_ASSET_URLS,
-                      }}
-                      initialFrame={125}
-                      durationInFrames={TOTAL_FRAMES}
-                      compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
-                      compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
-                      fps={FPS}
-                      controls={false}
-                      style={{ width: "100%", aspectRatio: "9 / 16", display: "block", pointerEvents: "none" }}
-                    />
-                  </div>
+                  <StaticSceneCard variant="compare" />
                 </div>
 
-                {/* Primary Center Live Interactive Frame */}
+                {/* Primary Center Live Interactive Frame (ONLY 1 @remotion/player on Homepage) */}
                 <div
                   className="relative z-10 w-[240px] shrink-0 overflow-hidden rounded-2xl border-2 border-accent/60 bg-surface p-2 sm:w-[260px]"
                   style={{ boxShadow: "var(--mb-shadow-md)" }}
                 >
                   <div className="overflow-hidden rounded-xl bg-black">
-                    <Player
-                      ref={heroPlayerRef}
-                      component={MotiveboxComposition}
-                      inputProps={{
-                        document: STARTER_SCENE_DOCUMENT,
-                        assetUrls: DEFAULT_BGM_ASSET_URLS,
-                      }}
-                      initialFrame={24}
-                      durationInFrames={TOTAL_FRAMES}
-                      compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
-                      compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
-                      fps={FPS}
-                      loop
-                      controls={false}
-                      style={{ width: "100%", aspectRatio: "9 / 16", display: "block" }}
-                    />
+                    <ErrorBoundary fallbackTitle="Live preview unavailable in this browser.">
+                      <Player
+                        ref={heroPlayerRef}
+                        component={MotiveboxComposition}
+                        inputProps={{
+                          document: STARTER_SCENE_DOCUMENT,
+                          assetUrls: DEFAULT_BGM_ASSET_URLS,
+                        }}
+                        initialFrame={24}
+                        durationInFrames={TOTAL_FRAMES}
+                        compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
+                        compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
+                        fps={FPS}
+                        loop
+                        controls={false}
+                        acknowledgeRemotionLicense
+                        numberOfSharedAudioTags={0}
+                        style={{ width: "100%", aspectRatio: "9 / 16", display: "block" }}
+                      />
+                    </ErrorBoundary>
                   </div>
                 </div>
 
                 {/* Back-Right Perspective Frame */}
                 <div
                   aria-hidden="true"
-                  className="hidden w-[180px] translate-x-4 rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-80 shadow-lg sm:block"
+                  className="hidden w-[180px] translate-x-4 rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
                 >
-                  <div className="overflow-hidden rounded-xl bg-black">
-                    <Player
-                      component={MotiveboxComposition}
-                      inputProps={{
-                        document: STARTER_SCENE_DOCUMENT,
-                        assetUrls: DEFAULT_BGM_ASSET_URLS,
-                      }}
-                      initialFrame={295}
-                      durationInFrames={TOTAL_FRAMES}
-                      compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
-                      compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
-                      fps={FPS}
-                      controls={false}
-                      style={{ width: "100%", aspectRatio: "9 / 16", display: "block", pointerEvents: "none" }}
-                    />
-                  </div>
+                  <StaticSceneCard variant="stat" />
                 </div>
 
                 {/* Selective Frosted-Glass Floating Play Control (matches attached reference) */}
@@ -407,39 +392,28 @@ export const HomePage: React.FC<HomePageProps> = ({
               </p>
             </div>
 
-            {/* Center 3 Live Scene Thumbnails */}
+            {/* Center 3 Lightweight Scene Thumbnails */}
             <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:col-span-6">
-              {HOME_CONTENT.featured.pieces.map((piece, idx) => (
-                <button
-                  key={piece.id}
-                  type="button"
-                  onClick={onOpenStudio}
-                  data-reveal=""
-                  style={{ ["--i" as string]: idx }}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface p-1.5 text-left transition-all duration-300 hover:-translate-y-1 hover:border-accent"
-                >
-                  <div className="overflow-hidden rounded-xl bg-black">
-                    <Player
-                      component={MotiveboxComposition}
-                      inputProps={{
-                        document: STARTER_SCENE_DOCUMENT,
-                        assetUrls: DEFAULT_BGM_ASSET_URLS,
-                      }}
-                      initialFrame={piece.previewFrame}
-                      durationInFrames={TOTAL_FRAMES}
-                      compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
-                      compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
-                      fps={FPS}
-                      controls={false}
-                      style={{ width: "100%", aspectRatio: "9 / 13", display: "block", pointerEvents: "none" }}
-                    />
-                  </div>
-                  <div className="mt-2 px-1.5 pb-1">
-                    <div className="truncate text-xs font-semibold text-ink">{piece.title}</div>
-                    <div className="truncate text-[11px] text-ink-muted">{piece.tag}</div>
-                  </div>
-                </button>
-              ))}
+              {HOME_CONTENT.featured.pieces.map((piece, idx) => {
+                const variant: StaticSceneVariant =
+                  idx === 0 ? "hook" : idx === 1 ? "compare" : "stat";
+                return (
+                  <button
+                    key={piece.id}
+                    type="button"
+                    onClick={onOpenStudio}
+                    data-reveal=""
+                    style={{ ["--i" as string]: idx }}
+                    className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface p-1.5 text-left transition-all duration-300 hover:-translate-y-1 hover:border-accent"
+                  >
+                    <StaticSceneCard variant={variant} aspectClass="aspect-[9/13]" />
+                    <div className="mt-2 px-1.5 pb-1">
+                      <div className="truncate text-xs font-semibold text-ink">{piece.title}</div>
+                      <div className="truncate text-[11px] text-ink-muted">{piece.tag}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Right Flexible Credits Ocean Highlight Card */}
@@ -459,7 +433,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 href="#pricing"
                 onClick={(e) => {
                   e.preventDefault();
-                  scrollToTarget("#pricing");
+                  scrollToSection("#pricing");
                 }}
                 className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
               >
