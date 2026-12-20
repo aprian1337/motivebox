@@ -9,6 +9,7 @@ import "./styles/app.css";
 import "./styles/studio.css";
 import "./styles/studio-shell.css";
 import "./styles/workspace-editorial.css";
+import "./styles/identity-workspace.css";
 import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 
