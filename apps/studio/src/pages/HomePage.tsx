@@ -1,38 +1,99 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { Player, type PlayerRef } from "@remotion/player";
-import { Menu, Moon, Pause, Play, Sun, X } from "lucide-react";
+import {
+  CaretDown,
+  Check,
+  List,
+  Moon,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  Sparkle,
+  Sun,
+  VideoCamera,
+  X,
+} from "@phosphor-icons/react";
 import {
   MotiveboxComposition,
   calculateDurationInFrames,
 } from "@motivebox/compositions";
+import type { CaptionStyle, SceneDocumentV1 } from "@motivebox/contracts";
 import { BrandMark } from "../components/BrandMark.js";
 import { HOME_CONTENT } from "../content/homeContent.js";
 import { DEFAULT_BGM_ASSET_URLS } from "../lib/audioCatalog.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
-import {
-  drive,
-  fitText,
-  scrollToTarget,
-  startScroll,
-  watchReveals,
-} from "../lib/scrollEngine.js";
+import { scrollToTarget, startScroll, watchReveals } from "../lib/scrollEngine.js";
 
 interface HomePageProps {
   theme: "dark" | "light";
   onToggleTheme: () => void;
-  onOpenStudio: () => void;
+  onOpenStudio: (initialPrompt?: string) => void;
 }
+
+type ShowcasePresetKey = "dark" | "daylight" | "cerulean";
+
+const SHOWCASE_PRESETS: Record<
+  ShowcasePresetKey,
+  { label: string; surface_color: string; brand_accent: string; text_primary: string }
+> = {
+  dark: {
+    label: "Editorial Dark",
+    surface_color: "#0C0E12",
+    brand_accent: "#2B8AE3",
+    text_primary: "#FFFFFF",
+  },
+  daylight: {
+    label: "Daylight Paper",
+    surface_color: "#F5F5F7",
+    brand_accent: "#0B66B8",
+    text_primary: "#09090B",
+  },
+  cerulean: {
+    label: "Studio Navy",
+    surface_color: "#0B1626",
+    brand_accent: "#38BDF8",
+    text_primary: "#F8FAFC",
+  },
+};
+
+const CAPTION_PRESETS: Array<{ id: CaptionStyle; label: string }> = [
+  { id: "word_highlight_pill", label: "Word Highlight" },
+  { id: "clean_subtitle_bar", label: "Clean Subtitle Bar" },
+  { id: "kinetic_pop", label: "Kinetic Pop" },
+];
+
+const COEDITOR_DEMOS = [
+  {
+    id: "highlight",
+    command: "Sorot kata kunci penting di caption",
+    patches: [
+      "captions.emphasis_words -> [otot, mikro, 48]",
+      "captions.style -> word_highlight_pill",
+      "captions.font_scale_pct -> 108",
+    ],
+  },
+  {
+    id: "daylight",
+    command: "Ubah tema episode ke Daylight terang",
+    patches: [
+      "style_tokens.surface_color -> #F5F5F7",
+      "style_tokens.text_primary -> #09090B",
+      "style_tokens.brand_accent -> #0B66B8",
+    ],
+  },
+  {
+    id: "hook",
+    command: "Sembunyikan caption di adegan pembuka",
+    patches: [
+      "scenes[0].hide_captions -> true",
+      "scenes[0].overlay.badge -> SAINS TUBUH",
+    ],
+  },
+];
 
 const TOTAL_FRAMES = calculateDurationInFrames(STARTER_SCENE_DOCUMENT);
 const FPS = STARTER_SCENE_DOCUMENT.canvas.fps;
-
-function formatTimecode(frame: number, fps: number): string {
-  const totalSec = Math.floor(frame / fps);
-  const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
-  const secs = String(totalSec % 60).padStart(2, "0");
-  const remFrames = String(Math.floor(frame % fps)).padStart(2, "0");
-  return `${mins}:${secs}:${remFrames}`;
-}
 
 export const HomePage: React.FC<HomePageProps> = ({
   theme,
@@ -40,19 +101,29 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenStudio,
 }) => {
   const pageRef = useRef<HTMLDivElement | null>(null);
-  const heroPlayerRef = useRef<PlayerRef | null>(null);
-  const stageSectionRef = useRef<HTMLElement | null>(null);
-  const stagePlayerRef = useRef<PlayerRef | null>(null);
-  const progressLineRef = useRef<SVGLineElement | null>(null);
-  const frameReadoutRef = useRef<HTMLSpanElement | null>(null);
-  const timecodeReadoutRef = useRef<HTMLSpanElement | null>(null);
-  const wordmarkRef = useRef<HTMLSpanElement | null>(null);
+  const showcasePlayerRef = useRef<PlayerRef | null>(null);
+  const taglineRef = useRef<HTMLDivElement | null>(null);
 
-  const [heroPlaying, setHeroPlaying] = useState(false);
-  const [activeBeatIndex, setActiveBeatIndex] = useState(0);
+  const [topicInput, setTopicInput] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Interactive Studio Showcase state
+  const [activeSceneIdx, setActiveSceneIdx] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [presetKey, setPresetKey] = useState<ShowcasePresetKey>("dark");
+  const [captionStyle, setCaptionStyle] = useState<CaptionStyle>("word_highlight_pill");
+  const [showSafeZone, setShowSafeZone] = useState(false);
+
+  // Interactive Capability & Pricing & FAQ state
+  const [coEditorDemoId, setCoEditorDemoId] = useState(COEDITOR_DEMOS[0].id);
   const [selectedPackId, setSelectedPackId] = useState(HOME_CONTENT.pricing.payg.packs[1].id);
   const [selectedTierId, setSelectedTierId] = useState(HOME_CONTENT.pricing.pass.tiers[1].id);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openFaqId, setOpenFaqId] = useState<string>(HOME_CONTENT.faq.items[0].id);
+  const [legalDialog, setLegalDialog] = useState<"privacy" | "terms" | null>(null);
+
+  // Word-by-word tagline reveal progress (B11)
+  const taglineWords = useMemo(() => HOME_CONTENT.taglineReveal.split(" "), []);
+  const [revealedWordCount, setRevealedWordCount] = useState<number>(taglineWords.length);
 
   // Single rAF + Lenis scroll loop and progressive reveals
   useEffect(() => {
@@ -64,58 +135,43 @@ export const HomePage: React.FC<HomePageProps> = ({
     };
   }, []);
 
-  // Pinned stage choreography: scrubs real Remotion composition frames directly via ref
+  // B11: Word-by-word scroll activation throttled via requestAnimationFrame
   useEffect(() => {
-    const stageEl = stageSectionRef.current;
-    if (!stageEl) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setRevealedWordCount(taglineWords.length);
+      return;
+    }
 
-    let currentBeat = 0;
-    let lastFrame = -1;
+    let rafId = 0;
+    const updateReveal = () => {
+      const el = taglineRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const start = vh * 0.85;
+      const end = vh * 0.25;
+      const progress = Math.min(1, Math.max(0, (start - rect.top) / Math.max(1, start - end)));
+      const nextCount = Math.max(1, Math.round(progress * taglineWords.length));
+      setRevealedWordCount((prev) => (prev === nextCount ? prev : nextCount));
+    };
 
-    const unsubscribe = drive(stageEl, (p) => {
-      const targetFrame = Math.min(TOTAL_FRAMES - 1, Math.floor(p * TOTAL_FRAMES));
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        updateReveal();
+      });
+    };
 
-      if (targetFrame !== lastFrame) {
-        lastFrame = targetFrame;
-        stagePlayerRef.current?.seekTo(targetFrame);
+    updateReveal();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [taglineWords.length]);
 
-        if (frameReadoutRef.current) {
-          frameReadoutRef.current.textContent = `${String(targetFrame).padStart(3, "0")} / ${TOTAL_FRAMES}`;
-        }
-        if (timecodeReadoutRef.current) {
-          timecodeReadoutRef.current.textContent = formatTimecode(targetFrame, FPS);
-        }
-      }
-
-      if (progressLineRef.current) {
-        const len = 360;
-        progressLineRef.current.style.strokeDashoffset = String(len * (1 - p));
-      }
-
-      const beats = HOME_CONTENT.stage.beats;
-      let nextBeat = beats.length - 1;
-      for (let i = 0; i < beats.length; i++) {
-        if (targetFrame < beats[i].frameEnd) {
-          nextBeat = i;
-          break;
-        }
-      }
-      if (nextBeat !== currentBeat) {
-        currentBeat = nextBeat;
-        setActiveBeatIndex(nextBeat);
-      }
-    });
-
-    return unsubscribe;
-  }, []);
-
-  // Edge-to-edge closing wordmark fitted to exact container width
-  useEffect(() => {
-    if (!wordmarkRef.current) return;
-    return fitText(wordmarkRef.current);
-  }, []);
-
-  // Close mobile menu on Escape
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -125,32 +181,50 @@ export const HomePage: React.FC<HomePageProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileMenuOpen]);
 
-  const handleHeroTogglePlay = () => {
-    const player = heroPlayerRef.current;
+  const liveDocument: SceneDocumentV1 = useMemo(() => {
+    const preset = SHOWCASE_PRESETS[presetKey];
+    return {
+      ...STARTER_SCENE_DOCUMENT,
+      style_tokens: {
+        ...STARTER_SCENE_DOCUMENT.style_tokens,
+        surface_color: preset.surface_color,
+        brand_accent: preset.brand_accent,
+        text_primary: preset.text_primary,
+      },
+      captions: {
+        ...STARTER_SCENE_DOCUMENT.captions,
+        style: captionStyle,
+      },
+    };
+  }, [presetKey, captionStyle]);
+
+  const handleSelectScene = (idx: number) => {
+    setActiveSceneIdx(idx);
+    const scene = HOME_CONTENT.showcase.scenes[idx];
+    if (scene && showcasePlayerRef.current) {
+      showcasePlayerRef.current.seekTo(scene.seekFrame);
+    }
+  };
+
+  const handleTogglePlay = () => {
+    const player = showcasePlayerRef.current;
     if (!player) return;
-    if (heroPlaying) {
+    if (isPlaying) {
       player.pause();
-      setHeroPlaying(false);
+      setIsPlaying(false);
     } else {
       player.play();
-      setHeroPlaying(true);
+      setIsPlaying(true);
     }
   };
 
-  const handleJumpBeat = (index: number) => {
-    const beat = HOME_CONTENT.stage.beats[index];
-    if (!beat) return;
-    setActiveBeatIndex(index);
-    stagePlayerRef.current?.seekTo(beat.frameStart + 12);
-    if (frameReadoutRef.current) {
-      frameReadoutRef.current.textContent = `${String(beat.frameStart + 12).padStart(3, "0")} / ${TOTAL_FRAMES}`;
-    }
-    if (timecodeReadoutRef.current) {
-      timecodeReadoutRef.current.textContent = formatTimecode(beat.frameStart + 12, FPS);
-    }
+  const handleHeroSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onOpenStudio(topicInput.trim() || undefined);
   };
 
-  const activeBeat = HOME_CONTENT.stage.beats[activeBeatIndex] ?? HOME_CONTENT.stage.beats[0];
+  const activeCoEditorDemo =
+    COEDITOR_DEMOS.find((d) => d.id === coEditorDemoId) ?? COEDITOR_DEMOS[0];
   const selectedPack =
     HOME_CONTENT.pricing.payg.packs.find((p) => p.id === selectedPackId) ??
     HOME_CONTENT.pricing.payg.packs[0];
@@ -160,34 +234,37 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div ref={pageRef} className="min-h-screen bg-canvas text-ink">
-      {/* Fixed Top Bar (single purpose-tested backdrop blur element) */}
-      <header
-        className="fixed inset-x-0 top-0 z-50 border-b border-line"
-        style={{
-          backgroundColor: "var(--mb-nav-glass)",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-        }}
+      {/* Skip to content link (B10) */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-white"
       >
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
+        Langsung ke konten utama
+      </a>
+
+      {/* Floating Compact Navigation Bar (B7) */}
+      <header className="fixed inset-x-0 top-4 z-50 px-4">
+        <div
+          className="mx-auto flex h-14 max-w-4xl items-center justify-between rounded-2xl border border-line px-4"
+          style={{
+            backgroundColor: "var(--mb-nav-glass)",
+            backdropFilter: "blur(14px)",
+            WebkitBackdropFilter: "blur(14px)",
+          }}
+        >
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               scrollToTarget(0);
             }}
-            className="inline-flex min-h-[44px] items-center gap-2.5 text-ink no-underline"
+            className="inline-flex min-h-[44px] items-center gap-2 text-ink no-underline"
           >
-            <BrandMark size={24} />
-            <span className="font-display text-[1.0625rem] font-semibold tracking-[-0.025em]">
-              {HOME_CONTENT.nav.brand}
-            </span>
+            <BrandMark size={22} />
+            <span className="title-3 font-semibold text-ink">{HOME_CONTENT.nav.brand}</span>
           </a>
 
-          <nav
-            aria-label="Primary sections"
-            className="hidden items-center gap-7 md:flex"
-          >
+          <nav aria-label="Navigasi utama" className="hidden items-center gap-6 md:flex">
             {HOME_CONTENT.nav.links.map((link) => (
               <a
                 key={link.href}
@@ -196,27 +273,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                   e.preventDefault();
                   scrollToTarget(link.href);
                 }}
-                className="text-sm font-medium text-ink-secondary transition-colors duration-150 hover:text-ink"
+                className="title-4 text-ink-secondary transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-ink"
               >
                 {link.label}
               </a>
             ))}
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onToggleTheme}
-              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary transition-colors duration-150 hover:border-line-strong hover:text-ink md:h-9 md:w-9"
+              aria-label={theme === "dark" ? "Ganti ke mode terang" : "Ganti ke mode gelap"}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary transition-colors duration-300 hover:border-line-strong hover:text-ink active:scale-[0.98] md:h-9 md:w-9"
             >
-              {theme === "dark" ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+              {theme === "dark" ? <Sun size={18} weight="regular" /> : <Moon size={18} weight="regular" />}
             </button>
 
             <button
               type="button"
-              onClick={onOpenStudio}
-              className="hidden h-9 items-center rounded-md bg-accent-deep px-4 text-sm font-medium text-white transition-opacity duration-150 hover:opacity-90 md:inline-flex"
+              onClick={() => onOpenStudio()}
+              className="button-sm hidden h-9 items-center rounded-lg bg-accent px-3 py-2 text-white transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-accent-hover active:scale-[0.98] md:inline-flex"
             >
               {HOME_CONTENT.nav.cta}
             </button>
@@ -224,347 +301,456 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
               aria-expanded={mobileMenuOpen}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-line bg-surface text-ink md:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-elevated text-ink md:hidden"
             >
-              {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+              {mobileMenuOpen ? <X size={20} weight="regular" /> : <List size={20} weight="regular" />}
             </button>
           </div>
         </div>
+      </header>
 
-        {/* Mobile Drawer */}
-        {mobileMenuOpen && (
-          <div className="border-t border-line bg-surface px-5 py-4 md:hidden">
-            <nav aria-label="Mobile sections" className="flex flex-col gap-1">
-              {HOME_CONTENT.nav.links.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setMobileMenuOpen(false);
-                    scrollToTarget(link.href);
-                  }}
-                  className="flex min-h-[44px] items-center rounded-md px-3 text-base font-medium text-ink-secondary hover:bg-elevated hover:text-ink"
-                >
-                  {link.label}
-                </a>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
+      {/* Full-height Mobile Menu Panel (B7: staggered 60ms link entrance) */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 flex flex-col justify-between px-6 pt-24 pb-8 md:hidden"
+          style={{
+            backgroundColor: "var(--mb-nav-glass)",
+            backdropFilter: "blur(20px)",
+            WebkitBackdropFilter: "blur(20px)",
+          }}
+        >
+          <nav aria-label="Menu mobile" className="flex flex-col gap-3">
+            {HOME_CONTENT.nav.links.map((link, idx) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={(e) => {
+                  e.preventDefault();
                   setMobileMenuOpen(false);
-                  onOpenStudio();
+                  scrollToTarget(link.href);
                 }}
-                className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-md bg-accent-deep px-4 text-sm font-semibold text-white"
+                style={{ transitionDelay: `${idx * 60}ms` }}
+                className="heading-4 flex min-h-[48px] items-center text-ink transition-opacity duration-300"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenStudio();
+            }}
+            className="button-md flex min-h-[48px] w-full items-center justify-center rounded-xl bg-accent px-4 py-3 text-white active:scale-[0.98]"
+          >
+            {HOME_CONTENT.hero.primaryCta}
+          </button>
+        </div>
+      )}
+
+      <main id="main-content">
+        {/* HERO SECTION (Centered Commercial Studio Hero + Interactive Launch Bar) */}
+        <section id="top" className="px-4 pt-32 pb-16 sm:px-6 sm:pt-40 sm:pb-24">
+          <div className="mx-auto flex max-w-7xl flex-col items-center text-center">
+            <h1 className="heading-1 mb-hero-gradient max-w-[680px]">
+              {HOME_CONTENT.hero.headlineLine1}
+              <br />
+              {HOME_CONTENT.hero.headlineLine2}
+            </h1>
+
+            <p className="body-3 mt-6 max-w-[680px] text-ink-secondary">
+              {HOME_CONTENT.hero.subheadline}
+            </p>
+
+            {/* Interactive Creator Launch Bar (OpusClip / Kling Studio pattern) */}
+            <form
+              onSubmit={handleHeroSubmit}
+              className="mt-8 flex w-full max-w-2xl flex-col gap-2 rounded-2xl border border-line-strong bg-surface p-2 sm:flex-row sm:items-center"
+            >
+              <label htmlFor="hero-topic-input" className="sr-only">
+                Topik video
+              </label>
+              <input
+                id="hero-topic-input"
+                type="text"
+                value={topicInput}
+                onChange={(e) => setTopicInput(e.target.value)}
+                placeholder={HOME_CONTENT.hero.inputPlaceholder}
+                className="body-6 min-h-[44px] flex-1 rounded-lg bg-transparent px-3 text-ink placeholder:text-ink-muted focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="button-sm inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-accent px-5 py-2 text-white transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-accent-hover active:scale-[0.98]"
               >
                 {HOME_CONTENT.hero.primaryCta}
               </button>
-            </nav>
-          </div>
-        )}
-      </header>
+            </form>
 
-      <main id="top">
-        {/* HERO: Asymmetric Editorial Split (ENERGY 3 / RHYTHM 3) */}
-        <section className="relative pt-28 pb-20 sm:pt-36 sm:pb-28">
-          <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-10">
-            <div className="lg:col-span-7">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
-                Motivebox Studio · Local-First Video Production
-              </p>
-
-              <h1 className="mt-5 font-display text-[clamp(2.5rem,5.4vw,4.65rem)] font-semibold leading-[1.02] tracking-[-0.035em] text-ink">
-                {HOME_CONTENT.hero.headlineLead}{" "}
-                <em className="mb-serif-accent text-accent">
-                  {HOME_CONTENT.hero.headlineItalic}
-                </em>
-              </h1>
-
-              <p className="mt-6 max-w-[56ch] text-[1.0625rem] leading-[1.65] text-ink-secondary">
-                {HOME_CONTENT.hero.subcopy}
-              </p>
-
-              <div className="mt-9 flex flex-wrap items-center gap-3.5">
+            {/* Quick Indonesian Topic Presets */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {HOME_CONTENT.hero.presets.map((preset) => (
                 <button
+                  key={preset.id}
                   type="button"
-                  onClick={onOpenStudio}
-                  className="inline-flex min-h-[46px] items-center justify-center rounded-md bg-accent-deep px-6 text-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+                  onClick={() => setTopicInput(preset.prompt)}
+                  className="caption-4 min-h-[36px] rounded-lg border border-line bg-surface px-3 py-1.5 text-ink-secondary transition-colors duration-300 hover:border-line-strong hover:text-ink active:scale-[0.98]"
                 >
-                  {HOME_CONTENT.hero.primaryCta}
+                  {preset.label}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToTarget("#stage")}
-                  className="inline-flex min-h-[46px] items-center justify-center rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-elevated"
-                >
-                  {HOME_CONTENT.hero.secondaryCta}
-                </button>
-              </div>
-
-              <dl className="mt-12 grid max-w-xl grid-cols-3 gap-4 border-t border-line pt-6">
-                <div>
-                  <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
-                    Output
-                  </dt>
-                  <dd className="mb-tabular mt-1 font-mono text-sm font-medium text-ink">
-                    1080×1920 · 30fps
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
-                    Loudness
-                  </dt>
-                  <dd className="mb-tabular mt-1 font-mono text-sm font-medium text-ink">
-                    -14.0 LUFS
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
-                    Runtime
-                  </dt>
-                  <dd className="mt-1 font-mono text-sm font-medium text-ink">
-                    Rust + Remotion
-                  </dd>
-                </div>
-              </dl>
+              ))}
             </div>
 
-            {/* Right Column: Live 9:16 Remotion Stage (single purpose-tested radial backdrop) */}
-            <div className="relative flex flex-col items-center lg:col-span-5">
-              <div
-                aria-hidden="true"
-                className="mb-hero-glow pointer-events-none absolute -inset-8 rounded-full"
-              />
+            <p className="caption-4 mt-4 text-ink-muted">{HOME_CONTENT.hero.proofLine}</p>
 
-              <div className="relative w-full max-w-[300px] rounded-2xl border border-line-strong bg-inset p-2.5 sm:max-w-[320px]">
-                <div className="flex items-center justify-between px-1.5 pb-2">
-                  <span className="font-mono text-[11px] text-ink-muted">
-                    sains_tubuh_ep01.json
+            {/* WIDESCREEN LIVE STUDIO SHOWCASE WINDOW (Nested radius: outer 16px - gap 8px = inner 8px) */}
+            <div
+              id="showcase"
+              className="mt-12 w-full scroll-mt-24 rounded-2xl border border-line-strong bg-surface p-2 text-left"
+            >
+              {/* Window Top Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-elevated px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <BrandMark size={18} />
+                  <span className="title-4 text-ink">{HOME_CONTENT.showcase.projectLabel}</span>
+                  <span className="caption-4 hidden rounded bg-inset px-2 py-0.5 font-mono text-ink-secondary sm:inline">
+                    1080x1920 · 30fps
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleHeroTogglePlay}
-                    className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 font-mono text-[11px] font-medium text-ink hover:border-line-strong"
-                  >
-                    {heroPlaying ? <Pause size={12} /> : <Play size={12} />}
-                    <span>{heroPlaying ? "Pause" : "Play"}</span>
-                  </button>
                 </div>
 
-                <div className="overflow-hidden rounded-xl border border-line bg-black">
-                  <Player
-                    ref={heroPlayerRef}
-                    component={MotiveboxComposition}
-                    inputProps={{
-                      document: STARTER_SCENE_DOCUMENT,
-                      assetUrls: DEFAULT_BGM_ASSET_URLS,
-                    }}
-                    initialFrame={24}
-                    durationInFrames={TOTAL_FRAMES}
-                    compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
-                    compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
-                    fps={FPS}
-                    loop
-                    controls={false}
-                    style={{ width: "100%", aspectRatio: "9 / 16", display: "block" }}
-                  />
+                <div className="flex flex-wrap items-center gap-2">
+                  {(Object.keys(SHOWCASE_PRESETS) as ShowcasePresetKey[]).map((key) => {
+                    const active = key === presetKey;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setPresetKey(key)}
+                        className={`caption-4 min-h-[32px] rounded-md px-2.5 py-1 transition-colors duration-300 ${
+                          active
+                            ? "bg-accent text-white"
+                            : "bg-inset text-ink-secondary hover:text-ink"
+                        }`}
+                      >
+                        {SHOWCASE_PRESETS[key].label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <p className="mt-3.5 text-center text-xs text-ink-muted">
-                {HOME_CONTENT.hero.stageCaption}
-              </p>
-            </div>
-          </div>
-        </section>
+              {/* 3-Pane Live Studio Body */}
+              <div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-12">
+                {/* Left: Clickable Scene Storyboard */}
+                <div className="flex flex-col gap-2 rounded-lg border border-line bg-elevated p-3 lg:col-span-4">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="title-5 text-ink-secondary">Adegan episode</span>
+                    <span className="caption-5 font-mono text-ink-muted">5 adegan</span>
+                  </div>
 
-        {/* SECTION 01: THE ONE UNFORGETTABLE SCROLL MOMENT (Pinned Scrubbed Remotion Stage) */}
-        <section
-          id="stage"
-          ref={stageSectionRef}
-          className="relative border-t border-line lg:h-[300svh]"
-        >
-          <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:sticky lg:top-0 lg:flex lg:h-[100svh] lg:flex-col lg:justify-center lg:py-0">
-            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-              {/* Left: Editorial Copy + Drawn Track + Interactive Beat Selector */}
-              <div className="lg:col-span-6">
-                <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
-                  {HOME_CONTENT.stage.sectionLabel}
-                </p>
-                <h2 className="mt-3 font-display text-[clamp(1.85rem,3.4vw,3rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink">
-                  {HOME_CONTENT.stage.headingLead}{" "}
-                  <em className="mb-serif-accent text-accent">
-                    {HOME_CONTENT.stage.headingItalic}
-                  </em>
-                </h2>
-                <p className="mt-4 max-w-[52ch] text-[0.98rem] leading-[1.6] text-ink-secondary">
-                  {HOME_CONTENT.stage.intro}
-                </p>
-
-                {/* Scroll-drawn vertical track + 5 clickable beat rows */}
-                <div className="mt-8 flex gap-5">
-                  <svg
-                    aria-hidden="true"
-                    width="4"
-                    height="360"
-                    viewBox="0 0 4 360"
-                    className="hidden shrink-0 sm:block"
-                  >
-                    <line
-                      x1="2"
-                      y1="0"
-                      x2="2"
-                      y2="360"
-                      stroke="var(--mb-border-strong)"
-                      strokeWidth="2"
-                    />
-                    <line
-                      ref={progressLineRef}
-                      x1="2"
-                      y1="0"
-                      x2="2"
-                      y2="360"
-                      stroke="var(--mb-brand-primary)"
-                      strokeWidth="2.5"
-                      strokeDasharray="360"
-                      strokeDashoffset="360"
-                    />
-                  </svg>
-
-                  <div className="flex flex-1 flex-col divide-y divide-line border-y border-line">
-                    {HOME_CONTENT.stage.beats.map((beat, idx) => {
-                      const isActive = idx === activeBeatIndex;
+                  <div className="flex flex-col gap-1.5">
+                    {HOME_CONTENT.showcase.scenes.map((scene, idx) => {
+                      const active = idx === activeSceneIdx;
                       return (
                         <button
-                          key={beat.id}
+                          key={scene.id}
                           type="button"
-                          onClick={() => handleJumpBeat(idx)}
-                          className={`flex min-h-[56px] w-full items-start gap-3.5 px-3 py-3 text-left transition-colors duration-150 ${
-                            isActive
-                              ? "bg-accent-soft text-ink"
-                              : "bg-transparent text-ink-secondary hover:bg-surface hover:text-ink"
+                          onClick={() => handleSelectScene(idx)}
+                          className={`flex min-h-[56px] w-full items-start justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors duration-300 ${
+                            active
+                              ? "border-accent bg-accent-soft text-ink"
+                              : "border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink"
                           }`}
                         >
-                          <span
-                            className={`mb-tabular mt-0.5 font-mono text-xs ${
-                              isActive ? "font-semibold text-accent" : "text-ink-muted"
-                            }`}
-                          >
-                            {beat.indexLabel}
-                          </span>
-                          <span className="flex-1">
-                            <span className="block text-sm font-semibold text-ink">
-                              {beat.title}
-                            </span>
-                            {isActive && (
-                              <span className="mt-1 block text-xs leading-relaxed text-ink-secondary">
-                                {beat.summary}
-                              </span>
-                            )}
-                          </span>
-                          <span className="hidden font-mono text-[11px] text-ink-muted sm:inline">
-                            {beat.template}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="caption-3 font-mono text-accent">{scene.index}</span>
+                              <span className="caption-4 text-ink-muted">{scene.templateLabel}</span>
+                            </div>
+                            <p className="body-5 mt-0.5 truncate text-ink">{scene.title}</p>
+                          </div>
+                          <span className="caption-5 mb-tabular shrink-0 font-mono text-ink-muted">
+                            {scene.durationLabel}
                           </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
-              </div>
 
-              {/* Right: Synchronized Remotion Scrub Monitor + Live Mono HUD */}
-              <div className="flex flex-col items-center lg:col-span-6">
-                <div className="w-full max-w-[300px] rounded-2xl border border-line-strong bg-surface p-3 sm:max-w-[330px]">
-                  <div
-                    aria-hidden="true"
-                    className="mb-2.5 flex items-center justify-between border-b border-line pb-2 font-mono text-[11px] text-ink-muted"
-                  >
-                    <span className="text-accent">{activeBeat.sceneId}</span>
-                    <span ref={frameReadoutRef} className="mb-tabular">
-                      000 / {TOTAL_FRAMES}
-                    </span>
-                    <span ref={timecodeReadoutRef} className="mb-tabular">
-                      00:00:00
-                    </span>
-                  </div>
-
-                  <div className="overflow-hidden rounded-xl border border-line bg-black">
+                {/* Center: Live Interactive Remotion Canvas */}
+                <div className="flex flex-col items-center justify-between rounded-lg border border-line bg-canvas p-4 lg:col-span-4">
+                  <div className="relative w-full max-w-[260px] overflow-hidden rounded-xl border border-line-strong bg-black">
                     <Player
-                      ref={stagePlayerRef}
+                      ref={showcasePlayerRef}
                       component={MotiveboxComposition}
                       inputProps={{
-                        document: STARTER_SCENE_DOCUMENT,
+                        document: liveDocument,
                         assetUrls: DEFAULT_BGM_ASSET_URLS,
                       }}
                       initialFrame={24}
                       durationInFrames={TOTAL_FRAMES}
-                      compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
-                      compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
+                      compositionWidth={liveDocument.canvas.width}
+                      compositionHeight={liveDocument.canvas.height}
                       fps={FPS}
+                      loop
                       controls={false}
                       style={{ width: "100%", aspectRatio: "9 / 16", display: "block" }}
                     />
+
+                    {showSafeZone && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 flex flex-col justify-between"
+                      >
+                        <div className="h-[12%] border-b border-err/60 bg-err/15 px-2 pt-1 font-mono text-[10px] text-white">
+                          Top safe margin
+                        </div>
+                        <div className="h-[24%] border-t border-err/60 bg-err/15 px-2 pt-1 font-mono text-[10px] text-white">
+                          TikTok & Reels UI zone
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="mt-2.5 flex items-center justify-between px-1 font-mono text-[11px] text-ink-muted">
-                    <span>{activeBeat.template}</span>
+                  <div className="mt-4 flex w-full items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={onOpenStudio}
-                      className="text-accent underline-offset-4 hover:underline"
+                      onClick={handleTogglePlay}
+                      className="button-sm inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-ink transition-colors duration-300 hover:bg-elevated active:scale-[0.98]"
                     >
-                      Edit in Studio
+                      {isPlaying ? <Pause size={16} weight="fill" /> : <Play size={16} weight="fill" />}
+                      <span>{isPlaying ? "Jeda pratinjau" : "Putar pratinjau"}</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Right: Live Interactive Inspector Controls */}
+                <div className="flex flex-col justify-between gap-4 rounded-lg border border-line bg-elevated p-4 lg:col-span-4">
+                  <div className="space-y-5">
+                    <div>
+                      <span className="title-5 text-ink-secondary">Gaya caption</span>
+                      <div className="mt-2 grid grid-cols-1 gap-1.5">
+                        {CAPTION_PRESETS.map((item) => {
+                          const active = item.id === captionStyle;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => setCaptionStyle(item.id)}
+                              className={`body-5 flex min-h-[40px] items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors duration-300 ${
+                                active
+                                  ? "border-accent bg-accent-soft text-ink"
+                                  : "border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink"
+                              }`}
+                            >
+                              <span>{item.label}</span>
+                              {active && <Check size={16} weight="bold" className="text-accent" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg border border-line bg-surface px-3 py-2.5">
+                      <div>
+                        <p className="body-5 text-ink">Panduan zona aman</p>
+                        <p className="caption-5 text-ink-muted">Pratinjau batas tombol TikTok & Reels</p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showSafeZone}
+                        onClick={() => setShowSafeZone((v) => !v)}
+                        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-line transition-colors duration-300 ${
+                          showSafeZone ? "bg-accent" : "bg-inset"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 rounded-full bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            showSafeZone ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenStudio()}
+                    className="button-sm flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent px-4 py-2 text-white transition-all duration-300 hover:bg-accent-hover active:scale-[0.98]"
+                  >
+                    Buka editor penuh di Studio
+                  </button>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* SECTION 02: EDITORIAL ARCHITECTURE INDEX (Asymmetric 5/7 split, zero uniform cards) */}
-        <section id="architecture" className="border-t border-line py-24 sm:py-32">
-          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-12 px-5 sm:px-8 lg:grid-cols-12">
-            <div className="lg:col-span-5" data-reveal="">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
-                {HOME_CONTENT.architecture.sectionLabel}
-              </p>
-              <h2 className="mt-3 font-display text-[clamp(1.85rem,3.2vw,2.85rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink">
-                {HOME_CONTENT.architecture.headingLead}{" "}
-                <em className="mb-serif-accent text-accent">
-                  {HOME_CONTENT.architecture.headingItalic}
-                </em>
-              </h2>
-              <p className="mt-5 max-w-[46ch] text-base leading-[1.65] text-ink-secondary">
-                {HOME_CONTENT.architecture.intro}
-              </p>
+        {/* MANDATORY B11 TAGLINE REVEAL SECTION (Word-by-word scroll activation) */}
+        <section className="px-4 py-24 sm:px-6 sm:py-32">
+          <div ref={taglineRef} className="mx-auto max-w-[680px] text-center">
+            <p className="heading-2">
+              {taglineWords.map((word, idx) => {
+                const active = idx < revealedWordCount;
+                return (
+                  <span
+                    key={`${word}-${idx}`}
+                    className="inline-block transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{ opacity: active ? 1 : 0.26, marginRight: "0.26em" }}
+                  >
+                    {word}
+                  </span>
+                );
+              })}
+            </p>
+          </div>
+        </section>
+
+        {/* CAPABILITY SHOWCASES (2-Column Zig-Zag with Real Interactive Product UI) */}
+        <section className="px-4 py-16 sm:px-6 sm:py-24">
+          <div className="mx-auto flex max-w-7xl flex-col gap-16">
+            {/* Block A: Project Identity */}
+            <div
+              data-reveal=""
+              className="grid grid-cols-1 items-center gap-8 rounded-2xl border border-line bg-surface p-6 sm:p-10 lg:grid-cols-12"
+            >
+              <div className="lg:col-span-5">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-elevated text-accent">
+                  <SlidersHorizontal size={20} weight="regular" />
+                </div>
+                <h2 className="heading-4 mt-4 text-ink">
+                  {HOME_CONTENT.capabilities.identity.title}
+                </h2>
+                <p className="body-3 mt-4 text-ink-secondary">
+                  {HOME_CONTENT.capabilities.identity.description}
+                </p>
+                <ul className="mt-6 space-y-3">
+                  {HOME_CONTENT.capabilities.identity.bullets.map((b) => (
+                    <li key={b} className="body-6 flex items-start gap-2.5 text-ink-secondary">
+                      <Check size={16} weight="bold" className="mt-0.5 shrink-0 text-accent" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-line bg-elevated p-4 lg:col-span-7">
+                <div className="flex items-center justify-between border-b border-line pb-3">
+                  <span className="title-4 text-ink">Project Identity: Sains Tubuh ID</span>
+                  <span className="caption-4 rounded bg-accent-soft px-2 py-0.5 font-mono text-accent">
+                    v1.4 terkunci
+                  </span>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-lg border border-line bg-surface p-3.5">
+                    <span className="caption-4 text-ink-muted">Karakter Host</span>
+                    <p className="title-3 mt-1 text-ink">Raka (Narator Edukasi)</p>
+                    <p className="caption-5 mt-1 text-ink-secondary">
+                      Ekspresi ramah, tempo bicara tenang 145 kata per menit.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-line bg-surface p-3.5">
+                    <span className="caption-4 text-ink-muted">Palet Warna Channel</span>
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className="h-7 w-7 rounded-md border border-line bg-[#0C0E12]" title="#0C0E12" />
+                      <span className="h-7 w-7 rounded-md border border-line bg-[#2B8AE3]" title="#2B8AE3" />
+                      <span className="h-7 w-7 rounded-md border border-line bg-[#FFFFFF]" title="#FFFFFF" />
+                      <span className="caption-4 font-mono text-ink-secondary">#2B8AE3</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="divide-y divide-line border-y border-line lg:col-span-7">
-              {HOME_CONTENT.architecture.layers.map((layer, idx) => (
+            {/* Block B: Interactive Cmd+K Co-Editor Preview */}
+            <div
+              data-reveal=""
+              className="grid grid-cols-1 items-center gap-8 rounded-2xl border border-line bg-surface p-6 sm:p-10 lg:grid-cols-12"
+            >
+              <div className="order-2 rounded-xl border border-line bg-elevated p-4 lg:order-1 lg:col-span-7">
+                <div className="flex items-center justify-between border-b border-line pb-3">
+                  <span className="title-4 text-ink">AI Co-Editor (Cmd+K)</span>
+                  <span className="caption-4 font-mono text-accent">Pratinjau diff langsung</span>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {COEDITOR_DEMOS.map((demo) => {
+                    const active = demo.id === activeCoEditorDemo.id;
+                    return (
+                      <button
+                        key={demo.id}
+                        type="button"
+                        onClick={() => setCoEditorDemoId(demo.id)}
+                        className={`caption-4 min-h-[36px] rounded-lg border px-3 py-1.5 text-left transition-colors duration-300 ${
+                          active
+                            ? "border-accent bg-accent-soft text-ink"
+                            : "border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink"
+                        }`}
+                      >
+                        {demo.command}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4 rounded-lg border border-line bg-canvas p-3.5 font-mono text-xs text-ink-secondary">
+                  {activeCoEditorDemo.patches.map((line) => (
+                    <div key={line} className="flex items-center gap-2 py-1">
+                      <span className="text-ok">+</span>
+                      <span className="text-ink">{line}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="order-1 lg:order-2 lg:col-span-5">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-elevated text-accent">
+                  <Sparkle size={20} weight="regular" />
+                </div>
+                <h2 className="heading-4 mt-4 text-ink">
+                  {HOME_CONTENT.capabilities.coeditor.title}
+                </h2>
+                <p className="body-3 mt-4 text-ink-secondary">
+                  {HOME_CONTENT.capabilities.coeditor.description}
+                </p>
+                <ul className="mt-6 space-y-3">
+                  {HOME_CONTENT.capabilities.coeditor.bullets.map((b) => (
+                    <li key={b} className="body-6 flex items-start gap-2.5 text-ink-secondary">
+                      <Check size={16} weight="bold" className="mt-0.5 shrink-0 text-accent" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* HOW IT WORKS (3 Steps — A2 clarity) */}
+        <section id="workflow" className="px-4 py-20 sm:px-6 sm:py-24">
+          <div className="mx-auto max-w-7xl">
+            <div className="max-w-[680px]" data-reveal="">
+              <h2 className="heading-3 text-ink">{HOME_CONTENT.workflow.heading}</h2>
+              <p className="body-3 mt-4 text-ink-secondary">{HOME_CONTENT.workflow.subheading}</p>
+            </div>
+
+            <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
+              {HOME_CONTENT.workflow.steps.map((step, idx) => (
                 <article
-                  key={layer.code}
+                  key={step.number}
                   data-reveal=""
                   style={{ ["--i" as string]: idx }}
-                  className="grid grid-cols-1 gap-3 py-7 sm:grid-cols-12 sm:gap-6"
+                  className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-6"
                 >
-                  <div className="flex items-baseline justify-between sm:col-span-4 sm:block">
-                    <span className="font-mono text-xs font-semibold text-accent">
-                      {layer.code}
-                    </span>
-                    <span className="mt-1 block font-mono text-[11px] text-ink-muted">
-                      {layer.spec}
-                    </span>
-                  </div>
-                  <div className="sm:col-span-8">
-                    <h3 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink">
-                      {layer.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-[1.65] text-ink-secondary">
-                      {layer.detail}
-                    </p>
+                  <div>
+                    <span className="caption-3 font-mono text-accent">{step.number}</span>
+                    <h3 className="heading-6 mt-3 text-ink">{step.title}</h3>
+                    <p className="body-6 mt-3 text-ink-secondary">{step.description}</p>
                   </div>
                 </article>
               ))}
@@ -572,48 +758,30 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </section>
 
-        {/* SECTION 03: HONEST 2-TRACK IDR PRICING (Interactive selector, zero 3-column template) */}
-        <section id="pricing" className="border-t border-line py-24 sm:py-32">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="max-w-2xl" data-reveal="">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
-                {HOME_CONTENT.pricing.sectionLabel}
-              </p>
-              <h2 className="mt-3 font-display text-[clamp(1.85rem,3.2vw,2.85rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink">
-                {HOME_CONTENT.pricing.headingLead}{" "}
-                <em className="mb-serif-accent text-accent">
-                  {HOME_CONTENT.pricing.headingItalic}
-                </em>
-              </h2>
-              <p className="mt-4 text-base leading-[1.65] text-ink-secondary">
-                {HOME_CONTENT.pricing.intro}
-              </p>
+        {/* PRICING (2-Track Aligned IDR Pricing) */}
+        <section id="pricing" className="px-4 py-20 sm:px-6 sm:py-24">
+          <div className="mx-auto max-w-7xl">
+            <div className="max-w-[680px]" data-reveal="">
+              <h2 className="heading-3 text-ink">{HOME_CONTENT.pricing.heading}</h2>
+              <p className="body-3 mt-4 text-ink-secondary">{HOME_CONTENT.pricing.subheading}</p>
             </div>
 
-            <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-2">
-              {/* Track A: PAYG QRIS Credits */}
+            <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {/* Track 1: PAYG QRIS */}
               <div
                 data-reveal=""
-                style={{ ["--i" as string]: 0 }}
-                className="flex flex-col justify-between rounded-xl border border-line bg-surface p-6 sm:p-8"
+                className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-6 sm:p-8"
               >
                 <div>
-                  <div className="flex items-baseline justify-between gap-4 border-b border-line pb-5">
-                    <div>
-                      <h3 className="font-display text-2xl font-semibold tracking-[-0.02em] text-ink">
-                        {HOME_CONTENT.pricing.payg.title}
-                      </h3>
-                      <p className="mt-1.5 text-sm text-ink-secondary">
-                        {HOME_CONTENT.pricing.payg.subtitle}
-                      </p>
-                    </div>
-                  </div>
+                  <h3 className="heading-5 text-ink">{HOME_CONTENT.pricing.payg.title}</h3>
+                  <p className="body-6 mt-2 min-h-[40px] text-ink-secondary">
+                    {HOME_CONTENT.pricing.payg.subtitle}
+                  </p>
 
-                  {/* Interactive Pack Selector */}
                   <div
                     role="radiogroup"
-                    aria-label="QRIS credit pack size"
-                    className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                    aria-label="Pilihan paket kredit QRIS"
+                    className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
                   >
                     {HOME_CONTENT.pricing.payg.packs.map((pack) => {
                       const active = pack.id === selectedPack.id;
@@ -624,84 +792,63 @@ export const HomePage: React.FC<HomePageProps> = ({
                           role="radio"
                           aria-checked={active}
                           onClick={() => setSelectedPackId(pack.id)}
-                          className={`flex min-h-[52px] flex-col items-start justify-center rounded-md border px-3 py-2 text-left transition-colors duration-150 ${
+                          className={`flex min-h-[56px] flex-col items-start justify-center rounded-lg border px-3 py-2 text-left transition-colors duration-300 ${
                             active
                               ? "border-accent bg-accent-soft text-ink"
-                              : "border-line bg-inset text-ink-secondary hover:border-line-strong hover:text-ink"
+                              : "border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink"
                           }`}
                         >
-                          <span className="mb-tabular font-mono text-sm font-semibold text-ink">
-                            {pack.priceIdr}
-                          </span>
-                          <span className="font-mono text-[11px] text-ink-muted">
-                            {pack.credits}
-                          </span>
+                          <span className="body-4 mb-tabular font-mono text-ink">{pack.priceIdr}</span>
+                          <span className="caption-5 text-ink-muted">{pack.credits}</span>
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="mt-5 rounded-lg border border-line bg-inset p-4">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-sm font-semibold text-ink">
-                        {selectedPack.label}
-                      </span>
-                      <span className="mb-tabular font-mono text-lg font-semibold text-accent">
+                  <div className="mt-4 rounded-xl border border-line bg-elevated p-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="title-4 text-ink">Paket {selectedPack.name}</span>
+                      <span className="heading-6 mb-tabular font-mono text-accent">
                         {selectedPack.priceIdr}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                      {selectedPack.estimateNote}
-                    </p>
+                    <p className="caption-2 mt-1 text-ink-secondary">{selectedPack.estimate}</p>
                   </div>
 
-                  <ul className="mt-6 space-y-2.5 text-sm text-ink-secondary">
+                  <ul className="mt-6 space-y-3">
                     {HOME_CONTENT.pricing.payg.rules.map((rule) => (
-                      <li key={rule} className="flex items-start gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                        />
+                      <li key={rule} className="body-6 flex items-start gap-2.5 text-ink-secondary">
+                        <Check size={16} weight="bold" className="mt-0.5 shrink-0 text-accent" />
                         <span>{rule}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="mt-8 pt-4">
-                  <button
-                    type="button"
-                    onClick={onOpenStudio}
-                    className="flex min-h-[46px] w-full items-center justify-center rounded-md border border-line-strong bg-elevated px-5 text-sm font-semibold text-ink transition-colors duration-150 hover:border-accent"
-                  >
-                    Preview Cost Estimator in Studio
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudio()}
+                  className="button-sm mt-8 flex min-h-[44px] w-full items-center justify-center rounded-lg border border-line-strong bg-elevated px-4 py-2 text-ink transition-colors duration-300 hover:border-accent active:scale-[0.98]"
+                >
+                  {HOME_CONTENT.pricing.payg.cta}
+                </button>
               </div>
 
-              {/* Track B: Studio Pass (Subscription + BYOK) */}
+              {/* Track 2: Studio Pass */}
               <div
                 data-reveal=""
-                style={{ ["--i" as string]: 1 }}
-                className="flex flex-col justify-between rounded-xl border border-line-strong bg-surface p-6 sm:p-8"
+                className="flex flex-col justify-between rounded-2xl border border-line-strong bg-surface p-6 sm:p-8"
               >
                 <div>
-                  <div className="flex items-baseline justify-between gap-4 border-b border-line pb-5">
-                    <div>
-                      <h3 className="font-display text-2xl font-semibold tracking-[-0.02em] text-ink">
-                        {HOME_CONTENT.pricing.pass.title}
-                      </h3>
-                      <p className="mt-1.5 text-sm text-ink-secondary">
-                        {HOME_CONTENT.pricing.pass.subtitle}
-                      </p>
-                    </div>
-                  </div>
+                  <h3 className="heading-5 text-ink">{HOME_CONTENT.pricing.pass.title}</h3>
+                  <p className="body-6 mt-2 min-h-[40px] text-ink-secondary">
+                    {HOME_CONTENT.pricing.pass.subtitle}
+                  </p>
 
-                  {/* Interactive Tier Selector */}
                   <div
                     role="radiogroup"
-                    aria-label="Studio Pass tier"
-                    className="mt-6 grid grid-cols-3 gap-2.5"
+                    aria-label="Pilihan paket Studio Pass"
+                    className="mt-6 grid grid-cols-3 gap-2"
                   >
                     {HOME_CONTENT.pricing.pass.tiers.map((tier) => {
                       const active = tier.id === selectedTier.id;
@@ -712,14 +859,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                           role="radio"
                           aria-checked={active}
                           onClick={() => setSelectedTierId(tier.id)}
-                          className={`flex min-h-[52px] flex-col items-start justify-center rounded-md border px-3 py-2 text-left transition-colors duration-150 ${
+                          className={`flex min-h-[56px] flex-col items-start justify-center rounded-lg border px-3 py-2 text-left transition-colors duration-300 ${
                             active
                               ? "border-accent bg-accent-soft text-ink"
-                              : "border-line bg-inset text-ink-secondary hover:border-line-strong hover:text-ink"
+                              : "border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink"
                           }`}
                         >
-                          <span className="text-xs font-semibold text-ink">{tier.name}</span>
-                          <span className="mb-tabular font-mono text-xs text-ink-muted">
+                          <span className="body-4 text-ink">{tier.name}</span>
+                          <span className="caption-5 mb-tabular font-mono text-ink-muted">
                             {tier.priceIdr}
                           </span>
                         </button>
@@ -727,124 +874,171 @@ export const HomePage: React.FC<HomePageProps> = ({
                     })}
                   </div>
 
-                  <div className="mt-5 rounded-lg border border-line bg-inset p-4">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-sm font-semibold text-ink">
-                        Studio Pass: {selectedTier.name}
-                      </span>
-                      <span className="mb-tabular font-mono text-lg font-semibold text-accent">
+                  <div className="mt-4 rounded-xl border border-line bg-elevated p-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="title-4 text-ink">Studio Pass {selectedTier.name}</span>
+                      <span className="heading-6 mb-tabular font-mono text-accent">
                         {selectedTier.priceIdr}
-                        <span className="ml-1 text-xs font-normal text-ink-muted">
-                          {selectedTier.period}
-                        </span>
+                        <span className="caption-5 ml-1 font-sans text-ink-muted">/ bln</span>
                       </span>
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 font-mono text-xs text-ink-secondary">
-                      <span>{selectedTier.channels}</span>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-xs text-ink-secondary">
+                      <span>{selectedTier.projects}</span>
                       <span>{selectedTier.storage}</span>
-                      <span>{selectedTier.renderMinutes}</span>
-                      <span>{selectedTier.byok}</span>
+                      <span>{selectedTier.renderCap}</span>
+                      <span>{selectedTier.byokNote}</span>
                     </div>
                   </div>
 
-                  <ul className="mt-6 space-y-2.5 text-sm text-ink-secondary">
+                  <ul className="mt-6 space-y-3">
                     {HOME_CONTENT.pricing.pass.rules.map((rule) => (
-                      <li key={rule} className="flex items-start gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                        />
+                      <li key={rule} className="body-6 flex items-start gap-2.5 text-ink-secondary">
+                        <Check size={16} weight="bold" className="mt-0.5 shrink-0 text-accent" />
                         <span>{rule}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="mt-8 pt-4">
-                  <button
-                    type="button"
-                    onClick={onOpenStudio}
-                    className="flex min-h-[46px] w-full items-center justify-center rounded-md bg-accent-deep px-5 text-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
-                  >
-                    Open Motivebox Studio
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudio()}
+                  className="button-sm mt-8 flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent px-4 py-2 text-white transition-all duration-300 hover:bg-accent-hover active:scale-[0.98]"
+                >
+                  {HOME_CONTENT.pricing.pass.cta}
+                </button>
               </div>
             </div>
           </div>
         </section>
 
-        {/* CLOSING BAND + EDGE-TO-EDGE FITTEXT WORDMARK */}
-        <section className="border-t border-line pt-24 pb-12 sm:pt-32">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="max-w-2xl" data-reveal="">
-              <h2 className="font-display text-[clamp(2rem,4vw,3.4rem)] font-semibold leading-[1.06] tracking-[-0.03em] text-ink">
-                {HOME_CONTENT.closing.headingLead}{" "}
-                <em className="mb-serif-accent text-accent">
-                  {HOME_CONTENT.closing.headingItalic}
-                </em>
-              </h2>
-              <p className="mt-4 text-base leading-[1.65] text-ink-secondary">
-                {HOME_CONTENT.closing.subcopy}
-              </p>
-              <div className="mt-8">
-                <button
-                  type="button"
-                  onClick={onOpenStudio}
-                  className="inline-flex min-h-[48px] items-center justify-center rounded-md bg-accent-deep px-7 text-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
-                >
-                  {HOME_CONTENT.closing.cta}
-                </button>
-              </div>
-            </div>
+        {/* FAQ ACCORDION (Real Indonesian Creator Questions) */}
+        <section id="faq" className="px-4 py-20 sm:px-6 sm:py-24">
+          <div className="mx-auto max-w-3xl">
+            <h2 className="heading-3 text-center text-ink">{HOME_CONTENT.faq.heading}</h2>
 
-            <div className="mt-20 overflow-hidden border-t border-line pt-8">
-              <span
-                ref={wordmarkRef}
-                aria-hidden="true"
-                className="inline-block whitespace-nowrap font-display font-bold uppercase leading-[0.82] tracking-[-0.045em] text-ink opacity-90 select-none"
-              >
-                MOTIVEBOX
-              </span>
+            <div className="mt-10 flex flex-col gap-3">
+              {HOME_CONTENT.faq.items.map((item) => {
+                const isOpen = openFaqId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-line bg-surface"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaqId(isOpen ? "" : item.id)}
+                      className="title-3 flex min-h-[56px] w-full items-center justify-between gap-4 px-5 py-4 text-left text-ink"
+                    >
+                      <span>{item.question}</span>
+                      <CaretDown
+                        size={18}
+                        weight="regular"
+                        className={`shrink-0 text-ink-secondary transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          isOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="body-6 border-t border-line px-5 py-4 text-ink-secondary">
+                        {item.answer}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
+          </div>
+        </section>
+
+        {/* FINAL CTA */}
+        <section className="px-4 py-20 sm:px-6 sm:py-24">
+          <div className="mx-auto flex max-w-7xl flex-col items-center rounded-2xl border border-line bg-surface px-6 py-16 text-center sm:px-12">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-elevated text-accent">
+              <VideoCamera size={24} weight="regular" />
+            </div>
+            <h2 className="heading-3 mt-6 max-w-[680px] text-ink">
+              {HOME_CONTENT.finalCta.heading}
+            </h2>
+            <p className="body-3 mt-4 max-w-[560px] text-ink-secondary">
+              {HOME_CONTENT.finalCta.subheading}
+            </p>
+            <button
+              type="button"
+              onClick={() => onOpenStudio()}
+              className="button-md mt-8 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-accent px-6 py-3 text-white transition-all duration-300 hover:bg-accent-hover active:scale-[0.98]"
+            >
+              {HOME_CONTENT.finalCta.cta}
+            </button>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-line py-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-5 text-xs text-ink-muted sm:flex-row sm:items-center sm:px-8">
-          <p>{HOME_CONTENT.closing.footerNote}</p>
-          <div className="flex items-center gap-6">
-            <a
-              href="#stage"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToTarget("#stage");
-              }}
-              className="hover:text-ink"
-            >
-              Live Stage
-            </a>
-            <a
-              href="#pricing"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToTarget("#pricing");
-              }}
-              className="hover:text-ink"
-            >
-              Pricing
-            </a>
+      {/* FOOTER (Complete B10 links with working Legal Dialogs — zero dead # links) */}
+      <footer className="border-t border-line px-4 py-10 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5">
+            <BrandMark size={18} />
+            <span className="caption-2 text-ink-muted">{HOME_CONTENT.footer.copyright}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-6">
             <button
               type="button"
-              onClick={onOpenStudio}
-              className="font-medium text-accent hover:underline"
+              onClick={() => setLegalDialog("privacy")}
+              className="caption-2 text-ink-secondary hover:text-ink"
             >
-              Studio
+              Kebijakan Privasi
+            </button>
+            <button
+              type="button"
+              onClick={() => setLegalDialog("terms")}
+              className="caption-2 text-ink-secondary hover:text-ink"
+            >
+              Ketentuan Layanan
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenStudio()}
+              className="caption-3 text-accent hover:underline"
+            >
+              Motivebox Studio
             </button>
           </div>
         </div>
       </footer>
+
+      {/* Working Privacy / Terms Modal */}
+      <Dialog.Root open={legalDialog !== null} onOpenChange={(o) => !o && setLegalDialog(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
+          <Dialog.Content
+            className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line-strong bg-surface p-6 text-ink"
+            style={{ boxShadow: "var(--mb-modal-shadow)" }}
+          >
+            <div className="flex items-center justify-between">
+              <Dialog.Title className="heading-6 text-ink">
+                {legalDialog === "privacy" ? "Kebijakan Privasi" : "Ketentuan Layanan"}
+              </Dialog.Title>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label="Tutup dialog"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-secondary hover:bg-elevated hover:text-ink"
+                >
+                  <X size={18} />
+                </button>
+              </Dialog.Close>
+            </div>
+            <Dialog.Description className="body-6 mt-4 text-ink-secondary">
+              {legalDialog === "privacy"
+                ? HOME_CONTENT.footer.privacyBody
+                : HOME_CONTENT.footer.termsBody}
+            </Dialog.Description>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 };
