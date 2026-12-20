@@ -4,7 +4,8 @@
 **Tagline:** Make ideas move.  
 **Design direction:** Editorial Creative Technology × Premium Creative Workstation.  
 **Brand:** Motive Cerulean + Signal Cyan.  
-**Themes:** Light, Dark, and System.
+**Themes:** Light, Dark, and System.  
+**Default theme preference:** System. Respect an explicit saved Light or Dark choice.
 
 This is the single source of truth for visual decisions. Do not introduce a second palette, type system, radius scale, or component language in agent instructions or feature CSS.
 
