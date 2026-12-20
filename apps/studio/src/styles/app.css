@@ -366,7 +366,7 @@
 }
 .mb-home-display {
   max-width: 8ch;
-  font-family: var(--mb-font-editorial, "Instrument Serif", Georgia, serif) !important;
+  font-family: var(--mb-font-editorial, "Archivo", Arial, sans-serif) !important;
   font-size: clamp(4rem, 7.7vw, 7.7rem) !important;
   font-weight: 400 !important;
   letter-spacing: -.065em !important;
