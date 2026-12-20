@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Receipt, RefreshCw, TriangleAlert } from "lucide-react";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 import { formatIdr, studioApi, type CostSummaryResponse } from "../lib/api.js";
 
 export interface CostsWorkspaceProps {
@@ -23,8 +23,7 @@ export const CostsWorkspace: React.FC<CostsWorkspaceProps> = ({ serverOnline }) 
     setLoading(true);
     setError(null);
     try {
-      const res = await studioApi.getCosts();
-      setData(res);
+      setData(await studioApi.getCosts());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load cost ledger");
     } finally {
@@ -38,116 +37,137 @@ export const CostsWorkspace: React.FC<CostsWorkspaceProps> = ({ serverOnline }) 
 
   const totalUsd = data ? Number.parseFloat(data.total_usd_cost) || 0 : 0;
   const totalIdr = totalUsd * USD_TO_IDR;
+  const totalEvents = data?.breakdown.reduce((sum, row) => sum + row.event_count, 0) ?? 0;
 
   return (
-    <main className="mb-workspace" aria-label="Production Cost Ledger">
-      <div className="mb-workspace-header">
-        <div>
-          <h1 className="mb-workspace-title">AI & Render Cost Ledger</h1>
+    <main className="mb-workspace mb-costs-workspace" aria-label="Production cost ledger">
+      <header className="mb-workspace-header mb-editorial-workspace-header">
+        <div className="mb-workspace-intro">
+          <span className="mb-workspace-eyebrow">04 / PRODUCTION ACCOUNTING</span>
+          <h1 className="mb-workspace-title">Know what each cut costs.</h1>
           <p className="mb-workspace-desc">
-            Authoritative spend recorded in PostgreSQL <code>usage_cost_events</code>. Phase 0
-            target: average direct COGS ≤ {formatIdr(PHASE0_COGS_CEILING_IDR)} per 60s video.
+            Provider charges recorded in <code>usage_cost_events</code>, grouped by production capability.
           </p>
         </div>
-
         <button
           type="button"
           className="mb-btn"
           disabled={loading || !serverOnline}
           onClick={() => void loadCosts()}
+          title={!serverOnline ? "Connect the local server to refresh recorded costs" : "Refresh recorded costs"}
         >
-          <RefreshCw size={14} strokeWidth={1.75} />
-          <span>{loading ? "Refreshing..." : "Refresh Ledger"}</span>
+          <RefreshCw size={14} aria-hidden="true" />
+          <span>{loading ? "Refreshing..." : "Refresh ledger"}</span>
         </button>
-      </div>
+      </header>
 
       {!serverOnline ? (
-        <section className="mb-panel">
-          <div className="mb-empty">
-            <Receipt size={28} strokeWidth={1.5} />
-            <strong>Local server offline (Preview Mode)</strong>
-            <p style={{ margin: 0, maxWidth: 480, fontSize: 13 }}>
-              Start <code>docker compose up postgres</code> and{" "}
-              <code>cargo run --manifest-path backend/Cargo.toml --bin motivebox-server</code> to
-              record and audit live provider costs per capability.
-            </p>
-          </div>
+        <section className="mb-ledger-state" aria-live="polite">
+          <span className="mb-ledger-state-index">NO LIVE CONNECTION</span>
+          <h2>Cost records are not available in preview mode.</h2>
+          <p>
+            Start PostgreSQL and the Motivebox server to record and inspect provider charges.
+            This view will populate from the production cost ledger.
+          </p>
+          <code>docker compose up postgres</code>
+          <code>cargo run --manifest-path backend/Cargo.toml --bin motivebox-server</code>
         </section>
       ) : error ? (
-        <section className="mb-panel">
-          <div className="mb-empty">
-            <TriangleAlert size={28} strokeWidth={1.5} style={{ color: "var(--mb-semantic-danger)" }} />
-            <strong>Could not load cost ledger</strong>
-            <p style={{ margin: 0, fontSize: 13 }}>{error}</p>
-            <button type="button" className="mb-btn" onClick={() => void loadCosts()}>
-              Retry
-            </button>
-          </div>
+        <section className="mb-ledger-state mb-ledger-state-error" role="alert">
+          <TriangleAlert size={18} aria-hidden="true" />
+          <span className="mb-ledger-state-index">LEDGER UNAVAILABLE</span>
+          <h2>Could not load cost records.</h2>
+          <p>{error}</p>
+          <button type="button" className="mb-btn" onClick={() => void loadCosts()}>
+            Retry request
+          </button>
         </section>
       ) : loading && !data ? (
-        <section className="mb-panel">
-          <div className="mb-empty">
-            <span>Loading usage_cost_events...</span>
-          </div>
+        <section className="mb-ledger-state" role="status" aria-live="polite">
+          <span className="mb-ledger-state-index">LOADING LEDGER</span>
+          <h2>Retrieving provider charges…</h2>
+          <p>Waiting for the cost summary from the local server.</p>
         </section>
       ) : data && data.breakdown.length === 0 ? (
-        <section className="mb-panel">
-          <div className="mb-empty">
-            <Receipt size={28} strokeWidth={1.5} />
-            <strong>No provider spend recorded yet</strong>
-            <p style={{ margin: 0, maxWidth: 460, fontSize: 13 }}>
-              Run Research, Script, Voice, or Scene Visual generation from Story & Voice or Timeline
-              Studio to log real per-provider USD and IDR costs here.
-            </p>
-          </div>
+        <section className="mb-ledger-state">
+          <span className="mb-ledger-state-index">NO RECORDS YET</span>
+          <h2>The ledger is ready for its first production event.</h2>
+          <p>
+            Run a supported research, script, voice, or scene visual job to record its provider usage here.
+          </p>
         </section>
       ) : data ? (
         <>
-          <div className="mb-inline-banner">
-            <div>
-              <span style={{ color: "var(--mb-ink-secondary)", marginRight: 12 }}>
-                Total Recorded Direct Cost
-              </span>
-              <strong className="mb-mono" style={{ fontSize: 16, color: "var(--mb-accent-cyan)" }}>
-                ${totalUsd.toFixed(4)} USD · {formatIdr(totalIdr)}
-              </strong>
+          <section className="mb-costs-summary" aria-label="Recorded cost summary">
+            <div className="mb-costs-summary-primary">
+              <span className="mb-ledger-state-index">TOTAL RECORDED COST</span>
+              <strong className="mb-costs-total mb-mono">${totalUsd.toFixed(4)} <small>USD</small></strong>
+              <span className="mb-costs-converted">{formatIdr(totalIdr)} estimated</span>
             </div>
-            <span className="mb-badge mb-mono">FX Ref: Rp 18.500 / USD</span>
-          </div>
-
-          <section className="mb-panel" style={{ padding: 0, overflowX: "auto" }}>
-            <table className="mb-table">
-              <thead>
-                <tr>
-                  <th>Capability</th>
-                  <th>Provider</th>
-                  <th>Model</th>
-                  <th>Billing Mode</th>
-                  <th>Calls</th>
-                  <th>USD Cost</th>
-                  <th>Est. IDR</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.breakdown.map((row, idx) => {
-                  const usd = Number.parseFloat(row.total_usd_cost) || 0;
-                  return (
-                    <tr key={`${row.provider}-${row.model}-${idx}`}>
-                      <td className="mb-mono">{row.capability}</td>
-                      <td>{row.provider}</td>
-                      <td className="mb-mono">{row.model}</td>
-                      <td>
-                        <span className="mb-badge mb-mono">{row.billing_mode}</span>
-                      </td>
-                      <td className="mb-mono">{row.event_count}</td>
-                      <td className="mb-mono">${usd.toFixed(5)}</td>
-                      <td className="mb-mono">{formatIdr(usd * USD_TO_IDR)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="mb-costs-summary-item">
+              <span>Usage events</span>
+              <strong className="mb-mono">{totalEvents.toLocaleString("en-US")}</strong>
+            </div>
+            <div className="mb-costs-summary-item">
+              <span>Capabilities</span>
+              <strong className="mb-mono">{data.breakdown.length}</strong>
+            </div>
+            <div className="mb-costs-summary-item">
+              <span>FX reference</span>
+              <strong className="mb-mono">Rp 18,500 / USD</strong>
+            </div>
           </section>
+
+          <section className="mb-ledger-section" aria-labelledby="ledger-breakdown-title">
+            <div className="mb-ledger-section-heading">
+              <div>
+                <span className="mb-workspace-eyebrow">COST BREAKDOWN</span>
+                <h2 id="ledger-breakdown-title">By production capability</h2>
+              </div>
+              <span className="mb-ledger-record-count">{data.breakdown.length} rows</span>
+            </div>
+
+            <div className="mb-ledger-table-wrap">
+              <table className="mb-table mb-ledger-table">
+                <caption className="sr-only">Recorded AI and render costs by provider and model</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    <th scope="col">Provider</th>
+                    <th scope="col">Model</th>
+                    <th scope="col">Billing mode</th>
+                    <th scope="col">Calls</th>
+                    <th scope="col">USD cost</th>
+                    <th scope="col">Est. IDR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.breakdown.map((row, index) => {
+                    const usd = Number.parseFloat(row.total_usd_cost) || 0;
+                    return (
+                      <tr key={`${row.provider}-${row.model}-${index}`}>
+                        <td>{row.capability}</td>
+                        <td>{row.provider}</td>
+                        <td className="mb-mono">{row.model}</td>
+                        <td><span className="mb-ledger-mode">{row.billing_mode}</span></td>
+                        <td className="mb-mono">{row.event_count.toLocaleString("en-US")}</td>
+                        <td className="mb-mono">${usd.toFixed(5)}</td>
+                        <td className="mb-mono">{formatIdr(usd * USD_TO_IDR)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="mb-ledger-footnote">
+              IDR values are estimates using the fixed reference rate of Rp {USD_TO_IDR.toLocaleString("en-US")} per USD.
+              The USD totals remain the recorded source values.
+            </p>
+          </section>
+
+          <p className="mb-ledger-target-note">
+            Phase 0 reference: average direct COGS target of {formatIdr(PHASE0_COGS_CEILING_IDR)} per 60 second video.
+          </p>
         </>
       ) : null}
     </main>
