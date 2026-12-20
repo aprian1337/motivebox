@@ -5,15 +5,19 @@ import {
   ArrowRight,
   CaretDown,
   Check,
+  Coins,
   Desktop,
   Lightbulb,
+  Lightning,
   List,
   MonitorPlay,
   Moon,
   PaperPlaneTilt,
   Pause,
   Play,
+  ShieldCheck,
   SlidersHorizontal,
+  Sparkle,
   Sun,
   X,
 } from "@phosphor-icons/react";
@@ -72,8 +76,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activeCapabilityId, setActiveCapabilityId] = useState<
     "identity" | "captions" | "coeditor" | "mastering"
   >("identity");
-  const [selectedPackId, setSelectedPackId] = useState(HOME_CONTENT.pricing.payg.packs[1].id);
-  const [selectedTierId, setSelectedTierId] = useState(HOME_CONTENT.pricing.pass.tiers[1].id);
+  const [pricingMode, setPricingMode] = useState<"monthly" | "yearly" | "payg">("yearly");
   const [openFaqId, setOpenFaqId] = useState<string>(HOME_CONTENT.faq.items[0].id);
   const [legalDialog, setLegalDialog] = useState<"privacy" | "terms" | null>(null);
 
@@ -111,13 +114,6 @@ export const HomePage: React.FC<HomePageProps> = ({
       : themePreference === "dark"
         ? "Theme: Dark"
         : "Theme: Light";
-
-  const selectedPack =
-    HOME_CONTENT.pricing.payg.packs.find((p) => p.id === selectedPackId) ??
-    HOME_CONTENT.pricing.payg.packs[0];
-  const selectedTier =
-    HOME_CONTENT.pricing.pass.tiers.find((t) => t.id === selectedTierId) ??
-    HOME_CONTENT.pricing.pass.tiers[0];
 
   return (
     <div ref={pageRef} className="min-h-screen bg-canvas text-ink">
@@ -620,157 +616,364 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </section>
 
-        {/* PRICING SECTION (Preserves PAYG QRIS Credits + Studio Pass Commercial Model) */}
-        <section id="pricing" className="scroll-mt-24 border-t border-line py-20 sm:py-28">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="max-w-2xl" data-reveal="">
-              <h2 className="text-[clamp(1.75rem,3vw,2.5rem)] font-bold tracking-[-0.025em] text-ink">
+        {/* PRICING SECTION — 3-Column Elevated SaaS Table (Cyan & Ocean Blue) + PAYG QRIS Toggle */}
+        <section id="pricing" className="scroll-mt-24 border-t border-line py-24 sm:py-32">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            {/* Centered Header + Toggle Pill */}
+            <div className="mx-auto max-w-2xl text-center" data-reveal="">
+              <span className="inline-block rounded-full border border-line bg-surface px-3.5 py-1 text-[11px] font-semibold tracking-[0.12em] text-accent uppercase">
+                Pricing Plans
+              </span>
+              <h2 className="mt-4 text-[clamp(2rem,3.6vw,2.85rem)] font-bold tracking-[-0.03em] text-ink">
                 {HOME_CONTENT.pricing.heading}
               </h2>
               <p className="mt-3 text-base leading-relaxed text-ink-secondary">
                 {HOME_CONTENT.pricing.subcopy}
               </p>
+
+              {/* Interactive Billing / Mode Toggle Pill */}
+              <div
+                role="radiogroup"
+                aria-label="Billing cycle and pricing model"
+                className="mt-8 inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-line bg-surface p-1.5"
+                style={{ boxShadow: "var(--mb-shadow-sm)" }}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={pricingMode === "monthly"}
+                  onClick={() => setPricingMode("monthly")}
+                  className={`min-h-[38px] rounded-full px-5 text-sm font-medium transition-all duration-200 ${
+                    pricingMode === "monthly"
+                      ? "mb-cta-primary"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={pricingMode === "yearly"}
+                  onClick={() => setPricingMode("yearly")}
+                  className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-5 text-sm font-medium transition-all duration-200 ${
+                    pricingMode === "yearly"
+                      ? "mb-cta-primary"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  <span>Yearly</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      pricingMode === "yearly"
+                        ? "bg-white/25 text-current"
+                        : "bg-accent-soft text-accent"
+                    }`}
+                  >
+                    -20%
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={pricingMode === "payg"}
+                  onClick={() => setPricingMode("payg")}
+                  className={`min-h-[38px] rounded-full px-5 text-sm font-medium transition-all duration-200 ${
+                    pricingMode === "payg"
+                      ? "mb-cta-primary"
+                      : "text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  PAYG QRIS
+                </button>
+              </div>
             </div>
 
-            <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-2">
-              {/* Track 1: PAYG QRIS Credits */}
-              <div className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-6 sm:p-8">
-                <div>
-                  <h3 className="text-2xl font-bold text-ink">{HOME_CONTENT.pricing.payg.title}</h3>
-                  <p className="mt-2 min-h-[40px] text-sm text-ink-secondary">
-                    {HOME_CONTENT.pricing.payg.subtitle}
-                  </p>
+            {/* STUDIO PASS: 3-COLUMN ELEVATED PRICING CARDS */}
+            {pricingMode !== "payg" ? (
+              <div className="mt-14 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3 lg:items-center lg:gap-7">
+                {HOME_CONTENT.pricing.passPlans.map((plan, idx) => {
+                  const isFeatured = Boolean(plan.featured);
+                  const displayPrice =
+                    pricingMode === "yearly" ? plan.yearlyPrice : plan.monthlyPrice;
+                  const PlanIcon = idx === 0 ? Lightning : idx === 1 ? Sparkle : ShieldCheck;
 
-                  <div
-                    role="radiogroup"
-                    aria-label="QRIS credit pack size"
-                    className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
-                  >
-                    {HOME_CONTENT.pricing.payg.packs.map((pack) => {
-                      const active = pack.id === selectedPack.id;
-                      return (
-                        <button
-                          key={pack.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setSelectedPackId(pack.id)}
-                          className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors duration-200 ${
-                            active
-                              ? "border-accent bg-accent-soft text-ink"
-                              : "border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink"
+                  return (
+                    <div
+                      key={plan.id}
+                      className={`relative flex flex-col justify-between rounded-3xl p-7 transition-transform duration-300 sm:p-8 ${
+                        isFeatured
+                          ? "text-white lg:py-11"
+                          : "border border-line bg-surface text-ink"
+                      }`}
+                      style={
+                        isFeatured
+                          ? {
+                              backgroundImage:
+                                "linear-gradient(155deg, #06B6D4 0%, #0284C7 52%, #0C4A6E 100%)",
+                              boxShadow: "0 28px 64px -16px rgba(2, 132, 199, 0.45)",
+                            }
+                          : { boxShadow: "var(--mb-shadow-sm)" }
+                      }
+                    >
+                      <div>
+                        {/* Top Icon + Featured Pill */}
+                        <div className="flex items-center justify-between gap-3">
+                          <div
+                            className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+                              isFeatured
+                                ? "bg-white/18 text-white"
+                                : "bg-accent-soft text-accent"
+                            }`}
+                          >
+                            <PlanIcon size={20} weight="fill" />
+                          </div>
+
+                          {isFeatured && (
+                            <span className="rounded-full bg-[#FACC15] px-3 py-1 text-[11px] font-bold tracking-wider text-[#0B192C] uppercase">
+                              Most Popular
+                            </span>
+                          )}
+                        </div>
+
+                        <h3
+                          className={`mt-6 text-xl font-bold ${
+                            isFeatured ? "text-white" : "text-ink"
                           }`}
                         >
-                          <span className="mb-tabular font-mono text-xs font-semibold text-ink">
+                          {plan.name}
+                        </h3>
+                        <p
+                          className={`mt-1.5 text-sm ${
+                            isFeatured ? "text-white/80" : "text-ink-secondary"
+                          }`}
+                        >
+                          {plan.tagline}
+                        </p>
+
+                        {/* Large Bold Price */}
+                        <div className="mt-6 flex items-baseline gap-2">
+                          <span
+                            className={`mb-tabular font-display text-4xl font-bold tracking-[-0.03em] sm:text-[2.75rem] ${
+                              isFeatured ? "text-white" : "text-ink"
+                            }`}
+                          >
+                            {displayPrice}
+                          </span>
+                          <span
+                            className={`text-sm ${
+                              isFeatured ? "text-white/80" : "text-ink-muted"
+                            }`}
+                          >
+                            / month{pricingMode === "yearly" ? " (billed yearly)" : ""}
+                          </span>
+                        </div>
+
+                        <div
+                          className={`my-6 h-px w-full ${
+                            isFeatured ? "bg-white/20" : "bg-line"
+                          }`}
+                        />
+
+                        <p
+                          className={`text-xs font-semibold tracking-wide uppercase ${
+                            isFeatured ? "text-white/90" : "text-ink"
+                          }`}
+                        >
+                          What is included
+                        </p>
+
+                        <ul className="mt-4 space-y-3">
+                          {plan.features.map((feat) => (
+                            <li
+                              key={feat.label}
+                              className={`flex items-center gap-3 text-sm ${
+                                feat.included
+                                  ? isFeatured
+                                    ? "text-white/95"
+                                    : "text-ink-secondary"
+                                  : isFeatured
+                                    ? "text-white/45"
+                                    : "text-ink-muted/60"
+                              }`}
+                            >
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                                  feat.included
+                                    ? isFeatured
+                                      ? "bg-white/22 text-white"
+                                      : "bg-accent-soft text-accent"
+                                    : isFeatured
+                                      ? "bg-white/10 text-white/45"
+                                      : "bg-elevated text-ink-muted/60"
+                                }`}
+                              >
+                                {feat.included ? (
+                                  <Check size={12} weight="bold" />
+                                ) : (
+                                  <X size={11} weight="bold" />
+                                )}
+                              </span>
+                              <span>{feat.label}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {/* Bottom Full-Width Pill CTA matching reference contrast hierarchy */}
+                      <button
+                        type="button"
+                        onClick={onOpenStudio}
+                        className={`mt-8 flex min-h-[48px] w-full items-center justify-center rounded-full px-5 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
+                          isFeatured
+                            ? "bg-white text-[#075985] hover:bg-white/92"
+                            : idx === 2
+                              ? "bg-ink text-canvas hover:opacity-90"
+                              : "bg-accent-soft text-accent hover:bg-accent hover:text-white"
+                        }`}
+                      >
+                        {plan.ctaLabel}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              /* PAYG QRIS CREDITS: 4-CARD PACK GRID */
+              <div className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                {HOME_CONTENT.pricing.creditPacks.map((pack) => {
+                  const isFeatured = Boolean(pack.featured);
+                  return (
+                    <div
+                      key={pack.id}
+                      className={`flex flex-col justify-between rounded-3xl p-6 transition-transform duration-300 ${
+                        isFeatured
+                          ? "text-white"
+                          : "border border-line bg-surface text-ink"
+                      }`}
+                      style={
+                        isFeatured
+                          ? {
+                              backgroundImage:
+                                "linear-gradient(155deg, #06B6D4 0%, #0284C7 52%, #0C4A6E 100%)",
+                              boxShadow: "0 24px 56px -16px rgba(2, 132, 199, 0.42)",
+                            }
+                          : { boxShadow: "var(--mb-shadow-sm)" }
+                      }
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div
+                            className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                              isFeatured
+                                ? "bg-white/18 text-white"
+                                : "bg-accent-soft text-accent"
+                            }`}
+                          >
+                            <Coins size={19} weight="fill" />
+                          </div>
+                          {isFeatured && (
+                            <span className="rounded-full bg-[#FACC15] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#0B192C] uppercase">
+                              Popular
+                            </span>
+                          )}
+                        </div>
+
+                        <h3
+                          className={`mt-5 text-lg font-bold ${
+                            isFeatured ? "text-white" : "text-ink"
+                          }`}
+                        >
+                          {pack.name}
+                        </h3>
+                        <p
+                          className={`mt-1 text-xs leading-relaxed ${
+                            isFeatured ? "text-white/80" : "text-ink-secondary"
+                          }`}
+                        >
+                          {pack.tagline}
+                        </p>
+
+                        <div className="mt-5 flex items-baseline gap-1.5">
+                          <span
+                            className={`mb-tabular text-3xl font-bold tracking-[-0.03em] ${
+                              isFeatured ? "text-white" : "text-ink"
+                            }`}
+                          >
                             {pack.priceIdr}
                           </span>
-                          <span className="text-[11px] text-ink-muted">{pack.credits}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-4 rounded-xl border border-line bg-elevated p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-ink">{selectedPack.name} Pack</span>
-                      <span className="mb-tabular font-mono text-lg font-bold text-accent">
-                        {selectedPack.priceIdr}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-ink-secondary">{selectedPack.estimate}</p>
-                  </div>
-
-                  <ul className="mt-6 space-y-3">
-                    {HOME_CONTENT.pricing.payg.rules.map((rule) => (
-                      <li key={rule} className="flex items-start gap-2.5 text-sm text-ink-secondary">
-                        <Check size={16} weight="bold" className="mt-0.5 shrink-0 text-accent" />
-                        <span>{rule}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onOpenStudio}
-                  className="mt-8 flex min-h-[46px] w-full items-center justify-center rounded-full border border-line-strong bg-elevated px-5 text-sm font-semibold text-ink transition-colors duration-200 hover:border-accent"
-                >
-                  {HOME_CONTENT.pricing.payg.cta}
-                </button>
-              </div>
-
-              {/* Track 2: Studio Pass */}
-              <div className="flex flex-col justify-between rounded-2xl border border-line-strong bg-surface p-6 sm:p-8">
-                <div>
-                  <h3 className="text-2xl font-bold text-ink">{HOME_CONTENT.pricing.pass.title}</h3>
-                  <p className="mt-2 min-h-[40px] text-sm text-ink-secondary">
-                    {HOME_CONTENT.pricing.pass.subtitle}
-                  </p>
-
-                  <div
-                    role="radiogroup"
-                    aria-label="Studio Pass tier"
-                    className="mt-6 grid grid-cols-3 gap-2"
-                  >
-                    {HOME_CONTENT.pricing.pass.tiers.map((tier) => {
-                      const active = tier.id === selectedTier.id;
-                      return (
-                        <button
-                          key={tier.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setSelectedTierId(tier.id)}
-                          className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors duration-200 ${
-                            active
-                              ? "border-accent bg-accent-soft text-ink"
-                              : "border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink"
+                          <span
+                            className={`font-mono text-xs ${
+                              isFeatured ? "text-white/85" : "text-accent"
+                            }`}
+                          >
+                            · {pack.credits}
+                          </span>
+                        </div>
+                        <p
+                          className={`mt-1 font-mono text-[11px] ${
+                            isFeatured ? "text-white/75" : "text-ink-muted"
                           }`}
                         >
-                          <span className="text-xs font-semibold text-ink">{tier.name}</span>
-                          <span className="mb-tabular font-mono text-[11px] text-ink-muted">
-                            {tier.priceIdr}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          {pack.videoEstimate}
+                        </p>
 
-                  <div className="mt-4 rounded-xl border border-line bg-elevated p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-ink">{selectedTier.name}</span>
-                      <span className="mb-tabular font-mono text-lg font-bold text-accent">
-                        {selectedTier.priceIdr}
-                        <span className="ml-1 font-sans text-xs font-normal text-ink-muted">/ mo</span>
-                      </span>
+                        <div
+                          className={`my-5 h-px w-full ${
+                            isFeatured ? "bg-white/20" : "bg-line"
+                          }`}
+                        />
+
+                        <ul className="space-y-2.5">
+                          {pack.features.map((feat) => (
+                            <li
+                              key={feat.label}
+                              className={`flex items-center gap-2.5 text-xs ${
+                                isFeatured ? "text-white/95" : "text-ink-secondary"
+                              }`}
+                            >
+                              <span
+                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                                  isFeatured
+                                    ? "bg-white/22 text-white"
+                                    : "bg-accent-soft text-accent"
+                                }`}
+                              >
+                                <Check size={10} weight="bold" />
+                              </span>
+                              <span>{feat.label}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onOpenStudio}
+                        className={`mt-7 flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-xs font-semibold transition-all duration-200 ${
+                          isFeatured
+                            ? "bg-white text-[#075985] hover:bg-white/92"
+                            : "bg-accent-soft text-accent hover:bg-accent hover:text-white"
+                        }`}
+                      >
+                        Top up via QRIS
+                      </button>
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-xs text-ink-secondary">
-                      <span>{selectedTier.projects}</span>
-                      <span>{selectedTier.storage}</span>
-                      <span>{selectedTier.renderCap}</span>
-                      <span>{selectedTier.byokNote}</span>
-                    </div>
-                  </div>
-
-                  <ul className="mt-6 space-y-3">
-                    {HOME_CONTENT.pricing.pass.rules.map((rule) => (
-                      <li key={rule} className="flex items-start gap-2.5 text-sm text-ink-secondary">
-                        <Check size={16} weight="bold" className="mt-0.5 shrink-0 text-accent" />
-                        <span>{rule}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onOpenStudio}
-                  className="mb-cta-primary mt-8 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-5 text-sm"
-                >
-                  <span>{HOME_CONTENT.pricing.pass.cta}</span>
-                  <ArrowRight size={15} weight="bold" />
-                </button>
+                  );
+                })}
               </div>
+            )}
+
+            {/* Bottom Trust Strip matching reference */}
+            <div className="mt-12 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs font-medium text-ink-secondary">
+              {HOME_CONTENT.pricing.trustRow.map((item) => (
+                <div key={item} className="inline-flex items-center gap-2">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent-soft text-accent">
+                    <Check size={11} weight="bold" />
+                  </span>
+                  <span>{item}</span>
+                </div>
+              ))}
             </div>
           </div>
         </section>
