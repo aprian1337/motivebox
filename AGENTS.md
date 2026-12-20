@@ -40,7 +40,7 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 
 Motivebox Studio is a **creative production workstation**, not a generic SaaS dashboard:
 
-1. **Anchor to `DESIGN.md` first:** Use `DESIGN.md` as the sole source of truth: Cool Carbon dark / Alabaster light, Signal Vermilion, Archivo variable + IBM Plex Sans + IBM Plex Mono, radius scale `5, 8, 12, 16, 22`. Do not create competing palette or typography rules in this guide. Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
+1. **Anchor to `DESIGN.md` first:** Use `DESIGN.md` as the sole source of truth: Cool Carbon dark / Alabaster light, Cobalt Signal, Archivo variable + IBM Plex Sans + IBM Plex Mono, radius scale `5, 8, 12, 16, 22`. Do not create competing palette or typography rules in this guide. Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
 2. **Prove the studio on first paint:** Lead with the creative workspace (canvas, timeline, character/identity inspector, live preview) rather than generic KPI cards, decorative sparkles, purple gradients, neon glow, or placeholder copy. Avoid card grids and nested card containers; use editorial hierarchy, spatial grouping, and quiet separators.
 3. **Ship every real state:** Loading skeletons, intentional empty states, actionable error recovery, and clear cost estimates before AI/render execution.
 4. **Run the finish gate before shipping frontend changes:**
