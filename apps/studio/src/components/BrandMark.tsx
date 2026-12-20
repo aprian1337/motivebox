@@ -6,27 +6,38 @@ interface BrandMarkProps {
 }
 
 /**
- * Motivebox interlocking bracket symbol.
- * Works cleanly at 16px favicon scale and in monochrome.
+ * MOTIVEBOX geometric ribbon M mark in Cyan -> Ocean Blue.
+ * Renders crisply from 16px favicon up to large hero/header lockups.
  */
-export const BrandMark: React.FC<BrandMarkProps> = ({ size = 22, className }) => (
+export const BrandMark: React.FC<BrandMarkProps> = ({ size = 26, className }) => (
   <svg
-    viewBox="0 0 64 64"
-    width={size}
+    viewBox="0 0 64 48"
+    width={Math.round(size * 1.25)}
     height={size}
     fill="none"
     role="img"
     aria-label="Motivebox"
     className={className}
   >
+    <defs>
+      <linearGradient id="mb-m-left" x1="6" y1="42" x2="34" y2="6" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#0284C7" />
+        <stop offset="100%" stopColor="#22D3EE" />
+      </linearGradient>
+      <linearGradient id="mb-m-right" x1="28" y1="6" x2="58" y2="42" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#38BDF8" />
+        <stop offset="100%" stopColor="#0369A1" />
+      </linearGradient>
+    </defs>
+    {/* Left ascending diagonal ribbon */}
     <path
-      d="M18 8H42C44.2091 8 46 9.79086 46 12C46 14.2091 44.2091 16 42 16H20C17.7909 16 16 17.7909 16 20V42C16 44.2091 14.2091 46 12 46C9.79086 46 8 44.2091 8 42V18C8 12.4772 12.4772 8 18 8Z"
-      fill="var(--mb-ink-primary)"
+      d="M7 40L21.5 10C22.8 7.4 26.5 7.4 27.8 10L34.5 24L27.5 38L23.2 29L17.8 40C16.9 41.8 15 43 13 43H10C7.5 43 5.9 42.2 7 40Z"
+      fill="url(#mb-m-left)"
     />
+    {/* Right ascending & descending ribbon */}
     <path
-      d="M56 22V46C56 51.5228 51.5228 56 46 56H22C19.7909 56 18 54.2091 18 52C18 49.7909 19.7909 48 22 48H44C46.2091 48 48 46.2091 48 44V22C48 19.7909 49.7909 18 52 18C54.2091 18 56 19.7909 56 22Z"
-      fill="var(--mb-brand-primary)"
+      d="M29.5 24L36.2 10C37.5 7.4 41.2 7.4 42.5 10L57 40C58.1 42.2 56.5 43 54 43H49.5C47.5 43 45.6 41.8 44.7 40L39.3 28.8L35 37.8C33.8 40.3 30.2 40.3 29 37.8L29.5 24Z"
+      fill="url(#mb-m-right)"
     />
-    <rect x="24" y="24" width="16" height="16" rx="4.5" fill="var(--mb-brand-primary)" />
   </svg>
 );

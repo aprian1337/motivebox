@@ -1,58 +1,82 @@
-# MOTIVEBOX Design System (v6.0)
+# MOTIVEBOX Design System (v7.0)
 
-Flagship commercial video studio design system for Motivebox (`motivebox.aprian1337.dev`) and Motivebox Studio (`/studio`). Synthesized from live visual analysis of OpusClip (`opus.pro`), Kling AI (`kling.ai`), and CapCut (`capcut.com`) combined with `ui-ux-pro-max`, `uizze-ui`, `antislop`, `scrolltide-ai-studio`, and `elayadesign/ai-design-skills`.
-
----
-
-## 1. Visual Philosophy
-
-Motivebox looks and feels like a **flagship commercial video production platform**, not an indie developer wireframe:
-- **High-Contrast Monochrome Authority + Single Studio Accent:** Pitch-black `#000000` canvas paired with `#111216` dark studio surfaces and **solid `#FFFFFF` primary pill CTAs** (with `#09090B` ink) on dark mode; crisp `#FFFFFF` canvas paired with `#F5F6F8` surfaces and **solid `#0B0B0F` primary pill CTAs** (with `#FFFFFF` ink) on light mode. **Motive Cerulean (`#38BDF8` dark / `#0284C7` light)** serves strictly as the active studio instrument accent (playhead, active scene border, live spotlight aura).
-- **Atmospheric Stage Depth (Purpose-Tested):** One restrained radial cerulean spotlight sits behind the hero cinema showcase frame to separate the live 9:16 stage from the pitch-black ground, echoing OpusClip's studio framing without neon clutter.
-- **Video-Native Product Metaphors:** Real Remotion compositions, staggered multi-scene vertical frames, an interactive filmstrip timeline scrubber, a tactile `Raw Script | Animated Scene` split-comparison slider, a numbered `01`-`04` interactive capability stage, and a horizontal template reel.
-- **100% English Flagship Copy:** Crisp, creator-focused English across every navigation item, headline, studio control, pricing tier, and FAQ. Zero em dashes, zero AI buzzwords, zero developer jargon on the homepage.
+**Brand:** MOTIVEBOX  
+**Tagline:** Make ideas move.  
+**Primary Identity:** Cyan & Ocean Blue  
+**Themes:** Light, Dark, and System preference (persisted across `/` and `/studio`).
 
 ---
 
-## 2. Color Tokens
+## 1. Brand Palette & Semantic Tokens
 
-### Dark Mode (Default — Cinema Editing Room)
-| Token | Value | Usage |
+Motivebox uses a deep ocean navy dark environment and a cool-white blue-gray light environment, anchored by a luminous cyan-to-ocean accent reserved strictly for primary actions, active states, and focal highlights.
+
+### Dark Mode (Deep Ocean Navy)
+| Semantic Token | Hex / Value | Role |
 |---|---|---|
-| `--mb-bg-canvas` | `#000000` | Primary backdrop and studio void |
-| `--mb-bg-surface` | `#111216` | Showcase frames, panels, drawers |
-| `--mb-bg-elevated` | `#181A20` | Interactive cards, track lanes, inputs |
-| `--mb-bg-inset` | `#0A0B0E` | Recessed wells, timeline track |
-| `--mb-border-subtle` | `rgba(255, 255, 255, 0.09)` | Hairline structural borders |
-| `--mb-border-strong` | `rgba(255, 255, 255, 0.18)` | Active frames and focused controls |
-| `--mb-ink-primary` | `#FFFFFF` | Headlines and primary labels |
-| `--mb-ink-secondary` | `#A1A6B3` | Subheadlines and body copy |
-| `--mb-ink-muted` | `#6E7485` | Timestamps and metadata |
-| `--mb-cta-bg` | `#FFFFFF` | Primary CTA fill (solid high-contrast pill) |
-| `--mb-cta-ink` | `#09090B` | Primary CTA text (20:1 contrast) |
-| `--mb-brand-primary` | `#38BDF8` | Active playhead, selection ring, focus cue |
+| `--mb-bg-canvas` | `#050D1A` | Deep navy page and workstation backdrop |
+| `--mb-bg-surface` | `#0A1628` | Sidebar rail, header, primary cards, inspector |
+| `--mb-bg-elevated` | `#10223A` | Elevated panels, hover surfaces, nested cards |
+| `--mb-bg-inset` | `#071120` | Inputs, timeline deck, recessed wells |
+| `--mb-border-subtle` | `rgba(148, 210, 255, 0.12)` | Crisp ocean-tinted structural hairlines |
+| `--mb-border-strong` | `rgba(56, 189, 248, 0.28)` | Active frames, focused inputs |
+| `--mb-ink-primary` | `#F1F7FF` | Display headings and primary labels (16.8:1) |
+| `--mb-ink-secondary` | `#94ADC9` | Subheadlines and body copy (7.6:1) |
+| `--mb-ink-muted` | `#647E9E` | Captions, timecodes, metadata (4.6:1) |
+| `--mb-brand-cyan` | `#22D3EE` | Headline accent (`move.`), playhead, active icons |
+| `--mb-brand-ocean` | `#0284C7` | Ocean blue depth and gradient stop |
+| `--mb-cta-grad` | `linear-gradient(135deg, #22D3EE 0%, #0EA5E9 52%, #0284C7 100%)` | Selective primary CTA fill |
 
-### Light Mode (Luminous Consumer Studio — CapCut Parity)
-| Token | Value | Usage |
+### Light Mode (Cool White & Mist Blue)
+| Semantic Token | Hex / Value | Role |
 |---|---|---|
-| `--mb-bg-canvas` | `#FFFFFF` | Crisp studio canvas |
-| `--mb-bg-surface` | `#F5F6F8` | Elevated cards and showcase chrome |
-| `--mb-bg-elevated` | `#ECEEF2` | Hover states and nested panels |
-| `--mb-bg-inset` | `#FFFFFF` | Recessed wells and inputs |
-| `--mb-border-subtle` | `rgba(11, 11, 15, 0.09)` | Hairline borders |
-| `--mb-border-strong` | `rgba(11, 11, 15, 0.18)` | Focused controls |
-| `--mb-ink-primary` | `#0B0B0F` | Primary headlines and labels |
-| `--mb-ink-secondary` | `#4B5162` | Body copy |
-| `--mb-ink-muted` | `#6B7280` | Metadata |
-| `--mb-cta-bg` | `#0B0B0F` | Primary CTA fill (solid black pill) |
-| `--mb-cta-ink` | `#FFFFFF` | Primary CTA text (19.5:1 contrast) |
-| `--mb-brand-primary` | `#0284C7` | Active playhead and accent focus |
+| `--mb-bg-canvas` | `#F6FAFF` | Cool white page backdrop |
+| `--mb-bg-surface` | `#FFFFFF` | Pure white elevated cards, panels, sidebar |
+| `--mb-bg-elevated` | `#EEF5FC` | Subtle ice-blue hover and selected rows |
+| `--mb-bg-inset` | `#F0F6FC` | Input wells and recessed timeline track |
+| `--mb-border-subtle` | `rgba(15, 42, 74, 0.10)` | Subtle blue-gray hairlines |
+| `--mb-border-strong` | `rgba(2, 132, 199, 0.28)` | Focused controls and active frames |
+| `--mb-ink-primary` | `#0B192C` | Deep ocean ink headings (16.4:1) |
+| `--mb-ink-secondary` | `#475D78` | Body copy and descriptions (6.5:1) |
+| `--mb-ink-muted` | `#647A96` | Metadata and timestamps (4.6:1) |
+| `--mb-brand-cyan` | `#0891B2` | High-contrast cyan accent on light (4.6:1+) |
+| `--mb-brand-ocean` | `#0284C7` | Ocean blue accent and links |
+| `--mb-cta-grad` | `linear-gradient(135deg, #06B6D4 0%, #0EA5E9 55%, #0284C7 100%)` | Primary CTA fill with `#FFFFFF` text |
 
 ---
 
-## 3. Typography, Icons & Motion
+## 2. Selective Gradients & Glassmorphism
 
-- **Typeface:** `Geist Variable` across all display and UI surfaces; `Geist Mono Variable` strictly for timecodes, frame numbers, LUFS levels, and tabular IDR amounts.
-- **Icons:** Phosphor Icons (`@phosphor-icons/react`) at uniform stroke weight.
-- **Motion:** Weighted deceleration `cubic-bezier(0.22, 1, 0.36, 1)` (`500ms` layout, `300ms` hover/color), `prefers-reduced-motion` respected everywhere.
-- **Responsive Standards:** Verified at `1440x900` (desktop) and `390x844` (mobile) with `0px` horizontal overflow and `>= 44x44px` mobile touch targets.
+- **Selective Gradients:** Applied ONLY to the hero atmospheric composition, the brand `M` mark, primary CTA buttons (`Start creating`, `Generate` / `Export MP4`), generation progress bars, and the featured pricing callout highlight. Never applied to regular cards or backgrounds.
+- **Selective Glassmorphism:** Applied ONLY to the top navigation bar, floating hero Play overlay, studio floating overlays, and the command/prompt bar (`backdrop-filter: blur(14px)` with translucent ocean-tinted fill and hairline border). Never turns the entire interface into glass.
+
+---
+
+## 3. Typography & Hierarchy
+
+- **Primary Typeface:** `Geist Variable` across all display headings, navigation, body copy, and UI controls.
+- **Monospace:** `Geist Mono Variable` strictly for timecodes (`00:00 / 00:15`), frame counters, resolution badges, and IDR pricing.
+- **Scale:**
+  - Hero Display: `clamp(2.75rem, 5.2vw, 4.5rem)`, weight `700`, line-height `1.04`, tracking `-0.035em`.
+  - Section Heading: `clamp(1.75rem, 3vw, 2.65rem)`, weight `600`, line-height `1.1`, tracking `-0.025em`.
+  - Body Copy: `1rem` (`16px`), line-height `1.6`.
+  - Studio Controls: `0.8125rem` (`13px`)–`0.875rem` (`14px`), weight `500`.
+
+---
+
+## 4. Studio Architecture & Generation States
+
+The Studio (`/studio`) is dedicated creative-production software organized into 4 functional zones:
+1. **Left Navigation Sidebar:** Brand mark, workspace links (`Studio`, `Story & Voice`, `Identity & Cast`, `Costs`), Studio Pass card, and Light/Dark/System theme toggle.
+2. **Workspace Header:** `My Workspace > [Project]` breadcrumb, Undo/Redo, Preview toggle, and primary Cyan-to-Ocean `Export MP4` CTA.
+3. **Center Creative Canvas + Timeline + Docked Prompt Composer:** Scene thumbnail strip, generous centered live `@remotion/player` monitor, filmstrip timeline with cyan playhead, and bottom prompt composer (`Describe what you want to create or edit...` + `Refine` + `Generate`).
+4. **Right Contextual Inspector:** Tabbed `Scene`, `Style`, `Captions`, and `Audio` controls.
+
+Every async job displays explicit state feedback: **Idle**, **Queued**, **Generating** (with cyan progress bar), **Completed**, **Failed** (with retry action), **Retrying**, and **Empty**.
+
+---
+
+## 5. Accessibility & Responsive Standards
+
+- WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large text and UI controls) in both Light and Dark themes.
+- Full keyboard navigation, visible cyan focus rings, `prefers-reduced-motion` support, `>= 44x44px` mobile touch targets, and `0px` horizontal overflow across `390px`, `768px`, and `1440px`.
