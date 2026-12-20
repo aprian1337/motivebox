@@ -26,8 +26,8 @@ const FONT_PAIRINGS: Array<{
   {
     id: "archivo",
     label: "Archivo",
-    display: "'Archivo', 'Arial', sans-serif",
-    body: "'Archivo', 'Arial', sans-serif",
+    display: "'Archivo', sans-serif",
+    body: "'Archivo', sans-serif",
   },
   {
     id: "plex",
