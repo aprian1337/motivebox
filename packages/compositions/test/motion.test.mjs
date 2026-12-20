@@ -22,8 +22,8 @@ test("calculateDurationInFrames matches exact fps and furthest scene end", () =>
     style_tokens: {
       preset: "editorial_2d",
       surface_color: "#0C0E12",
-      brand_accent: "#E77A55",
-      highlight_accent: "#E6A58C",
+      brand_accent: "#718BFF",
+      highlight_accent: "#A8B4E8",
       text_primary: "#EEF2F6",
       font_display: "Archivo",
       font_body: "IBM Plex Sans",
@@ -119,10 +119,10 @@ test("resolveCameraTransform and splitComparisonPair behave deterministically", 
   assert.deepEqual(pair, { left: "Asam Laktat", right: "Micro-Tear Otot" });
 });
 
-test("getReadableInk maintains accessible ink contrast on Signal Vermilion fills", () => {
-  assert.equal(getReadableInk("#E77A55"), "#07121C");
-  assert.equal(getReadableInk("#E6A58C"), "#07121C");
-  assert.equal(getReadableInk("#B64A2B"), "#FFFFFF");
+test("getReadableInk maintains accessible ink contrast on Cobalt Signal fills", () => {
+  assert.equal(getReadableInk("#718BFF"), "#07121C");
+  assert.equal(getReadableInk("#A8B4E8"), "#07121C");
+  assert.equal(getReadableInk("#3657D6"), "#FFFFFF");
   assert.equal(getReadableInk("#8F412B"), "#FFFFFF");
   assert.equal(getReadableInk("#0C0E12"), "#FFFFFF");
   assert.equal(getReadableInk("#EEF2F6"), "#07121C");
@@ -131,7 +131,7 @@ test("getReadableInk maintains accessible ink contrast on Signal Vermilion fills
 
 test("calculateWcagContrast, isCaptionsHiddenAtMs, and bgmDuckDbToPreviewVolume work deterministically", () => {
   assert.ok(calculateWcagContrast("#EEF2F6", "#0C0E12") > 15);
-  assert.ok(calculateWcagContrast("#07121C", "#E77A55") > 4.5);
+  assert.ok(calculateWcagContrast("#07121C", "#718BFF") > 4.5);
 
   const scenes = [
     {
