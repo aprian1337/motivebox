@@ -15,8 +15,8 @@ const DEFAULT_SAMPLE_DOC: SceneDocumentV1 = {
   style_tokens: {
     preset: "editorial_2d",
     surface_color: "#0C0E12",
-    brand_accent: "#E77A55",
-    highlight_accent: "#E6A58C",
+    brand_accent: "#718BFF",
+    highlight_accent: "#A8B4E8",
     text_primary: "#EEF2F6",
     font_display: "'Archivo', 'Arial', sans-serif",
     font_body: "'IBM Plex Sans', 'Arial', sans-serif",
