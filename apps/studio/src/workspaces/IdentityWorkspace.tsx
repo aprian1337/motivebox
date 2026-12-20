@@ -212,7 +212,7 @@ export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
         <div className="mb-workspace-intro">
           <span className="mb-workspace-eyebrow">03 / PROJECT SYSTEM</span>
           <div className="mb-identity-title-row">
-            <h1 className="mb-workspace-title">Build a world that stays consistent.</h1>
+            <h1 className="mb-workspace-title">Project identity</h1>
             <span className="mb-identity-version" aria-label={`Identity version ${versionNum}`}>
               <Lock size={11} aria-hidden="true" />
               <span className="mb-mono">v{versionNum}</span>
