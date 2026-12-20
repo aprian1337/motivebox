@@ -38,6 +38,12 @@ export const CostsWorkspace: React.FC<CostsWorkspaceProps> = ({ serverOnline }) 
   const totalUsd = data ? Number.parseFloat(data.total_usd_cost) || 0 : 0;
   const totalIdr = totalUsd * USD_TO_IDR;
   const totalEvents = data?.breakdown.reduce((sum, row) => sum + row.event_count, 0) ?? 0;
+  const spendRows = (data?.breakdown ?? [])
+    .map((row) => ({
+      ...row,
+      usd: Number.parseFloat(row.total_usd_cost) || 0,
+    }))
+    .sort((a, b) => b.usd - a.usd);
 
   return (
     <main className="mb-workspace mb-costs-workspace" aria-label="Production cost ledger">
@@ -115,6 +121,43 @@ export const CostsWorkspace: React.FC<CostsWorkspaceProps> = ({ serverOnline }) 
             <div className="mb-costs-summary-item">
               <span>FX reference</span>
               <strong className="mb-mono">Rp 18,500 / USD</strong>
+            </div>
+          </section>
+
+          <section className="mb-cost-composition" aria-labelledby="cost-composition-title">
+            <div className="mb-cost-composition-heading">
+              <div>
+                <span className="mb-workspace-eyebrow">SPEND COMPOSITION</span>
+                <h2 id="cost-composition-title">Where the spend goes</h2>
+              </div>
+              <span className="mb-mono">{spendRows.length} capabilities</span>
+            </div>
+            <div className="mb-cost-composition-list">
+              {spendRows.map((row) => {
+                const share = totalUsd > 0 ? (row.usd / totalUsd) * 100 : 0;
+                return (
+                  <div className="mb-cost-composition-row" key={`${row.provider}-${row.model}-${row.capability}`}>
+                    <div className="mb-cost-composition-label">
+                      <strong>{row.capability}</strong>
+                      <span>{row.provider} / {row.model}</span>
+                    </div>
+                    <div
+                      className="mb-cost-composition-track"
+                      role="progressbar"
+                      aria-label={`${row.capability} share of recorded cost`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Number(share.toFixed(1))}
+                    >
+                      <span style={{ width: `${share}%` }} />
+                    </div>
+                    <div className="mb-cost-composition-value">
+                      <strong className="mb-mono">${row.usd.toFixed(5)}</strong>
+                      <span className="mb-mono">{share.toFixed(1)}%</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
