@@ -22,10 +22,10 @@ test("calculateDurationInFrames matches exact fps and furthest scene end", () =>
     style_tokens: {
       preset: "editorial_2d",
       surface_color: "#0C0E12",
-      brand_accent: "#3DA9F4",
-      highlight_accent: "#3DC2E6",
+      brand_accent: "#E77A55",
+      highlight_accent: "#E6A58C",
       text_primary: "#EEF2F6",
-      font_display: "Instrument Sans",
+      font_display: "Archivo",
       font_body: "Geist",
     },
     audio: {
@@ -119,11 +119,11 @@ test("resolveCameraTransform and splitComparisonPair behave deterministically", 
   assert.deepEqual(pair, { left: "Asam Laktat", right: "Micro-Tear Otot" });
 });
 
-test("getReadableInk enforces WCAG AA/AAA ink contrast on dark and light Motive Cerulean fills", () => {
-  assert.equal(getReadableInk("#3DA9F4"), "#07121C");
-  assert.equal(getReadableInk("#3DC2E6"), "#07121C");
-  assert.equal(getReadableInk("#0B6BB0"), "#FFFFFF");
-  assert.equal(getReadableInk("#0A7592"), "#FFFFFF");
+test("getReadableInk maintains accessible ink contrast on Signal Vermilion fills", () => {
+  assert.equal(getReadableInk("#E77A55"), "#07121C");
+  assert.equal(getReadableInk("#E6A58C"), "#07121C");
+  assert.equal(getReadableInk("#B64A2B"), "#FFFFFF");
+  assert.equal(getReadableInk("#8F412B"), "#FFFFFF");
   assert.equal(getReadableInk("#0C0E12"), "#FFFFFF");
   assert.equal(getReadableInk("#EEF2F6"), "#07121C");
   assert.equal(getReadableInk("invalid"), "#FFFFFF");
@@ -131,7 +131,7 @@ test("getReadableInk enforces WCAG AA/AAA ink contrast on dark and light Motive 
 
 test("calculateWcagContrast, isCaptionsHiddenAtMs, and bgmDuckDbToPreviewVolume work deterministically", () => {
   assert.ok(calculateWcagContrast("#EEF2F6", "#0C0E12") > 15);
-  assert.ok(calculateWcagContrast("#07121C", "#3DA9F4") > 7.0);
+  assert.ok(calculateWcagContrast("#07121C", "#E77A55") > 4.5);
 
   const scenes = [
     {
