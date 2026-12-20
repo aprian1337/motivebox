@@ -247,202 +247,123 @@ export const HomePage: React.FC<HomePageProps> = ({
       </header>
 
       <main id="main-content">
-        {/* HERO SECTION: "Make ideas move." + layered product frames */}
-        <section id="top" className="mb-hero-bg relative overflow-hidden pt-28 pb-16 sm:pt-36 sm:pb-24">
-          <div className="mb-home-hero-layout mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
-            {/* Left Editorial Column */}
+        {/* HERO — one real product preview, no decorative device collage */}
+        <section id="top" className="mb-hero-bg relative overflow-hidden">
+          <div className="mb-home-hero-layout mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12">
             <div className="mb-home-hero-copy lg:col-span-5">
-              <div className="mb-home-eyebrow"><span className="mb-home-eyebrow-dot" /> SHORT-FORM EXPLAINER WORKFLOW</div>
+              <div className="mb-home-eyebrow"><span className="mb-home-eyebrow-dot" /> THE EXPLAINER PRODUCTION WORKSPACE</div>
               <h1 className="mb-home-display text-[clamp(2.85rem,5.4vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.035em] text-ink">
                 {HOME_CONTENT.hero.headlineTop}
                 <br />
                 <span className="text-accent">{HOME_CONTENT.hero.headlineAccent}</span>
               </h1>
-
               <p className="mt-6 max-w-[44ch] text-base leading-[1.65] text-ink-secondary sm:text-[1.0625rem]">
                 {HOME_CONTENT.hero.subcopy}
               </p>
-
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
-                <button
-                  type="button"
-                  onClick={onOpenStudio}
-                  className="mb-cta-primary inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 text-sm"
-                >
-                  <span>{HOME_CONTENT.hero.primaryCta}</span>
-                  <ArrowRight size={16} weight="bold" />
+                <button type="button" onClick={onOpenStudio} className="mb-cta-primary inline-flex min-h-[46px] items-center gap-2 px-6 text-sm">
+                  <span>{HOME_CONTENT.hero.primaryCta}</span><ArrowRight size={16} weight="bold" />
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("#workflow")}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-line-strong bg-surface/80 px-5 text-sm font-medium text-ink transition-colors duration-200 hover:border-accent hover:bg-elevated"
-                >
-                  <span>{HOME_CONTENT.hero.secondaryCta}</span>
-                  <Play size={14} weight="fill" className="text-accent" />
+                <button type="button" onClick={() => scrollToSection("#workflow")} className="mb-home-text-link inline-flex min-h-[46px] items-center gap-2 px-1 text-sm font-medium text-ink-secondary hover:text-ink">
+                  <span>{HOME_CONTENT.hero.secondaryCta}</span><Play size={13} weight="fill" className="text-accent" />
                 </button>
+              </div>
+              <div className="mb-home-proofline mt-10">
+                <span>01 / SCRIPT</span><span>02 / SCENES</span><span>03 / EDIT</span><span>04 / EXPORT</span>
               </div>
             </div>
 
-            {/* Right Perspective Layered Scene Showcase (Real Remotion Frames + Selective Glass Overlay) */}
-            <div className="mb-home-showcase relative flex items-center justify-center lg:col-span-7">
-              <div className="mb-home-showcase-stage relative flex w-full max-w-[600px] items-center justify-center py-6">
-                {/* Back-Left Perspective Frame */}
-                <div
-                  aria-hidden="true"
-                  className="mb-home-side-frame mb-home-side-frame-left hidden w-[180px] -translate-x-4 -rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
-                >
-                  <img
-                    src="https://images.unsplash.com/photo-1781127445209-f02336fa36a0?auto=format&fit=crop&fm=jpg&ixlib=rb-4.1.0&q=72&w=1000"
-                    alt=""
-                    loading="eager"
-                    decoding="async"
-                    className="mb-home-film-still block aspect-[9/16] w-full object-cover"
-                  />
+            <div className="mb-home-showcase lg:col-span-7">
+              <div className="mb-home-workspace">
+                <div className="mb-home-workspace-topbar">
+                  <div className="flex items-center gap-2"><BrandMark size={15} /><span>BODY SCIENCE</span><span className="mb-home-workspace-separator">/</span><span className="mb-home-workspace-muted">EPISODE 08</span></div>
+                  <span className="mb-home-live-state"><i /> LIVE PREVIEW</span>
                 </div>
-
-                {/* Primary Center Live Interactive Frame (ONLY 1 @remotion/player on Homepage) */}
-                <div
-                  className="mb-home-main-frame relative z-10 w-[240px] shrink-0 overflow-hidden rounded-2xl border-2 border-accent/60 bg-surface p-2 sm:w-[260px]"
-                  style={{ boxShadow: "var(--mb-shadow-md)" }}
-                >
-                  <div className="overflow-hidden rounded-xl bg-black">
-                    <ErrorBoundary fallbackTitle="Live preview unavailable in this browser.">
-                      <Player
-                        ref={heroPlayerRef}
-                        component={MotiveboxComposition}
-                        inputProps={{
-                          document: STARTER_SCENE_DOCUMENT,
-                          assetUrls: DEFAULT_BGM_ASSET_URLS,
-                        }}
-                        initialFrame={24}
-                        durationInFrames={TOTAL_FRAMES}
-                        compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
-                        compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
-                        fps={FPS}
-                        loop
-                        controls={false}
-                        acknowledgeRemotionLicense
-                        numberOfSharedAudioTags={0}
-                        style={{ width: "100%", aspectRatio: "9 / 16", display: "block" }}
-                      />
-                    </ErrorBoundary>
+                <div className="mb-home-workspace-body">
+                  <aside className="mb-home-scene-rail" aria-label="Scene list">
+                    <span className="mb-home-rail-label">SCENES <b>04</b></span>
+                    <div className="mb-home-scene-row is-active"><span>01</span><b>Opening hook</b><i /></div>
+                    <div className="mb-home-scene-row"><span>02</span><b>The science</b></div>
+                    <div className="mb-home-scene-row"><span>03</span><b>Myth vs fact</b></div>
+                    <div className="mb-home-scene-row"><span>04</span><b>Key takeaway</b></div>
+                  </aside>
+                  <div className="mb-home-player-stage">
+                    <div className="mb-home-player-wrap">
+                      <ErrorBoundary fallbackTitle="Live preview unavailable in this browser.">
+                        <Player
+                          ref={heroPlayerRef}
+                          component={MotiveboxComposition}
+                          inputProps={{ document: STARTER_SCENE_DOCUMENT, assetUrls: DEFAULT_BGM_ASSET_URLS }}
+                          initialFrame={24}
+                          durationInFrames={TOTAL_FRAMES}
+                          compositionWidth={STARTER_SCENE_DOCUMENT.canvas.width}
+                          compositionHeight={STARTER_SCENE_DOCUMENT.canvas.height}
+                          fps={FPS}
+                          loop
+                          controls={false}
+                          acknowledgeRemotionLicense
+                          numberOfSharedAudioTags={0}
+                          style={{ width: "100%", aspectRatio: "9 / 16", display: "block" }}
+                        />
+                      </ErrorBoundary>
+                      <button type="button" onClick={handleToggleHeroPlay} aria-label={heroPlaying ? "Pause live hero preview" : "Play live hero preview"} className="mb-home-player-toggle">
+                        {heroPlaying ? <Pause size={17} weight="fill" /> : <Play size={17} weight="fill" />}
+                      </button>
+                    </div>
                   </div>
+                  <aside className="mb-home-inspector" aria-label="Preview settings">
+                    <span className="mb-home-rail-label">OUTPUT</span>
+                    <div className="mb-home-inspector-block"><span>FORMAT</span><b>9:16 Vertical</b></div>
+                    <div className="mb-home-inspector-block"><span>RESOLUTION</span><b>1080 × 1920</b></div>
+                    <div className="mb-home-inspector-block"><span>CAPTIONS</span><b><i /> Word highlight</b></div>
+                    <div className="mb-home-inspector-block"><span>AUDIO</span><b>Voice + music</b></div>
+                  </aside>
                 </div>
-
-                {/* Back-Right Perspective Frame */}
-                <div
-                  aria-hidden="true"
-                  className="mb-home-side-frame mb-home-side-frame-right hidden w-[180px] translate-x-4 rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
-                >
-                  <StaticSceneCard variant="stat" />
+                <div className="mb-home-timeline">
+                  <div className="mb-home-timeline-head"><span>TIMELINE</span><span>00:24 / 01:12</span></div>
+                  <div className="mb-home-track"><b>VIDEO</b><i /><i /><i /><i /></div>
+                  <div className="mb-home-track"><b>CAPTIONS</b><i /><i /><i /></div>
+                  <div className="mb-home-track"><b>AUDIO</b><i /></div>
                 </div>
-
-                {/* Selective Frosted-Glass Floating Play Control (matches attached reference) */}
-                <button
-                  type="button"
-                  onClick={handleToggleHeroPlay}
-                  aria-label={heroPlaying ? "Pause live hero preview" : "Play live hero preview"}
-                  className="mb-glass absolute right-4 bottom-8 z-20 flex h-16 w-16 items-center justify-center rounded-2xl text-accent transition-transform duration-200 hover:scale-105 active:scale-95 sm:right-6"
-                  style={{ boxShadow: "var(--mb-shadow-sm)" }}
-                >
-                  {heroPlaying ? <Pause size={24} weight="fill" /> : <Play size={24} weight="fill" />}
-                </button>
               </div>
             </div>
           </div>
 
-          {/* HORIZONTAL 4-STAGE WORKFLOW STRIP: Imagine -> Create -> Refine -> Deliver */}
-          <div id="workflow" className="mb-home-workflow mx-auto mt-16 max-w-7xl scroll-mt-24 px-5 sm:px-8">
-            <div className="grid grid-cols-1 gap-6 border-y border-line py-8 sm:grid-cols-2 lg:grid-cols-4">
-              {HOME_CONTENT.workflow.map((stage, idx) => {
-                const Icon = WORKFLOW_ICONS[stage.id];
-                return (
-                  <div key={stage.id} className="flex items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                        <Icon size={20} weight="regular" />
-                      </div>
-                      <div>
-                        <h2 className="text-base font-semibold text-ink">{stage.title}</h2>
-                        <p className="mt-0.5 text-sm text-ink-secondary">{stage.subtitle}</p>
-                      </div>
-                    </div>
-                    {idx < HOME_CONTENT.workflow.length - 1 && (
-                      <ArrowRight
-                        size={16}
-                        aria-hidden="true"
-                        className="hidden shrink-0 text-ink-muted lg:block"
-                      />
-                    )}
-                  </div>
-                );
-              })}
+          <div id="workflow" className="mb-home-workflow mx-auto mt-20 max-w-7xl scroll-mt-24 px-5 sm:px-8">
+            <div className="mb-home-process">
+              {HOME_CONTENT.workflow.map((stage, idx) => (
+                <div key={stage.id} className="mb-home-process-step">
+                  <span className="mb-home-process-number">0{idx + 1}</span>
+                  <div><h2>{stage.title}</h2><p>{stage.subtitle}</p></div>
+                  {idx < HOME_CONTENT.workflow.length - 1 && <ArrowRight size={15} aria-hidden="true" />}
+                </div>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* FEATURED WORK + FLEXIBLE CREDITS BAND ("Create without limits") */}
-        <section id="featured" className="mb-home-featured scroll-mt-24 py-16 sm:py-24">
-          <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-5 sm:px-8 lg:grid-cols-12">
-            {/* Left Copy */}
-            <div className="lg:col-span-3" data-reveal="">
-              <h2 className="text-2xl font-bold tracking-[-0.02em] text-ink sm:text-3xl">
-                {HOME_CONTENT.featured.heading}
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
-                {HOME_CONTENT.featured.subcopy}
-              </p>
+        {/* SCENE FORMATS — show the actual output before describing the feature set */}
+        <section id="featured" className="mb-home-featured scroll-mt-24 py-20 sm:py-28">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8">
+            <div className="mb-home-section-intro" data-reveal="">
+              <div><span className="mb-home-kicker">BUILT FOR THE FINISHED CUT</span><h2>{HOME_CONTENT.featured.heading}</h2></div>
+              <p>{HOME_CONTENT.featured.subcopy}</p>
             </div>
-
-            {/* Center 3 Lightweight Scene Thumbnails */}
-            <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:col-span-6">
+            <div className="mb-home-scene-gallery">
               {HOME_CONTENT.featured.pieces.map((piece, idx) => {
-                const variant: StaticSceneVariant =
-                  idx === 0 ? "hook" : idx === 1 ? "compare" : "stat";
+                const variant: StaticSceneVariant = idx === 0 ? "hook" : idx === 1 ? "compare" : "stat";
                 return (
-                  <button
-                    key={piece.id}
-                    type="button"
-                    onClick={onOpenStudio}
-                    data-reveal=""
-                    style={{ ["--i" as string]: idx }}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface p-1.5 text-left transition-all duration-300 hover:-translate-y-1 hover:border-accent"
-                  >
+                  <button key={piece.id} type="button" onClick={onOpenStudio} data-reveal="" style={{ ["--i" as string]: idx }} className="mb-home-scene-sample">
+                    <span className="mb-home-scene-sample-index">0{idx + 1} / 03</span>
                     <StaticSceneCard variant={variant} aspectClass="aspect-[9/13]" />
-                    <div className="mt-2 px-1.5 pb-1">
-                      <div className="truncate text-xs font-semibold text-ink">{piece.title}</div>
-                      <div className="truncate text-[11px] text-ink-muted">{piece.tag}</div>
-                    </div>
+                    <span className="mb-home-scene-sample-caption"><b>{piece.title}</b><small>{piece.tag}</small><ArrowRight size={15} /></span>
                   </button>
                 );
               })}
             </div>
-
-            {/* Right Flexible Credits Ocean Highlight Card */}
-            <div
-              data-reveal=""
-              className="mb-featured-panel flex h-full flex-col justify-between rounded-2xl border border-line-strong p-6 lg:col-span-3"
-            >
-              <div>
-                <p className="text-lg font-semibold leading-snug text-ink">
-                  {HOME_CONTENT.featured.planCardHeading}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-                  Top up via QRIS with zero monthly commitment, or connect your own keys on Studio Pass.
-                </p>
-              </div>
-              <a
-                href="#pricing"
-                onClick={(e) => {
-                  e.preventDefault();
-                  scrollToSection("#pricing");
-                }}
-                className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
-              >
-                <span>{HOME_CONTENT.featured.planCardCta}</span>
-                <ArrowRight size={15} weight="bold" />
-              </a>
+            <div className="mb-home-featured-foot">
+              <span>{HOME_CONTENT.featured.planCardHeading}</span>
+              <a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection("#pricing"); }}>{HOME_CONTENT.featured.planCardCta}<ArrowRight size={15} /></a>
             </div>
           </div>
         </section>
