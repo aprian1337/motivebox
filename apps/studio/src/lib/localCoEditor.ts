@@ -53,13 +53,13 @@ export function proposeLocalCoEditorEdit(
   if (lower.includes("terang") || lower.includes("daylight") || /\blight\b/.test(lower)) {
     next.style_tokens.preset = "paper_cutout";
     next.style_tokens.surface_color = "#F5F7FA";
-    next.style_tokens.brand_accent = "#B64A2B";
+    next.style_tokens.brand_accent = "#3657D6";
     next.style_tokens.highlight_accent = "#8F412B";
     next.style_tokens.text_primary = "#10161F";
     patches.push(
       { op: "replace", path: "/style_tokens/preset", value: "paper_cutout" },
       { op: "replace", path: "/style_tokens/surface_color", value: "#F5F7FA" },
-      { op: "replace", path: "/style_tokens/brand_accent", value: "#B64A2B" },
+      { op: "replace", path: "/style_tokens/brand_accent", value: "#3657D6" },
       { op: "replace", path: "/style_tokens/highlight_accent", value: "#8F412B" },
       { op: "replace", path: "/style_tokens/text_primary", value: "#10161F" }
     );
@@ -70,17 +70,17 @@ export function proposeLocalCoEditorEdit(
   } else if (lower.includes("gelap") || lower.includes("dark") || lower.includes("carbon")) {
     next.style_tokens.preset = "editorial_2d";
     next.style_tokens.surface_color = "#0C0E12";
-    next.style_tokens.brand_accent = "#E77A55";
-    next.style_tokens.highlight_accent = "#E6A58C";
+    next.style_tokens.brand_accent = "#718BFF";
+    next.style_tokens.highlight_accent = "#A8B4E8";
     next.style_tokens.text_primary = "#EEF2F6";
     patches.push(
       { op: "replace", path: "/style_tokens/preset", value: "editorial_2d" },
       { op: "replace", path: "/style_tokens/surface_color", value: "#0C0E12" },
-      { op: "replace", path: "/style_tokens/brand_accent", value: "#E77A55" },
-      { op: "replace", path: "/style_tokens/highlight_accent", value: "#E6A58C" },
+      { op: "replace", path: "/style_tokens/brand_accent", value: "#718BFF" },
+      { op: "replace", path: "/style_tokens/highlight_accent", value: "#A8B4E8" },
       { op: "replace", path: "/style_tokens/text_primary", value: "#EEF2F6" }
     );
-    notes.push("Tema dikembalikan ke Cool Carbon & Signal Vermilion");
+    notes.push("Tema dikembalikan ke Cool Carbon & Cobalt Signal");
   }
 
   // 2. Scene template switching
