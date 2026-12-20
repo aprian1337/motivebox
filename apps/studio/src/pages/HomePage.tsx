@@ -295,7 +295,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <img
                     src="https://images.unsplash.com/photo-1781127445209-f02336fa36a0?auto=format&fit=crop&fm=jpg&ixlib=rb-4.1.0&q=72&w=1000"
                     alt=""
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
                     className="mb-home-film-still block aspect-[9/16] w-full object-cover"
                   />
