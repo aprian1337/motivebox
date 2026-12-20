@@ -604,3 +604,43 @@ footer > div { max-width: 1320px !important; }
 @media (prefers-reduced-motion: reduce) {
   .mb-home-scene-sample, .mb-home-player-toggle { transition: none !important; }
 }
+
+
+/* Final hierarchy corrections: samples are outputs; FAQs are rows; no nested tiles. */
+.mb-home-scene-sample > div:nth-child(2) {
+  aspect-ratio: 9 / 13 !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  padding: clamp(16px,2vw,26px) !important;
+  border: 0 !important;
+}
+.mb-home-scene-sample > div:nth-child(2) > * { max-width: 100% !important; }
+.mb-home-capabilities [class*="bg-elevated"] {
+  border: 0 !important;
+  border-top: 1px solid var(--mb-border-subtle) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 14px 0 !important;
+}
+.mb-home-capabilities [class*="rounded-xl"][class*="bg-\\[#050D1A\\]"] {
+  border-radius: 3px !important;
+}
+#faq > div > h2 {
+  max-width: 14ch; margin: 0 !important; text-align: left !important;
+  font: 680 clamp(2.1rem,4vw,3.4rem)/1 var(--mb-font-display) !important;
+  letter-spacing: -.06em !important;
+}
+#faq > div > div {
+  margin-top: 26px !important; gap: 0 !important;
+  border-top: 1px solid var(--mb-border-subtle);
+}
+#faq > div > div > div {
+  border: 0 !important; border-bottom: 1px solid var(--mb-border-subtle) !important;
+  border-radius: 0 !important; background: transparent !important;
+}
+#faq > div > div > div > button { padding-inline: 0 !important; }
+#faq > div > div > div > div { padding-inline: 0 !important; border-color: var(--mb-border-subtle) !important; }
+@media (max-width: 720px) {
+  .mb-home-scene-sample > div:nth-child(2) { aspect-ratio: 9 / 13 !important; }
+  #faq > div > h2 { max-width: 12ch; }
+}
