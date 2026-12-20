@@ -202,7 +202,7 @@ export function calculateWcagContrast(fgHex: string, bgHex: string): number {
 
 /**
  * Selects high-contrast ink ("#07121C" dark ink or "#FFFFFF" white) for any hex fill
- * using WCAG 2.1 sRGB relative luminance. Signal Vermilion uses dark ink on bright
+ * using WCAG 2.1 sRGB relative luminance. Cobalt Signal uses dark ink on bright
  * fills and white ink on deeper fills to maintain accessible contrast.
  */
 export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
