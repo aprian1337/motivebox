@@ -53,8 +53,8 @@ export function proposeLocalCoEditorEdit(
   if (lower.includes("terang") || lower.includes("daylight") || /\blight\b/.test(lower)) {
     next.style_tokens.preset = "paper_cutout";
     next.style_tokens.surface_color = "#F5F7FA";
-    next.style_tokens.brand_accent = "#0B6BB0";
-    next.style_tokens.highlight_accent = "#0A7592";
+    next.style_tokens.brand_accent = "#B64A2B";
+    next.style_tokens.highlight_accent = "#8F412B";
     next.style_tokens.text_primary = "#10161F";
     patches.push(
       { op: "replace", path: "/style_tokens/preset", value: "paper_cutout" },
@@ -70,8 +70,8 @@ export function proposeLocalCoEditorEdit(
   } else if (lower.includes("gelap") || lower.includes("dark") || lower.includes("carbon")) {
     next.style_tokens.preset = "editorial_2d";
     next.style_tokens.surface_color = "#0C0E12";
-    next.style_tokens.brand_accent = "#3DA9F4";
-    next.style_tokens.highlight_accent = "#3DC2E6";
+    next.style_tokens.brand_accent = "#E77A55";
+    next.style_tokens.highlight_accent = "#E6A58C";
     next.style_tokens.text_primary = "#EEF2F6";
     patches.push(
       { op: "replace", path: "/style_tokens/preset", value: "editorial_2d" },
@@ -80,7 +80,7 @@ export function proposeLocalCoEditorEdit(
       { op: "replace", path: "/style_tokens/highlight_accent", value: "#3DC2E6" },
       { op: "replace", path: "/style_tokens/text_primary", value: "#EEF2F6" }
     );
-    notes.push("Tema dikembalikan ke Cool Carbon & Motive Cerulean");
+    notes.push("Tema dikembalikan ke Cool Carbon & Signal Vermilion");
   }
 
   // 2. Scene template switching
