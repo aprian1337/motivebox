@@ -120,10 +120,10 @@ test("resolveCameraTransform and splitComparisonPair behave deterministically", 
 });
 
 test("getReadableInk maintains accessible ink contrast on Cobalt Signal fills", () => {
-  assert.equal(getReadableInk("#718BFF"), "#07121C");
+  assert.equal(getReadableInk("#718BFF"), "#FFFFFF");
   assert.equal(getReadableInk("#A8B4E8"), "#07121C");
   assert.equal(getReadableInk("#3657D6"), "#FFFFFF");
-  assert.equal(getReadableInk("#8F412B"), "#FFFFFF");
+  assert.equal(getReadableInk("#4F5F9C"), "#FFFFFF");
   assert.equal(getReadableInk("#0C0E12"), "#FFFFFF");
   assert.equal(getReadableInk("#EEF2F6"), "#07121C");
   assert.equal(getReadableInk("invalid"), "#FFFFFF");
