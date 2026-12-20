@@ -3291,3 +3291,22 @@ strong.mb-mono,
 .mb-costs-workspace { min-width: 0; width: 100%; }
 .mb-story-brief,
 .mb-story-script { min-width: 0; scroll-margin-top: 76px; }
+
+
+/* Touch layouts: reveal scene commands without hover and give controls a practical hit area. */
+@media (max-width: 900px) {
+  .mb-scene-actions { display: flex !important; flex-wrap: wrap; gap: 4px; }
+  .mb-micro-icon-btn { width: 44px; height: 44px; }
+}
+@media (max-width: 620px) {
+  .mb-mobile-workspace-nav button { min-height: 44px; }
+  .mb-topbar-mobile-theme,
+  .mb-topbar-mobile-brand {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .mb-topbar-mobile-brand { justify-content: center; }
+  .mb-workspace-header > button { min-height: 44px; }
+}
