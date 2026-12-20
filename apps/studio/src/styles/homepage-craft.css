@@ -1,0 +1,67 @@
+/* Homepage product proof
+   The central preview is the focal point; the cut line gives the collage a
+   Motivebox editing cue without adding a decorative glow. */
+.mb-home-showcase-stage {
+  min-height: 530px !important;
+}
+
+.mb-home-showcase-stage::before {
+  top: 12% !important;
+  bottom: 12% !important;
+  left: 50% !important;
+  width: 1px !important;
+  height: auto !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  background: var(--mb-border-strong) !important;
+  filter: none !important;
+  opacity: .8 !important;
+}
+
+.mb-home-eyebrow-dot {
+  width: 6px !important;
+  height: 6px !important;
+  border-radius: 1px !important;
+  box-shadow: none !important;
+}
+
+.mb-home-main-frame {
+  transform: translateY(-4px) !important;
+  box-shadow: 0 22px 54px -42px rgba(0, 0, 0, .62) !important;
+}
+
+.mb-home-side-frame {
+  box-shadow: 0 18px 38px -34px rgba(0, 0, 0, .55) !important;
+}
+
+.mb-home-side-frame-left {
+  transform: translate(-72%, 17%) rotate(-3deg) !important;
+}
+
+.mb-home-side-frame-right {
+  transform: translate(72%, -13%) rotate(3deg) !important;
+}
+
+@media (max-width: 900px) {
+  .mb-home-showcase-stage {
+    min-height: 460px !important;
+  }
+
+  .mb-home-side-frame-left {
+    transform: translate(-68%, 15%) rotate(-2deg) !important;
+  }
+
+  .mb-home-side-frame-right {
+    transform: translate(68%, -11%) rotate(2deg) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .mb-home-showcase-stage {
+    min-height: 390px !important;
+  }
+
+  .mb-home-main-frame {
+    width: min(62vw, 260px) !important;
+  }
+}
