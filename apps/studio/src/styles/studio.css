@@ -2462,3 +2462,34 @@ strong.mb-mono,
 @media (prefers-reduced-motion: reduce) {
   .mb-cost-composition-track > span { transition: none; }
 }
+
+
+/* Scene selection and scene commands are separate controls, never nested interactive elements. */
+.mb-scene-strip-main {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mb-scene-strip-main:focus-visible {
+  outline: 2px solid var(--mb-brand-primary);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.mb-scene-strip-main .mb-scene-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.mb-scene-strip-main .mb-scene-template-name {
+  align-self: flex-start;
+}
