@@ -43,12 +43,12 @@
 
   /* Motive Cerulean + Signal Cyan: accent, never ambient decoration. */
   --mb-brand-primary: #E77A55;
-  --mb-brand-ocean: #247DB8;
+  --mb-brand-ocean: #B95737;
   --mb-brand-primary-hover: #F39472;
   --mb-brand-primary-ink: #07131D;
   --mb-brand-primary-text: #F09A79;
   --mb-brand-deep: #B95737;
-  --mb-brand-secondary: #202B35;
+  --mb-brand-secondary: #35251F;
   --mb-brand-soft: rgba(231, 122, 85, 0.12);
   --mb-brand-tint: rgba(231, 122, 85, 0.10);
   --mb-selected-border: rgba(231, 122, 85, 0.58);
@@ -62,8 +62,8 @@
   --mb-glass-panel: rgba(28, 35, 42, 0.9);
   --mb-glass-border: rgba(205, 218, 230, 0.14);
 
-  --mb-accent-cyan: #3DC2E6;
-  --mb-cyan-tint: rgba(61, 194, 230, 0.12);
+  --mb-accent-cyan: #E6A58C;
+  --mb-cyan-tint: rgba(230, 165, 140, 0.12);
   --mb-success: #55C69A;
   --mb-semantic-success: #55C69A;
   --mb-warning: #E7B86A;
@@ -105,12 +105,12 @@
   --mb-player-border: rgba(25, 39, 52, 0.16);
 
   --mb-brand-primary: #B64A2B;
-  --mb-brand-ocean: #247DB8;
+  --mb-brand-ocean: #963B22;
   --mb-brand-primary-hover: #963B22;
   --mb-brand-primary-ink: #FFFFFF;
   --mb-brand-primary-text: #A94327;
   --mb-brand-deep: #963B22;
-  --mb-brand-secondary: #E6F1F8;
+  --mb-brand-secondary: #F4E8E2;
   --mb-brand-soft: rgba(182, 74, 43, 0.09);
   --mb-brand-tint: rgba(182, 74, 43, 0.075);
   --mb-selected-border: #B64A2B;
@@ -125,7 +125,7 @@
   --mb-glass-border: rgba(25, 39, 52, 0.12);
 
   --mb-accent-cyan: #0A7592;
-  --mb-cyan-tint: rgba(10, 117, 146, 0.10);
+  --mb-cyan-tint: rgba(182, 74, 43, 0.08);
   --mb-success: #147A58;
   --mb-semantic-success: #147A58;
   --mb-warning: #94601A;
