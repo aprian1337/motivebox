@@ -40,8 +40,8 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 
 Motivebox Studio is a **creative production workstation**, not a generic SaaS dashboard:
 
-1. **Anchor to `DESIGN.md` first:** Use the verified Motivebox tokens (Motive Cerulean `#3DA9F4` / Light `#0B6BB0`, Signal Cyan `#3DC2E6` / Light `#0A7592`, Cool Carbon `#0C0E12` / Alabaster `#F5F7FA`, self-hosted `Instrument Sans` + `Geist` + `IBM Plex Mono`, soft-squircle radius scale `5, 8, 12, 16, 22`). Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
-2. **Prove the studio on first paint:** Lead with the creative workspace (canvas, timeline, character/identity inspector, live preview) rather than generic KPI cards, decorative sparkles, purple gradients, or placeholder copy.
+1. **Anchor to `DESIGN.md` first:** Use `DESIGN.md` v8 as the sole source of truth: Cool Carbon dark / Alabaster light, Motive Cerulean + Signal Cyan, Instrument Sans + selective Instrument Serif + IBM Plex Mono, radius scale `5, 8, 12, 16, 22`. Do not create competing palette or typography rules in this guide. Use `ui-ux-pro-max` (`python3 .agents/skills/ui-ux-pro-max/scripts/search.py ...`) for interaction patterns, layout craft, and UX heuristics while keeping `DESIGN.md` authoritative for brand palette and typography.
+2. **Prove the studio on first paint:** Lead with the creative workspace (canvas, timeline, character/identity inspector, live preview) rather than generic KPI cards, decorative sparkles, purple gradients, neon glow, or placeholder copy. Avoid card grids and nested card containers; use editorial hierarchy, spatial grouping, and quiet separators.
 3. **Ship every real state:** Loading skeletons, intentional empty states, actionable error recovery, and clear cost estimates before AI/render execution.
 4. **Run the finish gate before shipping frontend changes:**
    - Execute `node .agents/skills/anti-ui-slop/scripts/count-finish.mjs --radius "5,8,12,16,22" <changed-files>` and fix any failed count.
