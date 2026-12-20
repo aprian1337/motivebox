@@ -126,7 +126,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Selective Glass Top Navigation */}
       <header
-        className="fixed inset-x-0 top-0 z-50 border-b border-line"
+        className="mb-home-nav fixed inset-x-0 top-0 z-50 border-b border-line"
         style={{
           backgroundColor: "var(--mb-nav-glass)",
           backdropFilter: "blur(14px)",
@@ -249,10 +249,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       <main id="main-content">
         {/* HERO SECTION — "Make ideas move." + Layered Perspective Floating Media Frames */}
         <section id="top" className="mb-hero-bg relative overflow-hidden pt-28 pb-16 sm:pt-36 sm:pb-24">
-          <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
+          <div className="mb-home-hero-layout mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
             {/* Left Editorial Column */}
-            <div className="lg:col-span-5">
-              <h1 className="text-[clamp(2.85rem,5.4vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.035em] text-ink">
+            <div className="mb-home-hero-copy lg:col-span-5">
+              <div className="mb-home-eyebrow"><span className="mb-home-eyebrow-dot" /> CREATIVE PRODUCTION, REIMAGINED</div>
+              <h1 className="mb-home-display text-[clamp(2.85rem,5.4vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.035em] text-ink">
                 {HOME_CONTENT.hero.headlineTop}
                 <br />
                 <span className="text-accent">{HOME_CONTENT.hero.headlineAccent}</span>
@@ -284,19 +285,19 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
 
             {/* Right Perspective Layered Scene Showcase (Real Remotion Frames + Selective Glass Overlay) */}
-            <div className="relative flex items-center justify-center lg:col-span-7">
-              <div className="relative flex w-full max-w-[600px] items-center justify-center py-6">
+            <div className="mb-home-showcase relative flex items-center justify-center lg:col-span-7">
+              <div className="mb-home-showcase-stage relative flex w-full max-w-[600px] items-center justify-center py-6">
                 {/* Back-Left Perspective Frame */}
                 <div
                   aria-hidden="true"
-                  className="hidden w-[180px] -translate-x-4 -rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
+                  className="mb-home-side-frame mb-home-side-frame-left hidden w-[180px] -translate-x-4 -rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
                 >
                   <StaticSceneCard variant="compare" />
                 </div>
 
                 {/* Primary Center Live Interactive Frame (ONLY 1 @remotion/player on Homepage) */}
                 <div
-                  className="relative z-10 w-[240px] shrink-0 overflow-hidden rounded-2xl border-2 border-accent/60 bg-surface p-2 sm:w-[260px]"
+                  className="mb-home-main-frame relative z-10 w-[240px] shrink-0 overflow-hidden rounded-2xl border-2 border-accent/60 bg-surface p-2 sm:w-[260px]"
                   style={{ boxShadow: "var(--mb-shadow-md)" }}
                 >
                   <div className="overflow-hidden rounded-xl bg-black">
@@ -326,7 +327,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 {/* Back-Right Perspective Frame */}
                 <div
                   aria-hidden="true"
-                  className="hidden w-[180px] translate-x-4 rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
+                  className="mb-home-side-frame mb-home-side-frame-right hidden w-[180px] translate-x-4 rotate-6 overflow-hidden rounded-2xl border border-line-strong bg-surface p-1.5 opacity-85 shadow-lg sm:block"
                 >
                   <StaticSceneCard variant="stat" />
                 </div>
@@ -346,7 +347,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           {/* HORIZONTAL 4-STAGE WORKFLOW STRIP: Imagine -> Create -> Refine -> Deliver */}
-          <div id="workflow" className="mx-auto mt-16 max-w-7xl scroll-mt-24 px-5 sm:px-8">
+          <div id="workflow" className="mb-home-workflow mx-auto mt-16 max-w-7xl scroll-mt-24 px-5 sm:px-8">
             <div className="grid grid-cols-1 gap-6 border-y border-line py-8 sm:grid-cols-2 lg:grid-cols-4">
               {HOME_CONTENT.workflow.map((stage, idx) => {
                 const Icon = WORKFLOW_ICONS[stage.id];
@@ -376,7 +377,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
 
         {/* FEATURED WORK + FLEXIBLE CREDITS BAND ("Create without limits") */}
-        <section id="featured" className="scroll-mt-24 py-16 sm:py-24">
+        <section id="featured" className="mb-home-featured scroll-mt-24 py-16 sm:py-24">
           <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-5 sm:px-8 lg:grid-cols-12">
             {/* Left Copy */}
             <div className="lg:col-span-3" data-reveal="">
@@ -441,7 +442,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
 
         {/* REAL CAPABILITIES SECTION */}
-        <section className="border-t border-line py-20 sm:py-28">
+        <section className="mb-home-capabilities border-t border-line py-20 sm:py-28">
           <div className="mx-auto max-w-7xl px-5 sm:px-8">
             <div className="max-w-2xl" data-reveal="">
               <h2 className="text-[clamp(1.75rem,3vw,2.5rem)] font-bold tracking-[-0.025em] text-ink">
