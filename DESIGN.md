@@ -37,7 +37,7 @@ Motivebox should feel like a working edit suite with the judgement of an indepen
 | Inset | #0C0F13 | Inputs, preview wells |
 | Primary ink | #F2F4F6 | Main text |
 | Secondary ink | #A7B0BA | Supporting text |
-| Muted ink | #77828E | Metadata with WCAG AA contrast on common dark surfaces |
+| Muted ink | #82909D | Metadata with WCAG AA contrast on common dark surfaces |
 | Border | rgba(205,218,230,.11) | Structural separators |
 | Signal Vermilion | #E77A55 | Primary action and active state |
 | Warm Signal | #E6A58C | Secondary signal / timeline playhead |
@@ -51,7 +51,7 @@ Motivebox should feel like a working edit suite with the judgement of an indepen
 | Inset | #E9EDF1 | Inputs, preview wells |
 | Primary ink | #171C22 | Main text |
 | Secondary ink | #4D5965 | Supporting text |
-| Muted ink | #697683 | Metadata with WCAG AA contrast on common light surfaces |
+| Muted ink | #5B6875 | Metadata with WCAG AA contrast on common light surfaces |
 | Border | rgba(25,39,52,.11) | Structural separators |
 | Signal Vermilion | #B64A2B | Primary action and active state |
 | Warm Signal | #8F412B | Secondary signal / timeline playhead |
