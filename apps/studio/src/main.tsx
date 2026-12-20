@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "@fontsource-variable/geist";
+import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/geist-mono";
 import "./styles/app.css";
 import "./styles/studio.css";
