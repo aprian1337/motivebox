@@ -526,34 +526,7 @@
   background: var(--mb-bg-surface) !important; padding: clamp(20px,3vw,36px) !important;
 }
 .mb-home-capabilities [class*="rounded-xl"], .mb-home-capabilities [class*="rounded-2xl"] { border-radius: 4px !important; }
-#pricing { background: var(--mb-bg-canvas); }
-#pricing > div { max-width: 1200px !important; }
-#pricing > div > div:first-child { max-width: 680px !important; text-align: left !important; margin-left: 0 !important; }
-#pricing > div > div:first-child > span { border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 !important; font: 600 9px var(--mb-font-mono) !important; letter-spacing: .14em !important; }
-#pricing > div > div:first-child h2 { font: 680 clamp(2.2rem,4vw,3.7rem)/1 var(--mb-font-display) !important; letter-spacing: -.06em !important; }
-#pricing > div > div:first-child > div[role="radiogroup"] { margin-top: 22px !important; border-radius: 6px !important; box-shadow: none !important; }
-#pricing [class*="grid-cols-3"], #pricing [class*="grid-cols-4"] { gap: 0 !important; align-items: stretch !important; border-top: 1px solid var(--mb-border-subtle); border-bottom: 1px solid var(--mb-border-subtle); }
-#pricing [class*="grid-cols-3"] > div, #pricing [class*="grid-cols-4"] > div {
-  border: 0 !important; border-right: 1px solid var(--mb-border-subtle) !important;
-  border-radius: 0 !important; padding: 28px 24px !important; background: transparent !important;
-  background-image: none !important; box-shadow: none !important; color: var(--mb-ink-primary) !important;
-}
-#pricing [class*="grid-cols-3"] > div:last-child, #pricing [class*="grid-cols-4"] > div:last-child { border-right: 0 !important; }
-#pricing [class*="grid-cols-3"] > div h3, #pricing [class*="grid-cols-4"] > div h3,
-#pricing [class*="grid-cols-3"] > div p, #pricing [class*="grid-cols-4"] > div p,
-#pricing [class*="grid-cols-3"] > div span, #pricing [class*="grid-cols-4"] > div span { color: inherit; }
-#pricing [class*="grid-cols-3"] > div > div:first-child > div:first-child,
-#pricing [class*="grid-cols-4"] > div > div:first-child > div:first-child { display: none !important; }
-#pricing [class*="grid-cols-3"] > div h3, #pricing [class*="grid-cols-4"] > div h3 { margin-top: 0 !important; font: 650 19px var(--mb-font-display) !important; }
-#pricing [class*="grid-cols-3"] > div button, #pricing [class*="grid-cols-4"] > div button {
-  min-height: 44px !important; border-radius: 5px !important; background: var(--mb-brand-primary) !important;
-  color: var(--mb-brand-primary-ink) !important; box-shadow: none !important;
-}
-#pricing [class*="grid-cols-3"] > div > div:first-child > div:nth-child(4),
-#pricing [class*="grid-cols-4"] > div > div:first-child > div:nth-child(4) { margin-top: 22px !important; }
-#pricing [class*="grid-cols-3"] > div ul, #pricing [class*="grid-cols-4"] > div ul { padding-top: 4px; }
-#pricing [class*="grid-cols-3"] > div li, #pricing [class*="grid-cols-4"] > div li { font-size: 12px !important; }
-#pricing > div > div:last-child { justify-content: flex-start !important; gap: 12px 24px !important; }
+
 #faq { background: var(--mb-bg-surface); }
 #faq > div { max-width: 920px !important; }
 #faq > div > div:first-child { margin-bottom: 30px; }
