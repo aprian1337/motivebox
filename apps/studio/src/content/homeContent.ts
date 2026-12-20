@@ -22,19 +22,23 @@ export interface CapabilityPillar {
 export interface CreditPack {
   id: string;
   name: string;
+  tagline: string;
   priceIdr: string;
   credits: string;
-  estimate: string;
+  videoEstimate: string;
+  featured?: boolean;
+  features: Array<{ label: string; included: boolean }>;
 }
 
-export interface PassTier {
+export interface PassPlan {
   id: string;
   name: string;
-  priceIdr: string;
-  projects: string;
-  storage: string;
-  renderCap: string;
-  byokNote: string;
+  tagline: string;
+  monthlyPrice: string;
+  yearlyPrice: string;
+  ctaLabel: string;
+  featured?: boolean;
+  features: Array<{ label: string; included: boolean }>;
 }
 
 export interface FaqItem {
@@ -76,24 +80,9 @@ export const HOME_CONTENT = {
     planCardHeading: "Flexible credits. Studio Pass available.",
     planCardCta: "Explore plans",
     pieces: [
-      {
-        id: "feat-hook",
-        title: "Opening Hook",
-        tag: "Motion Canvas",
-        previewFrame: 24,
-      },
-      {
-        id: "feat-compare",
-        title: "Split Compare",
-        tag: "Myth vs Fact",
-        previewFrame: 125,
-      },
-      {
-        id: "feat-stat",
-        title: "Kinetic Stat",
-        tag: "Data Callout",
-        previewFrame: 295,
-      },
+      { id: "feat-hook", title: "Opening Hook", tag: "Motion Canvas", previewFrame: 24 },
+      { id: "feat-compare", title: "Split Compare", tag: "Myth vs Fact", previewFrame: 125 },
+      { id: "feat-stat", title: "Kinetic Stat", tag: "Data Callout", previewFrame: 295 },
     ] as FeaturedPiece[],
   },
   capabilities: {
@@ -136,90 +125,128 @@ export const HOME_CONTENT = {
     ] as CapabilityPillar[],
   },
   pricing: {
-    heading: "Flexible credits or Studio Pass",
+    heading: "Simple pricing for every creator",
     subcopy:
-      "Start with one-time QRIS credit packs with no monthly subscription, or unlock BYOK providers, permanent storage, and multi-channel workspaces with Studio Pass.",
-    payg: {
-      title: "PAYG Credits",
-      subtitle: "One-time QRIS credit packs. No recurring subscription required.",
-      cta: "Open Cost Estimator",
-      rules: [
-        "1 active project with full Studio editing access",
-        "12-month rolling credit validity from your latest top-up",
-        "90-day rolling asset retention for generated media",
-        "Transparent credit estimate shown before every render",
-      ],
-      packs: [
-        {
-          id: "pack-50",
-          name: "Starter",
-          priceIdr: "Rp50,000",
-          credits: "250 cr",
-          estimate: "Great for testing your first 2 to 3 short animated episodes.",
-        },
-        {
-          id: "pack-99",
-          name: "Creator",
-          priceIdr: "Rp99,000",
-          credits: "520 cr",
-          estimate: "Fits weekly solo creators producing 4 to 6 shorts.",
-        },
-        {
-          id: "pack-249",
-          name: "Pro",
-          priceIdr: "Rp249,000",
-          credits: "1,400 cr",
-          estimate: "Built for recurring series and daily publishing sprints.",
-        },
-        {
-          id: "pack-499",
-          name: "Studio",
-          priceIdr: "Rp499,000",
-          credits: "3,000 cr",
-          estimate: "Lowest per-credit rate for small production teams.",
-        },
-      ] as CreditPack[],
-    },
-    pass: {
-      title: "Studio Pass",
-      subtitle: "Monthly plans with BYOK API keys, permanent storage, and included render minutes.",
-      cta: "Start creating",
-      rules: [
-        "Bring Your Own Key (OpenRouter, Anthropic, OpenAI, Gemini, ElevenLabs)",
-        "Permanent project storage within plan fair-use quotas",
-        "Included monthly cloud render minutes and multi-channel workspaces",
-        "30-day read and export grace window if a subscription expires",
-      ],
-      tiers: [
-        {
-          id: "pass-editor",
-          name: "Editor Pass",
-          priceIdr: "Rp99,000",
-          projects: "3 projects",
-          storage: "15 GB permanent",
-          renderCap: "30 render min / mo",
-          byokNote: "Full BYOK",
-        },
-        {
-          id: "pass-pro",
-          name: "Pro Pass",
-          priceIdr: "Rp199,000",
-          projects: "10 projects",
-          storage: "50 GB permanent",
-          renderCap: "90 render min / mo",
-          byokNote: "BYOK + priority queue",
-        },
-        {
-          id: "pass-studio",
-          name: "Studio Pass",
-          priceIdr: "Rp399,000",
-          projects: "Unlimited projects",
-          storage: "150 GB permanent",
-          renderCap: "240 render min / mo",
-          byokNote: "5 seats + BYOK",
-        },
-      ] as PassTier[],
-    },
+      "Choose a monthly Studio Pass with BYOK and permanent storage, or top up one-time QRIS credit packs with zero subscription.",
+    trustRow: [
+      "QRIS & local Indonesian payments",
+      "Cancel or switch anytime",
+      "12-month rolling credit validity",
+      "30-day export grace window",
+    ],
+    passPlans: [
+      {
+        id: "pass-editor",
+        name: "Editor Pass",
+        tagline: "For solo creators building consistent channels",
+        monthlyPrice: "Rp99k",
+        yearlyPrice: "Rp79k",
+        ctaLabel: "Start with Editor",
+        features: [
+          { label: "3 active projects & 10 characters", included: true },
+          { label: "15 GB permanent project storage", included: true },
+          { label: "30 cloud render minutes / month", included: true },
+          { label: "Full BYOK API key support", included: true },
+          { label: "50 AI Co-Editor edits / month", included: true },
+          { label: "Priority render queue", included: false },
+          { label: "Team seats & shared brand kits", included: false },
+        ],
+      },
+      {
+        id: "pass-pro",
+        name: "Pro Pass",
+        tagline: "For active creators publishing multiple series",
+        monthlyPrice: "Rp199k",
+        yearlyPrice: "Rp159k",
+        ctaLabel: "Start with Pro",
+        featured: true,
+        features: [
+          { label: "10 active projects & 30 characters", included: true },
+          { label: "50 GB permanent project storage", included: true },
+          { label: "90 cloud render minutes / month", included: true },
+          { label: "Full BYOK + +15% credit pack bonus", included: true },
+          { label: "150 AI Co-Editor edits / month", included: true },
+          { label: "Priority cloud render queue", included: true },
+          { label: "Team seats & shared workspaces", included: false },
+        ],
+      },
+      {
+        id: "pass-studio",
+        name: "Studio Pass",
+        tagline: "For small content studios and production teams",
+        monthlyPrice: "Rp399k",
+        yearlyPrice: "Rp319k",
+        ctaLabel: "Launch Studio Plan",
+        features: [
+          { label: "Unlimited projects & 50 characters", included: true },
+          { label: "150 GB permanent project storage", included: true },
+          { label: "240 cloud render minutes / month", included: true },
+          { label: "Full BYOK + +20% credit pack bonus", included: true },
+          { label: "400 AI Co-Editor edits / month", included: true },
+          { label: "Priority cloud render queue", included: true },
+          { label: "Up to 5 team seats & shared brand kits", included: true },
+        ],
+      },
+    ] as PassPlan[],
+    creditPacks: [
+      {
+        id: "pack-50",
+        name: "Starter Pack",
+        tagline: "Test your first animated episodes via QRIS",
+        priceIdr: "Rp50k",
+        credits: "250 credits",
+        videoEstimate: "~2 to 3 videos (60s)",
+        features: [
+          { label: "1 active project + full Studio editor", included: true },
+          { label: "12-month rolling credit validity", included: true },
+          { label: "90-day rolling media retention", included: true },
+          { label: "Zero monthly subscription", included: true },
+        ],
+      },
+      {
+        id: "pack-99",
+        name: "Creator Pack",
+        tagline: "Most flexible pack for weekly solo channels",
+        priceIdr: "Rp99k",
+        credits: "520 credits",
+        videoEstimate: "~4 to 6 videos (60s)",
+        featured: true,
+        features: [
+          { label: "1 active project + full Studio editor", included: true },
+          { label: "12-month rolling credit validity", included: true },
+          { label: "90-day rolling media retention", included: true },
+          { label: "Clean 1080p MP4 (-14 LUFS) export", included: true },
+        ],
+      },
+      {
+        id: "pack-249",
+        name: "Pro Pack",
+        tagline: "Built for multi-part series and daily sprints",
+        priceIdr: "Rp249k",
+        credits: "1,400 credits",
+        videoEstimate: "~10 to 15 videos (60s)",
+        features: [
+          { label: "1 active project + full Studio editor", included: true },
+          { label: "12-month rolling credit validity", included: true },
+          { label: "90-day rolling media retention", included: true },
+          { label: "Lower effective cost per credit", included: true },
+        ],
+      },
+      {
+        id: "pack-499",
+        name: "Studio Pack",
+        tagline: "Highest volume pack for production batches",
+        priceIdr: "Rp499k",
+        credits: "3,000 credits",
+        videoEstimate: "~20 to 33 videos (60s)",
+        features: [
+          { label: "1 active project + full Studio editor", included: true },
+          { label: "12-month rolling credit validity", included: true },
+          { label: "90-day rolling media retention", included: true },
+          { label: "Best per-credit QRIS rate", included: true },
+        ],
+      },
+    ] as CreditPack[],
   },
   faq: {
     heading: "Frequently asked questions",
