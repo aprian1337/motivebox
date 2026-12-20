@@ -74,7 +74,7 @@ export const HOME_CONTENT = {
     { id: "deliver", title: "Prepare the export", subtitle: "Review the finished composition" },
   ] as WorkflowStage[],
   featured: {
-    heading: "Three scene formats. One editable timeline."
+    heading: "Three scene formats. One editable timeline.",
     subcopy:
       "Hooks, comparisons and data-led scenes are starting points—not flattened templates. Every scene stays on the timeline, ready to change.",
     planCardHeading: "Choose how you fund production.",
