@@ -54,7 +54,7 @@ Motivebox should feel like a working edit suite with the judgement of an indepen
 | Muted ink | #5B6875 | Metadata with WCAG AA contrast on common light surfaces |
 | Border | rgba(25,39,52,.11) | Structural separators |
 | Cobalt Signal | #3657D6 | Primary action and active state |
-| cobalt signal | #8F412B | Secondary signal / timeline playhead |
+| Secondary signal | #A8B4E8 | Secondary signal / timeline playhead |
 
 Color rules:
 - Accent is a functional signal, not a background theme. Use it for primary actions, active selection, focus, and meaningful progress.
