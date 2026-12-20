@@ -60,12 +60,12 @@ export const HOME_CONTENT = {
     primaryCta: "Open Studio",
   },
   hero: {
-    headlineTop: "Make ideas",
-    headlineAccent: "move.",
+    headlineTop: "Short-form video.",
+    headlineAccent: "One workspace.",
     subcopy:
-      "Turn a topic into an editable visual story. Keep recurring characters, timed captions, and scene level control in one workspace.",
-    primaryCta: "Open the Studio",
-    secondaryCta: "See the live editor",
+      "Write the brief, build scenes, shape the voice, and finish the cut without bouncing between disconnected tools.",
+    primaryCta: "Open Studio",
+    secondaryCta: "Explore the workflow",
   },
   workflow: [
     { id: "imagine", title: "Set the idea", subtitle: "Start with a topic and point of view" },
@@ -74,9 +74,9 @@ export const HOME_CONTENT = {
     { id: "deliver", title: "Prepare the export", subtitle: "Review the finished composition" },
   ] as WorkflowStage[],
   featured: {
-    heading: "Scene formats, ready to shape",
+    heading: "Start with a frame. Finish with a film."
     subcopy:
-      "Build explainers from opening hooks, side by side comparisons, and kinetic data callouts. Each example belongs to an editable timeline.",
+      "Hooks, comparisons and data-led scenes are starting points—not flattened templates. Every scene stays on the timeline, ready to change.",
     planCardHeading: "Choose how you fund production.",
     planCardCta: "Compare pricing",
     pieces: [
