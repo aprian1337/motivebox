@@ -133,10 +133,10 @@ export const CostsWorkspace: React.FC<CostsWorkspaceProps> = ({ serverOnline }) 
               <span className="mb-mono">{spendRows.length} capabilities</span>
             </div>
             <div className="mb-cost-composition-list">
-              {spendRows.map((row) => {
+              {spendRows.map((row, index) => {
                 const share = totalUsd > 0 ? (row.usd / totalUsd) * 100 : 0;
                 return (
-                  <div className="mb-cost-composition-row" key={`${row.provider}-${row.model}-${row.capability}`}>
+                  <div className="mb-cost-composition-row" key={`${row.provider}-${row.model}-${row.capability}-${index}`}>
                     <div className="mb-cost-composition-label">
                       <strong>{row.capability}</strong>
                       <span>{row.provider} / {row.model}</span>
