@@ -616,8 +616,6 @@ strong.mb-mono,
   padding: var(--mb-space-4) var(--mb-space-5);
   overflow: hidden;
   background-color: var(--mb-stage-matte);
-  background-image: radial-gradient(var(--mb-stage-dot) 1px, transparent 1px);
-  background-size: 20px 20px;
 }
 
 .mb-preview-pill {
@@ -1851,7 +1849,13 @@ strong.mb-mono,
   }
   .mb-transport-right .mb-btn-primary {
     flex: 1 1 100%;
-    height: var(--mb-control-lg);
+    min-height: 44px;
+  }
+  .mb-btn,
+  .mb-toolbar-select,
+  .mb-select,
+  .mb-input {
+    min-height: 44px;
   }
   .mb-coeditor-form {
     flex-direction: column;
@@ -1879,11 +1883,11 @@ strong.mb-mono,
   }
   .mb-scene-actions {
     display: inline-flex;
-    gap: 2px;
+    gap: 4px;
   }
   .mb-micro-icon-btn {
-    width: 26px;
-    height: 26px;
+    width: 36px;
+    height: 36px;
   }
   .mb-two-col,
   .mb-style-grid {

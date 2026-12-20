@@ -59,30 +59,37 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
     : 0;
 
   return (
-    <div className="mb-coeditor-panel" role="region" aria-label="AI Co-Editor">
-      <div className="mb-coeditor-header">
-        <div className="mb-coeditor-title-row">
-          <Wand2 size={14} strokeWidth={1.75} style={{ color: "var(--mb-brand-primary-text)" }} />
-          <span className="mb-coeditor-title">AI Co-Editor</span>
-          <span className="mb-badge">
+    <div
+      role="region"
+      aria-label="AI Co-Editor"
+      className="rounded-xl border border-line-strong bg-surface p-3.5"
+      style={{ boxShadow: "var(--mb-modal-shadow)" }}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Wand2 size={14} strokeWidth={1.75} className="text-accent" />
+          <span className="font-display text-xs font-semibold text-ink">AI Co-Editor</span>
+          <span className="rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
             {serverOnline ? "Fast Tier · Live" : "Preview Engine"}
           </span>
-          <span className="mb-cost-chip">1 cr</span>
+          <span className="mb-tabular rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
+            1 cr
+          </span>
         </div>
         <button
           type="button"
-          className="mb-micro-icon-btn"
           aria-label="Close AI Co-Editor"
           onClick={proposal ? onDiscardProposal : onClose}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary hover:bg-elevated hover:text-ink"
         >
           <X size={14} strokeWidth={1.75} />
         </button>
       </div>
 
       {!proposal ? (
-        <>
+        <div className="mt-3 space-y-2.5">
           <form
-            className="mb-coeditor-form"
+            className="flex flex-col gap-2 sm:flex-row"
             onSubmit={(e) => {
               e.preventDefault();
               if (instruction.trim() && !loading) onSubmit();
@@ -91,65 +98,69 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
             <input
               ref={inputRef}
               type="text"
-              className="mb-input"
               aria-label="AI Co-Editor instruction"
               placeholder="Perintah edit (mis. Highlight kata kunci, ubah ke Daylight, 3 kata/baris...)"
               value={instruction}
               onChange={(e) => onInstructionChange(e.target.value)}
               disabled={loading}
+              className="h-10 flex-1 rounded-md border border-line-strong bg-inset px-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent sm:h-9"
             />
             <button
               type="submit"
-              className="mb-btn mb-btn-primary"
               disabled={loading || !instruction.trim()}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md bg-accent-deep px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-45 sm:h-9"
             >
               <CornerDownLeft size={13} strokeWidth={1.75} />
               <span>{loading ? "Drafting..." : "Preview Diff"}</span>
             </button>
           </form>
 
-          <div className="mb-coeditor-chips">
+          <div className="flex flex-wrap gap-1.5">
             {QUICK_PROMPTS.map((item) => (
               <button
                 key={item.label}
                 type="button"
-                className="mb-prompt-chip"
                 disabled={loading}
                 onClick={() => {
                   onInstructionChange(item.prompt);
                   onSubmit(item.prompt);
                 }}
+                className="min-h-[32px] rounded-md border border-line bg-inset px-2.5 text-[11px] text-ink-secondary transition-colors hover:border-line-strong hover:text-ink"
               >
                 {item.label}
               </button>
             ))}
           </div>
 
-          {errorText ? <div className="mb-coeditor-error">{errorText}</div> : null}
-        </>
+          {errorText ? (
+            <div className="rounded-md border border-err/30 bg-err/10 px-3 py-2 text-xs text-err">
+              {errorText}
+            </div>
+          ) : null}
+        </div>
       ) : (
-        <div className="mb-coeditor-diff">
-          <div className="mb-coeditor-diff-summary">
+        <div className="mt-3 space-y-3">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <div className="mb-coeditor-summary-text">{proposal.summary_id}</div>
-              <div className="mb-coeditor-meta-line">
-                <span className="mb-mono">{proposal.applied_patches.length} JSON patches</span>
+              <div className="text-xs font-semibold text-ink">{proposal.summary_id}</div>
+              <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-ink-muted">
+                <span className="mb-tabular">{proposal.applied_patches.length} JSON patches</span>
                 <span>·</span>
                 <span>Live preview active on canvas</span>
               </div>
             </div>
-            <div className="mb-coeditor-diff-actions">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="mb-btn mb-btn-sm"
                 onClick={onDiscardProposal}
+                className="inline-flex h-9 items-center rounded-md border border-line-strong bg-inset px-3 text-xs font-medium text-ink hover:bg-elevated"
               >
                 Discard
               </button>
               <button
                 type="button"
-                className="mb-btn mb-btn-primary mb-btn-sm"
                 onClick={onApplyProposal}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-accent-deep px-3.5 text-xs font-semibold text-white hover:opacity-90"
               >
                 <Check size={13} strokeWidth={2} />
                 <span>
@@ -161,28 +172,35 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
           </div>
 
           {proposal.identity_warnings.length > 0 ? (
-            <div className="mb-coeditor-warning">
-              <AlertTriangle size={13} strokeWidth={1.75} />
+            <div className="flex items-start gap-2 rounded-md border border-warn/35 bg-warn/10 px-3 py-2 text-xs text-warn">
+              <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
               <span>{proposal.identity_warnings.join(" ")}</span>
             </div>
           ) : null}
 
           {proposal.deferred_media_jobs.length > 0 ? (
-            <div className="mb-coeditor-media-list">
+            <div className="space-y-1.5 border-t border-line pt-2.5">
               {proposal.deferred_media_jobs.map((job, idx) => {
                 const checked = selectedMediaIndices.includes(idx);
                 return (
-                  <label key={`${job.kind}-${job.scene_id ?? idx}`} className="mb-check-row">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => onToggleMediaIndex(idx)}
-                    />
-                    <span className="mb-check-label">
-                      Queue {job.kind === "scene_regen" ? "visual regeneration" : "voice regeneration"}
-                      {job.scene_id ? ` (${job.scene_id})` : ""}
+                  <label
+                    key={`${job.kind}-${job.scene_id ?? idx}`}
+                    className="flex items-center justify-between gap-2 rounded-md border border-line bg-inset px-2.5 py-2 text-xs text-ink-secondary"
+                  >
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleMediaIndex(idx)}
+                      />
+                      <span>
+                        Queue {job.kind === "scene_regen" ? "visual regeneration" : "voice regeneration"}
+                        {job.scene_id ? ` (${job.scene_id})` : ""}
+                      </span>
                     </span>
-                    <span className="mb-cost-chip">+{job.estimated_credits} cr</span>
+                    <span className="mb-tabular font-mono text-[11px] font-medium text-accent">
+                      +{job.estimated_credits} cr
+                    </span>
                   </label>
                 );
               })}
