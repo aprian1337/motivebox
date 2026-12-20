@@ -2275,7 +2275,7 @@ strong.mb-mono,
   justify-content: space-between;
   overflow: hidden;
   padding: clamp(15px, 2vw, 22px);
-  border: 1px solid rgba(127, 145, 160, .24);
+  border: 1px solid var(--mb-border-subtle);
   border-radius: 6px;
   isolation: isolate;
 }
@@ -2349,7 +2349,7 @@ strong.mb-mono,
   width: 22px;
   height: 22px;
   flex: 0 0 22px;
-  border: 1px solid rgba(127, 145, 160, .24);
+  border: 1px solid var(--mb-border-subtle);
   border-radius: 3px;
 }
 .mb-identity-token div { display: grid; min-width: 0; gap: 2px; }
