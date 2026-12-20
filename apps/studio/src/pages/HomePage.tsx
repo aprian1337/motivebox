@@ -275,7 +275,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                 <button
                   type="button"
-                  onClick={onOpenStudio}
+                  onClick={() => scrollToSection("#workflow")}
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-line-strong bg-surface/80 px-5 text-sm font-medium text-ink transition-colors duration-200 hover:border-accent hover:bg-elevated"
                 >
                   <span>{HOME_CONTENT.hero.secondaryCta}</span>
