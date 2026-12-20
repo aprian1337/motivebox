@@ -252,7 +252,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="mb-home-hero-layout mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
             {/* Left Editorial Column */}
             <div className="mb-home-hero-copy lg:col-span-5">
-              <div className="mb-home-eyebrow"><span className="mb-home-eyebrow-dot" /> CREATIVE PRODUCTION, REIMAGINED</div>
+              <div className="mb-home-eyebrow"><span className="mb-home-eyebrow-dot" /> SHORT-FORM EXPLAINER WORKFLOW</div>
               <h1 className="mb-home-display text-[clamp(2.85rem,5.4vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.035em] text-ink">
                 {HOME_CONTENT.hero.headlineTop}
                 <br />
