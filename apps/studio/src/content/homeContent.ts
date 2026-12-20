@@ -60,8 +60,8 @@ export const HOME_CONTENT = {
     primaryCta: "Open Studio",
   },
   hero: {
-    headlineTop: "Short-form video.",
-    headlineAccent: "One workspace.",
+    headlineTop: "An edit suite",
+    headlineAccent: "for explainers.",
     subcopy:
       "Write the brief, build scenes, shape the voice, and finish the cut without bouncing between disconnected tools.",
     primaryCta: "Open Studio",
@@ -74,7 +74,7 @@ export const HOME_CONTENT = {
     { id: "deliver", title: "Prepare the export", subtitle: "Review the finished composition" },
   ] as WorkflowStage[],
   featured: {
-    heading: "Start with a frame. Finish with a film."
+    heading: "Three scene formats. One editable timeline."
     subcopy:
       "Hooks, comparisons and data-led scenes are starting points—not flattened templates. Every scene stays on the timeline, ready to change.",
     planCardHeading: "Choose how you fund production.",
