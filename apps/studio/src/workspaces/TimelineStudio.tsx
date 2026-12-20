@@ -796,7 +796,7 @@ export const TimelineStudio: React.FC<TimelineStudioProps> = ({
                   <span style={{ fontWeight: 600, color: "var(--mb-ink-primary)" }}>
                     {latestJobEvent.stage}
                   </span>
-                  {latestJobEvent.message ? ` — ${latestJobEvent.message}` : ""}
+                  {latestJobEvent.message ? `: ${latestJobEvent.message}` : ""}
                 </span>
                 <span className="mb-mono">{latestJobEvent.progress_pct}%</span>
               </div>

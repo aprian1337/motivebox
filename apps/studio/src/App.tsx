@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import * as Tabs from "@radix-ui/react-tabs";
 import {
   AudioWaveform,
   Layers,
@@ -8,6 +9,7 @@ import {
   Sun,
 } from "lucide-react";
 import type { SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
+import { BrandMark } from "./components/BrandMark.js";
 import {
   studioApi,
   type HealthResponse,
@@ -60,8 +62,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.title =
       route === "studio"
-        ? "Motivebox Studio — Animated Storytelling Workstation"
-        : "Motivebox — A home for creative possibilities.";
+        ? "Motivebox Studio: Animated Storytelling Workstation"
+        : "Motivebox: A home for creative possibilities.";
   }, [route]);
 
   useEffect(() => {
@@ -116,148 +118,172 @@ export const App: React.FC = () => {
     setIdentityBaselineStyle(next.style_tokens);
   };
 
-  const navItems: Array<{ id: StudioTab; label: string; icon: React.ReactNode }> = [
-    { id: "timeline", label: "Timeline Studio", icon: <Layers size={15} strokeWidth={1.75} /> },
-    { id: "story", label: "Story & Voice", icon: <AudioWaveform size={15} strokeWidth={1.75} /> },
+  const navItems: Array<{ id: StudioTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
+    {
+      id: "timeline",
+      label: "Timeline Studio",
+      shortLabel: "Timeline",
+      icon: <Layers size={15} strokeWidth={1.75} />,
+    },
+    {
+      id: "story",
+      label: "Story & Voice",
+      shortLabel: "Story",
+      icon: <AudioWaveform size={15} strokeWidth={1.75} />,
+    },
     {
       id: "identity",
       label: "Identity & Cast",
+      shortLabel: "Identity",
       icon: <SlidersHorizontal size={15} strokeWidth={1.75} />,
     },
-    { id: "costs", label: "Costs", icon: <Receipt size={15} strokeWidth={1.75} /> },
+    {
+      id: "costs",
+      label: "Costs",
+      shortLabel: "Costs",
+      icon: <Receipt size={15} strokeWidth={1.75} />,
+    },
   ];
 
   const liveProjectId = selectedProjectId === "local-starter" ? null : selectedProjectId;
 
   return (
-    <div className="mb-shell">
-      <header className="mb-topbar">
-        <div className="mb-brand-group">
-          <a
-            href="/"
-            className="mb-brand-mark"
-            style={{ textDecoration: "none" }}
-            title="Back to Motivebox Homepage"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate("/");
-            }}
-          >
-            <svg
-              viewBox="0 0 64 64"
-              width="22"
-              height="22"
-              fill="none"
-              role="img"
-              aria-label="Motivebox"
+    <Tabs.Root
+      value={activeTab}
+      onValueChange={(val) => setActiveTab(val as StudioTab)}
+      className="flex min-h-screen flex-col bg-canvas text-ink"
+    >
+      <header className="sticky top-0 z-40 border-b border-line bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:h-[52px] md:flex-nowrap md:px-4 md:py-0">
+          {/* Left: Brand + Project Switcher */}
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 md:flex-initial">
+            <a
+              href="/"
+              title="Back to Motivebox Homepage"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/");
+              }}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-2 text-ink no-underline md:min-h-[32px]"
             >
-              <path
-                d="M18 8H42C44.2091 8 46 9.79086 46 12C46 14.2091 44.2091 16 42 16H20C17.7909 16 16 17.7909 16 20V42C16 44.2091 14.2091 46 12 46C9.79086 46 8 44.2091 8 42V18C8 12.4772 12.4772 8 18 8Z"
-                fill="var(--mb-ink-primary)"
-              />
-              <path
-                d="M56 22V46C56 51.5228 51.5228 56 46 56H22C19.7909 56 18 54.2091 18 52C18 49.7909 19.7909 48 22 48H44C46.2091 48 48 46.2091 48 44V22C48 19.7909 49.7909 18 52 18C54.2091 18 56 19.7909 56 22Z"
-                fill="var(--mb-brand-primary)"
-              />
-              <rect x="24" y="24" width="16" height="16" rx="4.5" fill="var(--mb-brand-primary)" />
-            </svg>
-            <span className="mb-brand-wordmark">
-              Motivebox <span className="mb-brand-sub">Studio</span>
-            </span>
-          </a>
-          <div className="mb-divider-v" />
-          <select
-            aria-label="Active project"
-            className="mb-project-select"
-            value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
-          >
-            {projects.length === 0 ? (
-              <option value="local-starter">Sains Tubuh ID (Starter)</option>
-            ) : (
-              projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
+              <BrandMark size={20} />
+              <span className="font-display text-sm font-semibold tracking-[-0.02em]">
+                Motivebox{" "}
+                <span className="hidden font-normal text-ink-muted sm:inline">Studio</span>
+              </span>
+            </a>
 
-        <nav className="mb-nav-tabs" role="tablist" aria-label="Studio workspaces">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === item.id}
-              className="mb-nav-tab"
-              onClick={() => setActiveTab(item.id)}
+            <span aria-hidden="true" className="hidden h-4 w-px bg-line-strong sm:block" />
+
+            <select
+              aria-label="Active project"
+              className="h-9 min-w-0 flex-1 rounded-md border border-line bg-inset px-2.5 text-xs font-medium text-ink focus:border-accent md:h-8 md:w-48 md:flex-initial"
+              value={selectedProjectId}
+              onChange={(e) => setSelectedProjectId(e.target.value)}
             >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="mb-topbar-right">
-          <div
-            className="mb-status-chip"
-            title={health ? `Connected to local server (${health.mode})` : "Preview Mode — local server offline"}
-          >
-            <span className="mb-status-dot" data-state={health ? "online" : "offline"} />
-            <span className="mb-status-label">
-              {health ? `Local · ${health.mode}` : "Preview Mode"}
-            </span>
+              {projects.length === 0 ? (
+                <option value="local-starter">Sains Tubuh ID (Starter)</option>
+              ) : (
+                projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))
+              )}
+            </select>
           </div>
 
-          <button
-            type="button"
-            className="mb-btn mb-btn-icon"
-            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          {/* Center: Radix UI Accessible Workspace Tabs */}
+          <Tabs.List
+            aria-label="Studio workspaces"
+            className="order-3 grid w-full grid-cols-4 gap-1 border-t border-line pt-2 md:order-2 md:flex md:w-auto md:items-center md:border-none md:pt-0"
           >
-            {theme === "dark" ? (
-              <Sun size={15} strokeWidth={1.75} />
-            ) : (
-              <Moon size={15} strokeWidth={1.75} />
-            )}
-          </button>
+            {navItems.map((item) => (
+              <Tabs.Trigger
+                key={item.id}
+                value={item.id}
+                className="inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-md px-2 text-[11px] font-medium text-ink-secondary transition-colors duration-150 hover:bg-elevated hover:text-ink data-[state=active]:bg-accent-soft data-[state=active]:text-accent md:min-h-[32px] md:flex-row md:gap-1.5 md:px-3 md:text-xs"
+              >
+                {item.icon}
+                <span className="hidden sm:inline">{item.label}</span>
+                <span className="sm:hidden">{item.shortLabel}</span>
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+
+          {/* Right: Runtime Status + Theme Toggle */}
+          <div className="order-2 flex shrink-0 items-center gap-2 md:order-3">
+            <div
+              className="hidden items-center gap-2 rounded-md border border-line bg-inset px-2.5 py-1 font-mono text-[11px] text-ink-secondary sm:inline-flex"
+              title={
+                health
+                  ? `Connected to local server (${health.mode})`
+                  : "Preview Mode: local server offline"
+              }
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${health ? "bg-ok" : "bg-ink-muted"}`}
+              />
+              <span>{health ? `Local · ${health.mode}` : "Preview Mode"}</span>
+            </div>
+
+            <button
+              type="button"
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-line bg-inset text-ink-secondary transition-colors duration-150 hover:border-line-strong hover:text-ink md:h-8 md:w-8"
+            >
+              {theme === "dark" ? (
+                <Sun size={15} strokeWidth={1.75} />
+              ) : (
+                <Moon size={15} strokeWidth={1.75} />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
-      {activeTab === "timeline" ? (
-        <TimelineStudio
-          document={history.document}
-          onChangeDocument={history.push}
-          canUndo={history.canUndo}
-          canRedo={history.canRedo}
-          onUndo={history.undo}
-          onRedo={history.redo}
-          identityBaselineStyle={identityBaselineStyle}
-          onPromoteStyleToIdentity={setIdentityBaselineStyle}
-          assetUrls={DEFAULT_BGM_ASSET_URLS}
-          serverOnline={Boolean(health)}
-          activeVideoId={null}
-          latestJobEvent={latestJobEvent}
-        />
-      ) : activeTab === "story" ? (
-        <StoryVoiceWorkspace
-          serverOnline={Boolean(health)}
-          activeVideoId={null}
-          document={history.document}
-          onJumpToTimeline={() => setActiveTab("timeline")}
-        />
-      ) : activeTab === "identity" ? (
-        <IdentityWorkspace
-          projectId={liveProjectId}
-          serverOnline={Boolean(health)}
-          document={history.document}
-          onChangeDocument={handleIdentityDocumentChange}
-        />
-      ) : (
-        <CostsWorkspace serverOnline={Boolean(health)} />
-      )}
-    </div>
+      <main className="flex min-h-0 flex-1 flex-col">
+        <Tabs.Content value="timeline" className="flex min-h-0 flex-1 flex-col outline-none">
+          <TimelineStudio
+            document={history.document}
+            onChangeDocument={history.push}
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
+            onUndo={history.undo}
+            onRedo={history.redo}
+            identityBaselineStyle={identityBaselineStyle}
+            onPromoteStyleToIdentity={setIdentityBaselineStyle}
+            assetUrls={DEFAULT_BGM_ASSET_URLS}
+            serverOnline={Boolean(health)}
+            activeVideoId={null}
+            latestJobEvent={latestJobEvent}
+          />
+        </Tabs.Content>
+
+        <Tabs.Content value="story" className="flex min-h-0 flex-1 flex-col outline-none">
+          <StoryVoiceWorkspace
+            serverOnline={Boolean(health)}
+            activeVideoId={null}
+            document={history.document}
+            onJumpToTimeline={() => setActiveTab("timeline")}
+          />
+        </Tabs.Content>
+
+        <Tabs.Content value="identity" className="flex min-h-0 flex-1 flex-col outline-none">
+          <IdentityWorkspace
+            document={history.document}
+            onChangeDocument={handleIdentityDocumentChange}
+            serverOnline={Boolean(health)}
+            projectId={liveProjectId}
+          />
+        </Tabs.Content>
+
+        <Tabs.Content value="costs" className="flex min-h-0 flex-1 flex-col outline-none">
+          <CostsWorkspace serverOnline={Boolean(health)} />
+        </Tabs.Content>
+      </main>
+    </Tabs.Root>
   );
 };

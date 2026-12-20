@@ -246,7 +246,7 @@ export const STARTER_RESEARCH_SOURCES = [
   },
   {
     domain: "acsm.org",
-    title: "American College of Sports Medicine — Exercise Recovery Guide",
+    title: "American College of Sports Medicine: Exercise Recovery Guide",
     url: "https://www.acsm.org/",
     snippet:
       "Blood lactate clears within 60 minutes after training and is not the cause of soreness experienced 24–48 hours later.",
