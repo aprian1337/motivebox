@@ -210,7 +210,9 @@ export function getReadableInk(hex: string): "#07121C" | "#FFFFFF" {
   if (relLuminance === null) {
     return "#FFFFFF";
   }
-  return relLuminance > 0.3 ? "#07121C" : "#FFFFFF";
+  const darkInkContrast = calculateWcagContrast(hex, "#07121C");
+  const whiteInkContrast = calculateWcagContrast(hex, "#FFFFFF");
+  return darkInkContrast >= whiteInkContrast ? "#07121C" : "#FFFFFF";
 }
 
 /**
