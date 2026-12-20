@@ -461,3 +461,62 @@
     transition: none;
   }
 }
+
+
+/* Studio chrome: a production instrument, not a translucent admin shell. */
+.mb-app-sidebar {
+  width: 216px;
+  flex-basis: 216px;
+  background: var(--mb-bg-canvas);
+  padding: 20px 13px 14px;
+}
+.mb-sidebar-product {
+  margin-top: 28px;
+  margin-bottom: 30px;
+  border-left-width: 1px;
+}
+.mb-sidebar-product-name {
+  font-family: var(--mb-font-display);
+  font-size: 27px;
+  font-weight: 720;
+  font-variation-settings: "wdth" 86, "wght" 720;
+  letter-spacing: -.065em;
+}
+.mb-sidebar-nav {
+  gap: 2px;
+}
+.mb-sidebar-nav-item {
+  min-height: 42px;
+  border-radius: 3px;
+  border-left-width: 2px;
+  font-size: 12px;
+  letter-spacing: -.01em;
+}
+.mb-sidebar-nav-item[data-active="true"] {
+  background: var(--mb-brand-tint);
+}
+.mb-app-topbar {
+  background: var(--mb-bg-canvas);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.mb-app-topbar-inner {
+  min-height: 56px;
+  border-bottom: 0;
+}
+.mb-topbar-project select,
+.mb-topbar-history,
+.mb-topbar-history button,
+.mb-topbar-mobile-theme,
+.mb-sidebar-theme {
+  border-radius: 3px;
+}
+.mb-topbar-status {
+  font-size: 9px;
+  letter-spacing: .02em;
+}
+@media (max-width: 1023px) {
+  .mb-mobile-workspace-nav {
+    background: var(--mb-bg-canvas);
+  }
+}
