@@ -18,40 +18,22 @@ const FONT_PAIRINGS: Array<{
   body: string;
 }> = [
   {
-    id: "instrument-geist",
-    label: "Instrument Sans + Geist (Default)",
-    display: "'Instrument Sans Variable', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
+    id: "archivo-plex",
+    label: "Archivo + IBM Plex Sans (Default)",
+    display: "'Archivo', 'Arial', sans-serif",
+    body: "'IBM Plex Sans', 'Arial', sans-serif",
   },
   {
-    id: "space-inter",
-    label: "Space Grotesk + Inter",
-    display: "'Space Grotesk', 'Instrument Sans', sans-serif",
-    body: "'Inter', 'Geist', sans-serif",
+    id: "archivo",
+    label: "Archivo",
+    display: "'Archivo', 'Arial', sans-serif",
+    body: "'Archivo', 'Arial', sans-serif",
   },
   {
-    id: "dm-geist",
-    label: "DM Sans + Geist",
-    display: "'DM Sans', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
-  },
-  {
-    id: "manrope-geist",
-    label: "Manrope + Geist",
-    display: "'Manrope', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
-  },
-  {
-    id: "ibm-plex",
-    label: "IBM Plex Sans (Editorial Tech)",
-    display: "'IBM Plex Sans', 'Instrument Sans', sans-serif",
-    body: "'IBM Plex Sans', 'Geist', sans-serif",
-  },
-  {
-    id: "bricolage-geist",
-    label: "Bricolage Grotesque + Geist",
-    display: "'Bricolage Grotesque', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
+    id: "plex",
+    label: "IBM Plex Sans",
+    display: "'IBM Plex Sans', 'Arial', sans-serif",
+    body: "'IBM Plex Sans', 'Arial', sans-serif",
   },
 ];
 
