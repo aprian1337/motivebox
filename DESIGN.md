@@ -1,82 +1,98 @@
-# MOTIVEBOX Design System (v7.0)
+# Motivebox Design System (v8)
 
-**Brand:** MOTIVEBOX  
+**Product:** Motivebox Studio  
 **Tagline:** Make ideas move.  
-**Primary Identity:** Cyan & Ocean Blue  
-**Themes:** Light, Dark, and System preference (persisted across `/` and `/studio`).
+**Design direction:** Editorial Creative Technology × Premium Creative Workstation.  
+**Brand:** Motive Cerulean + Signal Cyan.  
+**Themes:** Light, Dark, and System.
 
----
+This is the single source of truth for visual decisions. Do not introduce a second palette, type system, radius scale, or component language in agent instructions or feature CSS.
 
-## 1. Brand Palette & Semantic Tokens
+## 1. Art direction
 
-Motivebox uses a deep ocean navy dark environment and a cool-white blue-gray light environment, anchored by a luminous cyan-to-ocean accent reserved strictly for primary actions, active states, and focal highlights.
+Motivebox should feel like a considered creative instrument: expressive in its editorial moments, calm and exact in its working surfaces. Distinctive, not decorative. Minimal, not bland. Premium, not generic.
 
-### Dark Mode (Deep Ocean Navy)
-| Semantic Token | Hex / Value | Role |
+- Homepage: editorial storytelling, confident typography, asymmetrical composition, generous negative space, real product media.
+- Studio: a focused creative workstation. Canvas, timeline, scene structure, and inspector are the product; avoid admin-dashboard patterns.
+- Give each section a clear visual rhythm. Do not turn every content group into a rounded card.
+- Use borders and tonal shifts before shadows. Avoid nested cards, excessive pills, glow, neon outlines, decorative gradients, and glass panels.
+- Motion should communicate state or hierarchy, not decorate empty space.
+
+## 2. Color system
+
+### Dark — Cool Carbon
+| Token | Value | Role |
 |---|---|---|
-| `--mb-bg-canvas` | `#050D1A` | Deep navy page and workstation backdrop |
-| `--mb-bg-surface` | `#0A1628` | Sidebar rail, header, primary cards, inspector |
-| `--mb-bg-elevated` | `#10223A` | Elevated panels, hover surfaces, nested cards |
-| `--mb-bg-inset` | `#071120` | Inputs, timeline deck, recessed wells |
-| `--mb-border-subtle` | `rgba(148, 210, 255, 0.12)` | Crisp ocean-tinted structural hairlines |
-| `--mb-border-strong` | `rgba(56, 189, 248, 0.28)` | Active frames, focused inputs |
-| `--mb-ink-primary` | `#F1F7FF` | Display headings and primary labels (16.8:1) |
-| `--mb-ink-secondary` | `#94ADC9` | Subheadlines and body copy (7.6:1) |
-| `--mb-ink-muted` | `#647E9E` | Captions, timecodes, metadata (4.6:1) |
-| `--mb-brand-cyan` | `#22D3EE` | Headline accent (`move.`), playhead, active icons |
-| `--mb-brand-ocean` | `#0284C7` | Ocean blue depth and gradient stop |
-| `--mb-cta-grad` | `linear-gradient(135deg, #22D3EE 0%, #0EA5E9 52%, #0284C7 100%)` | Selective primary CTA fill |
+| Canvas | #101317 | Main app background |
+| Surface | #171C22 | Work areas and panels |
+| Elevated | #20272F | Selected / hover surfaces |
+| Inset | #0C0F13 | Inputs, preview wells |
+| Primary ink | #F2F4F6 | Main text |
+| Secondary ink | #A7B0BA | Supporting text |
+| Muted ink | #77828E | Metadata |
+| Border | rgba(205,218,230,.11) | Structural separators |
+| Motive Cerulean | #3DA9F4 | Primary action and active state |
+| Signal Cyan | #3DC2E6 | Secondary signal / timeline playhead |
 
-### Light Mode (Cool White & Mist Blue)
-| Semantic Token | Hex / Value | Role |
+### Light — Alabaster
+| Token | Value | Role |
 |---|---|---|
-| `--mb-bg-canvas` | `#F6FAFF` | Cool white page backdrop |
-| `--mb-bg-surface` | `#FFFFFF` | Pure white elevated cards, panels, sidebar |
-| `--mb-bg-elevated` | `#EEF5FC` | Subtle ice-blue hover and selected rows |
-| `--mb-bg-inset` | `#F0F6FC` | Input wells and recessed timeline track |
-| `--mb-border-subtle` | `rgba(15, 42, 74, 0.10)` | Subtle blue-gray hairlines |
-| `--mb-border-strong` | `rgba(2, 132, 199, 0.28)` | Focused controls and active frames |
-| `--mb-ink-primary` | `#0B192C` | Deep ocean ink headings (16.4:1) |
-| `--mb-ink-secondary` | `#475D78` | Body copy and descriptions (6.5:1) |
-| `--mb-ink-muted` | `#647A96` | Metadata and timestamps (4.6:1) |
-| `--mb-brand-cyan` | `#0891B2` | High-contrast cyan accent on light (4.6:1+) |
-| `--mb-brand-ocean` | `#0284C7` | Ocean blue accent and links |
-| `--mb-cta-grad` | `linear-gradient(135deg, #06B6D4 0%, #0EA5E9 55%, #0284C7 100%)` | Primary CTA fill with `#FFFFFF` text |
+| Canvas | #F5F7FA | Main app background |
+| Surface | #FFFFFF | Work areas and panels |
+| Elevated | #EEF2F5 | Selected / hover surfaces |
+| Inset | #E9EDF1 | Inputs, preview wells |
+| Primary ink | #171C22 | Main text |
+| Secondary ink | #4D5965 | Supporting text |
+| Muted ink | #697683 | Metadata |
+| Border | rgba(25,39,52,.11) | Structural separators |
+| Motive Cerulean | #0B6BB0 | Primary action and active state |
+| Signal Cyan | #0A7592 | Secondary signal / timeline playhead |
 
----
+Color rules:
+- Accent is a functional signal, not a background theme. Use it for primary actions, active selection, focus, and meaningful progress.
+- No full-screen blue/purple gradients, neon glow, or cyan text as a default.
+- Keep preview media neutral and true to the actual creative content.
+- Validate WCAG AA contrast for text and controls in both themes.
 
-## 2. Selective Gradients & Glassmorphism
+## 3. Typography
 
-- **Selective Gradients:** Applied ONLY to the hero atmospheric composition, the brand `M` mark, primary CTA buttons (`Start creating`, `Generate` / `Export MP4`), generation progress bars, and the featured pricing callout highlight. Never applied to regular cards or backgrounds.
-- **Selective Glassmorphism:** Applied ONLY to the top navigation bar, floating hero Play overlay, studio floating overlays, and the command/prompt bar (`backdrop-filter: blur(14px)` with translucent ocean-tinted fill and hairline border). Never turns the entire interface into glass.
+- **UI / body:** Instrument Sans.
+- **Editorial display:** Instrument Serif, used selectively for homepage display moments and occasional section titles.
+- **Technical metadata:** IBM Plex Mono, reserved for timecodes, frame counts, IDs, and numeric telemetry.
+- Avoid using serif for dense controls or long body copy.
+- Headings use tight tracking and clear scale contrast; do not make every heading oversized or bold.
 
----
+## 4. Shape, spacing, and depth
 
-## 3. Typography & Hierarchy
+- Radius scale: 5 / 8 / 12 / 16 / 22px. Use small radii for controls, medium for functional panels, large only for major media surfaces.
+- Prefer 1px separators and surface contrast over shadows.
+- Shadows are reserved for floating controls, menus, and important overlays.
+- Glass is limited to a small number of floating controls. Navigation should remain legible and calm.
+- Use consistent spacing, but do not force every section into identical grids.
 
-- **Primary Typeface:** `Geist Variable` across all display headings, navigation, body copy, and UI controls.
-- **Monospace:** `Geist Mono Variable` strictly for timecodes (`00:00 / 00:15`), frame counters, resolution badges, and IDR pricing.
-- **Scale:**
-  - Hero Display: `clamp(2.75rem, 5.2vw, 4.5rem)`, weight `700`, line-height `1.04`, tracking `-0.035em`.
-  - Section Heading: `clamp(1.75rem, 3vw, 2.65rem)`, weight `600`, line-height `1.1`, tracking `-0.025em`.
-  - Body Copy: `1rem` (`16px`), line-height `1.6`.
-  - Studio Controls: `0.8125rem` (`13px`)–`0.875rem` (`14px`), weight `500`.
+## 5. Studio workstation
 
----
+The Studio is a creative production workstation, not an admin dashboard.
 
-## 4. Studio Architecture & Generation States
+- Keep the editing canvas visually dominant.
+- Scene navigation, timeline, preview, and inspector should read as distinct tools, not a stack of cards.
+- Use monospace only for timecodes and technical values.
+- Selected scene and playhead states must be clear without glowing effects.
+- Keep all real states: loading, empty, queued, generating, completed, failed, retrying.
+- Preserve keyboard access, visible focus, reduced-motion support, and mobile usability.
 
-The Studio (`/studio`) is dedicated creative-production software organized into 4 functional zones:
-1. **Left Navigation Sidebar:** Brand mark, workspace links (`Studio`, `Story & Voice`, `Identity & Cast`, `Costs`), Studio Pass card, and Light/Dark/System theme toggle.
-2. **Workspace Header:** `My Workspace > [Project]` breadcrumb, Undo/Redo, Preview toggle, and primary Cyan-to-Ocean `Export MP4` CTA.
-3. **Center Creative Canvas + Timeline + Docked Prompt Composer:** Scene thumbnail strip, generous centered live `@remotion/player` monitor, filmstrip timeline with cyan playhead, and bottom prompt composer (`Describe what you want to create or edit...` + `Refine` + `Generate`).
-4. **Right Contextual Inspector:** Tabbed `Scene`, `Style`, `Captions`, and `Audio` controls.
+## 6. Homepage
 
-Every async job displays explicit state feedback: **Idle**, **Queued**, **Generating** (with cyan progress bar), **Completed**, **Failed** (with retry action), **Retrying**, and **Empty**.
+- Lead with the product promise and actual product output.
+- Use an editorial typographic hierarchy and asymmetry to establish a memorable visual signature.
+- Product previews should feel like evidence, not decorative floating UI.
+- Avoid repetitive feature-card grids and generic SaaS marketing sections.
 
----
+## 7. Accessibility and responsive behavior
 
-## 5. Accessibility & Responsive Standards
-
-- WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large text and UI controls) in both Light and Dark themes.
-- Full keyboard navigation, visible cyan focus rings, `prefers-reduced-motion` support, `>= 44x44px` mobile touch targets, and `0px` horizontal overflow across `390px`, `768px`, and `1440px`.
+- WCAG AA contrast for text and controls.
+- Full keyboard navigation and visible focus indicators.
+- Respect `prefers-reduced-motion`.
+- Touch targets at least 44px where practical.
+- No horizontal overflow at 390px, 768px, and 1440px.
+- Light and dark themes must each be art-directed, not produced by simple inversion.
