@@ -465,8 +465,8 @@ mod tests {
             style_tokens: StyleTokens {
                 preset: VisualStylePreset::Editorial2d,
                 surface_color: "#0C0E12".to_string(),
-                brand_accent: "#E77A55".to_string(),
-                highlight_accent: "#E6A58C".to_string(),
+                brand_accent: "#718BFF".to_string(),
+                highlight_accent: "#A8B4E8".to_string(),
                 text_primary: "#EEF2F6".to_string(),
                 font_display: "Archivo".to_string(),
                 font_body: "IBM Plex Sans".to_string(),
