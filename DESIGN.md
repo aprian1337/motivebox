@@ -18,6 +18,13 @@ Motivebox should feel like a considered creative instrument: expressive in its e
 - Use borders and tonal shifts before shadows. Avoid nested cards, excessive pills, glow, neon outlines, decorative gradients, and glass panels.
 - Motion should communicate state or hierarchy, not decorate empty space.
 
+### Antislop liveliness dials
+
+- **Homepage:** ENERGY 3 / RHYTHM 3 / MOTION 2. The opening uses a decisive editorial statement and asymmetric product proof; later sections change composition to keep the story moving. Motion is reserved for the live product preview and restrained reveal feedback.
+- **Studio:** ENERGY 2 / RHYTHM 2 / MOTION 1. The editing surface stays calm and information-dense; variation comes from the distinct jobs of the canvas, timeline, story, identity, and cost ledger. Motion is limited to playback and direct interaction feedback.
+- **Identity motif:** an editorial cut line. A precise vertical rule marks the active workspace or selected creative object, while Instrument Serif is reserved for a few high-impact editorial moments. The line is a location/selection cue, not decoration.
+- **Design Read:** homepage as an experience for creators who need repeatable visual storytelling; Studio as an operational creative workstation for building, refining, and exporting those stories.
+
 ## 2. Color system
 
 ### Dark — Cool Carbon
@@ -95,4 +102,3 @@ The Studio is a creative production workstation, not an admin dashboard.
 - Respect `prefers-reduced-motion`.
 - Touch targets at least 44px where practical.
 - No horizontal overflow at 390px, 768px, and 1440px.
-- Light and dark themes must each be art-directed, not produced by simple inversion.
