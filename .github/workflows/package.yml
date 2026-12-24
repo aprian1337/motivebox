@@ -115,7 +115,10 @@ jobs:
           nproc; free -m
           docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T -e VIDEO_SECONDS=60 motivebox-renderer \
             node - < scripts/dev/render-in-container.cjs
-          docker images; docker system df
+          docker system df
+          docker history --format '{{.Size}} {{.CreatedBy}}' "$MOTIVEBOX_IMAGES/renderer:$MOTIVEBOX_VERSION" | cut -c1-90
+          docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T motivebox-renderer \
+            sh -c 'du -xsm /app/node_modules/.pnpm/* | sort -rn | head -15; du -xsm /usr/lib/* | sort -rn | head -8'
           docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
       - name: Installing again keeps the secrets, and the backup works
         run: |
