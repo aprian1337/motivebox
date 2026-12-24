@@ -45,6 +45,10 @@ rust_decimal = { version = "1", features = ["serde-with-str"] }
 thiserror = "2"
 anyhow = "1"
 secrecy = "0.10"
+argon2 = "0.5"
+aes-gcm = "0.10"
+totp-rs = { version = "5", features = ["otpauth"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 hmac = "0.12"
 sha2 = "0.10"
 hex = "0.4"

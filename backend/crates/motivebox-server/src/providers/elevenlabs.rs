@@ -6,7 +6,7 @@ use base64::Engine;
 use motivebox_core::alignment::chars_to_word_cues;
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{TtsRequest, TtsResponse, VoiceTtsProvider};
-use reqwest::Client;
+use reqwest::{Client, StatusCode};
 use rust_decimal::Decimal;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -42,6 +42,26 @@ impl ElevenLabsDirectAdapter {
             base_url: base_url.into().trim_end_matches('/').to_string(),
             api_key,
         })
+    }
+
+    pub async fn key_is_valid(&self) -> Result<bool> {
+        let response = self
+            .http
+            .get(format!("{}/v1/user", self.base_url))
+            .header("xi-api-key", self.api_key.expose_secret())
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("elevenlabs", err.to_string()))?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(true);
+        }
+        let body = response.text().await.unwrap_or_default();
+        if status == StatusCode::UNAUTHORIZED {
+            // A key limited to speech may not read its account, but it is a real key.
+            return Ok(body.contains("missing_permissions"));
+        }
+        Err(map_provider_http_error("elevenlabs", status, &body))
     }
 }
 

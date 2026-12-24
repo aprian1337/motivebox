@@ -2,16 +2,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use clap::{Parser, ValueEnum};
-use motivebox_server::config::AppConfig;
+use clap::{Parser, Subcommand, ValueEnum};
+use motivebox_server::config::{AppConfig, DeploymentMode};
 use motivebox_server::jobs::JobQueue;
-use motivebox_server::providers::ProviderRegistry;
+use motivebox_server::providers::ProviderAccess;
 use motivebox_server::security::{HmacSigner, build_http_client};
 use motivebox_server::storage::MediaStorage;
+use motivebox_server::vault::Vault;
 use motivebox_server::worker::{WorkerContext, run_worker_loop};
-use motivebox_server::{AppState, build_router, spawn_job_event_relay};
+use motivebox_server::{AppState, build_router, spawn_job_event_relay, tenancy};
 use secrecy::ExposeSecret;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::{Connection, PgConnection, PgPool};
 use tokio::sync::{broadcast, watch};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -32,6 +33,22 @@ struct Cli {
     /// Execution mode: `all` (local default), `api` (HTTP only), or `worker` (job processor only).
     #[arg(long, value_enum, default_value_t = RunMode::All, env = "MOTIVEBOX_RUN_MODE")]
     mode: RunMode,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Print a one-time link that lets an operator set up their Admin account. Creates the first
+    /// super admin, and replaces a lost password or authenticator.
+    AdminLink {
+        #[arg(long)]
+        email: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "super_admin")]
+        role: String,
+    },
 }
 
 #[tokio::main]
@@ -50,20 +67,40 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let config = Arc::new(AppConfig::from_env().context("failed to load configuration")?);
     config
-        .ensure_phase0_boot_safety()
+        .ensure_boot_safety()
         .context("boot safety check failed")?;
 
-    let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(config.database_url.expose_secret())
+    // Migrations run on a connection of their own: the pool's connections switch to a role that
+    // the migrations create.
+    let mut owner = PgConnection::connect(config.database_url.expose_secret())
         .await
         .context("failed to connect to PostgreSQL")?;
-
     sqlx::migrate!("../../migrations")
-        .run(&pool)
+        .run(&mut owner)
         .await
         .context("failed to apply database migrations")?;
 
+    if let Some(Command::AdminLink { email, name, role }) = cli.command {
+        let link = motivebox_server::api::operator_link(&mut owner, &config, email, name, role)
+            .await
+            .map_err(|err| anyhow::anyhow!(err.0))?;
+        println!("{}\nWorks once, until {}.", link.url, link.expires_at);
+        return Ok(());
+    }
+    owner.close().await?;
+
+    let pool = tenancy::connect(
+        config.database_url.expose_secret(),
+        10 + config.worker_concurrency as u32,
+    )
+    .await
+    .context("failed to connect to PostgreSQL")?;
+
+    // Everything below serves all workspaces. Requests and jobs narrow it to one.
+    tenancy::as_system(serve(cli.mode, config, pool)).await
+}
+
+async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::Result<()> {
     let media_signer = HmacSigner::new(config.media_signing_secret.clone());
     let renderer_signer = HmacSigner::new(config.renderer_hmac_secret.clone());
     let storage = MediaStorage::from_config(&config, media_signer.clone())
@@ -71,11 +108,18 @@ async fn main() -> anyhow::Result<()> {
     motivebox_server::bundled_assets::register(&pool, &storage, &config.bundled_assets_dir)
         .await
         .context("failed to register bundled assets")?;
-    let providers = ProviderRegistry::from_config(&config)
+    let vault = config
+        .vault_key
+        .as_ref()
+        .map(Vault::new)
+        .transpose()
+        .context("failed to open the key vault")?;
+    let providers = ProviderAccess::new(config.clone(), pool.clone(), vault.clone())
         .context("failed to initialize AI provider registry")?;
     let jobs = JobQueue::new(pool.clone());
-    let http = build_http_client(config.mode, Duration::from_secs(60))
-        .context("failed to initialize outbound HTTP client")?;
+    // The renderer sits on our own private network, which the cloud rules for outside hosts block.
+    let http = build_http_client(DeploymentMode::Local, Duration::from_secs(60))
+        .context("failed to initialize the renderer client")?;
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     tokio::spawn(async move {
@@ -84,7 +128,7 @@ async fn main() -> anyhow::Result<()> {
         let _ = shutdown_tx.send(true);
     });
 
-    let worker_handle = match cli.mode {
+    let worker_handle = match mode {
         RunMode::All | RunMode::Worker => {
             let ctx = WorkerContext {
                 config: config.clone(),
@@ -104,7 +148,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let mut relay_handle = None;
-    if matches!(cli.mode, RunMode::All | RunMode::Api) {
+    if matches!(mode, RunMode::All | RunMode::Api) {
         let (job_events_tx, _) = broadcast::channel(256);
         relay_handle = Some(spawn_job_event_relay(
             pool.clone(),
@@ -118,6 +162,7 @@ async fn main() -> anyhow::Result<()> {
             jobs,
             storage,
             providers,
+            vault,
             media_signer,
             renderer_signer,
             job_events_tx,
@@ -130,7 +175,7 @@ async fn main() -> anyhow::Result<()> {
         info!(
             bind_addr = %config.bind_addr,
             mode = ?config.mode,
-            run_mode = ?cli.mode,
+            run_mode = ?mode,
             "motivebox-server listening"
         );
 

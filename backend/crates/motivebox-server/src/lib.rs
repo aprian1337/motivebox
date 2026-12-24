@@ -1,4 +1,5 @@
 pub mod api;
+pub mod auth;
 pub mod bundled_assets;
 pub mod co_editor_service;
 pub mod config;
@@ -8,6 +9,8 @@ pub mod productions;
 pub mod providers;
 pub mod security;
 pub mod storage;
+pub mod tenancy;
+pub mod vault;
 pub mod worker;
 
 use std::sync::Arc;
@@ -27,9 +30,10 @@ use tracing::warn;
 
 use crate::config::AppConfig;
 use crate::jobs::{JobProgressEvent, JobQueue};
-use crate::providers::ProviderRegistry;
+use crate::providers::ProviderAccess;
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
+use crate::vault::Vault;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -37,7 +41,9 @@ pub struct AppState {
     pub pool: PgPool,
     pub jobs: JobQueue,
     pub storage: MediaStorage,
-    pub providers: ProviderRegistry,
+    pub providers: ProviderAccess,
+    /// Present in cloud mode.
+    pub vault: Option<Vault>,
     pub media_signer: HmacSigner,
     pub renderer_signer: HmacSigner,
     pub job_events_tx: broadcast::Sender<JobProgressEvent>,
@@ -50,7 +56,7 @@ pub fn spawn_job_event_relay(
     tx: broadcast::Sender<JobProgressEvent>,
     mut shutdown: watch::Receiver<bool>,
 ) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
+    tokio::spawn(tenancy::as_system(async move {
         loop {
             if *shutdown.borrow() {
                 break;
@@ -96,7 +102,7 @@ pub fn spawn_job_event_relay(
                 }
             }
         }
-    })
+    }))
 }
 
 /// Builds the full Axum router with standard middleware.
@@ -104,12 +110,13 @@ pub fn build_router(state: AppState) -> Router {
     let (public_router, _openapi) = api::api_router()
         .with_state(state.clone())
         .split_for_parts();
-    let internal = api::internal_router().with_state(state);
+    let internal = api::internal_router().with_state(state.clone());
     public_router
         .merge(internal)
+        .layer(axum::middleware::from_fn_with_state(state, auth::gate))
         .layer(TraceLayer::new_for_http())
-        // No CORS layer on purpose: Studio reaches this server through its own origin, and the
-        // local API is unauthenticated, so other websites must not be able to spend API credits.
+        // No CORS layer on purpose: Studio and Admin reach this server through their own origins,
+        // and the local API is unauthenticated, so other websites must not spend API credits.
         .layer(RequestBodyLimitLayer::new(256 * 1024 * 1024)) // allow up to 256MB rendered MP4 upload
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -138,13 +145,17 @@ impl IntoResponse for ApiError {
             MotiveboxError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             MotiveboxError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             MotiveboxError::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            MotiveboxError::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
+            MotiveboxError::TooManyRequests(_) => {
+                (StatusCode::TOO_MANY_REQUESTS, "too_many_requests")
+            }
             MotiveboxError::Provider { .. } => (StatusCode::BAD_GATEWAY, "provider_error"),
             MotiveboxError::Storage(_) => (StatusCode::INTERNAL_SERVER_ERROR, "storage_error"),
             MotiveboxError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
         };
         let body = ErrorBody {
             code: code.to_string(),
-            message: self.0.to_string(),
+            message: self.0.public_message(),
         };
         (status, Json(body)).into_response()
     }

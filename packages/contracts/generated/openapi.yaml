@@ -6,6 +6,593 @@ info:
     name: ''
   version: 0.1.0
 paths:
+  /api/v1/admin/audit-logs:
+    get:
+      operationId: list_audit_logs
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditRow'
+  /api/v1/admin/auth/enroll:
+    post:
+      summary: Creates the authenticator secret. It counts only once a code from it is accepted.
+      operationId: admin_enroll
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollResponse'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/auth/login:
+    post:
+      operationId: admin_login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminLoginRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSessionResponse'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/auth/logout:
+    post:
+      operationId: admin_logout
+      responses:
+        '204':
+          description: ''
+  /api/v1/admin/auth/session:
+    get:
+      operationId: admin_session
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSessionResponse'
+  /api/v1/admin/auth/setup:
+    post:
+      summary: Chooses the first password from a one-time setup link.
+      operationId: admin_setup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSetupRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSessionResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/auth/verify:
+    post:
+      operationId: admin_verify
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyCodeRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSessionResponse'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/invites:
+    get:
+      operationId: list_invites
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InviteRow'
+    post:
+      operationId: create_invite
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInviteRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedLink'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/invites/{invite_id}:
+    delete:
+      operationId: revoke_invite
+      parameters:
+      - name: invite_id
+        in: path
+        description: Invitation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/jobs:
+    get:
+      operationId: list_jobs
+      parameters:
+      - name: status
+        in: query
+        description: '`failed` (also dead letters), `running`, `queued`, or empty for all.'
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminJobRow'
+  /api/v1/admin/jobs/{job_id}/{action}:
+    post:
+      operationId: change_job
+      parameters:
+      - name: job_id
+        in: path
+        description: Job
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: action
+        in: path
+        description: What to do
+        required: true
+        schema:
+          $ref: '#/components/schemas/JobAction'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminJobRow'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/operators:
+    get:
+      operationId: list_operators
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OperatorRow'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      operationId: create_operator
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOperatorRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedLink'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/operators/{operator_id}:
+    patch:
+      operationId: update_operator
+      parameters:
+      - name: operator_id
+        in: path
+        description: Operator
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOperatorRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/organizations:
+    get:
+      operationId: list_organizations
+      parameters:
+      - name: search
+        in: query
+        description: Matches the workspace name or a member's email.
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationRow'
+  /api/v1/admin/organizations/{organization_id}:
+    get:
+      operationId: get_organization
+      parameters:
+      - name: organization_id
+        in: path
+        description: Workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationDetail'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    patch:
+      operationId: update_organization
+      parameters:
+      - name: organization_id
+        in: path
+        description: Workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationChange'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationDetail'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/overview:
+    get:
+      operationId: overview
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverviewResponse'
+  /api/v1/admin/users/{user_id}/password-reset:
+    post:
+      operationId: create_password_reset
+      parameters:
+      - name: user_id
+        in: path
+        description: User
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedLink'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/links/{token}:
+    get:
+      summary: What a one-time link is for, so its page can greet the right person.
+      operationId: get_link
+      parameters:
+      - name: token
+        in: path
+        description: Token from the link
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountLinkResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      summary: Accepts an invitation, which creates the account and its workspace, or sets a new password.
+      operationId: accept_link
+      parameters:
+      - name: token
+        in: path
+        description: Token from the link
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptLinkRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      responses:
+        '204':
+          description: ''
+  /api/v1/auth/password:
+    post:
+      summary: Sets a new password and signs out every other device.
+      operationId: change_password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/session:
+    get:
+      summary: Who is signed in. Answers without an error when nobody is, so the app can show its sign-in page.
+      operationId: get_session
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
   /api/v1/costs:
     get:
       operationId: get_cost_summary
@@ -558,6 +1145,72 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/provider-keys:
+    get:
+      operationId: list_provider_keys
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProviderKeyResponse'
+  /api/v1/provider-keys/{provider}:
+    put:
+      summary: Checks a key with its provider, then stores it encrypted.
+      operationId: save_provider_key
+      parameters:
+      - name: provider
+        in: path
+        description: Provider the key belongs to
+        required: true
+        schema:
+          $ref: '#/components/schemas/KeyProvider'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveProviderKeyRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderKeyResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      operationId: delete_provider_key
+      parameters:
+      - name: provider
+        in: path
+        description: Provider the key belongs to
+        required: true
+        schema:
+          $ref: '#/components/schemas/KeyProvider'
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/reliability:
     get:
       operationId: get_reliability
@@ -955,6 +1608,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workspace:
+    patch:
+      operationId: update_workspace
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /health:
     get:
       operationId: health
@@ -967,6 +1642,123 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
 components:
   schemas:
+    AcceptLinkRequest:
+      type: object
+      required:
+      - password
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+          description: Required to accept an invitation.
+        password:
+          type: string
+        workspace_name:
+          type:
+          - string
+          - 'null'
+    AccountLinkResponse:
+      type: object
+      required:
+      - kind
+      - email
+      properties:
+        email:
+          type: string
+        kind:
+          type: string
+          description: '`invite` or `password_reset`.'
+    AdminJobRow:
+      type: object
+      required:
+      - id
+      - organization_id
+      - organization_name
+      - stage
+      - status
+      - progress_pct
+      - attempt
+      - max_attempts
+      - created_at
+      - updated_at
+      properties:
+        attempt:
+          type: integer
+          format: int32
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        last_error:
+          type:
+          - string
+          - 'null'
+        max_attempts:
+          type: integer
+          format: int32
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        progress_pct:
+          type: integer
+          format: int32
+        stage:
+          type: string
+        status:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        video_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        video_title:
+          type:
+          - string
+          - 'null'
+    AdminLoginRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+    AdminSessionResponse:
+      type: object
+      required:
+      - step
+      properties:
+        email:
+          type:
+          - string
+          - 'null'
+        role:
+          type:
+          - string
+          - 'null'
+        step:
+          type: string
+          description: '`signed_out`, `enroll` (no authenticator yet), `code` (needs a code) or `ready`.'
+    AdminSetupRequest:
+      type: object
+      required:
+      - token
+      - password
+      properties:
+        password:
+          type: string
+        token:
+          type: string
     AspectRatio:
       type: string
       enum:
@@ -994,6 +1786,35 @@ components:
           type: integer
           format: int32
       additionalProperties: false
+    AuditRow:
+      type: object
+      required:
+      - id
+      - actor
+      - action
+      - detail_json
+      - created_at
+      properties:
+        action:
+          type: string
+        actor:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        detail_json: {}
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        target:
+          type:
+          - string
+          - 'null'
     CameraMotion:
       type: string
       enum:
@@ -1062,6 +1883,16 @@ components:
           items:
             $ref: '#/components/schemas/WordCue'
       additionalProperties: false
+    ChangePasswordRequest:
+      type: object
+      required:
+      - current_password
+      - new_password
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
     CharacterLayer:
       type: object
       required:
@@ -1246,6 +2077,35 @@ components:
         storytelling_bible_json: {}
         style_bible_json: {}
         voice_bible_json: {}
+    CreateInviteRequest:
+      type: object
+      required:
+      - email
+      - ai_access
+      properties:
+        ai_access:
+          type: string
+          description: '`managed` or `byok`.'
+        email:
+          type: string
+        note:
+          type:
+          - string
+          - 'null'
+    CreateOperatorRequest:
+      type: object
+      required:
+      - email
+      - name
+      - role
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          description: '`super_admin`, `ops`, `finance` or `support`.'
     CreateProjectRequest:
       type: object
       required:
@@ -1308,6 +2168,29 @@ components:
         retail_idr:
           type: integer
           format: int64
+    DailyActivity:
+      type: object
+      required:
+      - day
+      - episodes
+      - exports
+      - failed_jobs
+      - usd_cost
+      properties:
+        day:
+          type: string
+          format: date-time
+        episodes:
+          type: integer
+          format: int64
+        exports:
+          type: integer
+          format: int64
+        failed_jobs:
+          type: integer
+          format: int64
+        usd_cost:
+          type: string
     DeferredMediaAction:
       type: object
       description: |-
@@ -1367,6 +2250,18 @@ components:
           - integer
           - 'null'
           format: int32
+    EnrollResponse:
+      type: object
+      required:
+      - secret
+      - qr_svg
+      properties:
+        qr_svg:
+          type: string
+          description: The same as a QR code, as an SVG image.
+        secret:
+          type: string
+          description: For typing into the authenticator app by hand.
     EpisodeSummary:
       allOf:
       - $ref: '#/components/schemas/VideoResponse'
@@ -1477,6 +2372,57 @@ components:
           type: integer
           format: int32
         voice_bible_json: {}
+    InviteRow:
+      type: object
+      required:
+      - id
+      - email
+      - ai_access
+      - created_by
+      - created_at
+      - expires_at
+      properties:
+        ai_access:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        email:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+        used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    IssuedLink:
+      type: object
+      description: A one-time link. It is shown once; only its hash is stored.
+      required:
+      - url
+      - expires_at
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+    JobAction:
+      type: string
+      enum:
+      - retry
+      - cancel
     JobProgressEvent:
       type: object
       required:
@@ -1618,6 +2564,44 @@ components:
           items:
             type: string
           description: Expressions to keep. The other drafts are discarded.
+    KeyProvider:
+      type: string
+      description: Providers a workspace can bring its own key for.
+      enum:
+      - openrouter
+      - elevenlabs
+    LoginRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+    MemberRow:
+      type: object
+      required:
+      - user_id
+      - email
+      - name
+      - role
+      properties:
+        email:
+          type: string
+        last_login_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        name:
+          type: string
+        role:
+          type: string
+        user_id:
+          type: string
+          format: uuid
     MotionElement:
       type: object
       description: |-
@@ -1770,6 +2754,220 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WordCue'
+    OperatorRow:
+      type: object
+      required:
+      - id
+      - email
+      - name
+      - role
+      - mfa_ready
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        disabled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        email:
+          type: string
+        id:
+          type: string
+          format: uuid
+        mfa_ready:
+          type: boolean
+        name:
+          type: string
+        role:
+          type: string
+    OrganizationChange:
+      oneOf:
+      - type: object
+        description: Signs everyone out and stops the workspace's jobs. Nothing is deleted.
+        required:
+        - reason
+        - change
+        properties:
+          change:
+            type: string
+            enum:
+            - suspend
+          reason:
+            type: string
+      - type: object
+        required:
+        - change
+        properties:
+          change:
+            type: string
+            enum:
+            - reactivate
+      - type: object
+        description: '`managed` or `byok`.'
+        required:
+        - ai_access
+        - change
+        properties:
+          ai_access:
+            type: string
+          change:
+            type: string
+            enum:
+            - set_ai_access
+    OrganizationDetail:
+      type: object
+      required:
+      - organization
+      - members
+      - recent_jobs
+      - audit
+      properties:
+        audit:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditRow'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRow'
+        organization:
+          $ref: '#/components/schemas/OrganizationRow'
+        recent_jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminJobRow'
+    OrganizationRow:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - ai_access
+      - videos
+      - published_videos
+      - usd_cost
+      - storage_bytes
+      - created_at
+      properties:
+        ai_access:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        name:
+          type: string
+        owner_email:
+          type:
+          - string
+          - 'null'
+        published_videos:
+          type: integer
+          format: int64
+        status:
+          type: string
+        storage_bytes:
+          type: integer
+          format: int64
+        suspended_reason:
+          type:
+          - string
+          - 'null'
+        usd_cost:
+          type: string
+        videos:
+          type: integer
+          format: int64
+    OverviewResponse:
+      type: object
+      required:
+      - totals
+      - days
+      - configured_providers
+      properties:
+        configured_providers:
+          type: array
+          items:
+            type: string
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DailyActivity'
+          description: The last 14 days in Jakarta time, oldest first.
+        totals:
+          $ref: '#/components/schemas/OverviewTotals'
+    OverviewTotals:
+      type: object
+      required:
+      - organizations
+      - suspended_organizations
+      - active_organizations
+      - returning_organizations
+      - previously_active_organizations
+      - published_videos
+      - queued_jobs
+      - running_jobs
+      - renders
+      - failed_renders
+      - failed_jobs
+      - usd_cost_today
+      - managed_usd_cost_month
+      properties:
+        active_organizations:
+          type: integer
+          format: int64
+          description: Workspaces that made or changed an episode in the last 7 days.
+        failed_jobs:
+          type: integer
+          format: int64
+        failed_renders:
+          type: integer
+          format: int64
+        managed_usd_cost_month:
+          type: string
+        oldest_queued_seconds:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        organizations:
+          type: integer
+          format: int64
+        previously_active_organizations:
+          type: integer
+          format: int64
+        published_videos:
+          type: integer
+          format: int64
+        queued_jobs:
+          type: integer
+          format: int64
+        renders:
+          type: integer
+          format: int64
+          description: Renders in the last 24 hours.
+        returning_organizations:
+          type: integer
+          format: int64
+          description: Of the workspaces active the week before, how many came back this week.
+        running_jobs:
+          type: integer
+          format: int64
+        suspended_organizations:
+          type: integer
+          format: int64
+        usd_cost_today:
+          type: string
     PreviewVoiceRequest:
       type: object
       required:
@@ -1904,6 +3102,24 @@ components:
           type: string
         total_usd_cost:
           type: string
+    ProviderKeyResponse:
+      type: object
+      description: A stored key. The key itself never leaves the server again.
+      required:
+      - provider
+      - last_four
+      - status
+      - updated_at
+      properties:
+        last_four:
+          type: string
+        provider:
+          type: string
+        status:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
     ReliabilityResponse:
       type: object
       description: How dependable production was over the last 30 days. Canceled jobs are left out.
@@ -1934,6 +3150,13 @@ components:
         retried_jobs:
           type: integer
           format: int64
+    SaveProviderKeyRequest:
+      type: object
+      required:
+      - api_key
+      properties:
+        api_key:
+          type: string
     SaveSceneDocumentRequest:
       type: object
       required:
@@ -2071,6 +3294,26 @@ components:
       - illustrated_pan
       - outro_cta
       - motion_canvas
+    SessionResponse:
+      type: object
+      required:
+      - mode
+      properties:
+        mode:
+          type: string
+          description: '`local` needs no sign-in and has no user.'
+        role:
+          type:
+          - string
+          - 'null'
+        user:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/SignedInUser'
+        workspace:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/WorkspaceResponse'
     SetPublicationRequest:
       type: object
       required:
@@ -2091,6 +3334,20 @@ components:
         identity_version_id:
           type: string
           format: uuid
+    SignedInUser:
+      type: object
+      required:
+      - id
+      - email
+      - name
+      properties:
+        email:
+          type: string
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     StageJobResponse:
       type: object
       required:
@@ -2168,6 +3425,17 @@ components:
           - 'null'
           description: '`host` or `supporting`. A project has one host, so this demotes the previous one.'
         traits_json: {}
+    UpdateOperatorRequest:
+      type: object
+      properties:
+        disabled:
+          type:
+          - boolean
+          - 'null'
+        role:
+          type:
+          - string
+          - 'null'
     UpdateProjectRequest:
       type: object
       properties:
@@ -2199,6 +3467,20 @@ components:
           type:
           - string
           - 'null'
+    UpdateWorkspaceRequest:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+    VerifyCodeRequest:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
     VideoCreditEstimate:
       type: object
       required:
@@ -2336,3 +3618,18 @@ components:
         word:
           type: string
       additionalProperties: false
+    WorkspaceResponse:
+      type: object
+      required:
+      - id
+      - name
+      - ai_access
+      properties:
+        ai_access:
+          type: string
+          description: '`managed` runs on Motivebox''s provider keys, `byok` on the workspace''s own.'
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string

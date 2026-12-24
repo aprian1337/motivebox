@@ -207,13 +207,14 @@ pub async fn validate_document(
         .into_iter()
         .map(|(_, id)| id)
         .collect();
-    let owned: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM assets WHERE organization_id = $1 AND id = ANY($2)")
-            .bind(org)
-            .bind(&referenced)
-            .fetch_all(pool)
-            .await
-            .map_err(internal)?;
+    let owned: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM assets WHERE (organization_id = $1 OR bundled) AND id = ANY($2)",
+    )
+    .bind(org)
+    .bind(&referenced)
+    .fetch_all(pool)
+    .await
+    .map_err(internal)?;
     let ctx = SceneValidationContext {
         narration_duration_ms: narration_duration_ms.unwrap_or_else(|| {
             doc.scenes

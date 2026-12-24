@@ -32,7 +32,11 @@ impl DeploymentMode {
 pub struct AppConfig {
     pub mode: DeploymentMode,
     pub bind_addr: String,
+    /// Where the Studio is served, e.g. `https://app.motivebox.com`. Also the origin its requests
+    /// must come from.
     pub public_base_url: String,
+    /// Where the operations console is served.
+    pub admin_base_url: String,
     /// Reachable from internal sibling containers (e.g. `http://motivebox-server:8080` in Docker Compose).
     pub internal_base_url: String,
     pub database_url: SecretString,
@@ -55,6 +59,12 @@ pub struct AppConfig {
     pub openrouter_base_url: Option<String>,
     pub elevenlabs_api_key: Option<SecretString>,
     pub openai_compat_api_key: Option<SecretString>,
+    /// Encrypts provider keys and authenticator secrets. Required in cloud mode.
+    pub vault_key: Option<SecretString>,
+    /// Lets a debug build in cloud mode talk to a provider stand-in on this machine.
+    allow_private_providers: bool,
+    /// Jobs worked on at the same time.
+    pub worker_concurrency: usize,
 }
 
 impl AppConfig {
@@ -67,6 +77,11 @@ impl AppConfig {
             env::var("MOTIVEBOX_BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
         let public_base_url =
             env::var("MOTIVEBOX_PUBLIC_BASE_URL").unwrap_or_else(|_| format!("http://{bind_addr}"));
+        let public_base_url = public_base_url.trim_end_matches('/').to_string();
+        let admin_base_url = env::var("MOTIVEBOX_ADMIN_BASE_URL")
+            .unwrap_or_default()
+            .trim_end_matches('/')
+            .to_string();
         let internal_base_url =
             env::var("MOTIVEBOX_INTERNAL_BASE_URL").unwrap_or_else(|_| public_base_url.clone());
         let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
@@ -111,6 +126,7 @@ impl AppConfig {
             mode,
             bind_addr,
             public_base_url,
+            admin_base_url,
             internal_base_url,
             database_url: SecretString::from(database_url),
             local_media_dir,
@@ -130,16 +146,48 @@ impl AppConfig {
             openrouter_api_key: non_empty_env("OPENROUTER_API_KEY").map(SecretString::from),
             elevenlabs_api_key: non_empty_env("ELEVENLABS_API_KEY").map(SecretString::from),
             openai_compat_api_key: non_empty_env(&openai_compat_key_env).map(SecretString::from),
+            vault_key: non_empty_env("VAULT_KEY").map(SecretString::from),
+            allow_private_providers: cfg!(debug_assertions)
+                && non_empty_env("MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS").is_some(),
+            worker_concurrency: non_empty_env("MOTIVEBOX_WORKER_CONCURRENCY")
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(if mode.is_local() { 1 } else { 4 })
+                .clamp(1, 32),
         })
     }
 
-    /// Guardrail preventing accidental unauthenticated Cloud SaaS startup during Phase 0
-    /// before Phase 2 authentication, RLS, and restricted CORS are wired.
-    pub fn ensure_phase0_boot_safety(&self) -> Result<()> {
+    /// The network rules for calls to AI providers.
+    pub fn provider_network(&self) -> DeploymentMode {
+        if self.allow_private_providers {
+            DeploymentMode::Local
+        } else {
+            self.mode
+        }
+    }
+
+    pub fn ensure_boot_safety(&self) -> Result<()> {
         if !self.mode.is_local() {
-            return Err(MotiveboxError::Validation(
-                "MOTIVEBOX_MODE=cloud is disabled in Phase 0 until Phase 2 multi-tenant auth and RLS are enabled; use MOTIVEBOX_MODE=local".to_string(),
-            ));
+            for (name, url) in [
+                ("MOTIVEBOX_PUBLIC_BASE_URL", &self.public_base_url),
+                ("MOTIVEBOX_ADMIN_BASE_URL", &self.admin_base_url),
+            ] {
+                // Sign-in cookies are only sent over HTTPS. Browsers treat localhost as safe too.
+                if !url.starts_with("https://") && !url.starts_with("http://localhost") {
+                    return Err(MotiveboxError::Validation(format!(
+                        "{name} must be an https:// address in cloud mode"
+                    )));
+                }
+            }
+            if self.public_base_url == self.admin_base_url {
+                return Err(MotiveboxError::Validation(
+                    "the operations console needs an address of its own".to_string(),
+                ));
+            }
+            if self.vault_key.is_none() {
+                return Err(MotiveboxError::Validation(
+                    "VAULT_KEY is required in cloud mode (openssl rand -base64 32)".to_string(),
+                ));
+            }
         }
         if self.media_signing_secret.expose_secret() == self.renderer_hmac_secret.expose_secret() {
             return Err(MotiveboxError::Validation(

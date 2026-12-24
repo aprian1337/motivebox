@@ -1,3 +1,4 @@
+use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
 use tokio::sync::watch;
+use tokio::task::JoinSet;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
@@ -35,9 +37,13 @@ use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
     load_host, replace_document, script_hash, set_scene_motion, validate_document,
 };
-use crate::providers::ProviderRegistry;
+use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
+use crate::tenancy::{as_system, as_tenant};
+
+/// In cloud mode, so that one busy workspace leaves room for the others.
+const MAX_RUNNING_JOBS_PER_ORG: i64 = 2;
 
 #[derive(Clone)]
 pub struct WorkerContext {
@@ -45,63 +51,81 @@ pub struct WorkerContext {
     pub pool: PgPool,
     pub jobs: JobQueue,
     pub storage: MediaStorage,
-    pub providers: ProviderRegistry,
+    pub providers: ProviderAccess,
     pub renderer_signer: HmacSigner,
+    /// Talks to the renderer.
     pub http: Client,
+}
+
+/// One job's view of the worker: the shared parts, and the providers its organization may use.
+struct StageContext<'a> {
+    worker: &'a WorkerContext,
+    providers: ProviderRegistry,
+}
+
+impl Deref for StageContext<'_> {
+    type Target = WorkerContext;
+
+    fn deref(&self) -> &WorkerContext {
+        self.worker
+    }
 }
 
 /// Runs the PostgreSQL durable job worker and expired-lease reaper until shutdown.
 pub async fn run_worker_loop(ctx: WorkerContext, mut shutdown: watch::Receiver<bool>) {
-    let reaper_ctx = ctx.clone();
-    let mut reaper_shutdown = shutdown.clone();
-    let reaper_handle = tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(REAPER_INTERVAL_SECONDS));
-        loop {
-            tokio::select! {
-                _ = interval.tick() => {
-                    match reaper_ctx.jobs.reap_expired_leases().await {
-                        Ok(count) if count > 0 => warn!(reaped = count, "reaped expired job leases"),
-                        Ok(_) => {}
-                        Err(err) => error!(error = %err, "failed to reap expired leases"),
-                    }
-                }
-                _ = reaper_shutdown.changed() => {
-                    if *reaper_shutdown.borrow() {
-                        break;
-                    }
-                }
-            }
-        }
-    });
+    let mut tasks = JoinSet::new();
+    for _ in 0..ctx.config.worker_concurrency {
+        tasks.spawn(as_system(claim_jobs(ctx.clone(), shutdown.clone())));
+    }
+    info!(
+        concurrency = ctx.config.worker_concurrency,
+        "motivebox durable worker started"
+    );
 
-    info!("motivebox durable worker started");
-    loop {
-        if *shutdown.borrow() {
-            break;
-        }
-
-        match ctx.jobs.claim_next(DEFAULT_LEASE_SECONDS).await {
-            Ok(Some(job)) => {
-                process_claimed_job(&ctx, job).await;
-            }
-            Ok(None) => {
-                tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_millis(500)) => {}
-                    _ = shutdown.changed() => {}
+    let mut interval = tokio::time::interval(Duration::from_secs(REAPER_INTERVAL_SECONDS));
+    while !*shutdown.borrow() {
+        tokio::select! {
+            _ = interval.tick() => {
+                match as_system(ctx.jobs.reap_expired_leases()).await {
+                    Ok(count) if count > 0 => warn!(reaped = count, "reaped expired job leases"),
+                    Ok(_) => {}
+                    Err(err) => error!(error = %err, "failed to reap expired leases"),
                 }
             }
-            Err(err) => {
-                error!(error = %err, "failed to poll job queue");
-                tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_secs(2)) => {}
-                    _ = shutdown.changed() => {}
-                }
-            }
+            _ = shutdown.changed() => {}
         }
     }
-
-    let _ = reaper_handle.await;
+    while tasks.join_next().await.is_some() {}
     info!("motivebox durable worker stopped");
+}
+
+async fn claim_jobs(ctx: WorkerContext, mut shutdown: watch::Receiver<bool>) {
+    let max_running_per_org = if ctx.config.mode.is_local() {
+        i64::MAX
+    } else {
+        MAX_RUNNING_JOBS_PER_ORG
+    };
+    while !*shutdown.borrow() {
+        let pause = match ctx
+            .jobs
+            .claim_next(DEFAULT_LEASE_SECONDS, max_running_per_org)
+            .await
+        {
+            Ok(Some(job)) => {
+                as_tenant(job.organization_id, process_claimed_job(&ctx, job)).await;
+                continue;
+            }
+            Ok(None) => Duration::from_millis(500),
+            Err(err) => {
+                error!(error = %err, "failed to poll job queue");
+                Duration::from_secs(2)
+            }
+        };
+        tokio::select! {
+            _ = tokio::time::sleep(pause) => {}
+            _ = shutdown.changed() => {}
+        }
+    }
 }
 
 async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
@@ -111,7 +135,7 @@ async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
     let (hb_stop_tx, mut hb_stop_rx) = watch::channel(false);
     let (lease_tx, lease_rx) = watch::channel(LeaseStatus::Active);
 
-    let heartbeat = tokio::spawn(async move {
+    let heartbeat = tokio::spawn(as_system(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(HEARTBEAT_INTERVAL_SECONDS));
         tick.tick().await;
         loop {
@@ -135,9 +159,18 @@ async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
                 }
             }
         }
-    });
+    }));
 
-    let outcome = execute_stage(ctx, &job, lease_rx.clone()).await;
+    let outcome = match ctx.providers.for_org(job.organization_id).await {
+        Ok(providers) => {
+            let stage = StageContext {
+                worker: ctx,
+                providers,
+            };
+            execute_stage(&stage, &job, lease_rx.clone()).await
+        }
+        Err(err) => Err(err),
+    };
 
     let _ = hb_stop_tx.send(true);
     let _ = heartbeat.await;
@@ -206,7 +239,7 @@ enum StageOutcome {
 }
 
 async fn execute_stage(
-    ctx: &WorkerContext,
+    ctx: &StageContext<'_>,
     job: &JobRecord,
     lease_status: watch::Receiver<LeaseStatus>,
 ) -> Result<StageOutcome> {
@@ -241,7 +274,7 @@ fn require_video(job: &JobRecord) -> Result<Uuid> {
 
 /// Script and scene planning on the configured route. See [`checkpointed_routed_llm`].
 async fn checkpointed_llm(
-    ctx: &WorkerContext,
+    ctx: &StageContext<'_>,
     job: &JobRecord,
     req: StructuredLlmRequest,
 ) -> Result<(StructuredLlmResponse, bool)> {
@@ -260,7 +293,7 @@ async fn checkpointed_llm(
 /// Runs one structured completion per job, reusing the saved answer when an earlier attempt
 /// already paid for it. The flag is true when the answer was reused.
 async fn checkpointed_routed_llm(
-    ctx: &WorkerContext,
+    ctx: &StageContext<'_>,
     job: &JobRecord,
     provider: &str,
     fallback_provider: Option<&str>,
@@ -277,7 +310,7 @@ async fn checkpointed_routed_llm(
 }
 
 async fn complete_llm_with_fallback(
-    ctx: &WorkerContext,
+    ctx: &StageContext<'_>,
     provider: &str,
     fallback_provider: Option<&str>,
     fallback_model: Option<&str>,
@@ -308,7 +341,7 @@ async fn complete_llm_with_fallback(
 }
 
 async fn synthesize_voice_with_fallback(
-    ctx: &WorkerContext,
+    ctx: &StageContext<'_>,
     provider: &str,
     req: TtsRequest,
 ) -> Result<TtsResponse> {
@@ -340,7 +373,7 @@ async fn synthesize_voice_with_fallback(
     }
 }
 
-async fn run_research_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+async fn run_research_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let query = &video.topic_brief;
@@ -367,7 +400,7 @@ async fn run_research_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<Stag
 
     record_cost_event_unless(
         reused,
-        &ctx.pool,
+        ctx,
         job,
         CapabilityKind::Research,
         &res.provider,
@@ -405,7 +438,7 @@ async fn run_research_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<Stag
     Ok(StageOutcome::Completed(research_payload))
 }
 
-async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let routing = &ctx.config.providers.routing.script_and_scene;
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
@@ -481,7 +514,7 @@ async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageO
 
     record_cost_event_unless(
         reused,
-        &ctx.pool,
+        ctx,
         job,
         CapabilityKind::TextLlm,
         &res.provider,
@@ -537,7 +570,7 @@ struct SavedNarration {
     word_timestamps: Option<Vec<WordCue>>,
 }
 
-async fn run_voice_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let ver_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
@@ -592,7 +625,7 @@ async fn run_voice_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
             .await?;
 
         record_cost_event(
-            &ctx.pool,
+            ctx,
             job,
             CapabilityKind::SttAlign,
             &aligned.provider,
@@ -650,7 +683,7 @@ async fn run_voice_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
 
 /// Calls the voice provider and stores the audio. The project's Voice Bible decides the voice.
 async fn synthesize_narration(
-    ctx: &WorkerContext,
+    ctx: &StageContext<'_>,
     job: &JobRecord,
     video: &VideoContext,
     text: String,
@@ -709,7 +742,7 @@ async fn synthesize_narration(
     .await
     .map_err(|err| MotiveboxError::Internal(format!("failed to persist voice asset: {err}")))?;
     record_cost_event(
-        &ctx.pool,
+        ctx,
         job,
         CapabilityKind::VoiceTts,
         &res.provider,
@@ -730,7 +763,7 @@ async fn synthesize_narration(
     })
 }
 
-async fn run_scene_plan_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let routing = &ctx.config.providers.routing.script_and_scene;
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
@@ -808,7 +841,7 @@ async fn run_scene_plan_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<St
 
     record_cost_event_unless(
         reused,
-        &ctx.pool,
+        ctx,
         job,
         CapabilityKind::TextLlm,
         &res.provider,
@@ -901,7 +934,10 @@ struct SavedDrawing {
 
 /// Draws a character once per expression. The first drawing is the reference for the others, so
 /// they stay the same person. Results wait as drafts until the creator keeps them.
-async fn run_character_sheet_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+async fn run_character_sheet_stage(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+) -> Result<StageOutcome> {
     let character_id: Uuid = job
         .payload_json
         .get("character_id")
@@ -996,7 +1032,7 @@ async fn run_character_sheet_stage(ctx: &WorkerContext, job: &JobRecord) -> Resu
                 .await
                 .map_err(|e| MotiveboxError::Internal(format!("failed to save drawing: {e}")))?;
                 record_cost_event(
-                    &ctx.pool,
+                    ctx,
                     job,
                     CapabilityKind::ImageGen,
                     &res.provider,
@@ -1071,7 +1107,7 @@ const EXPRESSION_POSES: [(&str, &str); 4] = [
     ),
 ];
 
-async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+async fn run_image_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let routing = &ctx.config.providers.routing.motion;
     let prompt = job
         .payload_json
@@ -1197,7 +1233,7 @@ async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
 
     record_cost_event_unless(
         reused,
-        &ctx.pool,
+        ctx,
         job,
         CapabilityKind::TextLlm,
         &llm_res.provider,
@@ -1233,7 +1269,10 @@ async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
     })))
 }
 
-async fn run_render_dispatch_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+async fn run_render_dispatch_stage(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+) -> Result<StageOutcome> {
     let scene_doc_val = match job.payload_json.get("scene_document") {
         Some(doc) => doc.clone(),
         None => latest_version(&ctx.pool, job.organization_id, require_video(job)?)
@@ -1360,7 +1399,7 @@ async fn update_video_stage(
 #[allow(clippy::too_many_arguments)]
 async fn record_cost_event_unless(
     reused: bool,
-    pool: &PgPool,
+    ctx: &StageContext<'_>,
     job: &JobRecord,
     capability: CapabilityKind,
     provider: &str,
@@ -1371,7 +1410,7 @@ async fn record_cost_event_unless(
 ) {
     if !reused {
         record_cost_event(
-            pool,
+            ctx,
             job,
             capability,
             provider,
@@ -1386,7 +1425,7 @@ async fn record_cost_event_unless(
 
 #[allow(clippy::too_many_arguments)]
 async fn record_cost_event(
-    pool: &PgPool,
+    ctx: &StageContext<'_>,
     job: &JobRecord,
     capability: CapabilityKind,
     provider: &str,
@@ -1398,7 +1437,7 @@ async fn record_cost_event(
     let billing_mode = if provider == "claude_code_cli" {
         BillingMode::PersonalDev
     } else {
-        BillingMode::Local
+        ctx.providers.billing()
     };
     if let Err(err) = sqlx::query(
         r#"
@@ -1420,7 +1459,7 @@ async fn record_cost_event(
     .bind(input_units.max(0))
     .bind(output_units.max(0))
     .bind(actual_usd_cost.max(Decimal::ZERO))
-    .execute(pool)
+    .execute(&ctx.pool)
     .await
     {
         error!(job_id = %job.id, provider, error = %err, "failed to record usage_cost_event");

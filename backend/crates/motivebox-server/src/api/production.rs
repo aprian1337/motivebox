@@ -8,7 +8,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
-use motivebox_core::domain::{AssetKind, LOCAL_ORGANIZATION_ID, WordCue};
+use motivebox_core::domain::{AssetKind, WordCue};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::scene_dsl::{SceneDocumentV1, StyleTokens};
 use motivebox_core::scene_planner::CHARACTER_EXPRESSIONS;
@@ -27,6 +27,7 @@ use crate::productions::{
     asset_duration_ms, delete_videos, ensure_latest_version, latest_version, narration_matches,
     remove_files, save_document, sprite_map, validate_document,
 };
+use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 
 const MAX_SPRITE_BYTES: usize = 8 * 1024 * 1024;
@@ -151,7 +152,7 @@ pub(super) async fn list_videos(
         "#,
     )
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
@@ -192,7 +193,7 @@ pub(super) async fn update_video(
         "#,
     )
     .bind(video_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(req.title.as_deref().map(str::trim))
     .bind(req.topic_brief.as_deref().map(str::trim))
     .bind(req.target_duration_sec.map(|s| s.clamp(10, 600)))
@@ -220,7 +221,7 @@ pub(super) async fn delete_video(
 ) -> Result<StatusCode, ApiError> {
     require_video(&state, video_id).await?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
-    let files = delete_videos(&mut tx, LOCAL_ORGANIZATION_ID, &[video_id]).await?;
+    let files = delete_videos(&mut tx, current_org()?, &[video_id]).await?;
     tx.commit().await.map_err(db_err)?;
     remove_files(&state.storage, files).await;
     Ok(StatusCode::NO_CONTENT)
@@ -269,7 +270,7 @@ pub(super) async fn set_publication(
         "#,
     )
     .bind(video_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(req.published)
     .bind(url)
     .fetch_optional(&state.pool)
@@ -308,7 +309,7 @@ pub(super) async fn set_video_identity(
         "#,
     )
     .bind(video_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(req.identity_version_id)
     .fetch_optional(&mut *tx)
     .await
@@ -330,7 +331,7 @@ pub(super) async fn set_video_identity(
         "#,
     )
     .bind(video_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(req.identity_version_id)
     .execute(&mut *tx)
     .await
@@ -349,7 +350,7 @@ pub(super) async fn get_production(
     State(state): State<AppState>,
     Path(video_id): Path<Uuid>,
 ) -> Result<Json<ProductionResponse>, ApiError> {
-    let org = LOCAL_ORGANIZATION_ID;
+    let org = current_org()?;
     let video: VideoResponse =
         sqlx::query_as("SELECT * FROM videos WHERE id = $1 AND organization_id = $2")
             .bind(video_id)
@@ -512,15 +513,15 @@ pub(super) async fn save_script(
         .into());
     }
     require_video(&state, video_id).await?;
-    let version_id = ensure_latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id).await?;
-    let before = latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id)
+    let version_id = ensure_latest_version(&state.pool, current_org()?, video_id).await?;
+    let before = latest_version(&state.pool, current_org()?, video_id)
         .await?
         .and_then(|v| v.script_text)
         .filter(|text| !text.trim().is_empty());
     if let Some(before) = before.filter(|text| *text != req.script_text) {
         learning::record(
             &state.pool,
-            LOCAL_ORGANIZATION_ID,
+            current_org()?,
             video_id,
             "script",
             &json!(before),
@@ -562,19 +563,12 @@ pub(super) async fn save_scene_document(
     }
     require_video(&state, video_id).await?;
     // Scene lengths may drift from the narration while editing; export checks that strictly.
-    validate_document(
-        &state.pool,
-        LOCAL_ORGANIZATION_ID,
-        &req.scene_document,
-        None,
-    )
-    .await?;
-    let version_id = ensure_latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id).await?;
-    let before: Option<SceneDocumentV1> =
-        latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id)
-            .await?
-            .and_then(|v| v.scene_dsl_json)
-            .and_then(|doc| serde_json::from_value(doc).ok());
+    validate_document(&state.pool, current_org()?, &req.scene_document, None).await?;
+    let version_id = ensure_latest_version(&state.pool, current_org()?, video_id).await?;
+    let before: Option<SceneDocumentV1> = latest_version(&state.pool, current_org()?, video_id)
+        .await?
+        .and_then(|v| v.scene_dsl_json)
+        .and_then(|doc| serde_json::from_value(doc).ok());
     let scene_revision = save_document(
         &state.pool,
         version_id,
@@ -585,7 +579,7 @@ pub(super) async fn save_scene_document(
     if let Some(before) = before {
         learning::record_scene_edits(
             &state.pool,
-            LOCAL_ORGANIZATION_ID,
+            current_org()?,
             video_id,
             &before,
             &req.scene_document,
@@ -634,7 +628,7 @@ pub(super) async fn upload_sprite(
     )
     .bind(character_id)
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_one(&state.pool)
     .await
     .map_err(db_err)?;
@@ -643,7 +637,8 @@ pub(super) async fn upload_sprite(
     }
 
     let asset_id = Uuid::now_v7();
-    let key = format!("{LOCAL_ORGANIZATION_ID}/sprites/{asset_id}.{extension}");
+    let org = current_org()?;
+    let key = format!("{org}/sprites/{asset_id}.{extension}");
     let stored = state.storage.put_bytes(&key, body.to_vec()).await?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     sqlx::query(
@@ -653,7 +648,7 @@ pub(super) async fn upload_sprite(
         "#,
     )
     .bind(asset_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(project_id)
     .bind(AssetKind::Sprite.as_str())
     .bind(&stored.storage_key)
@@ -702,7 +697,7 @@ async fn require_video(state: &AppState, video_id: Uuid) -> Result<(), ApiError>
         "SELECT EXISTS (SELECT 1 FROM videos WHERE id = $1 AND organization_id = $2)",
     )
     .bind(video_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_one(&state.pool)
     .await
     .map_err(db_err)?;
@@ -732,7 +727,7 @@ pub(super) async fn seed_project(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(project_id)
     .bind(json!(style))
     .bind(json!({ "pronunciation_rules": [] }))
@@ -758,7 +753,7 @@ pub(super) async fn seed_project(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(project_id)
     .bind(json!({ "description": "Mid-20s host. Blue overshirt over a charcoal tee, round dark glasses, flat 2D linework." }))
     .bind(json!(sprites))

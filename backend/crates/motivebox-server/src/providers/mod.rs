@@ -5,17 +5,24 @@ pub mod openrouter;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use motivebox_core::domain::BillingMode;
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
     ImageGenProvider, SearchProvider, SttAlignProvider, TextLlmProvider, VoiceTtsProvider,
 };
 use reqwest::StatusCode;
-use tracing::warn;
+use secrecy::SecretString;
+use serde::Deserialize;
+use sqlx::PgPool;
+use tracing::{error, warn};
+use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::config::AppConfig;
 use crate::providers::elevenlabs::ElevenLabsDirectAdapter;
 use crate::providers::openai_compat::OpenAiCompatAdapter;
 use crate::providers::openrouter::{OpenRouterClient, OpenRouterExaSearchAdapter};
+use crate::vault::{Sealed, Vault};
 
 /// Shared HTTP error classifier for all AI provider adapters.
 pub(crate) fn map_provider_http_error(
@@ -74,11 +81,152 @@ pub(crate) fn truncate_utf8(s: &str, max_len: usize) -> &str {
     &s[..end]
 }
 
+/// Providers a workspace can bring its own key for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyProvider {
+    Openrouter,
+    Elevenlabs,
+}
+
+impl KeyProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Openrouter => "openrouter",
+            Self::Elevenlabs => "elevenlabs",
+        }
+    }
+}
+
+/// Ties an encrypted key to its row, see [`Vault::seal`].
+pub fn credential_context(organization_id: Uuid, provider: KeyProvider) -> String {
+    format!("{organization_id}/{}", provider.as_str())
+}
+
+/// Asks the provider who the key belongs to, which costs nothing.
+pub async fn check_provider_key(
+    config: &AppConfig,
+    provider: KeyProvider,
+    key: SecretString,
+) -> Result<()> {
+    let accepted = match provider {
+        KeyProvider::Openrouter => openrouter_client(config, key)?.key_is_valid().await?,
+        KeyProvider::Elevenlabs => {
+            ElevenLabsDirectAdapter::new(key, config.provider_network())?
+                .key_is_valid()
+                .await?
+        }
+    };
+    if accepted {
+        return Ok(());
+    }
+    Err(MotiveboxError::Validation(format!(
+        "{} did not accept this key",
+        match provider {
+            KeyProvider::Openrouter => "OpenRouter",
+            KeyProvider::Elevenlabs => "ElevenLabs",
+        }
+    )))
+}
+
+fn openrouter_client(config: &AppConfig, key: SecretString) -> Result<OpenRouterClient> {
+    let network = config.provider_network();
+    match config.openrouter_base_url.as_deref() {
+        Some(raw) => {
+            let base = crate::security::validate_external_base_url(raw, network)?;
+            OpenRouterClient::with_base_url(base, key, network)
+        }
+        None => OpenRouterClient::new(key, network),
+    }
+}
+
+/// Finds the providers an organization may use: Motivebox's keys, or only its own. One never
+/// stands in for the other.
+#[derive(Clone)]
+pub struct ProviderAccess {
+    managed: ProviderRegistry,
+    config: Arc<AppConfig>,
+    pool: PgPool,
+    vault: Option<Vault>,
+}
+
+impl ProviderAccess {
+    pub fn new(config: Arc<AppConfig>, pool: PgPool, vault: Option<Vault>) -> Result<Self> {
+        Ok(Self {
+            managed: ProviderRegistry::from_config(&config)?,
+            config,
+            pool,
+            vault,
+        })
+    }
+
+    pub fn managed(&self) -> &ProviderRegistry {
+        &self.managed
+    }
+
+    pub async fn for_org(&self, organization_id: Uuid) -> Result<ProviderRegistry> {
+        if self.config.mode.is_local() {
+            return Ok(self.managed.clone());
+        }
+        let db = |err: sqlx::Error| {
+            error!(error = %err, "cannot read provider access");
+            MotiveboxError::Internal("internal database error".to_string())
+        };
+        let ai_access: String =
+            sqlx::query_scalar("SELECT ai_access FROM organizations WHERE id = $1")
+                .bind(organization_id)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(db)?;
+        if ai_access == "managed" {
+            return Ok(self.managed.clone());
+        }
+        let vault = self
+            .vault
+            .as_ref()
+            .ok_or_else(|| MotiveboxError::Internal("VAULT_KEY is not configured".to_string()))?;
+        let rows: Vec<(String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
+            r#"
+            SELECT provider, nonce, ciphertext FROM org_provider_credentials
+            WHERE organization_id = $1 AND status = 'active'
+            "#,
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let mut registry = ProviderRegistry {
+            billing: BillingMode::Byok,
+            ..Default::default()
+        };
+        for (provider, nonce, ciphertext) in rows {
+            let provider = match provider.as_str() {
+                "openrouter" => KeyProvider::Openrouter,
+                _ => KeyProvider::Elevenlabs,
+            };
+            let key = vault.open(
+                &Sealed { nonce, ciphertext },
+                &credential_context(organization_id, provider),
+            )?;
+            let key = SecretString::from(String::from_utf8(key).map_err(|_| {
+                MotiveboxError::Internal("stored provider key is damaged".to_string())
+            })?);
+            match provider {
+                KeyProvider::Openrouter => registry.add_openrouter(&self.config, key)?,
+                KeyProvider::Elevenlabs => registry.add_elevenlabs(&self.config, key)?,
+            }
+        }
+        Ok(registry)
+    }
+}
+
 /// Runtime registry of configured AI capability providers.
 /// Resolves providers by string ID from `config/providers.local.toml` so models and providers
 /// can be swapped via config without code changes.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ProviderRegistry {
+    billing: BillingMode,
     text_llms: HashMap<String, Arc<dyn TextLlmProvider>>,
     searches: HashMap<String, Arc<dyn SearchProvider>>,
     images: HashMap<String, Arc<dyn ImageGenProvider>>,
@@ -86,46 +234,78 @@ pub struct ProviderRegistry {
     stt: HashMap<String, Arc<dyn SttAlignProvider>>,
 }
 
+impl Default for ProviderRegistry {
+    fn default() -> Self {
+        Self {
+            billing: BillingMode::Local,
+            text_llms: HashMap::new(),
+            searches: HashMap::new(),
+            images: HashMap::new(),
+            tts: HashMap::new(),
+            stt: HashMap::new(),
+        }
+    }
+}
+
 impl ProviderRegistry {
+    fn add_openrouter(&mut self, config: &AppConfig, key: SecretString) -> Result<()> {
+        let client = openrouter_client(config, key)?;
+        let search = OpenRouterExaSearchAdapter::new(
+            client.clone(),
+            config.providers.routing.research.synthesis_model.clone(),
+        );
+        self.text_llms
+            .insert("openrouter".to_string(), Arc::new(client.clone()));
+        self.searches
+            .insert("openrouter_exa".to_string(), Arc::new(search));
+        self.images
+            .insert("openrouter".to_string(), Arc::new(client.clone()));
+        self.tts
+            .insert("openrouter_tts".to_string(), Arc::new(client.clone()));
+        self.stt
+            .insert("openrouter_stt".to_string(), Arc::new(client));
+        Ok(())
+    }
+
+    fn add_elevenlabs(&mut self, config: &AppConfig, key: SecretString) -> Result<()> {
+        self.tts.insert(
+            "elevenlabs_direct".to_string(),
+            Arc::new(ElevenLabsDirectAdapter::new(
+                key,
+                config.provider_network(),
+            )?),
+        );
+        Ok(())
+    }
+
+    /// Whose money these providers spend.
+    pub fn billing(&self) -> BillingMode {
+        self.billing
+    }
+
+    /// The providers from this server's own configuration.
     pub fn from_config(config: &AppConfig) -> Result<Self> {
-        let mut reg = Self::default();
+        let mut reg = Self {
+            billing: if config.mode.is_local() {
+                BillingMode::Local
+            } else {
+                BillingMode::Managed
+            },
+            ..Default::default()
+        };
 
         if let Some(key) = config.openrouter_api_key.clone() {
-            let or_client = match config.openrouter_base_url.as_deref() {
-                Some(raw) => {
-                    let base = crate::security::validate_external_base_url(raw, config.mode)?;
-                    OpenRouterClient::with_base_url(base, key, config.mode)?
-                }
-                None => OpenRouterClient::new(key, config.mode)?,
-            };
-            let search = OpenRouterExaSearchAdapter::new(
-                or_client.clone(),
-                config.providers.routing.research.synthesis_model.clone(),
-            );
-            reg.text_llms
-                .insert("openrouter".to_string(), Arc::new(or_client.clone()));
-            reg.searches
-                .insert("openrouter_exa".to_string(), Arc::new(search));
-            reg.images
-                .insert("openrouter".to_string(), Arc::new(or_client.clone()));
-            reg.tts
-                .insert("openrouter_tts".to_string(), Arc::new(or_client.clone()));
-            reg.stt
-                .insert("openrouter_stt".to_string(), Arc::new(or_client));
+            reg.add_openrouter(config, key)?;
         }
-
         if let Some(key) = config.elevenlabs_api_key.clone() {
-            reg.tts.insert(
-                "elevenlabs_direct".to_string(),
-                Arc::new(ElevenLabsDirectAdapter::new(key, config.mode)?),
-            );
+            reg.add_elevenlabs(config, key)?;
         }
 
         if let Some(compat_cfg) = &config.providers.endpoints.openai_compat {
             match OpenAiCompatAdapter::new(
                 &compat_cfg.base_url,
                 config.openai_compat_api_key.clone(),
-                config.mode,
+                config.provider_network(),
             ) {
                 Ok(adapter) => {
                     reg.text_llms
@@ -156,27 +336,31 @@ impl ProviderRegistry {
     pub fn text_llm(&self, provider_id: &str) -> Result<Arc<dyn TextLlmProvider>> {
         self.text_llms.get(provider_id).cloned().ok_or_else(|| {
             MotiveboxError::Validation(format!(
-                "text LLM provider '{provider_id}' is not configured (check .env / providers.local.toml)"
+                "no key is set up for the text provider '{provider_id}'"
             ))
         })
     }
 
     pub fn search(&self, provider_id: &str) -> Result<Arc<dyn SearchProvider>> {
         self.searches.get(provider_id).cloned().ok_or_else(|| {
-            MotiveboxError::Validation(format!("search provider '{provider_id}' is not configured"))
+            MotiveboxError::Validation(format!(
+                "no key is set up for the search provider '{provider_id}'"
+            ))
         })
     }
 
     pub fn image_gen(&self, provider_id: &str) -> Result<Arc<dyn ImageGenProvider>> {
         self.images.get(provider_id).cloned().ok_or_else(|| {
-            MotiveboxError::Validation(format!("image provider '{provider_id}' is not configured"))
+            MotiveboxError::Validation(format!(
+                "no key is set up for the image provider '{provider_id}'"
+            ))
         })
     }
 
     pub fn voice_tts(&self, provider_id: &str) -> Result<Arc<dyn VoiceTtsProvider>> {
         self.tts.get(provider_id).cloned().ok_or_else(|| {
             MotiveboxError::Validation(format!(
-                "voice TTS provider '{provider_id}' is not configured"
+                "no key is set up for the voice provider '{provider_id}'"
             ))
         })
     }
@@ -184,7 +368,7 @@ impl ProviderRegistry {
     pub fn stt_align(&self, provider_id: &str) -> Result<Arc<dyn SttAlignProvider>> {
         self.stt.get(provider_id).cloned().ok_or_else(|| {
             MotiveboxError::Validation(format!(
-                "STT align provider '{provider_id}' is not configured"
+                "no key is set up for the alignment provider '{provider_id}'"
             ))
         })
     }

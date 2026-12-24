@@ -16,6 +16,12 @@ pub enum MotiveboxError {
     #[error("unauthorized: {0}")]
     Unauthorized(String),
 
+    #[error("not allowed: {0}")]
+    Forbidden(String),
+
+    #[error("too many requests: {0}")]
+    TooManyRequests(String),
+
     #[error("provider '{provider}' failed ({retryable}): {message}")]
     Provider {
         provider: String,
@@ -44,6 +50,24 @@ impl MotiveboxError {
             provider: provider.into(),
             message: message.into(),
             retryable: false,
+        }
+    }
+
+    /// The message for the person, without the error's kind in front.
+    pub fn public_message(&self) -> String {
+        let text = match self {
+            Self::Validation(m)
+            | Self::NotFound(m)
+            | Self::Conflict(m)
+            | Self::Unauthorized(m)
+            | Self::Forbidden(m)
+            | Self::TooManyRequests(m) => m.clone(),
+            other => other.to_string(),
+        };
+        let mut letters = text.chars();
+        match letters.next() {
+            Some(first) => first.to_uppercase().chain(letters).collect(),
+            None => text,
         }
     }
 

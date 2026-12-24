@@ -9,8 +9,8 @@ use motivebox_core::providers::{
     SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse, SttAlignProvider,
     SttAlignRequest, SttAlignResponse, TextLlmProvider, TtsRequest, TtsResponse, VoiceTtsProvider,
 };
-use reqwest::Client;
 use reqwest::multipart::{Form, Part};
+use reqwest::{Client, StatusCode};
 use rust_decimal::Decimal;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -44,6 +44,21 @@ impl OpenRouterClient {
             base_url: base_url.into().trim_end_matches('/').to_string(),
             api_key,
         })
+    }
+
+    pub async fn key_is_valid(&self) -> Result<bool> {
+        let response = self
+            .http
+            .get(format!("{}/key", self.base_url))
+            .bearer_auth(self.api_key.expose_secret())
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string()))?;
+        match response.status() {
+            status if status.is_success() => Ok(true),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(false),
+            status => Err(map_provider_http_error("openrouter", status, "")),
+        }
     }
 }
 

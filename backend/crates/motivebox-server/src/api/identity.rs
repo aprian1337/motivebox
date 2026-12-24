@@ -7,9 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
-use motivebox_core::domain::{
-    AspectRatio, BillingMode, CapabilityKind, JobStage, LOCAL_ORGANIZATION_ID, ProviderVoiceRef,
-};
+use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::providers::TtsRequest;
 use motivebox_core::scene_dsl::StyleTokens;
@@ -23,6 +21,7 @@ use super::{db_err, production};
 use crate::jobs::{EnqueueJobRequest, JobRecord};
 use crate::productions::{default_style_tokens, delete_videos, remove_files, sprite_map};
 use crate::storage::MediaStorage;
+use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 
 const MAX_PREVIEW_CHARS: usize = 200;
@@ -76,7 +75,7 @@ pub(super) async fn create_project(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(name)
     .bind(&language)
     .bind(aspect)
@@ -101,7 +100,7 @@ pub(super) async fn list_projects(
     let rows = sqlx::query_as::<_, ProjectResponse>(
         "SELECT * FROM projects WHERE organization_id = $1 ORDER BY created_at DESC",
     )
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
@@ -153,7 +152,7 @@ pub(super) async fn create_identity_version(
     let project_exists: Option<(Uuid,)> =
         sqlx::query_as("SELECT id FROM projects WHERE id = $1 AND organization_id = $2 FOR UPDATE")
             .bind(project_id)
-            .bind(LOCAL_ORGANIZATION_ID)
+            .bind(current_org()?)
             .fetch_optional(&mut *tx)
             .await
             .map_err(db_err)?;
@@ -165,7 +164,7 @@ pub(super) async fn create_identity_version(
         "SELECT COALESCE(MAX(version_num), 0) + 1 FROM project_identity_versions WHERE project_id = $1 AND organization_id = $2",
     )
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
@@ -182,7 +181,7 @@ pub(super) async fn create_identity_version(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(project_id)
     .bind(next_ver.0)
     .bind(&req.style_bible_json)
@@ -217,7 +216,7 @@ pub(super) async fn get_latest_identity_version(
         "#,
     )
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?
@@ -288,7 +287,7 @@ pub(super) async fn create_character(
     let project_exists: Option<(Uuid,)> =
         sqlx::query_as("SELECT id FROM projects WHERE id = $1 AND organization_id = $2")
             .bind(project_id)
-            .bind(LOCAL_ORGANIZATION_ID)
+            .bind(current_org()?)
             .fetch_optional(&state.pool)
             .await
             .map_err(db_err)?;
@@ -297,13 +296,14 @@ pub(super) async fn create_character(
     }
 
     if let Some(asset_id) = req.turnaround_asset_id {
-        let asset_exists: Option<(Uuid,)> =
-            sqlx::query_as("SELECT id FROM assets WHERE id = $1 AND organization_id = $2")
-                .bind(asset_id)
-                .bind(LOCAL_ORGANIZATION_ID)
-                .fetch_optional(&state.pool)
-                .await
-                .map_err(db_err)?;
+        let asset_exists: Option<(Uuid,)> = sqlx::query_as(
+            "SELECT id FROM assets WHERE id = $1 AND (organization_id = $2 OR bundled)",
+        )
+        .bind(asset_id)
+        .bind(current_org()?)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(db_err)?;
         if asset_exists.is_none() {
             return Err(MotiveboxError::NotFound(format!("asset {asset_id} not found")).into());
         }
@@ -319,7 +319,7 @@ pub(super) async fn create_character(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(project_id)
     .bind(name)
     .bind(req.role.unwrap_or_else(|| "main".to_string()))
@@ -363,7 +363,7 @@ pub(super) async fn list_characters(
         "SELECT * FROM characters WHERE project_id = $1 AND organization_id = $2 ORDER BY (role = 'host') DESC, created_at ASC",
     )
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
@@ -378,7 +378,7 @@ pub(super) async fn list_characters(
         ORDER BY payload_json->>'character_id', created_at DESC
         "#,
     )
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(rows.iter().map(|c| c.id.to_string()).collect::<Vec<_>>())
     .fetch_all(&state.pool)
     .await
@@ -454,7 +454,7 @@ pub(super) async fn update_project(
         "#,
     )
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(req.name.as_deref().map(str::trim))
     .bind(req.language)
     .bind(req.default_aspect_ratio.map(|a| a.as_str()))
@@ -480,7 +480,7 @@ pub(super) async fn delete_project(
     State(state): State<AppState>,
     Path(project_id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    let org = LOCAL_ORGANIZATION_ID;
+    let org = current_org()?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let found: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM projects WHERE id = $1 AND organization_id = $2 FOR UPDATE",
@@ -540,7 +540,7 @@ pub(super) async fn list_identity_versions(
         "#,
     )
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
@@ -587,7 +587,7 @@ pub(super) async fn preview_voice(
     let language: String =
         sqlx::query_scalar("SELECT language FROM projects WHERE id = $1 AND organization_id = $2")
             .bind(project_id)
-            .bind(LOCAL_ORGANIZATION_ID)
+            .bind(current_org()?)
             .fetch_optional(&state.pool)
             .await
             .map_err(db_err)?
@@ -601,8 +601,8 @@ pub(super) async fn preview_voice(
             .unwrap_or_else(|| default.to_string())
     };
     let provider = or_default(req.provider, &routing.provider);
-    let spoken = state
-        .providers
+    let providers = state.providers.for_org(current_org()?).await?;
+    let spoken = providers
         .voice_tts(&provider)?
         .synthesize(TtsRequest {
             voice: ProviderVoiceRef {
@@ -625,11 +625,11 @@ pub(super) async fn preview_voice(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(CapabilityKind::VoiceTts.as_str())
     .bind(&spoken.provider)
     .bind(&spoken.model)
-    .bind(BillingMode::Local.as_str())
+    .bind(providers.billing().as_str())
     .bind(spoken.char_count as i64)
     .bind(spoken.usd_cost)
     .execute(&state.pool)
@@ -694,7 +694,7 @@ pub(super) async fn update_character(
     )
     .bind(character_id)
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(req.name.as_deref().map(str::trim))
     .bind(&req.role)
     .bind(&req.traits_json)
@@ -707,7 +707,7 @@ pub(super) async fn update_character(
             "UPDATE characters SET role = 'supporting' WHERE project_id = $1 AND organization_id = $2 AND id <> $3 AND role = 'host'",
         )
         .bind(project_id)
-        .bind(LOCAL_ORGANIZATION_ID)
+        .bind(current_org()?)
         .bind(character_id)
         .execute(&mut *tx)
         .await
@@ -736,7 +736,7 @@ pub(super) async fn delete_character(
     )
     .bind(character_id)
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .execute(&state.pool)
     .await
     .map_err(db_err)?;
@@ -777,7 +777,7 @@ pub(super) async fn draw_character(
     )
     .bind(character_id)
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?;
@@ -798,7 +798,7 @@ pub(super) async fn draw_character(
     let job = state
         .jobs
         .enqueue(EnqueueJobRequest {
-            organization_id: LOCAL_ORGANIZATION_ID,
+            organization_id: current_org()?,
             video_id: None,
             stage: JobStage::CharacterSheet,
             priority: 0,
@@ -851,7 +851,7 @@ pub(super) async fn keep_drawings(
     )
     .bind(character_id)
     .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(&req.keep)
     .fetch_optional(&state.pool)
     .await

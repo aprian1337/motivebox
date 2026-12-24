@@ -70,6 +70,8 @@ impl MediaStorage {
                     .with_endpoint(endpoint)
                     .with_bucket_name(bucket)
                     .with_region("auto")
+                    // Only a stand-in on this machine is served without TLS.
+                    .with_allow_http(endpoint.starts_with("http://127.0.0.1"))
                     .with_access_key_id(access_key)
                     .with_secret_access_key(secret_key.expose_secret())
                     .build()
@@ -141,6 +143,17 @@ impl MediaStorage {
             MotiveboxError::Storage(format!("read '{storage_key}' failed: {err}"))
         })?;
         Ok(bytes.to_vec())
+    }
+
+    pub async fn exists(&self, storage_key: &str) -> Result<bool> {
+        let path = ObjectPath::parse(storage_key).map_err(|err| {
+            MotiveboxError::Storage(format!("invalid storage key '{storage_key}': {err}"))
+        })?;
+        match self.store.head(&path).await {
+            Ok(_) => Ok(true),
+            Err(object_store::Error::NotFound { .. }) => Ok(false),
+            Err(err) => Err(map_store_error(storage_key, err)),
+        }
     }
 
     /// Removes an object. One that is already gone counts as removed.

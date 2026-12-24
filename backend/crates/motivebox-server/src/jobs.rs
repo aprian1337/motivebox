@@ -77,6 +77,7 @@ pub struct RenderCompletionParams {
     pub duration_ms: i32,
     pub render_duration_ms: i32,
     pub bytes: i64,
+    pub billing_mode: BillingMode,
     pub success: bool,
     pub error_message: Option<String>,
 }
@@ -143,17 +144,31 @@ impl JobQueue {
     }
 
     /// Atomically claims the highest-priority ready job using `FOR UPDATE SKIP LOCKED`.
-    pub async fn claim_next(&self, lease_seconds: i64) -> Result<Option<JobRecord>> {
+    /// An organization with `max_running_per_org` jobs under way waits, so one busy workspace
+    /// cannot hold up the rest.
+    pub async fn claim_next(
+        &self,
+        lease_seconds: i64,
+        max_running_per_org: i64,
+    ) -> Result<Option<JobRecord>> {
         let lease_secs = lease_seconds.max(10) as f64;
         let job = sqlx::query_as::<_, JobRecord>(
             r#"
             WITH next_job AS (
-                SELECT id
-                FROM jobs
-                WHERE status = 'queued'
-                  AND run_after <= NOW()
-                  AND cancel_requested = FALSE
-                ORDER BY priority DESC, created_at ASC
+                SELECT q.id
+                FROM jobs q
+                WHERE q.status = 'queued'
+                  AND q.run_after <= NOW()
+                  AND q.cancel_requested = FALSE
+                  AND EXISTS (
+                      SELECT 1 FROM organizations o
+                      WHERE o.id = q.organization_id AND o.status = 'active'
+                  )
+                  AND (
+                      SELECT COUNT(*) FROM jobs r
+                      WHERE r.organization_id = q.organization_id AND r.status = 'running'
+                  ) < $2
+                ORDER BY q.priority DESC, q.created_at ASC
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
             )
@@ -168,6 +183,7 @@ impl JobQueue {
             "#,
         )
         .bind(lease_secs)
+        .bind(max_running_per_org)
         .fetch_optional(&self.pool)
         .await
         .map_err(db_err)?;
@@ -582,7 +598,7 @@ impl JobQueue {
             .bind(Some(job.id))
             .bind(CapabilityKind::Render.as_str())
             .bind(&params.resolution)
-            .bind(BillingMode::Local.as_str())
+            .bind(params.billing_mode.as_str())
             .bind(i64::from(params.duration_ms.max(0)))
             .bind(params.bytes.max(0))
             .bind(Decimal::ZERO)

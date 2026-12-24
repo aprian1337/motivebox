@@ -116,7 +116,10 @@ async fn register_one(
         .fetch_one(pool)
         .await
         .map_err(|err| MotiveboxError::Internal(format!("failed to check asset: {err}")))?;
-    if exists {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+    let key = format!("{LOCAL_ORGANIZATION_ID}/bundled/{asset_id}.{extension}");
+    // The database can outlive the files, for instance after moving to another bucket.
+    if exists && storage.exists(&key).await? {
         return Ok(0);
     }
     let bytes = tokio::fs::read(path).await.map_err(|err| {
@@ -125,13 +128,11 @@ async fn register_one(
             path.display()
         ))
     })?;
-    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("bin");
-    let key = format!("{LOCAL_ORGANIZATION_ID}/bundled/{asset_id}.{extension}");
     let stored = storage.put_bytes(&key, bytes).await?;
     let inserted = sqlx::query(
         r#"
-        INSERT INTO assets (id, organization_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO assets (id, organization_id, kind, storage_key, mime_type, sha256, bytes, metadata_json, bundled)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)
         ON CONFLICT (id) DO NOTHING
         "#,
     )

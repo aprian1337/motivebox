@@ -1,3 +1,5 @@
+mod account;
+mod admin;
 mod identity;
 mod production;
 
@@ -21,7 +23,7 @@ use motivebox_core::credits::{
     estimate_video_credits,
 };
 use motivebox_core::domain::{
-    AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, LOCAL_ORGANIZATION_ID, WordCue,
+    AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, WordCue,
 };
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::scene_dsl::{
@@ -44,11 +46,24 @@ use uuid::Uuid;
 
 use crate::co_editor_service;
 use crate::jobs::{EnqueueJobRequest, JobProgressEvent, JobRecord, RenderCompletionParams};
+use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 use identity::{
     CharacterResponse, CreateCharacterRequest, CreateIdentityVersionRequest, CreateProjectRequest,
     IdentityVersionResponse, ProjectResponse,
 };
+
+/// The same setup link as `POST /admin/operators`, for the command line.
+pub async fn operator_link(
+    conn: &mut sqlx::PgConnection,
+    config: &crate::config::AppConfig,
+    email: String,
+    name: String,
+    role: String,
+) -> Result<admin::IssuedLink, ApiError> {
+    let request = admin::CreateOperatorRequest { email, name, role };
+    admin::issue_operator_link(conn, &config.admin_base_url, "command line", &request).await
+}
 
 #[derive(OpenApi)]
 #[openapi(
@@ -59,6 +74,8 @@ use identity::{
     ),
     components(schemas(
         HealthResponse,
+        crate::providers::KeyProvider,
+        admin::JobAction,
         AspectRatio,
         JobStage,
         CreateProjectRequest,
@@ -115,6 +132,18 @@ pub struct ApiDoc;
 pub fn api_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(health))
+        .routes(routes!(account::get_session))
+        .routes(routes!(account::login))
+        .routes(routes!(account::logout))
+        .routes(routes!(account::get_link, account::accept_link))
+        .routes(routes!(account::change_password))
+        .routes(routes!(account::update_workspace))
+        .routes(routes!(account::list_provider_keys))
+        .routes(routes!(
+            account::save_provider_key,
+            account::delete_provider_key
+        ))
+        .merge(admin::router())
         .routes(routes!(identity::create_project, identity::list_projects))
         .routes(routes!(identity::update_project, identity::delete_project))
         .routes(routes!(
@@ -195,7 +224,7 @@ async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
         } else {
             "cloud".to_string()
         },
-        configured_providers: state.providers.configured_provider_ids(),
+        configured_providers: state.providers.managed().configured_provider_ids(),
     })
 }
 
@@ -252,7 +281,7 @@ async fn create_video(
     )
     .bind(req.identity_version_id)
     .bind(req.project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?;
@@ -281,7 +310,7 @@ async fn create_video(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .bind(req.project_id)
     .bind(req.identity_version_id)
     .bind(req.title.trim())
@@ -309,7 +338,7 @@ async fn get_video(
         "SELECT * FROM videos WHERE id = $1 AND organization_id = $2",
     )
     .bind(video_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?
@@ -333,7 +362,7 @@ async fn estimate_video_cost(
     let exists: Option<(Uuid,)> =
         sqlx::query_as("SELECT id FROM videos WHERE id = $1 AND organization_id = $2")
             .bind(video_id)
-            .bind(LOCAL_ORGANIZATION_ID)
+            .bind(current_org()?)
             .fetch_optional(&state.pool)
             .await
             .map_err(db_err)?;
@@ -373,7 +402,7 @@ async fn enqueue_video_stage(
     let exists: Option<(Uuid,)> =
         sqlx::query_as("SELECT id FROM videos WHERE id = $1 AND organization_id = $2")
             .bind(video_id)
-            .bind(LOCAL_ORGANIZATION_ID)
+            .bind(current_org()?)
             .fetch_optional(&state.pool)
             .await
             .map_err(db_err)?;
@@ -387,10 +416,14 @@ async fn enqueue_video_stage(
     let job = state
         .jobs
         .enqueue(EnqueueJobRequest {
-            organization_id: LOCAL_ORGANIZATION_ID,
+            organization_id: current_org()?,
             video_id: Some(video_id),
             stage,
-            priority: req.priority.unwrap_or(0),
+            // Shared workers: nobody gets to jump the queue.
+            priority: match state.config.mode.is_local() {
+                true => req.priority.unwrap_or(0),
+                false => 0,
+            },
             idempotency_key: key,
             payload_json: req.payload_json.unwrap_or_else(|| json!({})),
             max_attempts: 3,
@@ -416,7 +449,7 @@ async fn propose_co_editor_edit(
     Path(video_id): Path<Uuid>,
     Json(req): Json<CoEditorProposeRequest>,
 ) -> Result<Json<CoEditorProposeResponse>, ApiError> {
-    let locks: Option<serde_json::Value> = sqlx::query_scalar(
+    let locks: serde_json::Value = sqlx::query_scalar(
         r#"
         SELECT i.locks_json FROM videos v
         JOIN project_identity_versions i ON i.id = v.identity_version_id
@@ -424,20 +457,21 @@ async fn propose_co_editor_edit(
         "#,
     )
     .bind(video_id)
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_optional(&state.pool)
     .await
-    .map_err(db_err)?;
-    let look_locked = locks
-        .and_then(|value| serde_json::from_value::<IdentityLocks>(value).ok())
-        .is_some_and(|saved| saved.enforce_palette);
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound(format!("video {video_id} not found")))?;
+    let look_locked =
+        serde_json::from_value::<IdentityLocks>(locks).is_ok_and(|saved| saved.enforce_palette);
 
     let route = &state.config.providers.routing.co_editor;
-    let primary = state.providers.text_llm(&route.provider)?;
+    let providers = state.providers.for_org(current_org()?).await?;
+    let primary = providers.text_llm(&route.provider)?;
     let fallback_provider = route
         .fallback_provider
         .as_deref()
-        .and_then(|id| state.providers.text_llm(id).ok());
+        .and_then(|id| providers.text_llm(id).ok());
     let fallback = match (&fallback_provider, route.fallback_model.as_deref()) {
         (Some(p), Some(m)) => Some((p.as_ref(), m)),
         _ => None,
@@ -458,21 +492,7 @@ async fn propose_co_editor_edit(
         ];
     }
 
-    // Record real API usage cost in usage_cost_events (best-effort; video_id attached if persisted).
-    let persisted_video_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM videos WHERE id = $1 AND organization_id = $2")
-            .bind(video_id)
-            .bind(LOCAL_ORGANIZATION_ID)
-            .fetch_optional(&state.pool)
-            .await
-            .ok()
-            .flatten();
-
-    let billing_mode = if state.config.mode.is_local() {
-        BillingMode::Local
-    } else {
-        BillingMode::Managed
-    };
+    let billing_mode = providers.billing();
 
     if let Err(err) = sqlx::query(
         r#"
@@ -484,8 +504,8 @@ async fn propose_co_editor_edit(
         "#,
     )
     .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
-    .bind(persisted_video_id)
+    .bind(current_org()?)
+    .bind(video_id)
     .bind(CapabilityKind::CoEditorPatch.as_str())
     .bind(&llm_meta.provider)
     .bind(&llm_meta.model)
@@ -512,7 +532,7 @@ async fn get_job(
     State(state): State<AppState>,
     Path(job_id): Path<Uuid>,
 ) -> Result<Json<JobRecord>, ApiError> {
-    let job = state.jobs.get_scoped(LOCAL_ORGANIZATION_ID, job_id).await?;
+    let job = state.jobs.get_scoped(current_org()?, job_id).await?;
     Ok(Json(job))
 }
 
@@ -526,10 +546,7 @@ async fn cancel_job(
     State(state): State<AppState>,
     Path(job_id): Path<Uuid>,
 ) -> Result<Json<JobRecord>, ApiError> {
-    let job = state
-        .jobs
-        .request_cancel(LOCAL_ORGANIZATION_ID, job_id)
-        .await?;
+    let job = state.jobs.request_cancel(current_org()?, job_id).await?;
     Ok(Json(job))
 }
 
@@ -540,8 +557,8 @@ async fn cancel_job(
 )]
 async fn stream_job_events(
     State(state): State<AppState>,
-) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let org_id = LOCAL_ORGANIZATION_ID;
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+    let org_id = current_org()?;
     let rx = state.job_events_tx.subscribe();
     let stream = BroadcastStream::new(rx).filter_map(move |msg| match msg {
         Ok(event) if event.organization_id == org_id => serde_json::to_string(&event)
@@ -550,7 +567,7 @@ async fn stream_job_events(
         _ => None,
     });
 
-    Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+    Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -592,7 +609,7 @@ async fn get_cost_summary(
         ORDER BY total_usd_cost DESC
         "#,
     )
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
@@ -638,7 +655,7 @@ async fn get_reliability(
         WHERE organization_id = $1 AND created_at > NOW() - INTERVAL '30 days'
         "#,
     )
-    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(current_org()?)
     .fetch_one(&state.pool)
     .await
     .map_err(db_err)?;
@@ -665,7 +682,7 @@ async fn get_signed_media(
         .verify_media_token("GET", q.org, asset_id, q.exp, &q.sig)?;
 
     let (storage_key, mime_type, bytes): (String, String, i64) = sqlx::query_as(
-        "SELECT storage_key, mime_type, bytes FROM assets WHERE id = $1 AND organization_id = $2",
+        "SELECT storage_key, mime_type, bytes FROM assets WHERE id = $1 AND (organization_id = $2 OR bundled)",
     )
     .bind(asset_id)
     .bind(q.org)
@@ -862,6 +879,10 @@ async fn render_callback(
             duration_ms: req.duration_ms,
             render_duration_ms: req.render_duration_ms,
             bytes: req.bytes,
+            billing_mode: match state.config.mode.is_local() {
+                true => BillingMode::Local,
+                false => BillingMode::Managed,
+            },
             success,
             error_message: req.error_message,
         })

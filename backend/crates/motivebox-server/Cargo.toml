@@ -18,6 +18,8 @@ name = "export-schemas"
 path = "src/bin/export_schemas.rs"
 
 [dependencies]
+aes-gcm.workspace = true
+argon2.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
@@ -31,6 +33,7 @@ hmac.workspace = true
 motivebox-core = { path = "../motivebox-core" }
 motivebox-dev-providers = { path = "../motivebox-dev-providers", optional = true }
 object_store.workspace = true
+qrcode.workspace = true
 reqwest.workspace = true
 rust_decimal.workspace = true
 rustls.workspace = true
@@ -45,6 +48,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 toml.workspace = true
+totp-rs.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
