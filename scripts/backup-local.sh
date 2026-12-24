@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
+# Saves the database and all media of a local Motivebox to one folder.
+#   bash scripts/backup-local.sh [backup_dir]
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/local-stack.sh"
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-BACKUP_DIR="${1:-$ROOT_DIR/backups/$STAMP}"
-PG_CONTAINER="${MOTIVEBOX_PG_CONTAINER:-motivebox-postgres}"
-MEDIA_VOLUME="${MOTIVEBOX_MEDIA_VOLUME:-motivebox_motivebox_media_data}"
-
+BACKUP_DIR="${1:-$ROOT_DIR/backups/$(date -u +%Y%m%dT%H%M%SZ)}"
 mkdir -p "$BACKUP_DIR"
+BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
 
-echo "[1/2] Dumping PostgreSQL database from $PG_CONTAINER..."
-docker exec "$PG_CONTAINER" pg_dump -U motivebox -d motivebox --clean --if-exists > "$BACKUP_DIR/motivebox.sql"
+echo "[1/2] Saving the database..."
+# Written under another name first, so a failed dump never looks like a backup.
+pg_client pg_dump --clean --if-exists --no-owner > "$BACKUP_DIR/motivebox.sql.partial"
+mv "$BACKUP_DIR/motivebox.sql.partial" "$BACKUP_DIR/motivebox.sql"
 
-echo "[2/2] Archiving media storage..."
-if docker volume inspect "$MEDIA_VOLUME" >/dev/null 2>&1; then
+echo "[2/2] Saving media..."
+if media_in_docker; then
   docker run --rm -v "$MEDIA_VOLUME:/data/media:ro" -v "$BACKUP_DIR:/backup" alpine \
     tar czf /backup/media.tar.gz -C /data/media .
-elif [ -d "$ROOT_DIR/data/media" ]; then
-  tar czf "$BACKUP_DIR/media.tar.gz" -C "$ROOT_DIR/data/media" .
+elif [ -d "$MEDIA_DIR" ]; then
+  tar czf "$BACKUP_DIR/media.tar.gz" -C "$MEDIA_DIR" .
 else
-  echo "No media volume ($MEDIA_VOLUME) or ./data/media directory found; skipping media archive."
+  echo "No media found in $MEDIA_DIR." >&2
+  exit 1
 fi
 
 echo "Backup written to $BACKUP_DIR"
