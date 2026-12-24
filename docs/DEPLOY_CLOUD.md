@@ -23,25 +23,36 @@ the bucket, so the timeline can draw the voice:
 [{ "AllowedOrigins": ["https://studio.example.com"], "AllowedMethods": ["GET"], "AllowedHeaders": ["*"] }]
 ```
 
-## 3. Settings and start
+## 3. Install
+
+The repository is private, so the server gets a key that can only read it. On the server, as root:
 
 ```bash
-cp .env.cloud.example .env.cloud    # fill it in
-docker compose --env-file .env.cloud -f docker-compose.cloud.yml up -d --build
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -q; cat ~/.ssh/id_ed25519.pub
 ```
+
+Add the line it shows on GitHub, in the repository under Settings, Deploy keys. Leave write access off. Then:
+
+```bash
+git clone git@github.com:aprian1337/motivebox.git /opt/motivebox
+bash /opt/motivebox/scripts/install-server.sh
+```
+
+The script installs Docker, asks for the two domains, R2, your OpenRouter key and your email, makes every other
+secret itself, starts everything and turns on a daily backup of the database. The answers are in `.env.cloud`.
 
 Keep a copy of `VAULT_KEY` somewhere safe and apart from the database backups. Without it nobody can
 open the provider keys that creators saved.
 
 ## 4. The first operator
 
+The script ends with a link. Open it, choose a password, and scan the code with an authenticator app. The link
+works once. Invite creators from the Invitations page and send each of them their link. For another operator:
+
 ```bash
 docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec motivebox-server \
   motivebox-server admin-link --email you@example.com --name "Your name"
 ```
-
-Open the link, choose a password, and scan the code with an authenticator app. The link works once. Invite
-creators from the Invitations page and send each of them their link.
 
 ## 5. Sign-up, email and payments
 
@@ -101,11 +112,8 @@ Google allows 100 uploads per day for one Google Cloud project, all workspaces t
 
 ## 7. Backups
 
-```bash
-bash scripts/backup-local.sh --database-only
-```
-
-Run it every day with cron and copy the folder to another place. Files in R2 are not part of it. To
+The install script saves the database every day in `backups` and keeps two weeks. Copy that folder to another
+place. To save it now, run `bash scripts/backup-local.sh --database-only`. Files in R2 are not part of it. To
 restore, stop `motivebox-server`, then run `bash scripts/restore-local.sh --database-only <folder>`.
 
 ## Several servers
@@ -125,7 +133,7 @@ services and give all servers the same secrets, the same `.env.cloud` and the sa
 
 ```bash
 git pull
-docker compose --env-file .env.cloud -f docker-compose.cloud.yml up -d --build
+bash scripts/install-server.sh
 ```
 
 Jobs that were running continue from their last saved step.

@@ -1,0 +1,62 @@
+name: Package
+
+# Installs Motivebox the way docs/DEPLOY_CLOUD.md says, on a clean machine.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - ".github/workflows/package.yml"
+      - "docker-compose.cloud.yml"
+      - ".env.cloud.example"
+      - "deploy/**"
+      - "scripts/install-server.sh"
+      - "backend/**"
+      - "workers/**"
+      - "packages/**"
+      - "apps/**"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          sudo env APP_DOMAIN=studio.localhost ADMIN_DOMAIN=ops.localhost \
+            R2_ENDPOINT=https://account.r2.cloudflarestorage.com R2_BUCKET=test R2_ACCESS_KEY_ID=test \
+            R2_SECRET_ACCESS_KEY=test OPENROUTER_API_KEY=test OPERATOR_EMAIL=ops@example.com \
+            bash scripts/install-server.sh | tee install.log
+          grep -q "https://ops.localhost/setup/" install.log
+      - name: Studio, console and API answer over HTTPS
+        run: |
+          get() { curl -fsSk --retry 10 --retry-all-errors --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+          get studio.localhost /health
+          get studio.localhost /studio | grep -q "<div id=\"root\">"
+          get ops.localhost / | grep -q "<div id=\"root\">"
+          get studio.localhost /api/v1/openapi.json | grep -q "/api/v1/videos"
+          test "$(curl -sk -o /dev/null -w '%{http_code}' --resolve studio.localhost:443:127.0.0.1 https://studio.localhost/api/v1/projects)" = 401
+      - name: The renderer makes a video inside its container
+        run: |
+          sudo docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T motivebox-renderer \
+            node - < scripts/dev/render-in-container.cjs
+      - name: Installing again keeps the secrets, and the backup works
+        run: |
+          before=$(sudo sha256sum .env.cloud)
+          sudo bash scripts/install-server.sh | tee again.log
+          test "$before" = "$(sudo sha256sum .env.cloud)"
+          ! grep -q "/setup/" again.log
+          sudo sh /etc/cron.daily/motivebox-backup
+          sudo sh -c 'test -s backups/*/motivebox.sql'
+      - name: What went wrong
+        if: failure()
+        run: sudo docker compose --env-file .env.cloud -f docker-compose.cloud.yml logs --tail 80
