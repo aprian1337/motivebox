@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-19.71 -21.92 145.84 145.84" width="64" height="64" fill="none" role="img" aria-label="Motivebox">
+  <rect x="-19.71" y="-21.92" width="145.84" height="145.84" rx="32.08" fill="#fcc24c"/>
+  <path fill="#19171c" d="M8 90V37.5A25.5 25.5 0 0 1 49.5 17.64A25.5 25.5 0 0 1 91 37.5V55.16H72V37.5A6.5 6.5 0 0 0 59 37.5V90H40V37.5A6.5 6.5 0 0 0 27 37.5V90Z"/>
+  <rect x="70" y="61.58" width="26" height="26" rx="4" transform="rotate(12 83 74.58)" fill="#2f6fff"/>
+</svg>

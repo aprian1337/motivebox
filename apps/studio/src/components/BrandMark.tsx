@@ -1,47 +1,37 @@
-import React, { useId } from "react";
+import React, { useState } from "react";
+import "../styles/mark.css";
 
 interface BrandMarkProps {
+  /** Height in pixels. */
   size?: number;
   className?: string;
+  /** "hover" hops once on load and again when pointed at. "loop" keeps hopping, for waiting. */
+  motion?: "none" | "hover" | "loop";
 }
 
-/**
- * MOTIVEBOX geometric ribbon M mark in Cyan -> Ocean Blue.
- * Renders crisply from 16px favicon up to large hero/header lockups.
- */
-export const BrandMark: React.FC<BrandMarkProps> = ({ size = 26, className }) => {
-  // Ids must be unique per instance: a gradient inside a hidden copy does not paint others.
-  const id = useId();
+/** The Motivebox mark: an m drawn by a box that hops twice. */
+export const BrandMark: React.FC<BrandMarkProps> = ({ size = 24, className = "", motion = "none" }) => {
+  const [hopping, setHopping] = useState(motion === "hover");
+  const hop = motion === "loop" ? "loop" : hopping ? "once" : undefined;
+
   return (
-  <svg
-    viewBox="0 0 64 48"
-    width={Math.round(size * 1.25)}
-    height={size}
-    fill="none"
-    role="img"
-    aria-label="Motivebox"
-    className={className}
-  >
-    <defs>
-      <linearGradient id={`${id}-left`} x1="6" y1="42" x2="34" y2="6" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#0284C7" />
-        <stop offset="100%" stopColor="#22D3EE" />
-      </linearGradient>
-      <linearGradient id={`${id}-right`} x1="28" y1="6" x2="58" y2="42" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#38BDF8" />
-        <stop offset="100%" stopColor="#0369A1" />
-      </linearGradient>
-    </defs>
-    {/* Left ascending diagonal ribbon */}
-    <path
-      d="M7 40L21.5 10C22.8 7.4 26.5 7.4 27.8 10L34.5 24L27.5 38L23.2 29L17.8 40C16.9 41.8 15 43 13 43H10C7.5 43 5.9 42.2 7 40Z"
-      fill={`url(#${id}-left)`}
-    />
-    {/* Right ascending & descending ribbon */}
-    <path
-      d="M29.5 24L36.2 10C37.5 7.4 41.2 7.4 42.5 10L57 40C58.1 42.2 56.5 43 54 43H49.5C47.5 43 45.6 41.8 44.7 40L39.3 28.8L35 37.8C33.8 40.3 30.2 40.3 29 37.8L29.5 24Z"
-      fill={`url(#${id}-right)`}
-    />
-  </svg>
-);
+    <svg
+      viewBox="8 12 90.42 78"
+      width={Math.round((size * 90.42) / 78)}
+      height={size}
+      fill="none"
+      role="img"
+      aria-label="Motivebox"
+      className={`mb-mark ${className}`}
+      data-hop={hop}
+      onPointerEnter={motion === "hover" ? () => setHopping(true) : undefined}
+      onAnimationEnd={(event) => {
+        if (event.animationName === "mb-mark-box") setHopping(false);
+      }}
+    >
+      <path className="mb-mark-trail" d="M17.5 90V37.5A16 16 0 0 1 49.5 37.5V90" />
+      <path className="mb-mark-trail" d="M49.5 90V37.5A16 16 0 0 1 81.5 37.5V55.16" />
+      <rect className="mb-mark-box" x="-13" y="-13" width="26" height="26" rx="4" />
+    </svg>
+  );
 };

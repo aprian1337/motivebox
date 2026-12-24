@@ -380,7 +380,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       <header className="home-nav">
         <div className="home-wrap">
           <a href="#main" className="inline-flex w-fit items-center gap-2.5" aria-label="Motivebox">
-            <BrandMark size={24} />
+            <BrandMark size={19} motion="hover" />
             <span className="font-display text-xl font-extrabold tracking-[-0.03em]">
               motivebox
             </span>
@@ -519,7 +519,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       <footer className="home-wrap flex flex-wrap items-center justify-between gap-4 pt-6 pb-10">
         <span className="inline-flex items-center gap-2.5 font-display text-lg font-extrabold tracking-[-0.03em]">
-          <BrandMark size={20} /> motivebox
+          <BrandMark size={17} /> motivebox
         </span>
         <div className="flex gap-8">
           <button type="button" className="home-link" onClick={() => setLegal("privacy")}>

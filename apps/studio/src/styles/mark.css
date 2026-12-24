@@ -1,0 +1,135 @@
+/* The logo mark. The m is the trail of a box that hops twice (DESIGN.md, section 9). */
+.mb-mark {
+  overflow: visible;
+}
+
+.mb-mark-trail {
+  stroke: currentColor;
+  stroke-width: 19;
+}
+
+.mb-mark-box {
+  fill: var(--mb-mark-box);
+  transform: translate(83px, 74.58px) rotate(12deg);
+  transform-origin: 0 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mb-mark[data-hop] .mb-mark-trail {
+    animation: 1.5s linear both;
+  }
+  .mb-mark[data-hop] .mb-mark-trail:nth-of-type(1) {
+    stroke-dasharray: 155.27 400;
+    animation-name: mb-mark-first;
+  }
+  .mb-mark[data-hop] .mb-mark-trail:nth-of-type(2) {
+    stroke-dasharray: 120.43 400;
+    animation-name: mb-mark-second;
+  }
+  .mb-mark[data-hop] .mb-mark-box {
+    animation: mb-mark-box 1.5s linear both;
+  }
+  .mb-mark[data-hop="loop"] * {
+    animation-iteration-count: infinite;
+  }
+}
+
+/* Sampled from the same path as the trail, so the box always sits on its tip. */
+@keyframes mb-mark-box {
+  0% { transform: translate(17.5px, 77px) rotate(0deg) scale(1, 1); }
+  2% { transform: translate(17.5px, 79.3px) rotate(0deg) scale(1.11, 0.82); }
+  4% { transform: translate(17.5px, 80.25px) rotate(0deg) scale(1.15, 0.75); }
+  6% { transform: translate(17.5px, 79.3px) rotate(0deg) scale(1.11, 0.82); }
+  8% { transform: translate(17.5px, 77px) rotate(0deg) scale(1, 1); }
+  10% { transform: translate(17.5px, 74.84px) rotate(10.8deg) scale(1, 1); }
+  12% { transform: translate(17.5px, 61.06px) rotate(21.6deg) scale(1, 1); }
+  14% { transform: translate(17.5px, 48.72px) rotate(32.4deg) scale(1, 1); }
+  16% { transform: translate(17.5px, 37.91px) rotate(43.2deg) scale(1, 1); }
+  18% { transform: translate(19.85px, 29.15px) rotate(54deg) scale(1, 1); }
+  20% { transform: translate(25.04px, 23.92px) rotate(64.8deg) scale(1, 1); }
+  22% { transform: translate(30.08px, 21.87px) rotate(75.6deg) scale(1, 1); }
+  24% { transform: translate(33.17px, 21.5px) rotate(86.4deg) scale(1, 1); }
+  26% { transform: translate(34.56px, 21.54px) rotate(97.2deg) scale(1, 1); }
+  28% { transform: translate(38.45px, 22.28px) rotate(108deg) scale(1, 1); }
+  30% { transform: translate(43.8px, 25.26px) rotate(118.8deg) scale(1, 1); }
+  32% { transform: translate(48.42px, 31.73px) rotate(129.6deg) scale(1, 1); }
+  34% { transform: translate(49.5px, 41.34px) rotate(140.4deg) scale(1, 1); }
+  36% { transform: translate(49.5px, 52.67px) rotate(151.2deg) scale(1, 1); }
+  38% { transform: translate(49.5px, 65.49px) rotate(162deg) scale(1, 1); }
+  40% { transform: translate(49.5px, 77px) rotate(172.8deg) scale(1, 1); }
+  42% { transform: translate(49.5px, 78.24px) rotate(180deg) scale(1.07, 0.9); }
+  44% { transform: translate(49.5px, 80.58px) rotate(180deg) scale(1.2, 0.72); }
+  46% { transform: translate(49.5px, 79.34px) rotate(180deg) scale(1.13, 0.82); }
+  48% { transform: translate(49.5px, 77px) rotate(183.84deg) scale(1, 1); }
+  50% { transform: translate(49.5px, 72.06px) rotate(195.36deg) scale(1, 1); }
+  52% { transform: translate(49.5px, 60.08px) rotate(206.88deg) scale(1, 1); }
+  54% { transform: translate(49.5px, 49.42px) rotate(218.4deg) scale(1, 1); }
+  56% { transform: translate(49.5px, 40.16px) rotate(229.92deg) scale(1, 1); }
+  58% { transform: translate(50.31px, 32.48px) rotate(241.44deg) scale(1, 1); }
+  60% { transform: translate(53.29px, 27.16px) rotate(252.96deg) scale(1, 1); }
+  62% { transform: translate(56.46px, 24.3px) rotate(264.48deg) scale(1, 1); }
+  64% { transform: translate(58.09px, 23.32px) rotate(276deg) scale(1, 1); }
+  66% { transform: translate(59.82px, 22.54px) rotate(287.52deg) scale(1, 1); }
+  68% { transform: translate(64.05px, 21.57px) rotate(299.04deg) scale(1, 1); }
+  70% { transform: translate(70.34px, 22.16px) rotate(310.56deg) scale(1, 1); }
+  72% { transform: translate(77.2px, 26.05px) rotate(322.08deg) scale(1, 1); }
+  74% { transform: translate(81.87px, 34.03px) rotate(333.6deg) scale(1, 1); }
+  76% { transform: translate(82.47px, 44.66px) rotate(345.12deg) scale(1, 1); }
+  78% { transform: translate(82.7px, 56.65px) rotate(356.64deg) scale(1, 1); }
+  80% { transform: translate(82.92px, 69.89px) rotate(368.16deg) scale(1, 1); }
+  82% { transform: translate(83px, 74.58px) rotate(377.4deg) scale(1, 1); }
+  84% { transform: translate(83px, 74.58px) rotate(379.99deg) scale(1, 1); }
+  86% { transform: translate(83px, 74.58px) rotate(377.52deg) scale(1, 1); }
+  88% { transform: translate(83px, 74.58px) rotate(373.34deg) scale(1, 1); }
+  90% { transform: translate(83px, 74.58px) rotate(370.24deg) scale(1, 1); }
+  92% { transform: translate(83px, 74.58px) rotate(369.3deg) scale(1, 1); }
+  94% { transform: translate(83px, 74.58px) rotate(370.1deg) scale(1, 1); }
+  96% { transform: translate(83px, 74.58px) rotate(371.51deg) scale(1, 1); }
+  98% { transform: translate(83px, 74.58px) rotate(372.57deg) scale(1, 1); }
+  100% { transform: translate(83px, 74.58px) rotate(372deg) scale(1, 1); }
+}
+
+@keyframes mb-mark-first {
+  0% { stroke-dashoffset: 155.27; }
+  8% { stroke-dashoffset: 155.27; }
+  10% { stroke-dashoffset: 140.1; }
+  12% { stroke-dashoffset: 126.32; }
+  14% { stroke-dashoffset: 113.99; }
+  16% { stroke-dashoffset: 103.17; }
+  18% { stroke-dashoffset: 93.98; }
+  20% { stroke-dashoffset: 86.55; }
+  22% { stroke-dashoffset: 81.08; }
+  24% { stroke-dashoffset: 77.96; }
+  26% { stroke-dashoffset: 76.57; }
+  28% { stroke-dashoffset: 72.6; }
+  30% { stroke-dashoffset: 66.44; }
+  32% { stroke-dashoffset: 58.41; }
+  34% { stroke-dashoffset: 48.66; }
+  36% { stroke-dashoffset: 37.33; }
+  38% { stroke-dashoffset: 24.51; }
+  40% { stroke-dashoffset: 10.26; }
+  42% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes mb-mark-second {
+  0% { stroke-dashoffset: 120.43; }
+  46% { stroke-dashoffset: 120.43; }
+  48% { stroke-dashoffset: 115.74; }
+  50% { stroke-dashoffset: 102.49; }
+  52% { stroke-dashoffset: 90.51; }
+  54% { stroke-dashoffset: 79.85; }
+  56% { stroke-dashoffset: 70.58; }
+  58% { stroke-dashoffset: 62.82; }
+  60% { stroke-dashoffset: 56.68; }
+  62% { stroke-dashoffset: 52.41; }
+  64% { stroke-dashoffset: 50.5; }
+  66% { stroke-dashoffset: 48.6; }
+  68% { stroke-dashoffset: 44.32; }
+  70% { stroke-dashoffset: 38.19; }
+  72% { stroke-dashoffset: 30.43; }
+  74% { stroke-dashoffset: 21.16; }
+  76% { stroke-dashoffset: 10.5; }
+  78% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 0; }
+}

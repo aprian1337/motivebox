@@ -49,6 +49,7 @@
   --mb-line: #e5e4e7;
   --mb-line-strong: #c9c7ce;
   --mb-accent: #2f6fff;
+  --mb-mark-box: #2f6fff;
   --mb-accent-text: #1d57d8;
   --mb-accent-soft: #e8efff;
   --mb-cta: #19171c;
@@ -72,6 +73,7 @@
   --mb-line: #322f38;
   --mb-line-strong: #4d4957;
   --mb-accent: #6d9bff;
+  --mb-mark-box: #fcc24c;
   --mb-accent-text: #9dbcff;
   --mb-accent-soft: #232d47;
   --mb-cta: #f6f5f8;

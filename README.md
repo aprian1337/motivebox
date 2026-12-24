@@ -1,5 +1,8 @@
 <p align="left">
-  <img src="./assets/brand/motivebox-wordmark-dark.svg" alt="Motivebox" height="42" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/motivebox-wordmark-dark.svg" />
+    <img src="./assets/brand/motivebox-wordmark-light.svg" alt="Motivebox" height="42" />
+  </picture>
 </p>
 
 # Motivebox

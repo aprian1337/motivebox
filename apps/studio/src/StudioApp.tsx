@@ -222,8 +222,8 @@ export const StudioApp: React.FC<{
   if (studio.connection === "connecting") {
     return (
       <div role="status" className="grid min-h-dvh place-items-center text-ink-secondary">
-        <span className="animate-pulse">
-          <BrandMark size={40} />
+        <span>
+          <BrandMark size={48} motion="loop" />
           <span className="sr-only">Opening Studio...</span>
         </span>
       </div>
@@ -287,7 +287,7 @@ export const StudioApp: React.FC<{
               onOpenHome();
             }}
           >
-            <BrandMark size={20} />
+            <BrandMark size={17} motion="hover" />
             <span className="font-display text-lg font-extrabold tracking-[-0.03em]">
               motivebox
             </span>
