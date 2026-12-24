@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Modal } from "@motivebox/ui";
 import { adminApi, type AdminPayment } from "../api.js";
-import { idr, when } from "../format.js";
+import { paid, when } from "../format.js";
 import {
   FormError,
   ListState,
@@ -25,6 +25,7 @@ const METHODS: Record<string, string> = {
   bni: "BNI",
   bri: "BRI",
   permata: "Permata",
+  card: "Card",
 };
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const itemOf = (p: AdminPayment) =>
@@ -66,7 +67,7 @@ const ResolveForm: React.FC<{ payment: AdminPayment; onDone: () => void }> = ({
             onChange={(e) => setRefunded(e.target.checked)}
           />
           <span>
-            I returned the money in the Midtrans dashboard.
+            I returned the money in the {payment.method === "card" ? "Dodo" : "Midtrans"} dashboard.
             <span className="block text-ink-secondary">
               {payment.kind === "pack"
                 ? "Takes back the credits that are still in the wallet."
@@ -141,7 +142,7 @@ export const PaymentTable: React.FC<{
                   </td>
                 ) : null}
                 <td>{itemOf(p)}</td>
-                <td className="mb-mono text-right text-sm">{idr(p.amount_idr)}</td>
+                <td className="mb-mono text-right text-sm">{paid(p)}</td>
                 <td>{METHODS[p.method]}</td>
                 <td>
                   <span className={STATUSES[p.status]?.tone}>{STATUSES[p.status]?.label}</span>
@@ -164,7 +165,11 @@ export const PaymentTable: React.FC<{
                       disabled={checking === p.id}
                       onClick={() => void check(p.id)}
                     >
-                      {checking === p.id ? "Asking..." : "Ask Midtrans"}
+                      {checking === p.id
+                        ? "Asking..."
+                        : p.method === "card"
+                          ? "Ask Dodo"
+                          : "Ask Midtrans"}
                     </button>
                   ) : null}
                   {finance && (p.review_note || p.status === "paid") ? (
@@ -185,7 +190,7 @@ export const PaymentTable: React.FC<{
       <Modal
         open={resolving !== null}
         onOpenChange={() => setResolving(null)}
-        title={resolving ? `${itemOf(resolving)}, ${idr(resolving.amount_idr)}` : ""}
+        title={resolving ? `${itemOf(resolving)}, ${paid(resolving)}` : ""}
       >
         {resolving ? (
           <ResolveForm

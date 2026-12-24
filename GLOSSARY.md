@@ -23,7 +23,7 @@ Motivebox's prepaid consumption unit (base retail anchor: 1 Credit = Rp 200) con
 Credits set aside in the wallet when a Job starts, at the price the creator saw. They are used when the Job finishes and returned in full when it fails or is canceled.
 
 ### Credit Pack
-A one-time purchase of Credits by QRIS or bank transfer (Starter, Creator, Pro or Studio Pack).
+A one-time purchase of Credits by QRIS, bank transfer or card (Starter, Creator, Pro or Studio Pack).
 
 ### Identity Suggestion
 A proposed change to a Project Identity, made when a creator made the same edit in at least three recent episodes. Accepting it creates a new identity version; dismissing it hides it until newer episodes show the same edit.

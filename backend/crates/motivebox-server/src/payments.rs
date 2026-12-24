@@ -1,4 +1,5 @@
-//! Buying credits and passes through Midtrans: QRIS and bank transfer (virtual account).
+//! Buying credits and passes: in rupiah through Midtrans (QRIS and virtual accounts), in dollars by
+//! card through [`Dodo`].
 //!
 //! An order is only ever settled by [`apply`], which may be called any number of times with the
 //! same news: from the webhook, from the customer's page while it waits, and from the
@@ -9,7 +10,8 @@ use std::time::Duration;
 use base64::Engine;
 use chrono::{DateTime, FixedOffset, Months, Utc};
 use motivebox_core::commerce::{
-    CREDIT_VALIDITY_MONTHS, CreditPack, Pass, PassPlan, PassState, PassTerm, pack_credits,
+    CREDIT_VALIDITY_MONTHS, CreditPack, IDR_PER_USD, Pass, PassPlan, PassState, PassTerm,
+    pack_credits,
 };
 use motivebox_core::error::{MotiveboxError, Result};
 use reqwest::{Client, StatusCode};
@@ -24,6 +26,7 @@ use uuid::Uuid;
 
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
 use crate::config::AppConfig;
+use crate::dodo::{self, Dodo};
 use crate::email::{self, Message};
 use crate::security::{build_http_client, constant_time_eq};
 use crate::tenancy::as_system;
@@ -42,6 +45,8 @@ pub enum PaymentMethod {
     Bni,
     Bri,
     Permata,
+    /// In dollars, on the page of the merchant of record.
+    Card,
 }
 
 impl PaymentMethod {
@@ -52,12 +57,14 @@ impl PaymentMethod {
             Self::Bni => "bni",
             Self::Bri => "bri",
             Self::Permata => "permata",
+            Self::Card => "card",
         }
     }
 
     fn valid_minutes(self) -> i64 {
         match self {
             Self::Qris => QRIS_MINUTES,
+            Self::Card => dodo::CHECKOUT_MINUTES,
             _ => TRANSFER_MINUTES,
         }
     }
@@ -75,6 +82,13 @@ impl Purchase {
         match self {
             Self::Pack { pack } => pack.price_idr(),
             Self::Pass { plan, term } => plan.price_idr(term),
+        }
+    }
+
+    fn price_usd_cents(self) -> i64 {
+        match self {
+            Self::Pack { pack } => pack.price_usd_cents(),
+            Self::Pass { plan, term } => plan.price_usd_cents(term),
         }
     }
 
@@ -100,13 +114,17 @@ pub struct Order {
     pub kind: String,
     pub item: String,
     pub term: Option<String>,
+    /// For a dollar order, its value in rupiah at the reference rate.
     pub amount_idr: i64,
+    pub amount_usd_cents: Option<i64>,
     pub credits: i64,
     pub method: String,
     pub status: String,
     pub qr_image_url: Option<String>,
     pub qr_string: Option<String>,
     pub va_number: Option<String>,
+    pub checkout_url: Option<String>,
+    pub gateway_ref: Option<String>,
     pub review_note: Option<String>,
     pub expires_at: DateTime<Utc>,
     pub checked_at: DateTime<Utc>,
@@ -137,9 +155,66 @@ impl Order {
         }
     }
 
+    /// The price as the customer saw it.
+    pub fn amount(&self) -> String {
+        match self.amount_usd_cents {
+            Some(cents) => dollars(cents),
+            None => rupiah(self.amount_idr),
+        }
+    }
+
     pub fn name(&self) -> String {
         self.purchase()
             .map_or_else(|_| self.item.clone(), Purchase::name)
+    }
+}
+
+/// The payment services that are set up.
+#[derive(Clone, Default)]
+pub struct Gateways {
+    pub midtrans: Option<Midtrans>,
+    pub dodo: Option<Dodo>,
+}
+
+impl Gateways {
+    pub fn from_config(config: &AppConfig) -> Result<Self> {
+        Ok(Self {
+            midtrans: Midtrans::from_config(config)?,
+            dodo: Dodo::from_config(config)?,
+        })
+    }
+}
+
+/// What a payment service says about an order, in the terms of [`apply`].
+#[derive(Debug, Clone)]
+pub struct News {
+    pub gateway: &'static str,
+    /// Identifies one piece of news, however often it is delivered.
+    pub event_key: String,
+    pub outcome: Outcome,
+    pub received: Received,
+    /// The service's own word for it.
+    pub said: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Received {
+    Rupiah(i64),
+    /// In cents. The tax is in the total, and may have been added on top of the price.
+    Dollars {
+        total: i64,
+        tax: i64,
+    },
+    Unknown,
+}
+
+impl Received {
+    fn covers(self, order: &Order) -> bool {
+        match (self, order.amount_usd_cents) {
+            (Self::Rupiah(amount), None) => amount == order.amount_idr,
+            (Self::Dollars { total, tax }, Some(cents)) => total == cents || total - tax == cents,
+            _ => false,
+        }
     }
 }
 
@@ -212,12 +287,17 @@ impl Transaction {
         }
     }
 
-    /// Identifies one piece of news, however often it is delivered.
-    fn event_key(&self) -> String {
-        format!(
-            "{}:{}:{}",
-            self.transaction_id, self.transaction_status, self.status_code
-        )
+    fn news(&self) -> News {
+        News {
+            gateway: GATEWAY,
+            event_key: format!(
+                "{}:{}:{}",
+                self.transaction_id, self.transaction_status, self.status_code
+            ),
+            outcome: self.outcome(),
+            received: whole_rupiah(&self.gross_amount).map_or(Received::Unknown, Received::Rupiah),
+            said: self.transaction_status.clone(),
+        }
     }
 
     fn qr_image(&self) -> Option<&str> {
@@ -377,10 +457,12 @@ fn jakarta() -> FixedOffset {
     FixedOffset::east_opt(7 * 3600).expect("a valid offset")
 }
 
-/// Opens a payment. An order that waits already for the same thing is returned instead.
+/// Opens a payment. An order that waits already for the same thing is returned instead, except by
+/// card, whose page opens only once.
 pub async fn create_order(
     pool: &PgPool,
-    midtrans: &Midtrans,
+    gateways: &Gateways,
+    app_url: &str,
     organization_id: Uuid,
     user_id: Option<Uuid>,
     purchase: Purchase,
@@ -395,7 +477,7 @@ pub async fn create_order(
         r#"
         SELECT * FROM payment_orders
         WHERE organization_id = $1 AND kind = $2 AND item = $3 AND term IS NOT DISTINCT FROM $4
-          AND method = $5 AND status = 'pending' AND expires_at > NOW() + INTERVAL '3 minutes'
+          AND method = $5 AND status = 'pending' AND method <> 'card' AND expires_at > NOW() + INTERVAL '3 minutes'
         ORDER BY created_at DESC LIMIT 1
         "#,
     )
@@ -433,26 +515,64 @@ pub async fn create_order(
     drop(conn);
 
     let id = Uuid::now_v7();
-    let amount = purchase.price_idr();
-    let transaction = midtrans
-        .charge(id, amount, &purchase.name(), method)
+    let opened = if method == PaymentMethod::Card {
+        let dodo = gateways.dodo.as_ref().ok_or_else(closed)?;
+        let email: Option<String> = as_system(
+            sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(pool),
+        )
         .await
-        .map_err(|err| {
-            error!(order_id = %id, error = %err, "could not open a payment");
-            MotiveboxError::provider_transient(
-                GATEWAY,
-                "the payment service did not answer, try again or pick another method",
-            )
-        })?;
+        .map_err(db_err)?;
+        let back = format!("{app_url}/billing?order={id}");
+        let cents = purchase.price_usd_cents();
+        dodo.open_checkout(id, cents, email.as_deref(), &back)
+            .await
+            .map(|checkout| Opened {
+                gateway: dodo::GATEWAY,
+                reference: checkout.session_id,
+                usd_cents: Some(cents),
+                checkout_url: checkout.checkout_url,
+                ..Default::default()
+            })
+    } else {
+        let midtrans = gateways.midtrans.as_ref().ok_or_else(closed)?;
+        midtrans
+            .charge(id, purchase.price_idr(), &purchase.name(), method)
+            .await
+            .map(|transaction| Opened {
+                gateway: GATEWAY,
+                qr_image_url: transaction.qr_image().map(str::to_string),
+                va_number: transaction
+                    .va_numbers
+                    .first()
+                    .map(|va| va.va_number.clone())
+                    .or(transaction.permata_va_number),
+                reference: transaction.transaction_id,
+                qr_string: transaction.qr_string,
+                ..Default::default()
+            })
+    }
+    .map_err(|err| {
+        error!(order_id = %id, error = %err, "could not open a payment");
+        MotiveboxError::provider_transient(
+            "payments",
+            "the payment service did not answer, try again or pick another method",
+        )
+    })?;
+    let amount = opened
+        .usd_cents
+        .map_or(purchase.price_idr(), |cents| cents * IDR_PER_USD / 100);
     let mut conn = as_system(pool.acquire()).await.map_err(db_err)?;
     sqlx::query_as(
         r#"
         INSERT INTO payment_orders (
             id, organization_id, created_by, kind, item, term, amount_idr, credits, method,
-            gateway_ref, qr_image_url, qr_string, va_number, expires_at
+            gateway, gateway_ref, qr_image_url, qr_string, va_number, amount_usd_cents, checkout_url,
+            expires_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-                NOW() + make_interval(mins => $14))
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                NOW() + make_interval(mins => $17))
         RETURNING *
         "#,
     )
@@ -465,20 +585,33 @@ pub async fn create_order(
     .bind(amount)
     .bind(credits)
     .bind(method.as_str())
-    .bind(&transaction.transaction_id)
-    .bind(transaction.qr_image())
-    .bind(&transaction.qr_string)
-    .bind(
-        transaction
-            .va_numbers
-            .first()
-            .map(|va| va.va_number.as_str())
-            .or(transaction.permata_va_number.as_deref()),
-    )
+    .bind(opened.gateway)
+    .bind(opened.reference)
+    .bind(opened.qr_image_url)
+    .bind(opened.qr_string)
+    .bind(opened.va_number)
+    .bind(opened.usd_cents)
+    .bind(opened.checkout_url)
     .bind(method.valid_minutes() as i32)
     .fetch_one(&mut *conn)
     .await
     .map_err(db_err)
+}
+
+/// How an order can be paid, from the payment service.
+#[derive(Default)]
+struct Opened {
+    gateway: &'static str,
+    reference: String,
+    usd_cents: Option<i64>,
+    qr_image_url: Option<String>,
+    qr_string: Option<String>,
+    va_number: Option<String>,
+    checkout_url: Option<String>,
+}
+
+pub fn closed() -> MotiveboxError {
+    MotiveboxError::Forbidden("this way to pay is not open yet".to_string())
 }
 
 /// A notification from Midtrans. Unknown orders are accepted, so that it stops sending them.
@@ -500,33 +633,43 @@ pub async fn receive(
         info!(order_id = %news.order_id, "notification for something Motivebox did not sell");
         return Ok(());
     };
-    apply(pool, app_url, order_id, &news, payload).await
+    apply(pool, app_url, order_id, &news.news(), payload).await
 }
 
-/// Asks Midtrans about an order that still waits.
+/// Asks the payment service about an order that still waits.
 pub async fn refresh(
     pool: &PgPool,
-    midtrans: &Midtrans,
+    gateways: &Gateways,
     app_url: &str,
     order_id: Uuid,
 ) -> Result<()> {
     let mut conn = pool.acquire().await.map_err(db_err)?;
-    sqlx::query("UPDATE payment_orders SET checked_at = NOW() WHERE id = $1")
-        .bind(order_id)
-        .execute(&mut *conn)
-        .await
-        .map_err(db_err)?;
-    match midtrans.status(order_id).await? {
-        Some(news) => {
-            let source = json!({
-                "source": "status",
-                "transaction_id": news.transaction_id,
-                "transaction_status": news.transaction_status,
-            });
-            apply(pool, app_url, order_id, &news, source).await
+    let order: Option<(String, Option<String>)> = sqlx::query_as(
+        "UPDATE payment_orders SET checked_at = NOW() WHERE id = $1 RETURNING gateway, gateway_ref",
+    )
+    .bind(order_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let news = match order {
+        Some((gateway, Some(session))) if gateway == dodo::GATEWAY => {
+            let dodo = gateways.dodo.as_ref().ok_or_else(closed)?;
+            dodo.status(&session).await?
         }
-        None => expire_if_due(&mut conn, order_id).await,
+        _ => {
+            let midtrans = gateways.midtrans.as_ref().ok_or_else(closed)?;
+            midtrans.status(order_id).await?.map(|t| t.news())
+        }
+    };
+    let waiting = news.as_ref().is_none_or(|n| n.outcome == Outcome::Waiting);
+    if let Some(news) = news {
+        let source = json!({ "source": "status", "said": news.said });
+        apply(pool, app_url, order_id, &news, source).await?;
     }
+    if waiting {
+        expire_if_due(&mut conn, order_id).await?;
+    }
+    Ok(())
 }
 
 async fn expire_if_due(conn: &mut PgConnection, order_id: Uuid) -> Result<()> {
@@ -542,7 +685,7 @@ async fn expire_if_due(conn: &mut PgConnection, order_id: Uuid) -> Result<()> {
 
 /// Catches orders whose notification never came. The first check waits until a normal payment
 /// would be over.
-pub async fn reconcile(pool: &PgPool, midtrans: &Midtrans, app_url: &str) -> Result<()> {
+pub async fn reconcile(pool: &PgPool, gateways: &Gateways, app_url: &str) -> Result<()> {
     let due: Vec<Uuid> = sqlx::query_scalar(
         r#"
         SELECT id FROM payment_orders
@@ -555,20 +698,20 @@ pub async fn reconcile(pool: &PgPool, midtrans: &Midtrans, app_url: &str) -> Res
     .await
     .map_err(db_err)?;
     for order_id in due {
-        if let Err(err) = refresh(pool, midtrans, app_url, order_id).await {
+        if let Err(err) = refresh(pool, gateways, app_url, order_id).await {
             warn!(%order_id, error = %err, "could not check a payment");
         }
     }
     Ok(())
 }
 
-/// Brings an order up to date with what Midtrans said. Late, repeated and out-of-order news is
+/// Brings an order up to date with what the payment service said. Late, repeated and out-of-order news is
 /// harmless: a paid order stays paid, and an expired one can still turn out to be paid.
-async fn apply(
+pub async fn apply(
     pool: &PgPool,
     app_url: &str,
     order_id: Uuid,
-    news: &Transaction,
+    news: &News,
     payload: Value,
 ) -> Result<()> {
     let mut tx = as_system(pool.begin()).await.map_err(db_err)?;
@@ -584,8 +727,8 @@ async fn apply(
         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
         "#,
     )
-    .bind(GATEWAY)
-    .bind(news.event_key())
+    .bind(news.gateway)
+    .bind(&news.event_key)
     .bind(order_id)
     .bind(payload)
     .execute(&mut *tx)
@@ -597,9 +740,9 @@ async fn apply(
     };
 
     let paid = order.status == "paid" || order.status == "refunded";
-    match news.outcome() {
+    match news.outcome {
         Outcome::Paid if !paid => {
-            if whole_rupiah(&news.gross_amount) == Some(order.amount_idr) {
+            if news.received.covers(&order) {
                 settle(&mut tx, app_url, &order).await?;
             } else {
                 flag(&mut tx, order.id, "Paid a different amount than asked").await?;
@@ -613,7 +756,7 @@ async fn apply(
         }
         // Midtrans warns that a bank can take a payment back shortly after it settled.
         Outcome::Failed | Outcome::Returned if order.status == "paid" => {
-            let note = format!("Midtrans now says: {}", news.transaction_status);
+            let note = format!("The payment service now says: {}", news.said);
             flag(&mut tx, order.id, &note).await?;
         }
         _ => {}
@@ -714,11 +857,16 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
             kind: "receipt",
             to: &to,
             subject: format!("Receipt for {}", order.name()),
-            paragraphs: vec![
-                format!("We received your payment of {}.", rupiah(order.amount_idr)),
+            paragraphs: [
+                format!("We received your payment of {}.", order.amount()),
                 got.clone(),
                 format!("Order {}, {}.", order.id, day(now)),
-            ],
+            ]
+            .into_iter()
+            .chain(order.amount_usd_cents.map(|_| {
+                "Dodo Payments sold it to you on our behalf and sends the tax invoice.".to_string()
+            }))
+            .collect(),
             button: Some(("Open billing", format!("{app_url}/billing"))),
             dedupe_key: format!("receipt:{}:{to}", order.id),
         };
@@ -772,6 +920,10 @@ pub fn rupiah(amount: i64) -> String {
         out.push(digit);
     }
     format!("Rp {out}")
+}
+
+pub fn dollars(cents: i64) -> String {
+    format!("${}.{:02}", cents / 100, cents % 100)
 }
 
 /// A date as people in Jakarta see it.
@@ -830,6 +982,39 @@ mod tests {
         );
         assert_eq!(news("expire", None).outcome(), Outcome::Expired);
         assert_eq!(news("refund", None).outcome(), Outcome::Returned);
+    }
+
+    #[test]
+    fn a_dollar_order_is_covered_with_tax_added_or_included() {
+        let order = |usd: Option<i64>| Order {
+            id: Uuid::nil(),
+            organization_id: Uuid::nil(),
+            kind: "pack".to_string(),
+            item: "creator".to_string(),
+            term: None,
+            amount_idr: 166_500,
+            amount_usd_cents: usd,
+            credits: 520,
+            method: "card".to_string(),
+            status: "pending".to_string(),
+            qr_image_url: None,
+            qr_string: None,
+            va_number: None,
+            checkout_url: None,
+            gateway_ref: None,
+            review_note: None,
+            expires_at: Utc::now(),
+            checked_at: Utc::now(),
+            paid_at: None,
+            created_at: Utc::now(),
+        };
+        let got = |total, tax| Received::Dollars { total, tax };
+        assert!(got(990, 90).covers(&order(Some(900))));
+        assert!(got(900, 82).covers(&order(Some(900))));
+        assert!(!got(890, 0).covers(&order(Some(900))));
+        assert!(!Received::Rupiah(166_500).covers(&order(Some(900))));
+        assert!(!got(900, 0).covers(&order(None)));
+        assert_eq!(order(Some(905)).amount(), "$9.05");
     }
 
     #[test]

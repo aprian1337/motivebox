@@ -491,10 +491,6 @@ export const studioApi = {
 export const formatCredits = (credits: number): string =>
   `${credits.toLocaleString("en-US")} ${Math.abs(credits) === 1 ? "credit" : "credits"}`;
 
-export function formatIdr(amount: number): string {
-  return `Rp ${Math.round(amount).toLocaleString("id-ID")}`;
-}
-
 export function formatTimecode(ms: number): string {
   const safe = Math.max(0, Math.round(ms));
   const mins = Math.floor(safe / 60000);

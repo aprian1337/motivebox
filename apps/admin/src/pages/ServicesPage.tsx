@@ -38,6 +38,11 @@ export const ServicesPage: React.FC = () => {
       note: data.payments_sandbox ? "Test mode, no real money" : "QRIS and bank transfers",
     },
     {
+      name: "Dodo Payments",
+      on: data.dollars,
+      note: data.dollars_sandbox ? "Test mode, no real money" : "Cards, in dollars",
+    },
+    {
       name: "Resend",
       on: data.email,
       note: data.emails_waiting ? `${data.emails_waiting} emails waiting` : "Emails go out",

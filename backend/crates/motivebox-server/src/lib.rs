@@ -4,6 +4,7 @@ pub mod billing;
 pub mod bundled_assets;
 pub mod co_editor_service;
 pub mod config;
+pub mod dodo;
 pub mod email;
 pub mod jobs;
 pub mod learning;
@@ -35,7 +36,7 @@ use tracing::warn;
 
 use crate::config::AppConfig;
 use crate::jobs::{JobProgressEvent, JobQueue};
-use crate::payments::Midtrans;
+use crate::payments::Gateways;
 use crate::providers::ProviderAccess;
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
@@ -51,8 +52,7 @@ pub struct AppState {
     pub providers: ProviderAccess,
     /// Present in cloud mode.
     pub vault: Option<Vault>,
-    /// Present when payments are set up.
-    pub midtrans: Option<Midtrans>,
+    pub gateways: Gateways,
     /// Present when uploads to YouTube are set up.
     pub youtube: Option<YouTube>,
     pub media_signer: HmacSigner,

@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Modal } from "@motivebox/ui";
 import { Checkout, Payment } from "../components/billing/Checkout.js";
+import { CurrencyToggle } from "../components/billing/CurrencyToggle.js";
 import { PackPicker, type Pack } from "../components/billing/PackPicker.js";
 import { shortDate } from "../components/PublishForm.js";
 import {
   formatCredits,
-  formatIdr,
   studioApi,
   type BillingResponse,
   type CreditEntry,
@@ -14,6 +14,14 @@ import {
   type Purchase,
   type ShopResponse,
 } from "../lib/api.js";
+import {
+  formatMoney,
+  formatOrder,
+  sellingIn,
+  useCurrency,
+  type Currency,
+  type Money,
+} from "../lib/currency.js";
 import type { Studio } from "../lib/useStudio.js";
 
 const ITEMS: Record<string, string> = {
@@ -148,9 +156,10 @@ const passPoints = (pass: PassOffer): string[] => [
 const Passes: React.FC<{
   offers: PassOffer[];
   billing: BillingResponse;
+  currency: Currency;
   canBuy: boolean;
-  onBuy: (purchase: Purchase, name: string, detail: string, amount: number) => void;
-}> = ({ offers, billing, canBuy, onBuy }) => {
+  onBuy: (purchase: Purchase, name: string, detail: string, amount: Money) => void;
+}> = ({ offers, billing, currency, canBuy, onBuy }) => {
   const [yearly, setYearly] = useState(false);
   const current = billing.pass?.state === "ended" ? null : billing.pass;
   const rank = (plan: string) => offers.findIndex((offer) => offer.plan === plan);
@@ -183,7 +192,9 @@ const Passes: React.FC<{
       <ul className="mt-8 grid gap-x-10 lg:grid-cols-3">
         {offers.map((pass) => {
           const mine = current?.plan === pass.plan;
-          const amount = yearly ? pass.year_idr : pass.month_idr;
+          const month = { idr: pass.month_idr, usdCents: pass.month_usd_cents };
+          const year = { idr: pass.year_idr, usdCents: pass.year_usd_cents };
+          const amount = yearly ? year : month;
           const verb = mine ? "Add" : current ? "Switch for" : "Buy";
           return (
             <li key={pass.plan} className="flex flex-col border-t border-line py-7">
@@ -192,10 +203,13 @@ const Passes: React.FC<{
                 {mine ? <span className="ml-2 font-normal text-ink-secondary">Yours</span> : null}
               </h3>
               <p className="mt-3 font-display text-[34px] leading-none font-extrabold tracking-[-0.04em]">
-                {formatIdr(yearly ? pass.year_idr / 12 : pass.month_idr)}
+                {formatMoney(
+                  currency,
+                  yearly ? { idr: year.idr / 12, usdCents: year.usdCents / 12 } : month
+                )}
               </p>
               <p className="mt-2 text-sm text-ink-secondary">
-                {yearly ? `a month, ${formatIdr(amount)} now` : "for one month"}
+                {yearly ? `a month, ${formatMoney(currency, amount)} now` : "for one month"}
               </p>
               <ul className="mt-6 mb-7 grid gap-2.5 text-[15px] leading-snug">
                 {passPoints(pass).map((point) => (
@@ -318,7 +332,7 @@ type Sale = {
   purchase: Purchase;
   name: string;
   detail: string;
-  amount: number;
+  amount: Money;
 };
 
 /** The wallet, the pass and the shop. Only for workspaces that pay as they go. */
@@ -333,6 +347,9 @@ export const CreditsWorkspace: React.FC<{
   const [sale, setSale] = useState<Sale | null>(null);
   const [resumed, setResumed] = useState<OrderResponse | null>(null);
   const { canBuy } = studio;
+  const [preferred, setCurrency] = useCurrency();
+  const currency = shop ? sellingIn(preferred, shop) : preferred;
+  const open = Boolean(shop && (shop.idr_open || shop.usd_open));
 
   const load = useCallback(async () => {
     setError(null);
@@ -355,6 +372,16 @@ export const CreditsWorkspace: React.FC<{
       document.getElementById("passes")?.scrollIntoView();
     }
   }, [shop]);
+
+  // The card page leads back to /billing?order=ID.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("order");
+    if (!id) return;
+    url.searchParams.delete("order");
+    window.history.replaceState(null, "", url);
+    studioApi.getOrder(id).then(setResumed, () => undefined);
+  }, []);
 
   const pack = shop?.packs.find((p) => p.pack === selected);
   const waiting = orders.find((order) => order.status === "pending");
@@ -384,11 +411,10 @@ export const CreditsWorkspace: React.FC<{
       {waiting && canBuy ? (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-md bg-accent-soft px-5 py-4 text-[15px]">
           <p>
-            <span className="font-bold">{waiting.name}</span> is waiting for{" "}
-            {formatIdr(waiting.amount_idr)}.
+            <span className="font-bold">{waiting.name}</span> is waiting for {formatOrder(waiting)}.
           </p>
           <button type="button" className="mb-text-btn" onClick={() => setResumed(waiting)}>
-            Show how to pay
+            {waiting.method === "card" ? "Check the payment" : "Show how to pay"}
           </button>
         </div>
       ) : null}
@@ -407,18 +433,28 @@ export const CreditsWorkspace: React.FC<{
           </p>
         ) : (
           <>
-            <PackPicker packs={shop.packs} value={selected} onChange={setSelected} />
+            {shop.idr_open && shop.usd_open ? (
+              <div className="mb-5 flex">
+                <CurrencyToggle value={currency} onChange={setCurrency} />
+              </div>
+            ) : null}
+            <PackPicker
+              packs={shop.packs}
+              currency={currency}
+              value={selected}
+              onChange={setSelected}
+            />
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
               <button
                 type="button"
                 className="mb-btn mb-btn-primary mb-btn-lg"
-                disabled={!shop.open || !canBuy}
+                disabled={!open || !canBuy}
                 onClick={() =>
                   setSale({
                     purchase: { kind: "pack", pack: pack.pack },
                     name: pack.name,
                     detail: formatCredits(pack.credits),
-                    amount: pack.price_idr,
+                    amount: { idr: pack.price_idr, usdCents: pack.price_usd_cents },
                   })
                 }
               >
@@ -427,8 +463,10 @@ export const CreditsWorkspace: React.FC<{
               <p className="text-sm text-ink-secondary">
                 {!canBuy
                   ? "Only an owner or admin can buy."
-                  : shop.open
-                    ? "Pay with QRIS or a bank transfer. No subscription."
+                  : open
+                    ? currency === "USD"
+                      ? "Pay by card. No subscription."
+                      : "Pay with QRIS or a bank transfer. No subscription."
                     : "Payments are not open yet."}
               </p>
             </div>
@@ -440,7 +478,8 @@ export const CreditsWorkspace: React.FC<{
         <Passes
           offers={shop.passes}
           billing={billing}
-          canBuy={canBuy && shop.open}
+          currency={currency}
+          canBuy={canBuy && open}
           onBuy={(purchase, name, detail, amount) => setSale({ purchase, name, detail, amount })}
         />
       ) : null}
@@ -476,7 +515,7 @@ export const CreditsWorkspace: React.FC<{
                     {shortDate(order.paid_at!)}
                   </span>
                 </span>
-                <span className="mb-mono">{formatIdr(order.amount_idr)}</span>
+                <span className="mb-mono">{formatOrder(order)}</span>
               </li>
             ))}
           </ul>
@@ -498,7 +537,12 @@ export const CreditsWorkspace: React.FC<{
             onRetry={close}
           />
         ) : sale ? (
-          <Checkout {...sale} onPaid={() => void studio.reloadBilling()} onDone={close} />
+          <Checkout
+            {...sale}
+            currency={currency}
+            onPaid={() => void studio.reloadBilling()}
+            onDone={close}
+          />
         ) : null}
       </Modal>
     </div>

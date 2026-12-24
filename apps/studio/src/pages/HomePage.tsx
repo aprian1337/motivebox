@@ -13,6 +13,8 @@ import {
   STEPS,
   TOPICS,
 } from "../content/homeContent.js";
+import { CurrencyToggle } from "../components/billing/CurrencyToggle.js";
+import { useCurrency } from "../lib/currency.js";
 import { LOOKS } from "../lib/looks.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import { useMedia } from "../lib/useMedia.js";
@@ -36,11 +38,7 @@ const panel = (color: string) => ({ "--panel": color }) as React.CSSProperties;
 const Letters: React.FC<{ text: string; from: number }> = ({ text, from }) => (
   <span aria-hidden="true">
     {[...text].map((letter, i) => (
-      <span
-        key={i}
-        className="hero-letter"
-        style={{ "--i": from + i } as React.CSSProperties}
-      >
+      <span key={i} className="hero-letter" style={{ "--i": from + i } as React.CSSProperties}>
         {letter}
       </span>
     ))}
@@ -342,11 +340,13 @@ const Looks: React.FC = () => {
               onClick={() => setPicked(i)}
             >
               <i aria-hidden="true">
-                {[look.tokens.surface_color, look.tokens.brand_accent, look.tokens.text_primary].map(
-                  (color) => (
-                    <b key={color} style={{ background: color }} />
-                  )
-                )}
+                {[
+                  look.tokens.surface_color,
+                  look.tokens.brand_accent,
+                  look.tokens.text_primary,
+                ].map((color) => (
+                  <b key={color} style={{ background: color }} />
+                ))}
               </i>
               {look.name}
             </button>
@@ -381,6 +381,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onToggleTheme,
   onOpenStudio,
 }) => {
+  const [currency, setCurrency] = useCurrency();
   const [legal, setLegal] = useState<keyof typeof LEGAL | null>(null);
 
   return (
@@ -475,15 +476,18 @@ export const HomePage: React.FC<HomePageProps> = ({
             <p className="max-w-[48ch] text-lg leading-relaxed text-ink-secondary">
               Run Motivebox yourself and you only pay your AI providers. A hosted version is coming.
               These are the monthly prices we plan to open with, and you will also be able to buy
-              credits with QRIS instead.
+              credits instead, {currency === "USD" ? "by card" : "with QRIS"}.
             </p>
           </div>
-          <div className="mt-12 grid gap-4 md:grid-cols-3">
+          <div className="mt-10 flex">
+            <CurrencyToggle value={currency} onChange={setCurrency} />
+          </div>
+          <div className="mt-5 grid gap-4 md:grid-cols-3">
             {PLANS.map((plan) => (
               <div key={plan.name} className="plan">
                 <h3 className="text-xl">{plan.name}</h3>
                 <p className="mt-6 font-display text-6xl leading-none font-extrabold tracking-[-0.05em]">
-                  {plan.price}
+                  {plan.price[currency]}
                 </p>
                 <p className="mt-6 text-base font-semibold">{plan.audience}</p>
                 <ul className="mt-2 text-base leading-relaxed text-ink-secondary">

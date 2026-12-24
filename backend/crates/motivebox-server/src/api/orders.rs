@@ -1,7 +1,8 @@
 //! The shop: packs, passes and their payments.
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use chrono::{DateTime, Duration, Utc};
@@ -18,7 +19,7 @@ use super::account::require_role;
 use super::db_err;
 use crate::auth::{Account, OrgRole};
 use crate::billing::load_pass;
-use crate::payments::{self, Midtrans, Order, PaymentMethod, Purchase};
+use crate::payments::{self, Midtrans, Order, PaymentMethod, Purchase, closed};
 use crate::tenancy::{as_system, current_org};
 use crate::{ApiError, AppState};
 
@@ -27,6 +28,7 @@ pub struct PackOffer {
     pub pack: CreditPack,
     pub name: String,
     pub price_idr: i64,
+    pub price_usd_cents: i64,
     pub credits: i64,
     /// Extra credits for a pass holder, included in `credits`.
     pub bonus: i64,
@@ -38,6 +40,8 @@ pub struct PassOffer {
     pub name: String,
     pub month_idr: i64,
     pub year_idr: i64,
+    pub month_usd_cents: i64,
+    pub year_usd_cents: i64,
     pub projects: Option<i64>,
     pub characters: i64,
     pub storage_bytes: i64,
@@ -49,8 +53,10 @@ pub struct PassOffer {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ShopResponse {
-    /// False while no payment service is set up.
-    pub open: bool,
+    /// Whether rupiah can be paid, by QRIS and bank transfer.
+    pub idr_open: bool,
+    /// Whether dollars can be paid, by card.
+    pub usd_open: bool,
     pub packs: Vec<PackOffer>,
     pub passes: Vec<PassOffer>,
 }
@@ -69,7 +75,8 @@ pub(super) async fn get_shop(
         .filter(|pass| pass.state(Utc::now()) == PassState::Active)
         .map(|pass| pass.plan);
     Ok(Json(ShopResponse {
-        open: state.midtrans.is_some(),
+        idr_open: state.gateways.midtrans.is_some(),
+        usd_open: state.gateways.dodo.is_some(),
         packs: CreditPack::ALL
             .into_iter()
             .map(|pack| {
@@ -78,6 +85,7 @@ pub(super) async fn get_shop(
                     pack,
                     name: pack.name().to_string(),
                     price_idr: pack.price_idr(),
+                    price_usd_cents: pack.price_usd_cents(),
                     credits,
                     bonus: credits - pack.credits(),
                 }
@@ -92,6 +100,8 @@ pub(super) async fn get_shop(
                     name: plan.name().to_string(),
                     month_idr: plan.price_idr(PassTerm::Month),
                     year_idr: plan.price_idr(PassTerm::Year),
+                    month_usd_cents: plan.price_usd_cents(PassTerm::Month),
+                    year_usd_cents: plan.price_usd_cents(PassTerm::Year),
                     projects: limits.projects,
                     characters: limits.characters,
                     storage_bytes: limits.storage_bytes,
@@ -111,6 +121,8 @@ pub struct OrderResponse {
     pub name: String,
     pub kind: String,
     pub amount_idr: i64,
+    /// Set when it was sold in dollars.
+    pub amount_usd_cents: Option<i64>,
     pub credits: i64,
     pub method: String,
     /// `pending`, `paid`, `expired`, `failed` or `refunded`.
@@ -119,6 +131,8 @@ pub struct OrderResponse {
     pub qr_url: Option<String>,
     /// Virtual account number, for a bank transfer.
     pub va_number: Option<String>,
+    /// The page that takes the card, for a payment in dollars. It opens once.
+    pub checkout_url: Option<String>,
     pub expires_at: DateTime<Utc>,
     pub paid_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -133,10 +147,12 @@ impl From<Order> for OrderResponse {
             id: order.id,
             kind: order.kind,
             amount_idr: order.amount_idr,
+            amount_usd_cents: order.amount_usd_cents,
             credits: order.credits,
             method: order.method,
             status: order.status,
             va_number: order.va_number,
+            checkout_url: order.checkout_url,
             expires_at: order.expires_at,
             paid_at: order.paid_at,
             created_at: order.created_at,
@@ -150,11 +166,8 @@ pub struct CreateOrderRequest {
     pub method: PaymentMethod,
 }
 
-fn gateway(state: &AppState) -> Result<&Midtrans, ApiError> {
-    state
-        .midtrans
-        .as_ref()
-        .ok_or_else(|| MotiveboxError::Forbidden("payments are not open yet".to_string()).into())
+fn midtrans(state: &AppState) -> Result<&Midtrans, ApiError> {
+    Ok(state.gateways.midtrans.as_ref().ok_or_else(closed)?)
 }
 
 #[utoipa::path(
@@ -187,7 +200,8 @@ pub(super) async fn create_order(
     }
     let order = payments::create_order(
         &state.pool,
-        gateway(&state)?,
+        &state.gateways,
+        &state.config.public_base_url,
         org,
         account.map(|Extension(account)| account.user_id),
         req.purchase,
@@ -246,17 +260,15 @@ pub(super) async fn get_order(
     if order.status != "pending" || !stale {
         return Ok(Json(order.into()));
     }
-    if let Some(midtrans) = &state.midtrans {
-        let checked = as_system(payments::refresh(
-            &state.pool,
-            midtrans,
-            &state.config.public_base_url,
-            id,
-        ))
-        .await;
-        if let Err(err) = checked {
-            tracing::warn!(order_id = %id, error = %err, "could not check a payment");
-        }
+    let checked = as_system(payments::refresh(
+        &state.pool,
+        &state.gateways,
+        &state.config.public_base_url,
+        id,
+    ))
+    .await;
+    if let Err(err) = checked {
+        tracing::warn!(order_id = %id, error = %err, "could not check a payment");
     }
     Ok(Json(load_order(&state, id).await?.into()))
 }
@@ -282,7 +294,7 @@ pub(super) async fn get_order_qr(
             let image = code.render::<svg::Color>().min_dimensions(320, 320).build();
             ("image/svg+xml", image.into_bytes())
         }
-        (None, Some(url)) => ("image/png", gateway(&state)?.qr_image(&url).await?),
+        (None, Some(url)) => ("image/png", midtrans(&state)?.qr_image(&url).await?),
         (None, None) => {
             return Err(MotiveboxError::NotFound("this payment has no QR code".to_string()).into());
         }
@@ -304,6 +316,38 @@ pub(super) async fn midtrans_webhook(
     Json(payload): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
     let app = &state.config.public_base_url;
-    payments::receive(&state.pool, gateway(&state)?, app, payload).await?;
+    payments::receive(&state.pool, midtrans(&state)?, app, payload).await?;
+    Ok(StatusCode::OK)
+}
+
+/// News from Dodo Payments. The signature covers the raw body, so it is checked before parsing.
+pub(super) async fn dodo_webhook(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<StatusCode, ApiError> {
+    let dodo = state.gateways.dodo.as_ref().ok_or_else(closed)?;
+    let text = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+    };
+    if !dodo.is_authentic(
+        text("webhook-id"),
+        text("webhook-timestamp"),
+        text("webhook-signature"),
+        &body,
+    ) {
+        return Err(
+            MotiveboxError::Unauthorized("the signature does not match".to_string()).into(),
+        );
+    }
+    let payload: Value = serde_json::from_slice(&body)
+        .map_err(|_| MotiveboxError::Validation("not a notification".to_string()))?;
+    if let Some((order_id, news)) = dodo.read(&payload).await? {
+        let app = &state.config.public_base_url;
+        payments::apply(&state.pool, app, order_id, &news, payload).await?;
+    }
     Ok(StatusCode::OK)
 }

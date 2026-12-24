@@ -7,7 +7,7 @@ use motivebox_server::config::{AppConfig, DeploymentMode};
 use motivebox_server::email::Mailer;
 use motivebox_server::jobs::JobQueue;
 use motivebox_server::lifecycle::Lifecycle;
-use motivebox_server::payments::Midtrans;
+use motivebox_server::payments::Gateways;
 use motivebox_server::providers::ProviderAccess;
 use motivebox_server::security::{HmacSigner, build_http_client};
 use motivebox_server::storage::MediaStorage;
@@ -121,7 +121,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
     let providers = ProviderAccess::new(config.clone(), pool.clone(), vault.clone())
         .context("failed to initialize AI provider registry")?;
     let youtube = YouTube::from_config(&config).context("failed to initialize YouTube")?;
-    let midtrans = Midtrans::from_config(&config).context("failed to initialize payments")?;
+    let gateways = Gateways::from_config(&config).context("failed to initialize payments")?;
     let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
     let jobs = JobQueue::new(pool.clone());
     // The renderer sits on our own private network, which the cloud rules for outside hosts block.
@@ -152,7 +152,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 config: config.clone(),
                 pool: pool.clone(),
                 storage: storage.clone(),
-                midtrans: midtrans.clone(),
+                gateways: gateways.clone(),
                 mailer,
             };
             let rx = shutdown_rx.clone();
@@ -180,7 +180,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
             storage,
             providers,
             vault,
-            midtrans,
+            gateways,
             youtube,
             media_signer,
             renderer_signer,

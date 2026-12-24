@@ -68,6 +68,12 @@ pub struct AppConfig {
     pub midtrans_production: bool,
     /// Overrides the endpoint, e.g. for `scripts/dev/mock-services.mjs`.
     pub midtrans_base_url: Option<String>,
+    /// Payments in dollars through Dodo Payments. All three are needed together.
+    pub dodo_api_key: Option<SecretString>,
+    pub dodo_webhook_secret: Option<SecretString>,
+    pub dodo_product_id: Option<String>,
+    pub dodo_live: bool,
+    pub dodo_base_url: Option<String>,
     /// Email through Resend. Without a key, messages wait in the outbox.
     pub resend_api_key: Option<SecretString>,
     pub resend_base_url: Option<String>,
@@ -176,6 +182,11 @@ impl AppConfig {
             midtrans_server_key: non_empty_env("MIDTRANS_SERVER_KEY").map(SecretString::from),
             midtrans_production: non_empty_env("MIDTRANS_PRODUCTION").as_deref() == Some("true"),
             midtrans_base_url: non_empty_env("MIDTRANS_BASE_URL"),
+            dodo_api_key: non_empty_env("DODO_API_KEY").map(SecretString::from),
+            dodo_webhook_secret: non_empty_env("DODO_WEBHOOK_SECRET").map(SecretString::from),
+            dodo_product_id: non_empty_env("DODO_PRODUCT_ID"),
+            dodo_live: non_empty_env("DODO_LIVE").as_deref() == Some("true"),
+            dodo_base_url: non_empty_env("DODO_BASE_URL"),
             resend_api_key: non_empty_env("RESEND_API_KEY").map(SecretString::from),
             resend_base_url: non_empty_env("RESEND_BASE_URL"),
             email_from: non_empty_env("EMAIL_FROM").unwrap_or_default(),

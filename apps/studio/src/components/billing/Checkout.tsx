@@ -1,13 +1,27 @@
 import React, { useEffect, useState } from "react";
-import { Bank, Check, Copy, DownloadSimple, QrCode } from "@phosphor-icons/react";
+import {
+  ArrowSquareOut,
+  Bank,
+  Check,
+  Copy,
+  CreditCard,
+  DownloadSimple,
+  QrCode,
+} from "@phosphor-icons/react";
 import {
   formatCredits,
-  formatIdr,
   studioApi,
   type OrderResponse,
   type PaymentMethod,
   type Purchase,
 } from "../../lib/api.js";
+import {
+  formatIdr,
+  formatMoney,
+  formatOrder,
+  type Currency,
+  type Money,
+} from "../../lib/currency.js";
 import { useSubmit } from "../../lib/useSubmit.js";
 import { FormError } from "../AccountLayout.js";
 import { Raka } from "../Raka.js";
@@ -66,8 +80,8 @@ const CopyRow: React.FC<{ label: string; shown: string; value: string }> = ({
   );
 };
 
-/** An open payment: how to pay it, and what happened to it. The bank app does not lead back here,
- * so this page keeps asking. */
+/** An open payment: how to pay it, and what happened to it. Neither a bank app nor a closed card page
+ * leads back here, so this page keeps asking. */
 export const Payment: React.FC<{
   order: OrderResponse;
   onPaid: () => void;
@@ -108,7 +122,7 @@ export const Payment: React.FC<{
           {order.kind === "pack" ? `${formatCredits(order.credits)} added` : `${order.name} is on`}
         </p>
         <p className="mt-2 text-[15px] text-ink-secondary">
-          {formatIdr(order.amount_idr)} received. The receipt is on its way to your email.
+          {formatOrder(order)} received. The receipt is on its way to your email.
         </p>
         <button
           type="button"
@@ -138,11 +152,29 @@ export const Payment: React.FC<{
     );
   }
 
+  if (order.method === "card") {
+    return (
+      <div>
+        <p role="status" className="flex items-center gap-3 text-[17px] font-bold">
+          <span className="mb-waiting" aria-hidden="true" />
+          Waiting for your card payment of {formatOrder(order)}
+        </p>
+        <p className="mt-2 text-[15px] leading-relaxed text-ink-secondary">
+          Paid already? It can take a minute to arrive, and this page notices by itself. If you left
+          before paying, start again. Nothing is charged twice.
+        </p>
+        <button type="button" className="mb-btn mb-btn-lg mt-6 w-full" onClick={onRetry}>
+          Start again
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="mb-5 flex items-baseline justify-between gap-4">
         <p className="font-display text-[32px] leading-none font-extrabold tracking-[-0.03em]">
-          {formatIdr(order.amount_idr)}
+          {formatOrder(order)}
         </p>
         <p className="text-sm text-ink-secondary">
           Pay within <span className="mb-mono font-semibold text-ink">{left}</span>
@@ -204,14 +236,21 @@ export const Checkout: React.FC<{
   purchase: Purchase;
   name: string;
   detail: string;
-  amount: number;
+  currency: Currency;
+  amount: Money;
   onPaid: () => void;
   onDone: () => void;
-}> = ({ purchase, name, detail, amount, onPaid, onDone }) => {
+}> = ({ purchase, name, detail, currency, amount, onPaid, onDone }) => {
+  const card = currency === "USD";
   const [method, setMethod] = useState<PaymentMethod>("qris");
+  const shown = formatMoney(currency, amount);
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const form = useSubmit(
-    async () => setOrder(await studioApi.createOrder(purchase, method)),
+    async () => {
+      const next = await studioApi.createOrder(purchase, card ? "card" : method);
+      if (next.checkout_url) window.location.assign(next.checkout_url);
+      else setOrder(next);
+    },
     () => undefined
   );
 
@@ -243,17 +282,30 @@ export const Checkout: React.FC<{
           <p className="text-[17px] font-bold">{name}</p>
           <p className="mt-0.5 text-sm text-ink-secondary">{detail}</p>
         </div>
-        <p className="text-[17px] font-bold whitespace-nowrap">{formatIdr(amount)}</p>
+        <p className="text-[17px] font-bold whitespace-nowrap">{shown}</p>
       </div>
-      <fieldset>
-        <legend className="mb-3 text-[15px] font-bold">Pay with</legend>
-        {option("qris", "QRIS", <QrCode size={24} />, "Every bank and e-wallet app, no extra fee")}
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          {(Object.keys(BANKS) as PaymentMethod[]).map((bank) =>
-            option(bank, `${BANKS[bank]} transfer`, <Bank size={20} aria-hidden="true" />)
+      {card ? (
+        <p className="flex gap-3 text-[15px] leading-relaxed text-ink-secondary">
+          <CreditCard size={24} className="shrink-0 text-ink" aria-hidden="true" />
+          You pay by card on the page of Dodo Payments, who sell Motivebox abroad. They add the
+          sales tax of your country, if there is one, and send the invoice.
+        </p>
+      ) : (
+        <fieldset>
+          <legend className="mb-3 text-[15px] font-bold">Pay with</legend>
+          {option(
+            "qris",
+            "QRIS",
+            <QrCode size={24} />,
+            "Every bank and e-wallet app, no extra fee"
           )}
-        </div>
-      </fieldset>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {(Object.keys(BANKS) as PaymentMethod[]).map((bank) =>
+              option(bank, `${BANKS[bank]} transfer`, <Bank size={20} aria-hidden="true" />)
+            )}
+          </div>
+        </fieldset>
+      )}
       <div className="mt-6">
         <FormError error={form.error} />
         <button
@@ -261,7 +313,8 @@ export const Checkout: React.FC<{
           className="mb-btn mb-btn-primary mb-btn-lg w-full"
           disabled={form.busy}
         >
-          {form.busy ? "Opening the payment..." : `Pay ${formatIdr(amount)}`}
+          {form.busy ? "Opening the payment..." : card ? `Pay ${shown} by card` : `Pay ${shown}`}
+          {card && !form.busy ? <ArrowSquareOut size={18} aria-hidden="true" /> : null}
         </button>
       </div>
     </form>

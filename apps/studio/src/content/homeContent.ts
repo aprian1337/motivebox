@@ -1,11 +1,36 @@
 import type { RakaExpression } from "../components/Raka.js";
 
 /** What the host says in the hero, one topic per film color. */
-export const TOPICS: Array<{ color: string; name: string; line: string; expression: RakaExpression }> = [
-  { color: "#FCC24C", name: "Muscles", line: "Why do muscles hurt two days later?", expression: "explaining" },
-  { color: "#FF6DA6", name: "Heart", line: "Your heart beats 100,000 times a day", expression: "surprised" },
-  { color: "#4CC38A", name: "Bacteria", line: "Wait, half of you is bacteria?", expression: "curious" },
-  { color: "#B593FF", name: "Interest", line: "How does interest sneak up on you?", expression: "neutral" },
+export const TOPICS: Array<{
+  color: string;
+  name: string;
+  line: string;
+  expression: RakaExpression;
+}> = [
+  {
+    color: "#FCC24C",
+    name: "Muscles",
+    line: "Why do muscles hurt two days later?",
+    expression: "explaining",
+  },
+  {
+    color: "#FF6DA6",
+    name: "Heart",
+    line: "Your heart beats 100,000 times a day",
+    expression: "surprised",
+  },
+  {
+    color: "#4CC38A",
+    name: "Bacteria",
+    line: "Wait, half of you is bacteria?",
+    expression: "curious",
+  },
+  {
+    color: "#B593FF",
+    name: "Interest",
+    line: "How does interest sneak up on you?",
+    expression: "neutral",
+  },
 ];
 
 export const CLIPS: Array<{ id: string; wide?: boolean }> = [
@@ -62,19 +87,19 @@ export const OPENINGS = [
 export const PLANS = [
   {
     name: "Editor",
-    price: "Rp99k",
+    price: { IDR: "Rp99k", USD: "$9" },
     audience: "One person, a few channels",
     points: ["3 projects", "15 GB storage", "30 export minutes a month"],
   },
   {
     name: "Pro",
-    price: "Rp199k",
+    price: { IDR: "Rp199k", USD: "$19" },
     audience: "Several series every week",
     points: ["10 projects", "50 GB storage", "90 export minutes a month"],
   },
   {
     name: "Studio",
-    price: "Rp399k",
+    price: { IDR: "Rp399k", USD: "$39" },
     audience: "A small team",
     points: ["Unlimited projects, 5 seats", "150 GB storage", "240 export minutes a month"],
   },

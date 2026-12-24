@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Modal } from "@motivebox/ui";
 import { formatCredits, studioApi, type ShopResponse } from "../../lib/api.js";
+import { sellingIn, useCurrency } from "../../lib/currency.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { Checkout } from "./Checkout.js";
+import { CurrencyToggle } from "./CurrencyToggle.js";
 import { PackPicker, type Pack } from "./PackPicker.js";
 
 /** Opens where the work stopped, so topping up does not lose the place. */
@@ -14,6 +16,8 @@ export const Paywall: React.FC<{
   const [shop, setShop] = useState<ShopResponse | null>(null);
   const [selected, setSelected] = useState<Pack["pack"]>("creator");
   const [paying, setPaying] = useState(false);
+  const [preferred, setCurrency] = useCurrency();
+  const currency = shop ? sellingIn(preferred, shop) : preferred;
   const full = paywall?.code === "plan_limit";
   const open = paywall !== null;
 
@@ -36,7 +40,7 @@ export const Paywall: React.FC<{
       title={full ? "Your plan is full" : paying ? "Buy credits" : "Add credits to go on"}
       description={paying ? undefined : paywall ? `${paywall.message}.` : undefined}
     >
-      {!canBuy || (!full && shop && !shop.open) ? (
+      {!canBuy || (!full && shop && !shop.idr_open && !shop.usd_open) ? (
         <p className="text-[15px]">
           {canBuy
             ? "Payments are not open yet. We will write to you when they are."
@@ -55,13 +59,25 @@ export const Paywall: React.FC<{
           purchase={{ kind: "pack", pack: pack.pack }}
           name={pack.name}
           detail={formatCredits(pack.credits)}
-          amount={pack.price_idr}
+          currency={currency}
+          amount={{ idr: pack.price_idr, usdCents: pack.price_usd_cents }}
           onPaid={() => void studio.reloadBilling()}
           onDone={studio.dismissPaywall}
         />
       ) : (
         <>
-          <PackPicker compact packs={shop.packs} value={selected} onChange={setSelected} />
+          {shop.idr_open && shop.usd_open ? (
+            <div className="mb-4">
+              <CurrencyToggle value={currency} onChange={setCurrency} />
+            </div>
+          ) : null}
+          <PackPicker
+            compact
+            packs={shop.packs}
+            currency={currency}
+            value={selected}
+            onChange={setSelected}
+          />
           <button
             type="button"
             className="mb-btn mb-btn-primary mb-btn-lg mt-6 w-full"

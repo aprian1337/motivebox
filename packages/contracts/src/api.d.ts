@@ -352,7 +352,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Asks Midtrans now, for a customer who says that they have paid. */
+        /** Asks the payment service now, for a customer who says that they have paid. */
         post: operations["check_payment"];
         delete?: never;
         options?: never;
@@ -1388,6 +1388,8 @@ export interface components {
         AdminPayment: {
             /** Format: int64 */
             amount_idr: number;
+            /** Format: int64 */
+            amount_usd_cents?: number | null;
             /** Format: date-time */
             created_at: string;
             /** Format: int64 */
@@ -1968,7 +1970,7 @@ export interface components {
             ai_cost_usd: string;
             /**
              * Format: int64
-             * @description Estimated from Midtrans' price list.
+             * @description Estimated from the price lists of the payment services.
              */
             fees_idr: number;
             /**
@@ -2102,6 +2104,13 @@ export interface components {
         OrderResponse: {
             /** Format: int64 */
             amount_idr: number;
+            /**
+             * Format: int64
+             * @description Set when it was sold in dollars.
+             */
+            amount_usd_cents?: number | null;
+            /** @description The page that takes the card, for a payment in dollars. It opens once. */
+            checkout_url?: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: int64 */
@@ -2231,6 +2240,8 @@ export interface components {
             pack: components["schemas"]["CreditPack"];
             /** Format: int64 */
             price_idr: number;
+            /** Format: int64 */
+            price_usd_cents: number;
         };
         PassOffer: {
             /** Format: int64 */
@@ -2239,6 +2250,8 @@ export interface components {
             characters: number;
             /** Format: int64 */
             month_idr: number;
+            /** Format: int64 */
+            month_usd_cents: number;
             name: string;
             /** Format: int64 */
             pack_bonus_percent: number;
@@ -2253,6 +2266,8 @@ export interface components {
             storage_bytes: number;
             /** Format: int64 */
             year_idr: number;
+            /** Format: int64 */
+            year_usd_cents: number;
         };
         /** @enum {string} */
         PassPlan: "editor" | "pro" | "studio";
@@ -2272,7 +2287,7 @@ export interface components {
         /** @enum {string} */
         PassTerm: "month" | "year";
         /** @enum {string} */
-        PaymentMethod: "qris" | "bca" | "bni" | "bri" | "permata";
+        PaymentMethod: "qris" | "bca" | "bni" | "bri" | "permata" | "card";
         PreviewVoiceRequest: {
             model_id?: string | null;
             pronunciation_rules?: [
@@ -2382,7 +2397,7 @@ export interface components {
             /** @description What was found and done. */
             note: string;
             /**
-             * @description The money went back through the Midtrans dashboard. Credits of a pack are taken back as
+             * @description The money went back through the dashboard of the payment service. Credits of a pack are taken back as
              *     far as they are still there; a pass is changed separately.
              */
             refunded: boolean;
@@ -2451,6 +2466,9 @@ export interface components {
         /** @enum {string} */
         SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
         ServicesResponse: {
+            dollars: boolean;
+            /** @description Dollar payments run in Dodo's test mode. */
+            dollars_sandbox: boolean;
             email: boolean;
             /** Format: int64 */
             emails_waiting: number;
@@ -2493,10 +2511,12 @@ export interface components {
             identity_version_id: string;
         };
         ShopResponse: {
-            /** @description False while no payment service is set up. */
-            open: boolean;
+            /** @description Whether rupiah can be paid, by QRIS and bank transfer. */
+            idr_open: boolean;
             packs: components["schemas"]["PackOffer"][];
             passes: components["schemas"]["PassOffer"][];
+            /** @description Whether dollars can be paid, by card. */
+            usd_open: boolean;
         };
         SignedInUser: {
             email: string;

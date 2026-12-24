@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Modal } from "@motivebox/ui";
+import { localLanguage } from "../lib/currency.js";
 import type { NewEpisode, NewProject } from "../lib/useStudio.js";
 import { LOOKS } from "../lib/looks.js";
 import { useSubmit } from "../lib/useSubmit.js";
@@ -63,7 +64,7 @@ const NewProjectForm: React.FC<{
   onDone: () => void;
 }> = ({ onCreate, onDone }) => {
   const [name, setName] = useState("");
-  const [language, setLanguage] = useState("id");
+  const [language, setLanguage] = useState(localLanguage);
   const [aspect, setAspect] = useState<AspectRatio>("9:16");
   const [style, setStyle] = useState(LOOKS[1].tokens);
   const form = useSubmit(

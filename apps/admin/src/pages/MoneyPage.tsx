@@ -118,7 +118,8 @@ export const MoneyPage: React.FC = () => {
         <h2 className={heading}>By month</h2>
         <p className={note}>
           AI includes trials and invited workspaces, at {idr(data.idr_per_usd)} to the dollar.
-          Payment fees are estimated from Midtrans' price list.
+          Payment fees are estimated from the price lists of Midtrans and Dodo. Dollars count at Rp
+          18.500.
         </p>
         <Table
           head={["Month", "Paid", "Fees", "AI", "Left", "Margin"]}

@@ -14,9 +14,14 @@ const DATE = new Intl.DateTimeFormat("en-GB", {
 });
 export const date = (iso: string) => DATE.format(new Date(iso));
 export const idr = (value: number) => `Rp ${Math.round(value).toLocaleString("id-ID")}`;
+/** What a customer paid, in the currency they paid it in. */
+export const paid = (p: { amount_idr: number; amount_usd_cents?: number | null }) =>
+  p.amount_usd_cents ? `$${(p.amount_usd_cents / 100).toFixed(2)}` : idr(p.amount_idr);
 /** For a headline figure: 11781000 is "Rp 11.8M". */
 export const idrShort = (value: number) =>
-  value < 1e6 ? idr(value) : `Rp ${(value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })}M`;
+  value < 1e6
+    ? idr(value)
+    : `Rp ${(value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })}M`;
 export const day = (iso: string) => DAY.format(new Date(iso));
 
 /** How long ago, in the largest unit that fits. */

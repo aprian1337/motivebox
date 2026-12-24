@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { AccountLayout, FormError, PasswordField } from "../components/AccountLayout.js";
-import { studioApi, type AccountLinkResponse } from "../lib/api.js";
+import { ApiError, studioApi, type AccountLinkResponse } from "../lib/api.js";
 import { useSubmit } from "../lib/useSubmit.js";
 
 /** Where a one-time link leads: a new account, or a new password. */
 export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ token, onDone }) => {
   const [link, setLink] = useState<AccountLinkResponse | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Error | null>(null);
   const [name, setName] = useState("");
   const [workspace, setWorkspace] = useState("");
   const [password, setPassword] = useState("");
@@ -25,17 +25,20 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
   );
 
   useEffect(() => {
-    studioApi
-      .accountLink(token)
-      .then(setLink)
-      .catch((err: Error) => setProblem(err.message));
+    studioApi.accountLink(token).then(setLink).catch(setProblem);
   }, [token]);
 
   if (problem) {
+    // Too many visits say nothing about the link.
+    const waiting = problem instanceof ApiError && problem.status === 429;
     return (
       <AccountLayout
-        title="This link is over"
-        intro={`${problem}. Ask for a new one, or sign in if you already have an account.`}
+        title={waiting ? "A short break" : "This link is over"}
+        intro={
+          waiting
+            ? `${problem.message}. Your link still works.`
+            : `${problem.message}. Ask for a new one, or sign in if you already have an account.`
+        }
         color="var(--color-film-violet)"
         expression="surprised"
       >

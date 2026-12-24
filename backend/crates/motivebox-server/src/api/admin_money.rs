@@ -3,7 +3,7 @@
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
-use motivebox_core::commerce::{CreditPack, Pass, PassPlan};
+use motivebox_core::commerce::{CreditPack, IDR_PER_USD, Pass, PassPlan};
 use motivebox_core::domain::LOCAL_ORGANIZATION_ID;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use rust_decimal::Decimal;
@@ -23,10 +23,9 @@ use crate::billing::{Hold, LedgerEntry, load_pass, post};
 use crate::payments::{refresh, save_pass};
 use crate::{ApiError, AppState};
 
-/// Reference rate for comparing rupiah income with provider bills in dollars.
-const IDR_PER_USD: i64 = 18_500;
-/// Midtrans' published prices: 0.7% for QRIS, Rp 4,000 for a virtual account.
-const FEE_SQL: &str = "CASE WHEN method = 'qris' THEN ROUND(amount_idr * 0.007) ELSE 4000 END";
+/// Published prices. Midtrans: 0.7% for QRIS, Rp 4,000 for a virtual account. Dodo Payments: 4% and
+/// $0.40, and 1.5% more because the cards are from abroad.
+const FEE_SQL: &str = "CASE method WHEN 'qris' THEN ROUND(amount_idr * 0.007) WHEN 'card' THEN ROUND(amount_idr * 0.055) + 7400 ELSE 4000 END";
 /// One manual change at most. A bigger one is a sign of a typing mistake.
 const MAX_ADJUSTMENT: i64 = 10_000;
 
@@ -82,6 +81,7 @@ pub struct AdminPayment {
     pub item: String,
     pub term: Option<String>,
     pub amount_idr: i64,
+    pub amount_usd_cents: Option<i64>,
     pub credits: i64,
     pub method: String,
     pub status: String,
@@ -94,7 +94,7 @@ pub struct AdminPayment {
 
 const PAYMENT_ROWS: &str = r#"
     SELECT p.id, p.organization_id, o.name AS organization_name, p.kind, p.item, p.term,
-           p.amount_idr, p.credits, p.method, p.status, p.review_note, p.refund_note, p.paid_at,
+           p.amount_idr, p.amount_usd_cents, p.credits, p.method, p.status, p.review_note, p.refund_note, p.paid_at,
            p.created_at
     FROM payment_orders p JOIN organizations o ON o.id = p.organization_id
 "#;
@@ -347,7 +347,7 @@ async fn payment(conn: &mut PgConnection, id: Uuid) -> Result<AdminPayment, ApiE
         .ok_or_else(|| MotiveboxError::NotFound("payment not found".to_string()).into())
 }
 
-/// Asks Midtrans now, for a customer who says that they have paid.
+/// Asks the payment service now, for a customer who says that they have paid.
 #[utoipa::path(
     post,
     path = "/api/v1/admin/payments/{payment_id}/check",
@@ -360,13 +360,15 @@ async fn check_payment(
     Path(id): Path<Uuid>,
 ) -> Result<Json<AdminPayment>, ApiError> {
     operator.require(&["ops", "finance", "support"])?;
-    let midtrans = state
-        .midtrans
-        .as_ref()
-        .ok_or_else(|| MotiveboxError::Forbidden("payments are not set up".to_string()))?;
     let mut conn = state.pool.acquire().await.map_err(db_err)?;
     payment(&mut conn, id).await?;
-    refresh(&state.pool, midtrans, &state.config.public_base_url, id).await?;
+    refresh(
+        &state.pool,
+        &state.gateways,
+        &state.config.public_base_url,
+        id,
+    )
+    .await?;
     Ok(Json(payment(&mut conn, id).await?))
 }
 
@@ -374,7 +376,7 @@ async fn check_payment(
 pub struct ResolvePaymentRequest {
     /// What was found and done.
     pub note: String,
-    /// The money went back through the Midtrans dashboard. Credits of a pack are taken back as
+    /// The money went back through the dashboard of the payment service. Credits of a pack are taken back as
     /// far as they are still there; a pass is changed separately.
     pub refunded: bool,
 }
@@ -466,7 +468,7 @@ pub struct MoneyMonth {
     pub month: DateTime<Utc>,
     pub payments: i64,
     pub revenue_idr: i64,
-    /// Estimated from Midtrans' price list.
+    /// Estimated from the price lists of the payment services.
     pub fees_idr: i64,
     /// What providers billed Motivebox, trials and invited workspaces included.
     pub ai_cost_usd: Decimal,
@@ -715,6 +717,9 @@ pub struct ServicesResponse {
     pub payments: bool,
     /// Payments run against Midtrans' sandbox.
     pub payments_sandbox: bool,
+    pub dollars: bool,
+    /// Dollar payments run in Dodo's test mode.
+    pub dollars_sandbox: bool,
     pub email: bool,
     pub youtube: bool,
     pub open_signup: bool,
@@ -776,8 +781,10 @@ async fn services(State(state): State<AppState>) -> Result<Json<ServicesResponse
     .map_err(db_err)?;
     Ok(Json(ServicesResponse {
         providers: state.providers.managed().configured_provider_ids(),
-        payments: state.midtrans.is_some(),
-        payments_sandbox: state.midtrans.is_some() && !state.config.midtrans_production,
+        payments: state.gateways.midtrans.is_some(),
+        dollars: state.gateways.dodo.is_some(),
+        dollars_sandbox: state.gateways.dodo.is_some() && !state.config.dodo_live,
+        payments_sandbox: state.gateways.midtrans.is_some() && !state.config.midtrans_production,
         email: state.config.resend_api_key.is_some(),
         youtube: state.youtube.is_some(),
         open_signup: state.config.open_signup,

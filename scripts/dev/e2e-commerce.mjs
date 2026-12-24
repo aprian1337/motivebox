@@ -108,7 +108,7 @@ try {
 
   // Buying credits.
   const shop = await maya.call("GET", "/billing/shop");
-  assert.ok(shop.open);
+  assert.ok(shop.idr_open && shop.usd_open);
   const order = await buy(maya, { kind: "pack", pack: "creator" });
   assert.equal(order.amount_idr, 99000);
   assert.equal((await buy(maya, { kind: "pack", pack: "creator" })).id, order.id, "asking twice opens one payment");
@@ -139,6 +139,26 @@ try {
   inTheDatabase(`UPDATE payment_orders SET status = 'expired' WHERE id = '${late.id}'`);
   await pay(late);
   assert.equal((await wallet(maya)).balance, 1022);
+  // In dollars, by card. A declined card can be tried again, and the tax comes on top.
+  const card = await buy(maya, { kind: "pack", pack: "starter" }, "card");
+  assert.deepEqual([card.amount_usd_cents, card.amount_idr, card.status], [500, 92_500, "pending"]);
+  assert.notEqual((await buy(maya, { kind: "pack", pack: "starter" }, "card")).id, card.id, "its page opens once");
+  const swipe = (to) => services(`/pay/${card.id}/${to}`, { method: "POST" });
+  assert.equal((await swipe("failed")).answered, 200);
+  assert.equal((await maya.call("GET", `/billing/orders/${card.id}`)).status, "pending");
+  const before = (await wallet(maya)).balance;
+  assert.equal((await swipe("succeeded?tax=55")).answered, 200);
+  await swipe("succeeded?tax=55");
+  assert.equal((await wallet(maya)).balance, before + 250);
+  await until("the receipt in dollars", async () => (await services("/_emails")).some((m) => m.to === maya.email && m.html.includes("$5.00")));
+  const fake = await fetch(`${base}/api/v1/webhooks/dodo`, { method: "POST", headers: { "webhook-id": "1", "webhook-timestamp": String(Math.floor(Date.now() / 1000)), "webhook-signature": "v1,AAAA" }, body: "{}" });
+  assert.equal(fake.status, 401);
+  assert.equal((await swipe("refunded")).answered, 200);
+  assert.match(inTheDatabase(`SELECT review_note FROM payment_orders WHERE id = '${card.id}'`), /full refund/);
+  const short = await buy(maya, { kind: "pack", pack: "starter" }, "card");
+  await services(`/pay/${short.id}/succeeded?amount=100`, { method: "POST" });
+  assert.match(inTheDatabase(`SELECT review_note FROM payment_orders WHERE id = '${short.id}'`), /different amount/);
+  inTheDatabase(`UPDATE payment_orders SET review_note = NULL WHERE amount_usd_cents IS NOT NULL`);
   step("payments count once, whether news comes twice, late, forged or not at all");
 
   // A pass.
@@ -165,7 +185,7 @@ try {
   assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).ai_edit.pass_edit, true);
   await maya.call("POST", `/videos/${m.video.id}/co-editor/propose`, edit);
   assert.equal((await maya.call("GET", "/billing")).allowance.ai_edits_left, 49);
-  assert.equal((await wallet(maya)).balance, 1022);
+  assert.equal((await wallet(maya)).balance, 1272);
   step("a pass brings projects, own keys, export minutes and AI edits");
 
   // Upgrading and seats.
@@ -225,7 +245,7 @@ try {
   await maya.call("POST", `/videos/${m.video.id}/stages/script`, { payload_json: {} }, 402);
   await maya.call("POST", "/videos", { project_id: m.project.id, identity_version_id: m.identity.id, title: "x", topic_brief: "x" }, 402);
   assert.equal((await maya.call("GET", `/videos/${m.video.id}/production`)).exports.length, 1, "exports stay available");
-  assert.equal((await wallet(maya)).balance, 1022);
+  assert.equal((await wallet(maya)).balance, 1272);
   step("a pass ends in steps and nothing is deleted");
 
   // Credits run out of time.
@@ -250,7 +270,7 @@ try {
   assert.deepEqual(await ops.call("GET", "/admin/payments?status=review"), []);
   const refund = await ops.call("POST", `/admin/payments/${order.id}/resolve`, { note: "Bought twice", refunded: true });
   assert.equal(refund.status, "refunded");
-  assert.equal((await wallet(maya)).balance, 502, "a refund takes the credits back");
+  assert.equal((await wallet(maya)).balance, 752, "a refund takes the credits back");
   await ops.call("POST", `/admin/payments/${order.id}/resolve`, { note: "again", refunded: true }, 409);
   const ends_at = new Date(Date.now() + 10 * 86_400_000).toISOString();
   const passed = await ops.call("PUT", `/admin/organizations/${twin.org}/pass`, { plan: "pro", ends_at, reason: "Beta thank you" });
@@ -259,8 +279,8 @@ try {
   const money = await ops.call("GET", "/admin/money");
   const month = money.months.at(-1);
   assert.equal(money.months.length, 6);
-  assert.equal(month.revenue_idr, 50_000 + 50_000 + 99_000 + 399_000);
-  assert.equal(month.fees_idr, 4000 + 4000 + 693 + 2793);
+  assert.equal(month.revenue_idr, 50_000 + 50_000 + 92_500 + 99_000 + 399_000);
+  assert.equal(month.fees_idr, 4000 + 4000 + 12_488 + 693 + 2793);
   assert.equal(money.tiers.reduce((sum, t) => sum + t.revenue_idr, 0), month.revenue_idr);
   assert.ok((await ops.call("GET", "/admin/services")).models.length > 0);
   const actions = (await ops.call("GET", "/admin/audit-logs")).map((row) => row.action);

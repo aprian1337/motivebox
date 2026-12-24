@@ -46,7 +46,7 @@ flowchart TB
     subgraph Ext["External Services (Adapter Layer)"]
         LLM["OpenRouter / Anthropic / OpenAI / Gemini / Ollama(local)"]
         MediaAI["fal.ai (FLUX Multi-Ref) / ElevenLabs (/with-timestamps)"]
-        Payments["Midtrans (IDR QRIS/VA) · Future Phase 4: Dodo/Paddle (USD)"]
+        Payments["Midtrans (IDR QRIS/VA) · Dodo Payments (USD cards)"]
     end
 
     Studio --> API
@@ -226,7 +226,7 @@ OpenRouter excels as an LLM, Vision, Search, and **now also Speech (TTS + STT)**
    - Enqueueing a Managed AI or PAYG render job locks `credit_wallets` (`FOR UPDATE`), moves `estimated_credits` to `reserved_credits`, inserts a `reserve` entry in append-only `credit_ledger_entries`, and inserts the `jobs` row in **one PostgreSQL transaction**.
    - On completion, `actual_credits` is captured and unused `estimated - actual` is refunded atomically; on permanent failure, 100% is released (`refund_failure`).
 2. **Payment Gateway Adapter (Provider Selected in Phase 3 — Individual Onboarding First):**
-   - Abstracted behind `PaymentGateway` trait (`create_qris_or_va_checkout`, `verify_webhook_signature`, `poll_order_status`) so Midtrans, Xendit, or another Indonesian gateway plugs in cleanly in Phase 3 without domain changes.
+   - `payments.rs` holds both gateways: `midtrans.rs` (QRIS and bank transfers in rupiah) and `dodo.rs` (cards in dollars). Each turns webhooks and polled answers into the same `News`, and `payments::apply` is the only place that grants anything. `amount_idr` keeps every order in rupiah for the reports; `amount_usd_cents` is what a card order must match.
    - Records raw webhook in `webhook_events` (`UNIQUE(provider, external_event_id)`), verifies signature in constant time, grants credits with deterministic `idempotency_key`, resets `credit_wallets.expires_at = NOW() + interval '12 months'`, and extends PAYG retention by 90 days.
    - Nightly reconciliation task polls gateway status for any `pending` order older than 15 minutes.
 3. **Studio Pass Expiration State Machine & Low-Cost Reminders:**

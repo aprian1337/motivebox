@@ -46,7 +46,7 @@ creators from the Invitations page and send each of them their link.
 ## 5. Sign-up, email and payments
 
 With the settings so far only people you invite can come in, and their AI use is on you. To sell credits
-and Studio Passes, add these two services and then set `MOTIVEBOX_SIGNUP=open`.
+and Studio Passes, add Resend and at least one of the two payment services, then set `MOTIVEBOX_SIGNUP=open`.
 
 **Resend** sends confirmation links, receipts and reminders. Verify a domain there, then fill in
 `RESEND_API_KEY` and `EMAIL_FROM`. Sign-up stays closed without it.
@@ -61,9 +61,24 @@ and Studio Passes, add these two services and then set `MOTIVEBOX_SIGNUP=open`.
 4. When Midtrans has approved your business, replace the key with the production one and set
    `MIDTRANS_PRODUCTION=true`. Set the notification URL in the production dashboard too.
 
-The server also asks Midtrans about every open payment by itself, so a lost notification only delays the
+**Dodo Payments** takes cards in dollars, for customers outside Indonesia. Dodo is the seller there: it
+adds the sales tax, sends the invoice and pays out to you.
+
+1. Create an account. Under Products, add one product for a single payment with "Pay what you want" on
+   and a minimum of $1. Motivebox sends the price with each order. Put its id into `DODO_PRODUCT_ID`.
+2. Create an API key in test mode and put it into `DODO_API_KEY`.
+3. Add a webhook to `https://studio.example.com/api/v1/webhooks/dodo` for the payment, refund and
+   dispute events, and put its signing secret (`whsec_...`) into `DODO_WEBHOOK_SECRET`.
+4. Leave "Adaptive pricing" off. A payment in another currency cannot be matched to its order.
+5. Start the server again and buy a pack in US dollars with one of Dodo's test cards. When Dodo has
+   approved your business, replace the key, the product and the secret with the live ones and set
+   `DODO_LIVE=true`.
+
+Buyers see rupiah or dollars, whichever suits where they are, and can switch when both are set up.
+
+The server also asks Midtrans and Dodo about every open payment by itself, so a lost notification only delays the
 credits. A payment that does not match its order is never paid out: it waits under "Needs a look" in the
-console. Refunds are made in the Midtrans dashboard, then recorded in the console.
+console. Refunds are made in the Midtrans or Dodo dashboard, then recorded in the console.
 
 The Services page of the console shows what is set up and what is missing. The Money page shows the
 margin per month, plan and pack. Look at it before you change a price.

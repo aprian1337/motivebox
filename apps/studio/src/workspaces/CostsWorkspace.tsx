@@ -1,10 +1,6 @@
 import React, { useEffect, useState } from "react";
-import {
-  formatIdr,
-  studioApi,
-  type CostSummaryResponse,
-  type ReliabilityResponse,
-} from "../lib/api.js";
+import { studioApi, type CostSummaryResponse, type ReliabilityResponse } from "../lib/api.js";
+import { formatIdr } from "../lib/currency.js";
 import type { Studio } from "../lib/useStudio.js";
 
 /** Rounded reference rate, only used to show dollars in rupiah. */
@@ -102,11 +98,7 @@ export const CostsWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         ) : error ? (
           <div role="alert" className="text-[15px] text-err">
             <p>Costs could not be loaded: {error}</p>
-            <button
-              type="button"
-              className="mb-btn mt-3"
-              onClick={() => setAttempt((n) => n + 1)}
-            >
+            <button type="button" className="mb-btn mt-3" onClick={() => setAttempt((n) => n + 1)}>
               Try again
             </button>
           </div>

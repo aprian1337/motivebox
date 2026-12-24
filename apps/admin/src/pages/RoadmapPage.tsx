@@ -6,11 +6,6 @@ type When = "NEXT" | "SOON" | "LATER";
 /** Follows the phases in MOTIVEBOX.md. Update both together. */
 const MODULES: Array<{ name: string; what: string; when: When }> = [
   {
-    name: "Payments in dollars",
-    what: "Credits and passes for customers outside Indonesia.",
-    when: "NEXT",
-  },
-  {
     name: "Review queue",
     what: "Everything the content check refused, with a second look.",
     when: "SOON",
@@ -18,7 +13,7 @@ const MODULES: Array<{ name: string; what: string; when: When }> = [
   { name: "Plan builder", what: "New prices as versions, without a release.", when: "SOON" },
   {
     name: "Refunds through the gateway",
-    what: "One button here instead of the Midtrans dashboard.",
+    what: "One button here instead of the Midtrans or Dodo dashboard.",
     when: "SOON",
   },
   { name: "Alerts", what: "A message when failures or spend leave the usual range.", when: "SOON" },

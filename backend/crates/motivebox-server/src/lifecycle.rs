@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
 use crate::config::AppConfig;
 use crate::email::{self, Mailer, Message};
-use crate::payments::{self, Midtrans, billing_emails, day};
+use crate::payments::{self, Gateways, billing_emails, day};
 use crate::productions::remove_files;
 use crate::storage::MediaStorage;
 use crate::tenancy::as_system;
@@ -33,7 +33,7 @@ pub struct Lifecycle {
     pub config: Arc<AppConfig>,
     pub pool: PgPool,
     pub storage: MediaStorage,
-    pub midtrans: Option<Midtrans>,
+    pub gateways: Gateways,
     pub mailer: Option<Mailer>,
 }
 
@@ -74,13 +74,11 @@ impl Lifecycle {
         report("credit reminders", self.remind_about_credits().await);
         report("passes", self.follow_passes().await);
         report("retention", self.keep_retention().await);
-        if let Some(midtrans) = &self.midtrans {
-            let app = &self.config.public_base_url;
-            report(
-                "payments",
-                payments::reconcile(&self.pool, midtrans, app).await,
-            );
-        }
+        let app = &self.config.public_base_url;
+        report(
+            "payments",
+            payments::reconcile(&self.pool, &self.gateways, app).await,
+        );
         lock.commit().await.map_err(db_err)
     }
 

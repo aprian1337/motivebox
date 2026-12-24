@@ -568,7 +568,7 @@ paths:
                   $ref: '#/components/schemas/AdminPayment'
   /api/v1/admin/payments/{payment_id}/check:
     post:
-      summary: Asks Midtrans now, for a customer who says that they have paid.
+      summary: Asks the payment service now, for a customer who says that they have paid.
       operationId: check_payment
       parameters:
       - name: payment_id
@@ -2674,6 +2674,11 @@ components:
         amount_idr:
           type: integer
           format: int64
+        amount_usd_cents:
+          type:
+          - integer
+          - 'null'
+          format: int64
         created_at:
           type: string
           format: date-time
@@ -4005,7 +4010,7 @@ components:
         fees_idr:
           type: integer
           format: int64
-          description: Estimated from Midtrans' price list.
+          description: Estimated from the price lists of the payment services.
         month:
           type: string
           format: date-time
@@ -4310,6 +4315,17 @@ components:
         amount_idr:
           type: integer
           format: int64
+        amount_usd_cents:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Set when it was sold in dollars.
+        checkout_url:
+          type:
+          - string
+          - 'null'
+          description: The page that takes the card, for a payment in dollars. It opens once.
         created_at:
           type: string
           format: date-time
@@ -4572,6 +4588,7 @@ components:
       - pack
       - name
       - price_idr
+      - price_usd_cents
       - credits
       - bonus
       properties:
@@ -4589,6 +4606,9 @@ components:
         price_idr:
           type: integer
           format: int64
+        price_usd_cents:
+          type: integer
+          format: int64
     PassOffer:
       type: object
       required:
@@ -4596,6 +4616,8 @@ components:
       - name
       - month_idr
       - year_idr
+      - month_usd_cents
+      - year_usd_cents
       - characters
       - storage_bytes
       - seats
@@ -4610,6 +4632,9 @@ components:
           type: integer
           format: int64
         month_idr:
+          type: integer
+          format: int64
+        month_usd_cents:
           type: integer
           format: int64
         name:
@@ -4634,6 +4659,9 @@ components:
           type: integer
           format: int64
         year_idr:
+          type: integer
+          format: int64
+        year_usd_cents:
           type: integer
           format: int64
     PassPlan:
@@ -4686,6 +4714,7 @@ components:
       - bni
       - bri
       - permata
+      - card
     PreviewVoiceRequest:
       type: object
       required:
@@ -4935,7 +4964,7 @@ components:
         refunded:
           type: boolean
           description: |-
-            The money went back through the Midtrans dashboard. Credits of a pack are taken back as
+            The money went back through the dashboard of the payment service. Credits of a pack are taken back as
             far as they are still there; a pass is changed separately.
     ResourceUsage:
       type: object
@@ -5112,6 +5141,8 @@ components:
       - providers
       - payments
       - payments_sandbox
+      - dollars
+      - dollars_sandbox
       - email
       - youtube
       - open_signup
@@ -5120,6 +5151,11 @@ components:
       - emails_waiting
       - failed_emails
       properties:
+        dollars:
+          type: boolean
+        dollars_sandbox:
+          type: boolean
+          description: Dollar payments run in Dodo's test mode.
         email:
           type: boolean
         emails_waiting:
@@ -5219,13 +5255,14 @@ components:
     ShopResponse:
       type: object
       required:
-      - open
+      - idr_open
+      - usd_open
       - packs
       - passes
       properties:
-        open:
+        idr_open:
           type: boolean
-          description: False while no payment service is set up.
+          description: Whether rupiah can be paid, by QRIS and bank transfer.
         packs:
           type: array
           items:
@@ -5234,6 +5271,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PassOffer'
+        usd_open:
+          type: boolean
+          description: Whether dollars can be paid, by card.
     SignedInUser:
       type: object
       required:

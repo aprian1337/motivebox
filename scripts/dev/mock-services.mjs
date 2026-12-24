@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Stand-ins for Midtrans (payments), Resend (email) and YouTube, so that buying, signing up and
+// Stand-ins for Midtrans and Dodo (payments), Resend (email) and YouTube, so that buying, signing up and
 // uploading can be tried on this computer. Open http://127.0.0.1:4030 to read the emails and to pay or expire an order.
 //
 //   PORT=4030 WEBHOOK_URL=http://127.0.0.1:8080/api/v1/webhooks/midtrans node scripts/dev/mock-services.mjs
-import { createHash, randomUUID } from "node:crypto";
+import { createHmac, createHash, randomUUID } from "node:crypto";
 import http from "node:http";
 
 const port = Number(process.env.PORT ?? 4030);
@@ -77,6 +77,66 @@ function answerGoogle(req, res, url, body) {
   return true;
 }
 
+// Dodo Payments: a checkout page that takes any card.
+const checkouts = new Map();
+const cards = new Map();
+const dodoSecret = Buffer.from("the signing key of the stand-in");
+
+function dodoPayment(id) {
+  const session = cards.get(id);
+  return {
+    payment_id: id,
+    checkout_session_id: session.id,
+    status: session.status,
+    total_amount: session.amount + session.tax,
+    tax: session.tax,
+    currency: "USD",
+    metadata: session.metadata,
+    refund_status: session.refunded ? "full" : null,
+    disputes: [],
+  };
+}
+
+async function tellDodoNews(session, type) {
+  if (!webhook) return null;
+  const body = JSON.stringify({ business_id: "bus_mock", type, timestamp: new Date().toISOString(), data: { payload_type: "Payment", payment_id: session.payment_id } });
+  const [id, at] = [`msg_${randomUUID()}`, String(Math.floor(Date.now() / 1000))];
+  const signature = createHmac("sha256", dodoSecret).update(`${id}.${at}.${body}`).digest("base64");
+  const headers = { "content-type": "application/json", "webhook-id": id, "webhook-timestamp": at, "webhook-signature": `v1,${signature}` };
+  return (await fetch(webhook.replace("midtrans", "dodo"), { method: "POST", headers, body })).status;
+}
+
+async function answerDodo(req, res, url, body) {
+  const json = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+  const [, first, id, action] = url.pathname.split("/");
+  if (first === "checkouts" && req.method === "POST") {
+    const order = JSON.parse(body);
+    const session = { id: `cks_${randomUUID()}`, amount: order.product_cart[0].amount, tax: 0, metadata: order.metadata, email: order.customer?.email, return_url: order.return_url, status: null };
+    checkouts.set(session.id, session);
+    return json(200, { session_id: session.id, checkout_url: `http://127.0.0.1:${port}/pay/${session.id}` });
+  }
+  const session = checkouts.get(id) ?? [...checkouts.values()].find((s) => s.metadata.order_id === id);
+  if (first === "checkouts") return session ? json(200, { id, payment_id: session.payment_id ?? null, payment_status: session.status }) : json(404, {});
+  if (first === "payments") return cards.has(id) ? json(200, dodoPayment(id)) : json(404, {});
+  if (first !== "pay" || !session) return false;
+  if (req.method === "GET") {
+    const button = (to, text) => `<form method="post" action="/pay/${session.id}/${to}"><button>${text}</button></form>`;
+    return res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>Card stand-in</title><style>body{font:18px system-ui;margin:48px}form{display:inline;margin-right:16px}button{font:inherit;padding:10px 20px}</style>
+      <h1>$${(session.amount / 100).toFixed(2)}</h1><p>${escape(session.email)}</p>${button("succeeded", "Pay")}${button("failed", "Card declined")}<a href="${escape(session.return_url)}">Back</a>`);
+  }
+  if (action === "refunded") session.refunded = true;
+  else {
+    session.status = action;
+    session.tax = Number(url.searchParams.get("tax") ?? 0);
+    if (url.searchParams.has("amount")) session.amount = Number(url.searchParams.get("amount"));
+    session.payment_id ??= `pay_${randomUUID().replaceAll("-", "")}`;
+    cards.set(session.payment_id, session);
+  }
+  const answered = url.searchParams.has("silent") ? null : await tellDodoNews(session, action === "refunded" ? "refund.succeeded" : `payment.${action}`);
+  if (req.headers.accept?.includes("text/html")) return res.writeHead(303, { location: action === "failed" ? `/pay/${session.id}` : session.return_url }).end();
+  return json(200, { answered });
+}
+
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -148,6 +208,7 @@ http
     const body = Buffer.concat(chunks);
     const url = new URL(req.url, "http://mock");
     if (answerGoogle(req, res, url, body) !== false) return;
+    if ((await answerDodo(req, res, url, body)) !== false) return;
     const raw = body.toString("utf8");
     const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     const [, first, second, third] = url.pathname.split("/");

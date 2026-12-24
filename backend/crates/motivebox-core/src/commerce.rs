@@ -19,6 +19,9 @@ pub const CLEANUP_DAYS: i64 = 30;
 pub const RETENTION_DAYS: i64 = 90;
 pub const RETENTION_WARNING_DAY: i64 = 75;
 
+/// Rupiah for a dollar, for prices and reports. MOTIVEBOX.md says when to review it.
+pub const IDR_PER_USD: i64 = 18_500;
+
 const GB: i64 = 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -57,6 +60,15 @@ impl CreditPack {
             Self::Creator => 99_000,
             Self::Pro => 249_000,
             Self::Studio => 499_000,
+        }
+    }
+
+    pub fn price_usd_cents(self) -> i64 {
+        match self {
+            Self::Starter => 500,
+            Self::Creator => 900,
+            Self::Pro => 1_900,
+            Self::Studio => 3_900,
         }
     }
 
@@ -106,6 +118,18 @@ impl PassPlan {
             Self::Editor => (99_000, 79_000),
             Self::Pro => (199_000, 159_000),
             Self::Studio => (399_000, 319_000),
+        };
+        match term {
+            PassTerm::Month => month,
+            PassTerm::Year => month_of_year * 12,
+        }
+    }
+
+    pub fn price_usd_cents(self, term: PassTerm) -> i64 {
+        let (month, month_of_year) = match self {
+            Self::Editor => (900, 700),
+            Self::Pro => (1_900, 1_500),
+            Self::Studio => (3_900, 3_100),
         };
         match term {
             PassTerm::Month => month,

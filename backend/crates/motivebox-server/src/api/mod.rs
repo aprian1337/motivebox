@@ -221,6 +221,10 @@ pub fn internal_router() -> axum::Router<AppState> {
             axum::routing::post(orders::midtrans_webhook),
         )
         .route(
+            "/api/v1/webhooks/dodo",
+            axum::routing::post(orders::dodo_webhook),
+        )
+        .route(
             "/internal/media/{asset_id}",
             // Axum caps bodies at 2 MB unless told otherwise, which rejected finished exports.
             axum::routing::get(get_signed_media)
