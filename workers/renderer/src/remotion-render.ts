@@ -2,11 +2,11 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
-import { renderMedia, selectComposition } from "@remotion/renderer";
+import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-let cachedServeUrl: string | null = null;
+let bundling: Promise<string> | null = null;
 
 export function detectBrowserExecutable(): string | undefined {
   if (process.env.CHROME_EXECUTABLE_PATH && existsSync(process.env.CHROME_EXECUTABLE_PATH)) {
@@ -25,14 +25,20 @@ export function detectBrowserExecutable(): string | undefined {
 }
 
 async function getServeUrl(): Promise<string> {
-  if (cachedServeUrl) {
-    return cachedServeUrl;
-  }
+  // Share one bundle between concurrent renders, but let a failed attempt be retried.
+  bundling ??= bundleComposition().catch((err: unknown) => {
+    bundling = null;
+    throw err;
+  });
+  return bundling;
+}
+
+function bundleComposition(): Promise<string> {
   const entryPoint = path.resolve(
     __dirname,
     "../../../packages/compositions/src/remotion-entry.tsx"
   );
-  cachedServeUrl = await bundle({
+  return bundle({
     entryPoint,
     outDir: "/tmp/motivebox-remotion-bundle",
     webpackOverride: (config) => ({
@@ -47,7 +53,6 @@ async function getServeUrl(): Promise<string> {
       },
     }),
   });
-  return cachedServeUrl;
 }
 
 /**
@@ -58,6 +63,8 @@ export async function renderSilentVideo(opts: {
   sceneDocument: SceneDocumentV1;
   assetUrls: Record<string, string>;
   outputPath: string;
+  signal?: AbortSignal;
+  onProgress?: (fraction: number) => void;
 }): Promise<void> {
   const serveUrl = await getServeUrl();
   const browserExecutable = detectBrowserExecutable();
@@ -67,6 +74,9 @@ export async function renderSilentVideo(opts: {
     includeAudioPreview: false,
   };
 
+  const { cancelSignal, cancel } = makeCancelSignal();
+  opts.signal?.addEventListener("abort", cancel, { once: true });
+
   const composition = await selectComposition({
     serveUrl,
     id: "MotiveboxVideo",
@@ -74,6 +84,7 @@ export async function renderSilentVideo(opts: {
     browserExecutable,
   });
 
+  opts.signal?.throwIfAborted();
   await renderMedia({
     composition,
     serveUrl,
@@ -82,6 +93,8 @@ export async function renderSilentVideo(opts: {
     outputLocation: opts.outputPath,
     inputProps,
     browserExecutable,
+    cancelSignal,
+    onProgress: ({ progress }) => opts.onProgress?.(progress),
     chromiumOptions: {
       disableWebSecurity: false,
     },

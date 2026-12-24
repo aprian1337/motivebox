@@ -9,6 +9,7 @@ import { signWebhookHeader, verifyWebhookHeader } from "./hmac.js";
 import { detectBrowserExecutable, renderSilentVideo } from "./remotion-render.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROGRESS_INTERVAL_MS = 5000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB max SceneDocumentV1 dispatch payload
 
 export interface RenderJobPayload {
@@ -21,6 +22,8 @@ export interface RenderJobPayload {
   asset_urls: Record<string, string>;
   output_upload_url: string;
   callback_url: string;
+  /** Heartbeat endpoint. Its reply says whether the job still wants this render. */
+  progress_url?: string;
 }
 
 export interface RendererServerConfig {
@@ -112,6 +115,7 @@ async function executeRenderPipeline(
 ): Promise<void> {
   const startedAt = Date.now();
   const workDir = await mkdtemp(path.join(os.tmpdir(), "motivebox-render-"));
+  const heartbeat = startHeartbeat(payload, config.hmacSecret);
 
   try {
     const doc = payload.scene_document;
@@ -136,7 +140,11 @@ async function executeRenderPipeline(
       sceneDocument: doc,
       assetUrls: payload.asset_urls,
       outputPath: silentVideoPath,
+      signal: heartbeat.signal,
+      // Mastering and upload take the last stretch.
+      onProgress: (fraction) => heartbeat.report(fraction * 90),
     });
+    heartbeat.report(92);
 
     const mastered = await masterVideoWithAudio({
       silentVideoPath,
@@ -146,6 +154,9 @@ async function executeRenderPipeline(
       sceneDocument: doc,
       outputMp4Path: finalMp4Path,
     });
+
+    heartbeat.signal.throwIfAborted();
+    heartbeat.report(97);
 
     const finalBytes = await readFile(finalMp4Path);
     const fileInfo = await stat(finalMp4Path);
@@ -159,7 +170,7 @@ async function executeRenderPipeline(
       throw new Error(`failed to upload final MP4: HTTP ${uploadResp.status}`);
     }
 
-    await postSignedCallback(
+    await postSigned(
       payload.callback_url,
       {
         job_id: payload.job_id,
@@ -175,8 +186,12 @@ async function executeRenderPipeline(
       config.hmacSecret
     );
   } catch (err) {
+    if (heartbeat.signal.aborted) {
+      console.log(`[renderer] job ${payload.job_id} is no longer wanted; stopped`);
+      return;
+    }
     const errorMessage = err instanceof Error ? err.message : String(err);
-    await postSignedCallback(
+    await postSigned(
       payload.callback_url,
       {
         job_id: payload.job_id,
@@ -193,8 +208,41 @@ async function executeRenderPipeline(
       config.hmacSecret
     ).catch((cbErr) => console.error("[renderer] failed to send failure callback:", cbErr));
   } finally {
+    heartbeat.stop();
     await rm(workDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Reports progress every few seconds, which also keeps the job's lease alive during long renders.
+ * Aborts `signal` once the server says the job was canceled or taken over.
+ */
+function startHeartbeat(payload: RenderJobPayload, secret: string) {
+  const controller = new AbortController();
+  let pct = 0;
+  const beat = async () => {
+    if (!payload.progress_url) return;
+    try {
+      const resp = await postSigned(
+        payload.progress_url,
+        { job_id: payload.job_id, progress_pct: Math.round(pct) },
+        secret
+      );
+      const body = (await resp.json()) as { active?: boolean };
+      if (body.active === false) controller.abort();
+    } catch (err) {
+      // One missed heartbeat is harmless; the next one catches up.
+      console.warn("[renderer] progress report failed:", err);
+    }
+  };
+  const timer = setInterval(() => void beat(), PROGRESS_INTERVAL_MS);
+  return {
+    signal: controller.signal,
+    report: (next: number) => {
+      pct = Math.max(pct, Math.min(100, next));
+    },
+    stop: () => clearInterval(timer),
+  };
 }
 
 async function downloadToFile(url: string, destPath: string): Promise<void> {
@@ -206,14 +254,14 @@ async function downloadToFile(url: string, destPath: string): Promise<void> {
   await writeFile(destPath, buf);
 }
 
-async function postSignedCallback(
-  callbackUrl: string,
+async function postSigned(
+  url: string,
   body: Record<string, unknown>,
   secret: string
-): Promise<void> {
+): Promise<Response> {
   const raw = Buffer.from(JSON.stringify(body), "utf8");
   const sig = signWebhookHeader(raw, secret);
-  const resp = await fetch(callbackUrl, {
+  const resp = await fetch(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -224,6 +272,7 @@ async function postSignedCallback(
   if (!resp.ok) {
     throw new Error(`callback failed with HTTP ${resp.status}`);
   }
+  return resp;
 }
 
 function readRequestBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
