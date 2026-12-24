@@ -3,6 +3,7 @@ export const STAGE_LABELS: Record<string, { running: string }> = {
   research: { running: "Finding sources" },
   script: { running: "Writing script" },
   voice: { running: "Recording narration" },
+  transcribe: { running: "Listening to your recording" },
   scene_plan: { running: "Planning scenes" },
   translate: { running: "Translating" },
   scene_regen: { running: "Drawing scene" },

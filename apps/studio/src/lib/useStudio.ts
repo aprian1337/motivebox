@@ -482,6 +482,23 @@ export function useStudio(enabled: boolean) {
     [flush, reloadBilling, track]
   );
 
+  /** Uses the creator's own voice. The script follows it when it says something else. */
+  const uploadNarration = useCallback(
+    async (recording: File) => {
+      const id = current.current.videoId;
+      if (!id) return;
+      setError(null);
+      try {
+        await flush();
+        track(await studioApi.uploadNarration(id, recording));
+        await reloadBilling();
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
+      }
+    },
+    [flush, reloadBilling, track]
+  );
+
   const cancel = useCallback(async (jobId: string) => {
     try {
       await studioApi.cancelJob(jobId);
@@ -668,10 +685,12 @@ export function useStudio(enabled: boolean) {
   const jobList = useMemo(() => Object.values(jobs), [jobs]);
   const activeJobs = useMemo(() => jobList.filter((job) => isActive(job.status)), [jobList]);
 
-  /** The newest failed job of a stage, unless it has been retried since. */
+  /** Why the newest job of these stages failed, or null when it did not. Ids sort by time. */
   const failureOf = useCallback(
-    (stage: string) => {
-      const latest = jobList.filter((job) => job.stage === stage).at(-1);
+    (...stages: string[]) => {
+      const latest = jobList
+        .filter((job) => stages.includes(job.stage))
+        .reduce<StudioJob | null>((a, b) => (a && a.id > b.id ? a : b), null);
       const failed = latest && (latest.status === "failed" || latest.status === "dead_letter");
       return failed ? (latest.error ?? "It failed without a reason.") : null;
     },
@@ -755,6 +774,7 @@ export function useStudio(enabled: boolean) {
     activeJobs,
     failureOf,
     run,
+    uploadNarration,
     cancel,
     assetUrls,
     error,

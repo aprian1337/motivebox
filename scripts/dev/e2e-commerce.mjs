@@ -65,6 +65,7 @@ try {
   const prices = await maya.call("GET", `/videos/${m.video.id}/prices`);
   assert.deepEqual([prices.research.credits, prices.script.credits, prices.voice, prices.scene_visual.credits], [4, 8, null, 8]);
   assert.deepEqual(prices.scene_clips.map((c) => [c.seconds, c.price.credits]), [[4, 28], [6, 42], [8, 56]]);
+  assert.equal(prices.recording_minute.credits, 2);
   const research = await maya.call("POST", `/videos/${m.video.id}/stages/research`, { payload_json: {} });
   assert.equal(research.credits, 4);
   await finish(maya, research);

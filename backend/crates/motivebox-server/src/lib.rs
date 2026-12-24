@@ -1,4 +1,5 @@
 pub mod api;
+pub mod audio;
 pub mod auth;
 pub mod billing;
 pub mod bundled_assets;

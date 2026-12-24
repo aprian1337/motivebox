@@ -13,7 +13,7 @@ use motivebox_core::providers::{
     ImageGenRequest, SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse,
     SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest, VideoGenState,
 };
-use motivebox_core::retime::fit_to_recording;
+use motivebox_core::retime::{fit_to_recording, spelled_as_written};
 use motivebox_core::scene_dsl::{
     BackgroundClip, CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
 };
@@ -291,6 +291,7 @@ async fn execute_stage(
         JobStage::Research => run_research_stage(ctx, job).await,
         JobStage::Script => run_script_stage(ctx, job).await,
         JobStage::Voice => run_voice_stage(ctx, job).await,
+        JobStage::Transcribe => run_transcribe_stage(ctx, job).await,
         JobStage::ScenePlan => run_scene_plan_stage(ctx, job).await,
         JobStage::Translate => run_translate_stage(ctx, job).await,
         JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
@@ -329,16 +330,22 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .await
         .map_err(db)?
         .flatten(),
+        // Judged once the words are known.
+        JobStage::Transcribe => None,
         // Made from a script that was judged before.
         JobStage::ScenePlan
         | JobStage::Translate
         | JobStage::Render
         | JobStage::YoutubeUpload => None,
     };
-    let Some(content) = content.filter(|text| !text.trim().is_empty()) else {
-        return Ok(());
-    };
+    match content.filter(|text| !text.trim().is_empty()) {
+        Some(content) => check_text(ctx, job, content).await,
+        None => Ok(()),
+    }
+}
 
+async fn check_text(ctx: &StageContext<'_>, job: &JobRecord, content: String) -> Result<()> {
+    let db = |err: sqlx::Error| MotiveboxError::Internal(format!("content check: {err}"));
     let hash = Sha256::digest(content.trim().as_bytes()).to_vec();
     let known: Option<(bool, Option<String>)> = as_system(
         sqlx::query_as("SELECT allowed, reason FROM moderation_checks WHERE content_hash = $1")
@@ -753,11 +760,10 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
         .filter(|text| !text.trim().is_empty())
         .ok_or_else(|| MotiveboxError::Validation("write a script first".to_string()))?;
 
-    let voice_cfg = &ctx.config.providers.routing.voice;
     let narration: SavedNarration = match ctx.jobs.load_checkpoint(job.id, "narration").await? {
         Some(saved) => saved,
         None => {
-            let narration = synthesize_narration(ctx, job, &video, script_text).await?;
+            let narration = synthesize_narration(ctx, job, &video, script_text.clone()).await?;
             ctx.jobs
                 .save_checkpoint(job.id, "narration", &narration)
                 .await?;
@@ -776,39 +782,16 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
             .unwrap_or(0);
         (cues, dur)
     } else {
-        let (Some(align_provider), Some(align_model)) = (
-            voice_cfg.align_provider.as_deref(),
-            voice_cfg.align_model.as_deref(),
-        ) else {
-            return Err(MotiveboxError::Validation(
-                "this voice provider returns no word timings; set align_provider in providers.local.toml"
-                    .to_string(),
-            ));
-        };
-        let audio_bytes = ctx.storage.get_bytes(&narration.storage_key).await?;
-        let aligned = ctx
-            .providers
-            .stt_align(align_provider)?
-            .transcribe_and_align(SttAlignRequest {
-                model: align_model.to_string(),
-                audio_bytes,
-                mime_type: narration.mime_type.clone(),
-                language: video.language.clone(),
-            })
-            .await?;
-
-        record_cost_event(
+        let heard = listen(
             ctx,
             job,
-            CapabilityKind::SttAlign,
-            &aligned.provider,
-            &aligned.model,
-            i64::from(aligned.duration_ms),
-            aligned.word_timestamps.len() as i64,
-            aligned.usd_cost,
+            &video,
+            &narration.storage_key,
+            &narration.mime_type,
         )
-        .await;
-        (aligned.word_timestamps, aligned.duration_ms)
+        .await?;
+        let words = spelled_as_written(&script_text, &heard.words).unwrap_or(heard.words);
+        (words, heard.duration_ms)
     };
     if word_cues.is_empty() || duration_ms == 0 {
         return Err(MotiveboxError::provider_transient(
@@ -832,6 +815,144 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
         "voice_asset_id": narration.asset_id,
         "duration_ms": duration_ms,
         "word_count": word_cues.len()
+    })))
+}
+
+/// The words of a recording with their times.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Heard {
+    words: Vec<WordCue>,
+    duration_ms: u32,
+}
+
+async fn listen(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    video: &VideoContext,
+    storage_key: &str,
+    mime_type: &str,
+) -> Result<Heard> {
+    let voice_cfg = &ctx.config.providers.routing.voice;
+    let (Some(provider), Some(model)) = (
+        voice_cfg.align_provider.as_deref(),
+        voice_cfg.align_model.as_deref(),
+    ) else {
+        return Err(MotiveboxError::Validation(
+            "word timings need a provider that listens; set align_provider in providers.local.toml"
+                .to_string(),
+        ));
+    };
+    let aligned = ctx
+        .providers
+        .stt_align(provider)?
+        .transcribe_and_align(SttAlignRequest {
+            model: model.to_string(),
+            audio_bytes: ctx.storage.get_bytes(storage_key).await?,
+            mime_type: mime_type.to_string(),
+            language: video.language.clone(),
+        })
+        .await?;
+    record_cost_event(
+        ctx,
+        job,
+        CapabilityKind::SttAlign,
+        &aligned.provider,
+        &aligned.model,
+        i64::from(aligned.duration_ms),
+        aligned.word_timestamps.len() as i64,
+        aligned.usd_cost,
+    )
+    .await;
+    Ok(Heard {
+        words: aligned.word_timestamps,
+        duration_ms: aligned.duration_ms,
+    })
+}
+
+/// Uses a recording the creator uploaded. When it says the script, the script stays and spells the
+/// captions; otherwise what was said becomes the script.
+async fn run_transcribe_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    let video_id = require_video(job)?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let version_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
+    let failed =
+        |e: sqlx::Error| MotiveboxError::Internal(format!("failed to use the recording: {e}"));
+    let asset_id = job.payload_json["asset_id"]
+        .as_str()
+        .and_then(|id| Uuid::parse_str(id).ok())
+        .ok_or_else(|| MotiveboxError::Validation("upload a recording".to_string()))?;
+    let (storage_key, mime_type): (String, String) = sqlx::query_as(
+        "SELECT storage_key, mime_type FROM assets WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(asset_id)
+    .bind(job.organization_id)
+    .fetch_optional(&ctx.pool)
+    .await
+    .map_err(failed)?
+    .ok_or_else(|| MotiveboxError::NotFound("the recording is gone".to_string()))?;
+
+    let heard: Heard = match ctx.jobs.load_checkpoint(job.id, "heard").await? {
+        Some(heard) => heard,
+        None => {
+            let heard = listen(ctx, job, &video, &storage_key, &mime_type).await?;
+            ctx.jobs.save_checkpoint(job.id, "heard", &heard).await?;
+            heard
+        }
+    };
+    if heard.words.is_empty() || heard.duration_ms == 0 {
+        return Err(MotiveboxError::Validation(
+            "no words were recognised in the recording".to_string(),
+        ));
+    }
+    let transcript = heard
+        .words
+        .iter()
+        .map(|w| w.word.trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !ctx.config.mode.is_local() && ctx.providers.billing() == BillingMode::Managed {
+        check_text(ctx, job, transcript.clone()).await?;
+    }
+
+    let script = job.payload_json["script"].as_str().unwrap_or("");
+    let (words, new_script) = match spelled_as_written(script, &heard.words) {
+        Some(words) => (words, None),
+        None => (heard.words, Some(transcript)),
+    };
+    sqlx::query(
+        "UPDATE assets SET metadata_json = metadata_json || jsonb_build_object('script_sha256', $2::TEXT) WHERE id = $1",
+    )
+    .bind(asset_id)
+    .bind(script_hash(new_script.as_deref().unwrap_or(script)))
+    .execute(&ctx.pool)
+    .await
+    .map_err(failed)?;
+    if let Some(text) = &new_script {
+        sqlx::query("UPDATE video_versions SET script_text = $2 WHERE id = $1")
+            .bind(version_id)
+            .bind(text)
+            .execute(&ctx.pool)
+            .await
+            .map_err(failed)?;
+        // The creator's own words teach nothing about how generated ones were changed.
+        learning::forget(&ctx.pool, job.organization_id, video_id, "script").await?;
+    }
+    save_narration(
+        ctx,
+        job,
+        video_id,
+        version_id,
+        asset_id,
+        &words,
+        heard.duration_ms,
+    )
+    .await?;
+
+    Ok(StageOutcome::Completed(json!({
+        "voice_asset_id": asset_id,
+        "duration_ms": heard.duration_ms,
+        "word_count": words.len(),
+        "script_replaced": new_script.is_some()
     })))
 }
 

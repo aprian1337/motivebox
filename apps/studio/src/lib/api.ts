@@ -504,6 +504,13 @@ export const studioApi = {
       body: JSON.stringify({ payload_json, idempotency_key }),
     }),
 
+  uploadNarration: (videoId: string, recording: Blob) =>
+    requestJson<JobRecord>(`/api/v1/videos/${videoId}/narration`, {
+      method: "PUT",
+      headers: { "content-type": "application/octet-stream" },
+      body: recording,
+    }),
+
   translateVideo: (videoId: string, language: Language) =>
     requestJson<TranslateVideoResponse>(`/api/v1/videos/${videoId}/translations`, {
       method: "POST",

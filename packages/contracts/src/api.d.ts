@@ -1171,6 +1171,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/narration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stores a recording and starts writing down its words. It becomes the narration once that is done. */
+        put: operations["upload_narration"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/prices": {
         parameters: {
             query?: never;
@@ -2014,7 +2031,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2840,6 +2857,8 @@ export interface components {
         VideoPrices: {
             ai_edit: components["schemas"]["Price"];
             export?: null | components["schemas"]["Price"];
+            /** @description Every started minute of a recording of one's own. */
+            recording_minute: components["schemas"]["Price"];
             research: components["schemas"]["Price"];
             /** @description One per length, shortest first. A scene gets the shortest that covers it, or else the longest. */
             scene_clips: components["schemas"]["ClipPrice"][];
@@ -5787,6 +5806,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload_narration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description MP3, M4A or WAV, up to 25 MB and 10 minutes */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

@@ -4,6 +4,7 @@ import { AudioPlayer } from "../components/AudioPlayer.js";
 import { SceneThumb } from "../components/editor/SceneThumb.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import { LanguageVersions } from "../components/LanguageVersions.js";
+import { RecordingUpload } from "../components/RecordingUpload.js";
 import { Cost } from "../components/billing/Cost.js";
 import type { JobStage } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
@@ -97,17 +98,21 @@ export const WriteWorkspace: React.FC<{
   const running = (stage: string) => studio.activeJobs.find((job) => job.stage === stage);
   const next: JobStage | null = demo
     ? null
-    : !translated && !research
-      ? "research"
-      : !script.trim()
-        ? translated
-          ? "translate"
-          : "script"
-        : !narration?.matches_script
-          ? "voice"
-          : !studio.hasScenes || scenesStale
-            ? "scene_plan"
-            : null;
+    : narration?.matches_script
+      ? !studio.hasScenes || scenesStale
+        ? "scene_plan"
+        : null
+      : !translated && !research
+        ? "research"
+        : !script.trim()
+          ? translated
+            ? "translate"
+            : "script"
+          : !narration?.matches_script
+            ? "voice"
+            : !studio.hasScenes || scenesStale
+              ? "scene_plan"
+              : null;
 
   const writing = translated ? "translate" : "script";
 
@@ -152,7 +157,15 @@ export const WriteWorkspace: React.FC<{
       done: Boolean(narration?.matches_script),
     },
     { id: "scenes", label: "Scenes", done: studio.hasScenes && !scenesStale },
-    ...(hasLanguages ? [{ id: "languages" as const, label: "Languages", done: studio.videos.some((v) => v.translated_from) }] : []),
+    ...(hasLanguages
+      ? [
+          {
+            id: "languages" as const,
+            label: "Languages",
+            done: studio.videos.some((v) => v.translated_from),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -306,17 +319,20 @@ export const WriteWorkspace: React.FC<{
         <Step
           id="narration"
           title="Narration"
-          hint="Recorded in the project's voice. Every word gets its caption."
-          progress={running("voice")?.progressPct}
-          error={studio.failureOf("voice")}
+          hint="Recorded in the project's voice, or by you. Every word gets its caption."
+          progress={(running("voice") ?? running("transcribe"))?.progressPct}
+          error={studio.failureOf("voice", "transcribe")}
           action={
-            demo
-              ? null
-              : stageButton(
+            demo ? null : (
+              <>
+                {stageButton(
                   "voice",
                   narration ? "Record again" : "Record narration",
-                  Boolean(script.trim())
-                )
+                  Boolean(script.trim()) && !running("transcribe")
+                )}
+                <RecordingUpload studio={studio} busy={Boolean(running("voice"))} />
+              </>
+            )
           }
         >
           {narration ? (

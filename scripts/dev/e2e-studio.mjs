@@ -127,6 +127,32 @@ assert.equal(dubbed.scene_document.scenes[0].background_clip.asset_id, backgroun
 assert.equal(dubbed.video.current_stage, "timeline_ready");
 step("translated over the same scenes, which followed the new narration");
 
+const own = await call("POST", "/api/v1/videos", {
+  project_id: other.id, identity_version_id: (await call("GET", `/api/v1/projects/${other.id}/identity/latest`)).id, title: "My voice", topic_brief: "Sore legs",
+}, 201);
+const mine = `/api/v1/videos/${own.id}`;
+const upload = async (body, expected) => {
+  const resp = await fetch(`${base}${mine}/narration`, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body });
+  assert.equal(resp.status, expected);
+  return resp.json();
+};
+await upload("not a recording", 400);
+const said = "Sore legs are normal. Walk a little, drink water and sleep well.";
+const spoken = Buffer.from(await (await send("POST", `${at}/voice-preview`, { text: said })).arrayBuffer());
+await finish(await upload(spoken, 202));
+let voiced = await call("GET", `${mine}/production`);
+assert.equal(voiced.script_text, said, "without a script, what was said becomes it");
+assert.equal(voiced.narration.matches_script, true);
+await finish(await call("POST", `${mine}/stages/scene_plan`, {}));
+const written = "Sore legs are NORMAL! Walk a little, drink water, and sleep well.";
+await call("PUT", `${mine}/script`, { script_text: written }, 204);
+await finish(await upload(spoken, 202));
+voiced = await call("GET", `${mine}/production`);
+assert.equal(voiced.script_text, written, "a script that was read out stays");
+assert.equal(voiced.narration.words.map((w) => w.word).join(" "), written);
+assert.equal(voiced.scene_document.audio.narration_asset_id, voiced.narration.asset_id);
+step("an uploaded voice became the narration, with a script and without one");
+
 const proposal = await call("POST", `${on}/co-editor/propose`, {
   current_document: made.scene_document, instruction: "Shorter headline",
 });

@@ -2234,6 +2234,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/narration:
+    put:
+      summary: Stores a recording and starts writing down its words. It becomes the narration once that is done.
+      operationId: upload_narration
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: MP3, M4A or WAV, up to 25 MB and 10 minutes
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRecord'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/prices:
     get:
       operationId: get_video_prices
@@ -4134,6 +4176,7 @@ components:
       - research
       - script
       - voice
+      - transcribe
       - scene_plan
       - translate
       - character_sheet
@@ -6056,6 +6099,7 @@ components:
       required:
       - research
       - script
+      - recording_minute
       - scene_plan
       - translate
       - scene_visual
@@ -6070,6 +6114,9 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Price'
             description: Unknown until the scenes are planned.
+        recording_minute:
+          $ref: '#/components/schemas/Price'
+          description: Every started minute of a recording of one's own.
         research:
           $ref: '#/components/schemas/Price'
         scene_clips:

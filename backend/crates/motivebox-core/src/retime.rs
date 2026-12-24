@@ -73,6 +73,48 @@ pub fn fit_to_recording(
     Some(next)
 }
 
+/// Gives heard words the spelling of the script they were read from. Listening gets names and
+/// numbers wrong, but knows what was really said and when. Returns `None` when the recording says
+/// something else than the script.
+pub fn spelled_as_written(script: &str, heard: &[WordCue]) -> Option<Vec<WordCue>> {
+    let written: Vec<&str> = script.split_whitespace().collect();
+    let written_forms: Vec<String> = written.iter().map(|w| spoken_form(w)).collect();
+    let heard_forms: Vec<String> = heard.iter().map(|w| spoken_form(&w.word)).collect();
+    let mut pairs = same_words(&written_forms, &heard_forms);
+    if pairs.len() * 10 < written.len().max(heard.len()) * 6 {
+        return None;
+    }
+    pairs.push((written.len(), heard.len()));
+
+    let mut words = Vec::with_capacity(written.len());
+    let (mut next_written, mut next_heard) = (0, 0);
+    for (w, h) in pairs {
+        let (missing, extra) = (&written[next_written..w], &heard[next_heard..h]);
+        match (missing, extra) {
+            // Skipped while reading, so there is nothing to show.
+            (_, []) => {}
+            // Said without being written.
+            ([], extra) => words.extend_from_slice(extra),
+            (missing, [first, ..]) => {
+                let end_ms = extra.last().map_or(first.end_ms, |last| last.end_ms);
+                words.extend(estimated_words(
+                    &missing.join(" "),
+                    first.start_ms,
+                    end_ms.saturating_sub(first.start_ms),
+                ));
+            }
+        }
+        if let (Some(word), Some(cue)) = (written.get(w), heard.get(h)) {
+            words.push(WordCue {
+                word: word.to_string(),
+                ..cue.clone()
+            });
+        }
+        (next_written, next_heard) = (w + 1, h + 1);
+    }
+    Some(words)
+}
+
 /// Spreads words over a span in proportion to their length, for text nobody has spoken yet.
 pub fn estimated_words(text: &str, start_ms: u32, duration_ms: u32) -> Vec<WordCue> {
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -253,6 +295,24 @@ mod tests {
 
         let (words, total) = speak("Satu", 900);
         assert!(fit_to_recording(&doc, Uuid::now_v7(), &words, total).is_none());
+    }
+
+    #[test]
+    fn heard_words_are_spelled_like_the_script() {
+        let (heard, _) = speak("raka says it peaks around forty eight hours later um", 300);
+        let words =
+            spelled_as_written("Raka says it really peaks around 48 hours later.", &heard).unwrap();
+        let spelled: Vec<&str> = words.iter().map(|w| w.word.as_str()).collect();
+        assert_eq!(
+            spelled,
+            [
+                "Raka", "says", "it", "peaks", "around", "48", "hours", "later.", "um"
+            ]
+        );
+        assert_eq!((words[5].start_ms, words[5].end_ms), (1500, 2100));
+
+        assert!(spelled_as_written("Something else entirely was written here.", &heard).is_none());
+        assert!(spelled_as_written("", &heard).is_none());
     }
 
     #[test]

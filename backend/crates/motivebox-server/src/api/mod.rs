@@ -7,6 +7,7 @@ mod learning;
 mod members;
 mod orders;
 mod production;
+mod recordings;
 mod reviews;
 mod translations;
 mod youtube;
@@ -205,6 +206,10 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(estimate_video_cost))
         .routes(routes!(enqueue_video_stage))
         .routes(routes!(translations::translate_video))
+        .routes(
+            routes!(recordings::upload_narration)
+                .layer(DefaultBodyLimit::max(recordings::MAX_BYTES + 1024)),
+        )
         .routes(routes!(propose_co_editor_edit))
         .routes(routes!(get_job))
         .routes(routes!(cancel_job))

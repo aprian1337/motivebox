@@ -81,6 +81,31 @@ pub(super) async fn stage_quote(
             }
             plan.quote_export(length_ms(&parsed))
         }
+        JobStage::Transcribe => {
+            let recording = payload["asset_id"]
+                .as_str()
+                .and_then(|id| Uuid::parse_str(id).ok());
+            // Only a recording uploaded for this episode, whose length was measured then.
+            let duration_ms: i64 = sqlx::query_scalar(
+                r#"
+                SELECT (metadata_json->>'duration_ms')::BIGINT FROM assets
+                WHERE id = $1 AND organization_id = $2 AND metadata_json->>'video_id' = $3
+                  AND metadata_json->>'provider' = 'upload'
+                "#,
+            )
+            .bind(recording)
+            .bind(org)
+            .bind(video_id.to_string())
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(db_err)?
+            .ok_or_else(|| MotiveboxError::Validation("upload a recording".to_string()))?;
+            let script = latest_version(&state.pool, org, video_id)
+                .await?
+                .and_then(|v| v.script_text);
+            payload["script"] = json!(script);
+            listening_quote(state, plan, (duration_ms as u32).div_ceil(1000))
+        }
         JobStage::Research => plan.quote(
             KeyProvider::of_adapter(&routing.research.search_provider),
             BillableOperation::TopicResearch,
@@ -185,6 +210,20 @@ fn voice_quote(state: &AppState, plan: &Plan, video: &VideoContext, script: &str
     )
 }
 
+fn listening_quote(state: &AppState, plan: &Plan, duration_sec: u32) -> Quote {
+    let provider = state
+        .config
+        .providers
+        .routing
+        .voice
+        .align_provider
+        .as_deref();
+    plan.quote(
+        KeyProvider::of_adapter(provider.unwrap_or_default()),
+        BillableOperation::SttAlignment { duration_sec },
+    )
+}
+
 fn length_ms(document: &SceneDocumentV1) -> u32 {
     document
         .scenes
@@ -228,6 +267,8 @@ pub struct VideoPrices {
     pub script: Price,
     /// Unknown until there is a script.
     pub voice: Option<Price>,
+    /// Every started minute of a recording of one's own.
+    pub recording_minute: Price,
     pub scene_plan: Price,
     pub translate: Price,
     /// One scene.
@@ -280,6 +321,7 @@ pub(super) async fn get_video_prices(
         voice: script
             .filter(|text| !text.trim().is_empty())
             .map(|text| price(voice_quote(&state, &plan, &video, &text))),
+        recording_minute: price(listening_quote(&state, &plan, 60)),
         scene_plan: llm(
             &routing.script_and_scene.provider,
             BillableOperation::ScenePlan,

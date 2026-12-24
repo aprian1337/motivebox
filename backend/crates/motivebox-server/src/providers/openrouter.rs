@@ -17,6 +17,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::audio::extension_of;
 use crate::config::DeploymentMode;
 use crate::providers::{apply_pronunciation_rules, map_provider_http_error, parse_llm_json};
 use crate::security::build_http_client;
@@ -617,7 +618,7 @@ impl SttAlignProvider for OpenRouterClient {
     async fn transcribe_and_align(&self, req: SttAlignRequest) -> Result<SttAlignResponse> {
         let url = format!("{}/audio/transcriptions", self.base_url);
         let file_part = Part::bytes(req.audio_bytes)
-            .file_name("narration.mp3")
+            .file_name(format!("narration.{}", extension_of(&req.mime_type)))
             .mime_str(&req.mime_type)
             .map_err(|err| MotiveboxError::Validation(format!("invalid audio mime type: {err}")))?;
 

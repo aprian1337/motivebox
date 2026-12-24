@@ -28,6 +28,7 @@ const ITEMS: Record<string, string> = {
   research: "Research",
   script: "Script",
   voice: "Narration",
+  transcribe: "Own recording",
   scene_plan: "Scene plan",
   translate: "Translation",
   scene_visuals: "Scene drawings",
