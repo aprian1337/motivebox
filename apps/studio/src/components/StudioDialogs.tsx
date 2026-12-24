@@ -66,12 +66,20 @@ const NewProjectForm: React.FC<{
   onDone: () => void;
 }> = ({ onCreate, onDone }) => {
   const [name, setName] = useState("");
+  const [about, setAbout] = useState("");
   const [language, setLanguage] = useState<Language>(localLanguage);
   const [aspect, setAspect] = useState<AspectRatio>("9:16");
   const [style, setStyle] = useState(LOOKS[1].tokens);
   const form = useSubmit(
-    () => onCreate({ name: name.trim(), language, default_aspect_ratio: aspect, style }),
-    onDone
+    () =>
+      onCreate({
+        name: name.trim(),
+        about: about.trim(),
+        language,
+        default_aspect_ratio: aspect,
+        style,
+      }),
+    onDone,
   );
   return (
     <form onSubmit={form.onSubmit}>
@@ -87,6 +95,20 @@ const NewProjectForm: React.FC<{
           placeholder="Body Science"
           autoFocus
           onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="mb-field">
+        <label className="mb-label" htmlFor="project-about">
+          What is it about?
+          <span>Optional</span>
+        </label>
+        <input
+          id="project-about"
+          className="mb-input"
+          value={about}
+          maxLength={400}
+          placeholder="Everyday questions about the body"
+          onChange={(e) => setAbout(e.target.value)}
         />
       </div>
       <div className="mb-field">
@@ -127,7 +149,7 @@ const NewEpisodeForm: React.FC<{
         target_duration_sec: duration,
         aspect_ratio: aspect,
       }),
-    onDone
+    onDone,
   );
   return (
     <form onSubmit={form.onSubmit}>
@@ -200,8 +222,15 @@ export const NewEpisodeDialog: React.FC<{
   onOpenChange: (open: boolean) => void;
   defaultAspect: AspectRatio;
   onCreate: (episode: NewEpisode) => Promise<void>;
-}> = ({ open, onOpenChange, defaultAspect, onCreate }) => (
+  onFindTopic: () => void;
+}> = ({ open, onOpenChange, defaultAspect, onCreate, onFindTopic }) => (
   <Modal open={open} onOpenChange={onOpenChange} title="New episode">
+    <p className="-mt-3 mb-5 flex flex-wrap items-center gap-x-3 text-[15px] text-ink-secondary">
+      No topic yet?
+      <button type="button" className="mb-text-btn" onClick={onFindTopic}>
+        Find one that fits this channel
+      </button>
+    </p>
     <NewEpisodeForm
       defaultAspect={defaultAspect}
       onCreate={onCreate}

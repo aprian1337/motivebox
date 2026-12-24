@@ -6,6 +6,7 @@ import {
   CoinVertical,
   FilmStrip,
   Flask,
+  Lightbulb,
   Moon,
   Palette,
   Plus,
@@ -26,16 +27,18 @@ import { useStudio, type Studio } from "./lib/useStudio.js";
 import { CreditsWorkspace } from "./workspaces/CreditsWorkspace.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
 import { EditorWorkspace } from "./workspaces/EditorWorkspace.js";
+import { IdeasWorkspace } from "./workspaces/IdeasWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
 import { LabsWorkspace } from "./workspaces/LabsWorkspace.js";
 import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
 
-type Page = "episodes" | "identity" | "costs" | "credits" | "labs" | "workspace";
+type Page = "episodes" | "ideas" | "identity" | "costs" | "credits" | "labs" | "workspace";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "episodes", label: "Episodes", icon: FilmStrip },
+  { id: "ideas", label: "Ideas", icon: Lightbulb },
   { id: "identity", label: "Identity", icon: Palette },
 ];
 const COSTS_PAGE = { id: "costs", label: "Costs", icon: Receipt } as const;
@@ -521,7 +524,7 @@ const Screens: React.FC<
               </button>
             </p>
           ) : null}
-          {page === "episodes" || page === "identity" ? (
+          {page === "episodes" || page === "ideas" || page === "identity" ? (
             <PlanNotice studio={studio} onOpenBilling={openBilling} />
           ) : null}
           {studio.error ? (
@@ -538,6 +541,8 @@ const Screens: React.FC<
               <LabsWorkspace studio={studio} />
             ) : page === "costs" ? (
               <CostsWorkspace studio={studio} />
+            ) : page === "ideas" && (studio.demo || studio.project) ? (
+              <IdeasWorkspace studio={studio} />
             ) : page === "identity" && (studio.demo || studio.project) ? (
               <IdentityWorkspace studio={studio} />
             ) : (
@@ -545,6 +550,7 @@ const Screens: React.FC<
                 studio={studio}
                 onNewProject={() => setDialog("project")}
                 onNewEpisode={() => setDialog("episode")}
+                onFindTopic={() => setPage("ideas")}
                 onOpenEpisode={(id) => (id ? void studio.openVideo(id) : setDemoOpen(true))}
               />
             )}
@@ -562,6 +568,10 @@ const Screens: React.FC<
         onOpenChange={(open) => setDialog(open ? "episode" : null)}
         defaultAspect={studio.project?.default_aspect_ratio === "16:9" ? "16:9" : "9:16"}
         onCreate={studio.createEpisode}
+        onFindTopic={() => {
+          setDialog(null);
+          setPage("ideas");
+        }}
       />
     </div>
   );

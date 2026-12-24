@@ -117,6 +117,75 @@
     bottom: 8px;
   }
 
+  /* Topic ideas */
+  .mb-idea {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 10px 14px 10px 10px;
+    border-radius: 14px;
+    text-align: left;
+    transition: background-color 120ms;
+  }
+
+  .mb-idea:hover {
+    background: var(--mb-muted);
+  }
+
+  @media (min-width: 1200px) {
+    .mb-idea[aria-current="true"] {
+      background: var(--mb-accent-soft);
+    }
+  }
+
+  .mb-shape {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 24px;
+  }
+
+  .mb-shape i {
+    width: 5px;
+    background: var(--mb-ink);
+  }
+
+  .mb-rating {
+    display: inline-grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    width: 96px;
+  }
+
+  .mb-rating i {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--mb-line);
+  }
+
+  .mb-rating i[data-on="true"] {
+    background: var(--mb-ink);
+  }
+
+  .mb-potential {
+    font-family: var(--font-display);
+    font-size: 72px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 0.8;
+    letter-spacing: -0.05em;
+  }
+
+  .mb-quote {
+    max-width: 30ch;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+
   /* Script documents */
   .mb-step {
     scroll-margin-top: 88px;

@@ -43,6 +43,7 @@ export interface StudioJob {
 
 export interface NewProject {
   name: string;
+  about: string;
   language: Language;
   default_aspect_ratio: "9:16" | "16:9";
   style: StyleTokens;
@@ -427,7 +428,7 @@ export function useStudio(enabled: boolean) {
           void reloadCast().catch(() => undefined);
           return;
         }
-        if (ev.video_id !== current.current.videoId) return;
+        if (!ev.video_id || ev.video_id !== current.current.videoId) return;
         setJobs((prev) => ({
           ...prev,
           [ev.job_id]: {
@@ -579,6 +580,17 @@ export function useStudio(enabled: boolean) {
       await openVideo(video.id);
     },
     [identity, openVideo, projectId]
+  );
+
+  /** Opens a new episode that starts with what is known about a topic idea. */
+  const makeFromIdea = useCallback(
+    async (ideaId: string) => {
+      if (!projectId) return;
+      const video = await studioApi.makeFromIdea(projectId, ideaId);
+      setVideos((prev) => [video, ...prev]);
+      await openVideo(video.id);
+    },
+    [openVideo, projectId]
   );
 
   /** Makes the open episode in another language and opens that version. */
@@ -797,6 +809,7 @@ export function useStudio(enabled: boolean) {
     openVideo,
     closeVideo,
     createEpisode,
+    makeFromIdea,
     translateEpisode,
     updateEpisode,
     identity,

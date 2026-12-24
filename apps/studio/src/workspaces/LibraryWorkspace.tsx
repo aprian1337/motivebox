@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Plus } from "@phosphor-icons/react";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
 import { PublishForm } from "../components/PublishForm.js";
 import { Raka, type RakaExpression } from "../components/Raka.js";
-import { SceneStill } from "../components/SceneStill.js";
+import { MovingCover } from "../components/MovingCover.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { EpisodeSummary } from "../lib/api.js";
 import { noteOf, statusOf, type EpisodeStatus } from "../lib/episodes.js";
@@ -12,40 +12,6 @@ import type { Studio } from "../lib/useStudio.js";
 
 /** Covers for episodes without scenes, in the film colors. */
 const BLANK_COLORS = ["#FCC24C", "#B593FF", "#4CC38A", "#FF6DA6"];
-const RESTING_MS = 2000;
-
-/** The opening scene. It plays while the pointer is on it. */
-const MovingCover: React.FC<{
-  document: SceneDocumentV1;
-  assetUrls: Record<string, string>;
-  playing: boolean;
-}> = ({ document, assetUrls, playing }) => {
-  const [ms, setMs] = useState(RESTING_MS);
-  const length = document.scenes[0].duration_ms;
-
-  useEffect(() => {
-    if (!playing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let frame = requestAnimationFrame(function tick(now) {
-      setMs((now - start) % length);
-      frame = requestAnimationFrame(tick);
-    });
-    const start = performance.now();
-    return () => {
-      cancelAnimationFrame(frame);
-      setMs(RESTING_MS);
-    };
-  }, [length, playing]);
-
-  return (
-    <div className="w-full">
-      <SceneStill
-        document={document}
-        assetUrls={assetUrls}
-        atMs={Math.max(0, Math.min(ms, length - 1))}
-      />
-    </div>
-  );
-};
 
 const EpisodeCard: React.FC<{
   title: string;
@@ -96,7 +62,9 @@ export const Welcome: React.FC<{
   color: string;
   expression: RakaExpression;
   onAction: () => void;
-}> = ({ title, body, action, color, expression, onAction }) => (
+  /** A quieter way in, for people who cannot answer the question yet. */
+  second?: { label: string; onAction: () => void };
+}> = ({ title, body, action, color, expression, onAction, second }) => (
   <div
     className="relative grid min-h-[480px] overflow-hidden rounded-xl text-night md:grid-cols-2"
     style={{ background: color }}
@@ -113,6 +81,15 @@ export const Welcome: React.FC<{
       >
         {action}
       </button>
+      {second ? (
+        <button
+          type="button"
+          className="mt-8 ml-5 min-h-11 font-semibold underline underline-offset-4"
+          onClick={second.onAction}
+        >
+          {second.label}
+        </button>
+      ) : null}
     </div>
     <div className="relative min-h-[280px]">
       <div className="absolute inset-0">
@@ -223,8 +200,9 @@ export const LibraryWorkspace: React.FC<{
   studio: Studio;
   onNewProject: () => void;
   onNewEpisode: () => void;
+  onFindTopic: () => void;
   onOpenEpisode: (videoId: string | null) => void;
-}> = ({ studio, onNewProject, onNewEpisode, onOpenEpisode }) => {
+}> = ({ studio, onNewProject, onNewEpisode, onFindTopic, onOpenEpisode }) => {
   if (studio.online && !studio.project) {
     return (
       <Welcome
@@ -246,11 +224,12 @@ export const LibraryWorkspace: React.FC<{
         color="#4CC38A"
         expression="curious"
         onAction={onNewEpisode}
+        second={{ label: "Find me a topic", onAction: onFindTopic }}
       />
     );
   }
   const thisWeek = studio.videos.filter(
-    (video) => video.published_at && Date.now() - Date.parse(video.published_at) < WEEK_MS
+    (video) => video.published_at && Date.now() - Date.parse(video.published_at) < WEEK_MS,
   ).length;
   return (
     <>

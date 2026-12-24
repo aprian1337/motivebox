@@ -19,6 +19,9 @@ export type SharedEpisode = Omit<ApiComponents["schemas"]["SharedEpisode"], "sce
 export type SuggestionInbox = ApiComponents["schemas"]["SuggestionInbox"];
 export type IdentitySuggestion = ApiComponents["schemas"]["IdentitySuggestion"];
 export type SuggestionAnswers = ApiComponents["schemas"]["AnswerSuggestionsRequest"];
+export type IdeaBoard = ApiComponents["schemas"]["IdeaBoard"];
+export type IdeaResponse = ApiComponents["schemas"]["IdeaResponse"];
+export type TopicIdea = ApiComponents["schemas"]["TopicIdea"];
 export type CharacterResponse = ApiComponents["schemas"]["CharacterResponse"];
 export type VideoResponse = ApiComponents["schemas"]["VideoResponse"];
 export type JobRecord = ApiComponents["schemas"]["JobRecord"];
@@ -239,6 +242,7 @@ export const studioApi = {
 
   createProject: (body: {
     name: string;
+    about?: string;
     language?: Language;
     default_aspect_ratio?: "9:16" | "16:9";
     style?: StyleTokens;
@@ -252,6 +256,7 @@ export const studioApi = {
     projectId: string,
     body: {
       name?: string;
+      about?: string;
       language?: Language;
       default_aspect_ratio?: "9:16" | "16:9";
     }
@@ -281,6 +286,27 @@ export const studioApi = {
     requestJson<IdentityVersionResponse>(`/api/v1/projects/${projectId}/suggestions/answers`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+
+  listIdeas: (projectId: string) =>
+    requestJson<IdeaBoard>(`/api/v1/projects/${projectId}/ideas`),
+
+  /** Without a wish the project decides what to look for. */
+  findIdeas: (projectId: string, wish: string | null) =>
+    requestJson<JobRecord>(`/api/v1/projects/${projectId}/ideas`, {
+      method: "POST",
+      body: JSON.stringify({ wish }),
+    }),
+
+  answerIdea: (projectId: string, ideaId: string, status: IdeaResponse["status"]) =>
+    requestJson<IdeaResponse>(`/api/v1/projects/${projectId}/ideas/${ideaId}`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    }),
+
+  makeFromIdea: (projectId: string, ideaId: string) =>
+    requestJson<VideoResponse>(`/api/v1/projects/${projectId}/ideas/${ideaId}/episode`, {
+      method: "POST",
     }),
 
   /** Speaks one line with the given voice and returns the audio. */

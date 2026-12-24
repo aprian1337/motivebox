@@ -15,6 +15,7 @@ The design follows existing products on purpose. Copy how they solve a layout or
 | [Descript](https://www.descript.com) | Script beside the canvas, clicking a word moves the playhead, scene settings on the right, timeline with waveform and words along the bottom, split at the playhead, Ctrl or Cmd + K, export at the top right, library with a left sidebar |
 | [CapCut](https://www.capcut.com) and CE.SDK | Icon and label dock on the far left, scene tools in the timeline bar, play button in the middle, bottom bar on phones |
 | [Linear Triage](https://linear.app/docs/triage-intelligence) | Suggestions that wait for accept or decline, each one with the reason it was made (Identity, "Learned from your edits") |
+| [vidIQ Daily Ideas](https://support.vidiq.com/en/articles/7993395-personalized-and-customized-video-ideas) | Ideas made for one channel, a level that compares them instead of a promise, Save and Dismiss that steer the next ones, tabs to find both again |
 
 The research used published design breakdowns and product documentation. Check the live product before copying something new from it.
 
@@ -77,6 +78,7 @@ Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1
 - **Fields:** filled with `muted`, a line on hover, a 2px accent ring on focus. The label sits above.
 - **Looks:** always shown in their own colors and font (`LookPicker`).
 - **Scene stills:** `SceneStill` and `SceneThumb` draw real frames, and only near the screen. Only one live `Player` per page. Templates use 2D transforms only: `translate3d`, `translateZ` or `will-change` inside them costs about 75 MB per layer on a phone, and Safari then closes the page. `scripts/dev/check-memory.py` checks this.
+- **Ideas:** a ranked list beside the open idea, from 1200px. Below that they take turns. Each idea shows its number, its level, six ratings as bars and the reason for each one. The cover is a real frame in the project's look. The number never stands without the line that says it does not predict views.
 - **Empty states:** `Welcome`, with the host on a film color and one button.
 - **Long work:** the button says what is happening, a meter shows progress, and the rest of the screen stays usable.
 
