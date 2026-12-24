@@ -700,7 +700,7 @@ fn sniff_image(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
-async fn require_video(state: &AppState, video_id: Uuid) -> Result<(), ApiError> {
+pub(super) async fn require_video(state: &AppState, video_id: Uuid) -> Result<(), ApiError> {
     let exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM videos WHERE id = $1 AND organization_id = $2)",
     )

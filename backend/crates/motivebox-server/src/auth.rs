@@ -264,6 +264,10 @@ pub async fn gate(State(state): State<AppState>, mut request: Request, next: Nex
     if let Err(err) = check_origin(&state, &request) {
         return ApiError(err).into_response();
     }
+    // The link itself is the proof.
+    if path.starts_with("/api/v1/review/") {
+        return as_system(next.run(request)).await;
+    }
     if path.starts_with("/api/v1/auth/") {
         let account = as_system(find_account(&state.pool, request.headers())).await;
         return match account {

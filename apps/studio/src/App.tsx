@@ -8,10 +8,15 @@ const WelcomePage = lazy(() =>
   import("./pages/WelcomePage.js").then((m) => ({ default: m.WelcomePage }))
 );
 
-type AppRoute = "home" | "studio" | "welcome";
+const ReviewPage = lazy(() =>
+  import("./pages/ReviewPage.js").then((m) => ({ default: m.ReviewPage }))
+);
+
+type AppRoute = "home" | "studio" | "welcome" | "review";
 
 function resolveRoute(pathname: string): AppRoute {
   if (pathname.startsWith("/welcome/")) return "welcome";
+  if (pathname.startsWith("/review/")) return "review";
   // Emails lead to /billing.
   if (pathname === "/billing") return "studio";
   return pathname === "/studio" || pathname.startsWith("/studio/") ? "studio" : "home";
@@ -37,6 +42,7 @@ export const App: React.FC = () => {
     document.title = {
       studio: "Studio | MOTIVEBOX",
       welcome: "Welcome | MOTIVEBOX",
+      review: "Review | MOTIVEBOX",
       home: "MOTIVEBOX: Make ideas move.",
     }[route];
   }, [route]);
@@ -54,6 +60,10 @@ export const App: React.FC = () => {
         // Replaces the page, so the used link is not in the history.
         onDone={() => window.location.replace("/studio")}
       />
+    </Suspense>
+  ) : route === "review" ? (
+    <Suspense fallback={null}>
+      <ReviewPage token={window.location.pathname.split("/")[2] ?? ""} />
     </Suspense>
   ) : (
     <Suspense fallback={null}>

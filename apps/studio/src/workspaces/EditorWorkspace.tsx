@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import {
   ChatText,
+  ChatsCircle,
   MusicNote,
   Palette,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ import { Cost } from "../components/billing/Cost.js";
 import { AskPanel } from "../components/editor/AskPanel.js";
 import { CaptionsPanel } from "../components/editor/CaptionsPanel.js";
 import { MusicPanel } from "../components/editor/MusicPanel.js";
+import { ReviewPanel } from "../components/editor/ReviewPanel.js";
 import { SceneSettings, type Host } from "../components/editor/SceneSettings.js";
 import { ScriptPanel } from "../components/editor/ScriptPanel.js";
 import { StylePanel } from "../components/editor/StylePanel.js";
@@ -29,9 +31,10 @@ import { proposeLocalCoEditorEdit } from "../lib/localCoEditor.js";
 import { STARTER_SPRITES } from "../lib/sampleProject.js";
 import { patchScene, totalMs, type SceneEdit } from "../lib/sceneEdits.js";
 import { useMedia } from "../lib/useMedia.js";
+import { useReview } from "../lib/useReview.js";
 import type { Studio } from "../lib/useStudio.js";
 
-type Panel = "script" | "scene" | "style" | "captions" | "music" | "ask";
+type Panel = "script" | "scene" | "style" | "captions" | "music" | "ask" | "review";
 
 const PANELS: Array<{
   id: Panel;
@@ -45,6 +48,7 @@ const PANELS: Array<{
   { id: "captions", label: "Captions", title: "Captions", icon: Subtitles },
   { id: "music", label: "Music", title: "Music", icon: MusicNote },
   { id: "ask", label: "Ask", title: "Ask for an edit", icon: ChatText },
+  { id: "review", label: "Review", title: "Review", icon: ChatsCircle },
 ];
 
 const DEMO_HOST: Host = {
@@ -66,6 +70,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   const [panel, setPanel] = useState<Panel>("script");
   const [guides, setGuides] = useState<SafeZonePlatform>("off");
   const [notice, setNotice] = useState<string | null>(null);
+
+  // A link to a computer at home would open for nobody, so reviews need accounts.
+  const reviewed = studio.account ? videoId : null;
+  const review = useReview(reviewed);
 
   const [instruction, setInstruction] = useState("");
   const [proposing, setProposing] = useState(false);
@@ -330,6 +338,17 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
             onListen={() => player?.pause()}
           />
         );
+      case "review":
+        return reviewed ? (
+          <ReviewPanel
+            videoId={reviewed}
+            review={review}
+            player={player}
+            fps={fps}
+            readOnly={studio.readOnly}
+            onSeek={seek}
+          />
+        ) : null;
       case "ask":
         return (
           <AskPanel
@@ -372,19 +391,27 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   return (
     <div className="ed">
       <div role="tablist" aria-label="Editor panels" className="ed-dock">
-        {PANELS.filter(({ id }) => !wide || id !== "scene").map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={openPanel === id}
-            aria-controls="editor-panel"
-            onClick={() => setPanel(id)}
-          >
-            <Icon size={22} weight={openPanel === id ? "fill" : "regular"} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
+        {PANELS.filter(({ id }) => (id === "scene" ? !wide : id !== "review" || reviewed)).map(
+          ({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={openPanel === id}
+              aria-controls="editor-panel"
+              onClick={() => setPanel(id)}
+            >
+              <Icon size={22} weight={openPanel === id ? "fill" : "regular"} aria-hidden="true" />
+              {label}
+              {id === "review" && review.openNotes > 0 ? (
+                <b>
+                  {review.openNotes}
+                  <span className="sr-only"> open notes</span>
+                </b>
+              ) : null}
+            </button>
+          )
+        )}
       </div>
 
       <div id="editor-panel" role="tabpanel" className="ed-panel" inert={frozen}>

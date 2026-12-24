@@ -7,6 +7,7 @@ mod learning;
 mod members;
 mod orders;
 mod production;
+mod reviews;
 mod youtube;
 
 use std::convert::Infallible;
@@ -159,6 +160,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         ))
         .merge(admin::router())
         .merge(admin_money::router())
+        .merge(reviews::router())
         .routes(routes!(identity::create_project, identity::list_projects))
         .routes(routes!(identity::update_project, identity::delete_project))
         .routes(routes!(identity::archive_project))

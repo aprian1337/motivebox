@@ -1956,6 +1956,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReliabilityResponse'
+  /api/v1/review/{token}:
+    get:
+      summary: The episode behind a link. Needs no account.
+      operationId: watch
+      parameters:
+      - name: token
+        in: path
+        description: Last part of the review link
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedEpisode'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/review/{token}/notes:
+    post:
+      summary: A note or an approval. Needs no account.
+      operationId: leave_note
+      parameters:
+      - name: token
+        in: path
+        description: Last part of the review link
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveNoteRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReviewNote'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos:
     post:
       operationId: create_video
@@ -2251,6 +2319,189 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/review:
+    get:
+      operationId: get_review
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/review/link:
+    put:
+      summary: Opens the link of an episode, or gives the one that is open.
+      operationId: open_review_link
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      summary: Closes the link. The notes stay, and opening it again makes a new address.
+      operationId: close_review_link
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/review/notes:
+    post:
+      summary: An answer from inside the workspace, which everyone with the link can read.
+      operationId: add_note
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddNoteRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/review/notes/{note_id}:
+    put:
+      operationId: resolve_note
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: note_id
+        in: path
+        description: Note UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveNoteRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      operationId: delete_note
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: note_id
+        in: path
+        description: Note UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/scene-document:
     put:
       operationId: save_scene_document
@@ -2524,6 +2775,18 @@ components:
           - string
           - 'null'
           description: The workspace a `member` link leads to.
+    AddNoteRequest:
+      type: object
+      required:
+      - body
+      properties:
+        at_ms:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        body:
+          type: string
     AdjustCreditsRequest:
       type: object
       required:
@@ -3869,6 +4132,30 @@ components:
       enum:
       - openrouter
       - elevenlabs
+    LeaveNoteRequest:
+      type: object
+      required:
+      - author
+      - kind
+      - body
+      - scene_revision
+      properties:
+        at_ms:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        author:
+          type: string
+        body:
+          type: string
+          description: May be empty for an approval.
+        kind:
+          $ref: '#/components/schemas/NoteKind'
+        scene_revision:
+          type: integer
+          format: int32
+          description: The version that was on screen.
     Limits:
       type: object
       required:
@@ -4270,6 +4557,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WordCue'
+    NoteKind:
+      type: string
+      enum:
+      - note
+      - approved
     OperatorRow:
       type: object
       required:
@@ -4952,6 +5244,13 @@ components:
         retried_jobs:
           type: integer
           format: int64
+    ResolveNoteRequest:
+      type: object
+      required:
+      - resolved
+      properties:
+        resolved:
+          type: boolean
     ResolvePaymentRequest:
       type: object
       required:
@@ -4986,6 +5285,75 @@ components:
         storage_bytes:
           type: integer
           format: int64
+    ReviewLink:
+      type: object
+      required:
+      - url
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        last_opened_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        url:
+          type: string
+    ReviewNote:
+      type: object
+      required:
+      - id
+      - author
+      - from_team
+      - kind
+      - body
+      - outdated
+      - created_at
+      properties:
+        at_ms:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        author:
+          type: string
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        from_team:
+          type: boolean
+          description: Written by someone in the workspace.
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: '`note` or `approved`.'
+        outdated:
+          type: boolean
+          description: The scenes changed after this was written.
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ReviewResponse:
+      type: object
+      required:
+      - notes
+      properties:
+        link:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/ReviewLink'
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewNote'
     SaveProviderKeyRequest:
       type: object
       required:
@@ -5252,6 +5620,37 @@ components:
         identity_version_id:
           type: string
           format: uuid
+    SharedEpisode:
+      type: object
+      description: What someone with the link sees.
+      required:
+      - title
+      - workspace_name
+      - scene_document
+      - scene_revision
+      - asset_urls
+      - notes
+      properties:
+        asset_urls:
+          type: object
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+            format: uuid
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewNote'
+        scene_document:
+          $ref: '#/components/schemas/SceneDocumentV1'
+        scene_revision:
+          type: integer
+          format: int32
+        title:
+          type: string
+        workspace_name:
+          type: string
     ShopResponse:
       type: object
       required:

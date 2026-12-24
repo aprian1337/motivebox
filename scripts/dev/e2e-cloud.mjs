@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { services, ADMIN, APP, Browser, base, calls, db, finish, join, keepNoLogs, newEpisode, objects, ownerDb, root, runStage, setUpOperator, sql, startCloud, step, stopCloud } from "./lib/cloud.mjs";
+import { services, ADMIN, APP, Browser, base, calls, db, finish, join, keepNoLogs, newEpisode, objects, ownerDb, root, runStage, setUpOperator, sql, startCloud, step, stopCloud, until } from "./lib/cloud.mjs";
 
 try {
   const firstLink = await startCloud();
@@ -37,7 +37,7 @@ try {
       .replace("{action}", "cancel")
       .replace("{expression}", "neutral")
       .replace(/\{(\w+)\}/g, (_, name) => ids[name] ?? nil);
-  const open = (route) => route === "/health" || /^\/api\/v1\/(admin\/)?auth\//.test(route);
+  const open = (route) => route === "/health" || /^\/api\/v1\/((admin\/)?auth|review)\//.test(route);
   const admins = new Browser(ADMIN, "10.0.0.1");
   for (const [method, route] of routes.filter(([, r]) => !open(r))) {
     const browser = route.startsWith("/api/v1/admin/") ? admins : nobody;
@@ -134,6 +134,41 @@ try {
   assert.equal((await alice.call("GET", channelOf)).channel.needs_reconnect, true);
   step("an export reached YouTube in one piece after a broken connection, and a withdrawn permission is noticed");
 
+  // A client without an account watches the episode and says something about it.
+  const reviewOf = `/videos/${a.video.id}/review`;
+  const { link: shared } = await alice.call("PUT", `${reviewOf}/link`);
+  assert.equal((await alice.call("PUT", `${reviewOf}/link`)).link.url, shared.url, "an episode has one link");
+  const token = shared.url.split("/review/")[1];
+  const client = new Browser(APP, "10.0.4.1");
+  const seen = await client.call("GET", `/review/${token}`);
+  assert.equal(seen.workspace_name, alice.session.workspace.name);
+  assert.ok(seen.scene_document.scenes.length > 0 && seen.scene_document.scenes.every((s) => s.visual_prompt === ""), "prompts stay in the workspace");
+  assert.doesNotMatch(JSON.stringify(seen), /research|topic_brief/);
+  assert.equal((await fetch(base + Object.values(seen.asset_urls)[0])).status, 200);
+  const say = (body, expected = 201) => client.call("POST", `/review/${token}/notes`, { author: "Dewi", kind: "note", body, at_ms: 4200, scene_revision: seen.scene_revision }, expected);
+  await say(" ", 400);
+  await say("The logo is missing here");
+  await say("And the music is loud");
+  assert.equal((await client.raw("POST", `/api/v1/review/${token}/notes`, {}, { origin: "https://evil.example" })).status, 403);
+  const { notes } = await alice.call("GET", reviewOf);
+  assert.deepEqual(notes.map((n) => [n.author, n.from_team, n.at_ms, n.outdated]), [["Dewi", false, 4200, false], ["Dewi", false, 4200, false]]);
+  await alice.call("PUT", `${reviewOf}/notes/${notes[0].id}`, { resolved: true });
+  await alice.call("POST", `${reviewOf}/notes`, { body: "Softer now", at_ms: null });
+  const scenes = await alice.call("GET", `/videos/${a.video.id}/production`);
+  await alice.call("PUT", `/videos/${a.video.id}/scene-document`, { base_revision: scenes.scene_revision, scene_document: scenes.scene_document });
+  await client.call("POST", `/review/${token}/notes`, { author: "Dewi", kind: "approved", body: "", at_ms: null, scene_revision: 9999 }, 201);
+  const now = (await client.call("GET", `/review/${token}`)).notes;
+  assert.deepEqual(now.map((n) => [n.kind, n.from_team, n.outdated, Boolean(n.resolved_at)]), [["note", false, true, true], ["note", false, true, false], ["note", true, true, false], ["approved", false, false, false]]);
+  await until("the news by email", async () => (await services("/_emails")).some((m) => m.to === alice.email && /Dewi approved/.test(m.subject)));
+  assert.equal((await services("/_emails")).filter((m) => m.to === alice.email && /New notes/.test(m.subject)).length, 1, "many notes, one email");
+  await client.call("GET", `/review/${token.slice(0, -1)}${token.endsWith("0") ? 1 : 0}`, undefined, 404);
+  await budi.call("GET", reviewOf, undefined, 404);
+  await alice.call("DELETE", `${reviewOf}/link`);
+  await client.call("GET", `/review/${token}`, undefined, 404);
+  await say("Hello?", 404);
+  assert.notEqual((await alice.call("PUT", `${reviewOf}/link`)).link.url, shared.url, "a closed address never opens again");
+  step("a client without an account watched, left notes and approved, until the link was closed");
+
   // Every route with somebody else's ids.
   const b = await newEpisode(budi, "Budi's channel");
   const production = await alice.call("GET", `/videos/${a.video.id}/production`);
@@ -144,6 +179,7 @@ try {
     character_id: a.character.id,
     organization_id: alice.org,
     user_id: alice.session.user.id,
+    note_id: now[0].id,
     order_id: "01900000-0000-7000-8000-00000000000a",
   };
   sql(ownerDb, `INSERT INTO payment_orders (id, organization_id, kind, item, amount_idr, method, qr_string, expires_at) VALUES ('${theirs.order_id}', '${alice.org}', 'pack', 'starter', 50000, 'qris', 'x', NOW() + INTERVAL '1 hour')`);
@@ -173,6 +209,8 @@ try {
       duration_sec: 60,
     },
     "POST /api/v1/videos/{video_id}/youtube": details,
+    "POST /api/v1/videos/{video_id}/review/notes": { body: "hello" },
+    "PUT /api/v1/videos/{video_id}/review/notes/{note_id}": { resolved: true },
     "PATCH /api/v1/members/{user_id}": { role: "viewer" },
     "PUT /api/v1/projects/{project_id}/archive": { archived: true },
     "PUT /api/v1/videos/{video_id}/identity": { identity_version_id: b.identity.id },

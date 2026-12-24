@@ -46,6 +46,12 @@ The versioned creative direction owned by a Project, combining Character Bible, 
 ### Render Artifact
 A finished exported video file (such as a 1080p MP4) produced from a specific Video Version and Scene Document.
 
+### Review Link
+An address that shows one episode as it is saved now to people without an account, until someone closes it. They can leave Review Notes.
+
+### Review Note
+What a client or colleague says about a moment of an episode, or their approval of it.
+
 ### Scene Clip
 A short silent video made by a video model that fills the frame behind one scene, in place of its drawing.
 

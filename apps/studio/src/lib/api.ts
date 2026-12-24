@@ -11,6 +11,11 @@ export type IdentityVersionResponse = ApiComponents["schemas"]["IdentityVersionR
 export type YoutubeStatus = ApiComponents["schemas"]["YoutubeStatus"];
 export type YoutubeDetails = ApiComponents["schemas"]["YoutubeDetails"];
 export type YoutubeUploadRequest = ApiComponents["schemas"]["UploadToYoutubeRequest"];
+export type ReviewResponse = ApiComponents["schemas"]["ReviewResponse"];
+export type ReviewNote = ApiComponents["schemas"]["ReviewNote"];
+export type SharedEpisode = Omit<ApiComponents["schemas"]["SharedEpisode"], "scene_document"> & {
+  scene_document: SceneDocumentV1;
+};
 export type SuggestionInbox = ApiComponents["schemas"]["SuggestionInbox"];
 export type IdentitySuggestion = ApiComponents["schemas"]["IdentitySuggestion"];
 export type SuggestionAnswers = ApiComponents["schemas"]["AnswerSuggestionsRequest"];
@@ -383,6 +388,40 @@ export const studioApi = {
 
   deleteVideo: (videoId: string) =>
     requestJson<void>(`/api/v1/videos/${videoId}`, { method: "DELETE" }),
+
+  getReview: (videoId: string) => requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review`),
+
+  openReviewLink: (videoId: string) =>
+    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/link`, { method: "PUT" }),
+
+  closeReviewLink: (videoId: string) =>
+    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/link`, { method: "DELETE" }),
+
+  addReviewNote: (videoId: string, body: ApiComponents["schemas"]["AddNoteRequest"]) =>
+    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/notes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  resolveReviewNote: (videoId: string, noteId: string, resolved: boolean) =>
+    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/notes/${noteId}`, {
+      method: "PUT",
+      body: JSON.stringify({ resolved }),
+    }),
+
+  deleteReviewNote: (videoId: string, noteId: string) =>
+    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/notes/${noteId}`, {
+      method: "DELETE",
+    }),
+
+  /** The episode behind a review link. Needs no account. */
+  sharedEpisode: (token: string) => requestJson<SharedEpisode>(`/api/v1/review/${token}`),
+
+  leaveNote: (token: string, body: ApiComponents["schemas"]["LeaveNoteRequest"]) =>
+    requestJson<ReviewNote[]>(`/api/v1/review/${token}/notes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   getYoutube: (projectId: string) =>
     requestJson<YoutubeStatus>(`/api/v1/projects/${projectId}/youtube`),

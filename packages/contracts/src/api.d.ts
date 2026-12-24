@@ -1055,6 +1055,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The episode behind a link. Needs no account. */
+        get: operations["watch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/{token}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A note or an approval. Needs no account. */
+        post: operations["leave_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos": {
         parameters: {
             query?: never;
@@ -1181,6 +1215,73 @@ export interface paths {
         put: operations["set_publication"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/review/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Opens the link of an episode, or gives the one that is open. */
+        put: operations["open_review_link"];
+        post?: never;
+        /** Closes the link. The notes stay, and opening it again makes a new address. */
+        delete: operations["close_review_link"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/review/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An answer from inside the workspace, which everyone with the link can read. */
+        post: operations["add_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/review/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["resolve_note"];
+        post?: never;
+        delete: operations["delete_note"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1322,6 +1423,11 @@ export interface components {
             kind: string;
             /** @description The workspace a `member` link leads to. */
             workspace_name?: string | null;
+        };
+        AddNoteRequest: {
+            /** Format: int32 */
+            at_ms?: number | null;
+            body: string;
         };
         AdjustCreditsRequest: {
             /**
@@ -1907,6 +2013,19 @@ export interface components {
          * @enum {string}
          */
         KeyProvider: "openrouter" | "elevenlabs";
+        LeaveNoteRequest: {
+            /** Format: int32 */
+            at_ms?: number | null;
+            author: string;
+            /** @description May be empty for an approval. */
+            body: string;
+            kind: components["schemas"]["NoteKind"];
+            /**
+             * Format: int32
+             * @description The version that was on screen.
+             */
+            scene_revision: number;
+        };
         Limits: {
             /**
              * Format: int64
@@ -2089,6 +2208,8 @@ export interface components {
             url: string;
             words: components["schemas"]["WordCue"][];
         };
+        /** @enum {string} */
+        NoteKind: "note" | "approved";
         OperatorRow: {
             /** Format: date-time */
             created_at: string;
@@ -2393,6 +2514,9 @@ export interface components {
             /** Format: int64 */
             retried_jobs: number;
         };
+        ResolveNoteRequest: {
+            resolved: boolean;
+        };
         ResolvePaymentRequest: {
             /** @description What was found and done. */
             note: string;
@@ -2411,6 +2535,35 @@ export interface components {
             seats: number;
             /** Format: int64 */
             storage_bytes: number;
+        };
+        ReviewLink: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_opened_at?: string | null;
+            url: string;
+        };
+        ReviewNote: {
+            /** Format: int32 */
+            at_ms?: number | null;
+            author: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Written by someone in the workspace. */
+            from_team: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description `note` or `approved`. */
+            kind: string;
+            /** @description The scenes changed after this was written. */
+            outdated: boolean;
+            /** Format: date-time */
+            resolved_at?: string | null;
+        };
+        ReviewResponse: {
+            link?: null | components["schemas"]["ReviewLink"];
+            notes: components["schemas"]["ReviewNote"][];
         };
         SaveProviderKeyRequest: {
             api_key: string;
@@ -2509,6 +2662,18 @@ export interface components {
         SetVideoIdentityRequest: {
             /** Format: uuid */
             identity_version_id: string;
+        };
+        /** @description What someone with the link sees. */
+        SharedEpisode: {
+            asset_urls: {
+                [key: string]: string;
+            };
+            notes: components["schemas"]["ReviewNote"][];
+            scene_document: components["schemas"]["SceneDocumentV1"];
+            /** Format: int32 */
+            scene_revision: number;
+            title: string;
+            workspace_name: string;
         };
         ShopResponse: {
             /** @description Whether rupiah can be paid, by QRIS and bank transfer. */
@@ -5257,6 +5422,86 @@ export interface operations {
             };
         };
     };
+    watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Last part of the review link */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedEpisode"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    leave_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Last part of the review link */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveNoteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewNote"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     create_video: {
         parameters: {
             query?: never;
@@ -5604,6 +5849,214 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    open_review_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    close_review_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddNoteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resolve_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+                /** @description Note UUID */
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveNoteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+                /** @description Note UUID */
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
             404: {
