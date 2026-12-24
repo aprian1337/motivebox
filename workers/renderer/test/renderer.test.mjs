@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "../dist/audio-master.js";
 import { signWebhookHeader, verifyWebhookHeader } from "../dist/hmac.js";
-import { createRendererServer } from "../dist/server.js";
+import { createRendererServer, deliver } from "../dist/server.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -199,4 +199,25 @@ test("Golden FFmpeg mastering smoke test produces valid H.264/AAC MP4 at -14 ± 
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("Deliveries wait out a restarting server but accept a refusal", async () => {
+  const replies = [new Error("ECONNREFUSED"), new Response(null, { status: 503 }), new Response("ok")];
+  const reply = async () => {
+    const next = replies.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  assert.equal((await deliver("callback", reply, [1, 1])).status, 200);
+
+  let asked = 0;
+  const refuse = async () => {
+    asked += 1;
+    return new Response(null, { status: 409 });
+  };
+  await assert.rejects(deliver("callback", refuse, [1, 1]), /HTTP 409/);
+  assert.equal(asked, 1);
+
+  const down = async () => new Response(null, { status: 502 });
+  await assert.rejects(deliver("callback", down, [1]), /HTTP 502/);
 });

@@ -161,14 +161,13 @@ async function executeRenderPipeline(
     const finalBytes = await readFile(finalMp4Path);
     const fileInfo = await stat(finalMp4Path);
 
-    const uploadResp = await fetch(payload.output_upload_url, {
-      method: "PUT",
-      headers: { "content-type": "video/mp4" },
-      body: finalBytes,
-    });
-    if (!uploadResp.ok) {
-      throw new Error(`failed to upload final MP4: HTTP ${uploadResp.status}`);
-    }
+    await deliver("upload of the final MP4", () =>
+      fetch(payload.output_upload_url, {
+        method: "PUT",
+        headers: { "content-type": "video/mp4" },
+        body: finalBytes,
+      })
+    );
 
     await postSigned(
       payload.callback_url,
@@ -226,7 +225,8 @@ function startHeartbeat(payload: RenderJobPayload, secret: string) {
       const resp = await postSigned(
         payload.progress_url,
         { job_id: payload.job_id, progress_pct: Math.round(pct) },
-        secret
+        secret,
+        []
       );
       const body = (await resp.json()) as { active?: boolean };
       if (body.active === false) controller.abort();
@@ -257,23 +257,48 @@ async function downloadToFile(url: string, destPath: string): Promise<void> {
 async function postSigned(
   url: string,
   body: Record<string, unknown>,
-  secret: string
+  secret: string,
+  retryDelaysMs?: number[]
 ): Promise<Response> {
   const raw = Buffer.from(JSON.stringify(body), "utf8");
   const sig = signWebhookHeader(raw, secret);
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-motivebox-signature": sig,
-    },
-    body: raw,
-  });
-  if (!resp.ok) {
-    throw new Error(`callback failed with HTTP ${resp.status}`);
-  }
-  return resp;
+  const send = () =>
+    fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-motivebox-signature": sig },
+      body: raw,
+    });
+  return deliver("callback", send, retryDelaysMs);
 }
+
+/** Waits out a server restart, so a finished render is not lost because nobody was listening. */
+const DELIVERY_RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
+
+export async function deliver(
+  what: string,
+  send: () => Promise<Response>,
+  retryDelaysMs: number[] = DELIVERY_RETRY_MS
+): Promise<Response> {
+  for (let attempt = 0; ; attempt += 1) {
+    let problem: string;
+    try {
+      const resp = await send();
+      if (resp.ok) return resp;
+      problem = `HTTP ${resp.status}`;
+      // The server understood and refused. Asking again changes nothing.
+      if (resp.status < 500) throw new DeliveryRefused(`${what} failed: ${problem}`);
+    } catch (err) {
+      if (err instanceof DeliveryRefused) throw err;
+      problem = err instanceof Error ? err.message : String(err);
+    }
+    const delay = retryDelaysMs[attempt];
+    if (delay === undefined) throw new Error(`${what} failed: ${problem}`);
+    console.warn(`[renderer] ${what} failed (${problem}); trying again in ${delay / 1000}s`);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
+
+class DeliveryRefused extends Error {}
 
 function readRequestBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
