@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import type { PlayerRef } from "@remotion/player";
-import { Check, Copy } from "@phosphor-icons/react";
 import { ConfirmDialog, Menu } from "@motivebox/ui";
 import { studioApi } from "../../lib/api.js";
 import { usePlayerFrame } from "../../lib/usePlayer.js";
 import { moment, type Review } from "../../lib/useReview.js";
+import { CopyButton } from "../CopyButton.js";
 import { shortDate } from "../PublishForm.js";
 import { ReviewNote } from "../ReviewNote.js";
 
@@ -12,7 +12,6 @@ const LinkBox: React.FC<{
   link: { url: string; last_opened_at?: string | null };
   onClose: () => void;
 }> = ({ link, onClose }) => {
-  const [copied, setCopied] = useState(false);
   return (
     <div>
       <label className="mb-label" htmlFor="review-link">
@@ -26,19 +25,7 @@ const LinkBox: React.FC<{
           value={link.url}
           onFocus={(e) => e.currentTarget.select()}
         />
-        <button
-          type="button"
-          className="mb-btn"
-          onClick={() =>
-            void navigator.clipboard.writeText(link.url).then(() => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 2000);
-            })
-          }
-        >
-          {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-          <span role="status">{copied ? "Copied" : "Copy"}</span>
-        </button>
+        <CopyButton text={link.url} />
       </div>
       <p className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm text-ink-secondary">
         {link.last_opened_at ? `Last opened ${shortDate(link.last_opened_at)}` : "Not opened yet"}

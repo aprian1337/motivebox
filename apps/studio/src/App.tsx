@@ -12,11 +12,16 @@ const ReviewPage = lazy(() =>
   import("./pages/ReviewPage.js").then((m) => ({ default: m.ReviewPage }))
 );
 
-type AppRoute = "home" | "studio" | "welcome" | "review";
+const DevelopersPage = lazy(() =>
+  import("./pages/DevelopersPage.js").then((m) => ({ default: m.DevelopersPage }))
+);
+
+type AppRoute = "home" | "developers" | "studio" | "welcome" | "review";
 
 function resolveRoute(pathname: string): AppRoute {
   if (pathname.startsWith("/welcome/")) return "welcome";
   if (pathname.startsWith("/review/")) return "review";
+  if (pathname === "/developers") return "developers";
   // Emails lead to /billing.
   if (pathname === "/billing") return "studio";
   return pathname === "/studio" || pathname.startsWith("/studio/") ? "studio" : "home";
@@ -43,6 +48,7 @@ export const App: React.FC = () => {
       studio: "Studio | MOTIVEBOX",
       welcome: "Welcome | MOTIVEBOX",
       review: "Review | MOTIVEBOX",
+      developers: "API guide | MOTIVEBOX",
       home: "MOTIVEBOX: Make ideas move.",
     }[route];
   }, [route]);
@@ -64,6 +70,10 @@ export const App: React.FC = () => {
   ) : route === "review" ? (
     <Suspense fallback={null}>
       <ReviewPage token={window.location.pathname.split("/")[2] ?? ""} />
+    </Suspense>
+  ) : route === "developers" ? (
+    <Suspense fallback={null}>
+      <DevelopersPage resolvedTheme={theme.resolved} onToggleTheme={theme.toggle} />
     </Suspense>
   ) : (
     <Suspense fallback={null}>

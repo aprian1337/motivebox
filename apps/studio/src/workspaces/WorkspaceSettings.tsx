@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ConfirmDialog } from "@motivebox/ui";
 import { FormError, PasswordField } from "../components/AccountLayout.js";
 import { shortDate } from "../components/PublishForm.js";
+import { ApiKeys, Webhooks } from "../components/Developers.js";
 import { People } from "../components/People.js";
 import { studioApi, type KeyProvider } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
@@ -187,7 +188,7 @@ const PasswordForm: React.FC = () => {
 
 const Section: React.FC<{
   title: string;
-  note?: string;
+  note?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ title, note, children }) => (
   <section className="grid gap-x-16 gap-y-6 border-t border-line py-10 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -290,6 +291,22 @@ export const WorkspaceSettings: React.FC<{
       <Section title="People" note="They see every project in this workspace.">
         <People studio={studio} canEdit={canEdit} />
       </Section>
+      {canEdit ? (
+        <Section
+          title="Developers"
+          note={
+            <>
+              Make episodes from your own programs.{" "}
+              <a href="/developers" className="font-semibold text-accent-text hover:underline">
+                Read the guide
+              </a>
+            </>
+          }
+        >
+          <ApiKeys />
+          <Webhooks />
+        </Section>
+      ) : null}
       <Section title="Your account" note={account.user.email}>
         <PasswordForm />
         <button type="button" className="mb-btn mt-10" onClick={() => void studio.signOut()}>

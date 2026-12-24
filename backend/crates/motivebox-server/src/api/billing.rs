@@ -215,6 +215,47 @@ fn voice_operation(voice: &ProviderVoiceRef, char_count: u32) -> BillableOperati
     }
 }
 
+/// What these steps take from the wallet together. An estimate while there is no script or no scenes.
+pub(super) async fn run_credits(
+    state: &AppState,
+    video_id: Uuid,
+    stages: &[JobStage],
+) -> Result<i64, ApiError> {
+    let org = current_org()?;
+    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let video = load_context(&state.pool, org, video_id).await?;
+    let script = latest_version(&state.pool, org, video_id)
+        .await?
+        .and_then(|version| version.script_text)
+        .filter(|text| !text.trim().is_empty());
+    let left = allowance(&state.pool, org).await?;
+    let routing = &state.config.providers.routing;
+    let voice = video.voice(&routing.voice);
+    let seconds = video.target_duration_sec.unsigned_abs();
+    let spoken_chars = match script {
+        Some(text) => text.chars().count() as u32,
+        // Speech runs at about 15 letters a second.
+        None => seconds * 15,
+    };
+    let writer = &routing.script_and_scene.provider;
+    let of = |provider: &str, operation| plan.quote(KeyProvider::of_adapter(provider), operation);
+    Ok(stages
+        .iter()
+        .map(|stage| match stage {
+            JobStage::Research => of(
+                &routing.research.search_provider,
+                BillableOperation::TopicResearch,
+            ),
+            JobStage::Voice => of(&voice.provider, voice_operation(&voice, spoken_chars)),
+            JobStage::ScenePlan => of(writer, BillableOperation::ScenePlan),
+            JobStage::Translate => of(writer, BillableOperation::Translation),
+            JobStage::Render => plan.quote_export(seconds * 1000),
+            _ => of(writer, BillableOperation::ScriptAndHooks),
+        })
+        .map(|quote| Price::of(quote.charge, left.as_ref()).credits)
+        .sum())
+}
+
 fn listening_quote(state: &AppState, plan: &Plan, duration_sec: u32) -> Quote {
     let provider = state
         .config
@@ -312,39 +353,8 @@ pub(super) async fn get_video_prices(
         None => (None, None),
     };
     let routing = &state.config.providers.routing;
-    let voice = video.voice(&routing.voice);
-    let spoken_chars = match script.as_deref().map(str::trim) {
-        Some(text) if !text.is_empty() => text.chars().count() as u32,
-        // Speech runs at about 15 letters a second.
-        _ => video.target_duration_sec.unsigned_abs() * 15,
-    };
-    let whole_episode = missing_stages(&state, video_id, RunUntil::Scenes)
-        .await?
-        .into_iter()
-        .map(|stage| match stage {
-            JobStage::Research => (
-                &routing.research.search_provider,
-                BillableOperation::TopicResearch,
-            ),
-            JobStage::Voice => (&voice.provider, voice_operation(&voice, spoken_chars)),
-            JobStage::ScenePlan => (
-                &routing.script_and_scene.provider,
-                BillableOperation::ScenePlan,
-            ),
-            JobStage::Translate => (
-                &routing.script_and_scene.provider,
-                BillableOperation::Translation,
-            ),
-            _ => (
-                &routing.script_and_scene.provider,
-                BillableOperation::ScriptAndHooks,
-            ),
-        })
-        .map(|(provider, operation)| {
-            let quote = plan.quote(KeyProvider::of_adapter(provider), operation);
-            Price::of(quote.charge, None).credits
-        })
-        .sum();
+    let missing = missing_stages(&state, video_id, RunUntil::Scenes).await?;
+    let whole_episode = run_credits(&state, video_id, &missing).await?;
     let left = allowance(&state.pool, org).await?;
     let price = |quote: Quote| Price::of(quote.charge, left.as_ref());
     let llm =

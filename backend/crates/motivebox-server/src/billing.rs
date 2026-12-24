@@ -408,6 +408,27 @@ pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Re
     })
 }
 
+/// Whether the wallet has this much, without taking it.
+pub async fn check_credits(pool: &PgPool, org: Uuid, credits: i64) -> Result<()> {
+    if credits == 0 {
+        return Ok(());
+    }
+    let spendable: i64 = sqlx::query_scalar(
+        "SELECT COALESCE((SELECT balance FROM credit_wallets WHERE organization_id = $1 AND (expires_at IS NULL OR expires_at > NOW())), 0)",
+    )
+    .bind(org)
+    .fetch_one(pool)
+    .await
+    .map_err(db_err)?;
+    if credits > spendable {
+        return Err(MotiveboxError::PaymentRequired(format!(
+            "this needs about {} and you have {spendable}",
+            credits_text(credits)
+        )));
+    }
+    Ok(())
+}
+
 pub fn credits_text(credits: i64) -> String {
     match credits {
         1 => "1 credit".to_string(),

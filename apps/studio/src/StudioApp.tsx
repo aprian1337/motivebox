@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CoinVertical,
   FilmStrip,
+  Flask,
   Moon,
   Palette,
   Plus,
@@ -26,11 +27,12 @@ import { CreditsWorkspace } from "./workspaces/CreditsWorkspace.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
 import { EditorWorkspace } from "./workspaces/EditorWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
+import { LabsWorkspace } from "./workspaces/LabsWorkspace.js";
 import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
 
-type Page = "episodes" | "identity" | "costs" | "credits" | "workspace";
+type Page = "episodes" | "identity" | "costs" | "credits" | "labs" | "workspace";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "episodes", label: "Episodes", icon: FilmStrip },
@@ -38,6 +40,7 @@ const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
 ];
 const COSTS_PAGE = { id: "costs", label: "Costs", icon: Receipt } as const;
 const CREDITS_PAGE = { id: "credits", label: "Credits", icon: CoinVertical } as const;
+const LABS_PAGE = { id: "labs", label: "Labs", icon: Flask } as const;
 const WORKSPACE_PAGE = {
   id: "workspace",
   label: "Workspace",
@@ -342,6 +345,7 @@ const Screens: React.FC<
     ...(pays ? [CREDITS_PAGE] : []),
     // With their own keys the provider sends a bill as well.
     ...(!pays || billing?.pass?.own_keys_active ? [COSTS_PAGE] : []),
+    ...(studio.demo ? [] : [LABS_PAGE]),
     ...(workspace ? [WORKSPACE_PAGE] : []),
   ];
   const needsKey =
@@ -530,6 +534,8 @@ const Screens: React.FC<
               <WorkspaceSettings studio={studio} onOpenBilling={openBilling} />
             ) : page === "credits" && billing && pays ? (
               <CreditsWorkspace studio={studio} billing={billing} />
+            ) : page === "labs" ? (
+              <LabsWorkspace studio={studio} />
             ) : page === "costs" ? (
               <CostsWorkspace studio={studio} />
             ) : page === "identity" && (studio.demo || studio.project) ? (

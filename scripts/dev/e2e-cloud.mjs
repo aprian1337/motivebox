@@ -180,6 +180,8 @@ try {
     organization_id: alice.org,
     user_id: alice.session.user.id,
     note_id: now[0].id,
+    key_id: (await alice.call("POST", "/api-keys", { name: "Hers" }, 201)).id,
+    endpoint_id: (await alice.call("POST", "/webhook-endpoints", { url: "https://example.com/hers" }, 201)).endpoint.id,
     order_id: "01900000-0000-7000-8000-00000000000a",
   };
   sql(ownerDb, `INSERT INTO payment_orders (id, organization_id, kind, item, amount_idr, method, qr_string, expires_at) VALUES ('${theirs.order_id}', '${alice.org}', 'pack', 'starter', 50000, 'qris', 'x', NOW() + INTERVAL '1 hour')`);
@@ -219,7 +221,7 @@ try {
     "PUT /api/v1/videos/{video_id}/scene-document": { base_revision: production.scene_revision, scene_document: production.scene_document },
   };
   let tried = 0;
-  for (const [method, route] of routes.filter(([, r]) => !open(r) && !r.includes("/admin/") && /\{(?!provider)/.test(r))) {
+  for (const [method, route] of routes.filter(([, r]) => !open(r) && !r.includes("/admin/") && /\{(?!provider|experiment)/.test(r))) {
     const target = `/api/v1${fill(route, theirs)}`;
     const resp = route.endsWith("/sprites/{expression}")
       ? await budi.upload(target, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"))

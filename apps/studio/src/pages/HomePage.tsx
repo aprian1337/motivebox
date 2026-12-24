@@ -538,6 +538,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           <BrandMark size={17} /> motivebox
         </span>
         <div className="flex gap-8">
+          <a href="/developers" className="home-link">
+            Developers
+          </a>
           <button type="button" className="home-link" onClick={() => setLegal("privacy")}>
             Privacy
           </button>

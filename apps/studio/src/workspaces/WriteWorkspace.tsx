@@ -5,6 +5,7 @@ import { SceneThumb } from "../components/editor/SceneThumb.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import { LanguageVersions } from "../components/LanguageVersions.js";
 import { RecordingUpload } from "../components/RecordingUpload.js";
+import { WholeEpisode } from "../components/WholeEpisode.js";
 import { Cost } from "../components/billing/Cost.js";
 import type { JobStage } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
@@ -122,6 +123,12 @@ export const WriteWorkspace: React.FC<{
     else if (value !== storedTopic) await studio.updateEpisode({ topic_brief: value });
   };
 
+  const making = studio.wholeRun?.status === "running";
+  const offersWhole =
+    !demo &&
+    !studio.readOnly &&
+    (making || (studio.labs.includes("hands_off") && !studio.hasScenes));
+
   const stageButton = (stage: JobStage, label: string, enabled = true) => {
     const job = running(stage);
     const price =
@@ -129,8 +136,8 @@ export const WriteWorkspace: React.FC<{
     return (
       <button
         type="button"
-        className={`mb-btn mb-btn-lg ${next === stage ? "mb-btn-primary" : ""}`}
-        disabled={demo || studio.readOnly || !enabled || Boolean(job)}
+        className={`mb-btn mb-btn-lg ${next === stage && !offersWhole ? "mb-btn-primary" : ""}`}
+        disabled={demo || studio.readOnly || !enabled || making || Boolean(job)}
         onClick={() => void saveTopic().then(() => studio.run(stage))}
       >
         {job ? (
@@ -190,6 +197,9 @@ export const WriteWorkspace: React.FC<{
       </nav>
 
       <div className="min-w-0 max-w-[720px] pb-24">
+        {offersWhole ? (
+          <WholeEpisode studio={studio} onStart={() => saveTopic().then(studio.makeWholeEpisode)} />
+        ) : null}
         {translated ? null : (
           <Step
             id="brief"
@@ -330,7 +340,7 @@ export const WriteWorkspace: React.FC<{
                   narration ? "Record again" : "Record narration",
                   Boolean(script.trim()) && !running("transcribe")
                 )}
-                <RecordingUpload studio={studio} busy={Boolean(running("voice"))} />
+                <RecordingUpload studio={studio} busy={making || Boolean(running("voice"))} />
               </>
             )
           }

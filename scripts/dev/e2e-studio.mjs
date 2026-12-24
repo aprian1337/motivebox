@@ -220,6 +220,23 @@ assert.equal(planned.captions.position, "center");
 assert.equal(planned.audio.bgm_asset_id, null);
 step("three equal edits were suggested, the answers made version 2, and the next episode starts with it");
 
+const hands = await call("POST", "/api/v1/videos", { project_id: taught.project_id, identity_version_id: taught.id, title: "In one go", topic_brief: "Why?", target_duration_sec: 30 }, 201);
+const runs = `/api/v1/videos/${hands.id}/runs`;
+assert.equal(await call("GET", `${runs}/latest`), null);
+await call("PUT", "/api/v1/labs/hands_off", { on: true }, 204);
+assert.deepEqual(await call("GET", "/api/v1/labs"), ["hands_off"]);
+await call("PUT", "/api/v1/labs/hands_off", { on: false }, 204);
+await call("POST", runs, {}, 202);
+let whole;
+do {
+  await wait(500);
+  whole = await call("GET", `${runs}/latest`);
+} while (whole.status === "running");
+assert.equal(whole.status, "succeeded", whole.error);
+assert.ok((await call("GET", `/api/v1/videos/${hands.id}/production`)).scene_document.scenes.length > 1);
+await call("POST", runs, {}, 400);
+step("one request made an episode up to its scenes");
+
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);
 await call("DELETE", on, undefined, 204);

@@ -65,6 +65,8 @@ jobs:
           pnpm --filter "@motivebox/renderer..." run build
       - name: Workspaces cannot reach each other
         run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-cloud.mjs
+      - name: Another program makes an episode
+        run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-developers.mjs
       - name: Two servers work as one
         run: node scripts/dev/e2e-replicas.mjs
       - name: Every credit and payment adds up

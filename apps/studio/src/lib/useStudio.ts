@@ -8,6 +8,7 @@ import {
   type BillingResponse,
   type CharacterResponse,
   type EpisodeSummary,
+  type Experiment,
   type HealthResponse,
   type IdentityVersionResponse,
   type JobRecord,
@@ -16,6 +17,7 @@ import {
   type ProductionResponse,
   type ProjectResponse,
   type ProviderKeyResponse,
+  type RunResponse,
   type SessionResponse,
   type SuggestionAnswers,
   type SuggestionInbox,
@@ -54,6 +56,7 @@ export interface NewEpisode {
 }
 
 const AUTOSAVE_MS = 700;
+const RUN_POLL_MS = 2000;
 const isActive = (status: string) => status === "queued" || status === "running";
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const videoFromUrl = () => new URLSearchParams(window.location.search).get("video");
@@ -91,6 +94,9 @@ export function useStudio(enabled: boolean) {
   const projectRef = useRef<string | null>(null);
   const [characters, setCharacters] = useState<CharacterResponse[]>([]);
   const [production, setProduction] = useState<ProductionResponse | null>(null);
+  const [labs, setLabs] = useState<Experiment[]>([]);
+  /** The newest order to make everything in one go, also when a program gave it. */
+  const [wholeRun, setWholeRun] = useState<RunResponse | null>(null);
   const [jobs, setJobs] = useState<Record<string, StudioJob>>({});
   const [script, setScriptState] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -260,6 +266,7 @@ export function useStudio(enabled: boolean) {
       setVideoId(id);
       setVideoInUrl(id);
       setProduction(null);
+      setWholeRun(null);
       setJobs({});
       setScriptState("");
       setSaveState("saved");
@@ -340,6 +347,7 @@ export function useStudio(enabled: boolean) {
         setBilling(await studioApi.getBilling());
       }
       list = await studioApi.listProjects();
+      setLabs(await studioApi.listLabs().catch(() => []));
       setHealth(nextHealth);
     } catch {
       setHealth(null);
@@ -498,6 +506,48 @@ export function useStudio(enabled: boolean) {
     },
     [flush, reloadBilling, track]
   );
+
+  const setLab = useCallback(async (experiment: Experiment, on: boolean) => {
+    await studioApi.setLab(experiment, on);
+    setLabs((prev) => [...prev.filter((e) => e !== experiment), ...(on ? [experiment] : [])]);
+  }, []);
+
+  const readRun = useCallback(async (id: string) => {
+    const next = await studioApi.getRun(id);
+    if (current.current.videoId === id) setWholeRun(next);
+  }, []);
+  const runActive = wholeRun?.status === "running";
+  useEffect(() => {
+    if (!videoId || connection !== "online") return;
+    const read = () => void readRun(videoId).catch(() => undefined);
+    read();
+    if (!runActive) return;
+    const timer = window.setInterval(read, RUN_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [connection, readRun, runActive, videoId]);
+
+  const makeWholeEpisode = useCallback(async () => {
+    const id = current.current.videoId;
+    if (!id) return;
+    setError(null);
+    try {
+      await flush();
+      setWholeRun(await studioApi.startRun(id));
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
+    }
+  }, [flush]);
+
+  const stopWholeEpisode = useCallback(async () => {
+    const id = current.current.videoId;
+    if (!id) return;
+    try {
+      await studioApi.cancelRun(id);
+      await readRun(id);
+    } catch (err) {
+      setError(`Could not stop: ${messageOf(err)}`);
+    }
+  }, [readRun]);
 
   const cancel = useCallback(async (jobId: string) => {
     try {
@@ -775,6 +825,11 @@ export function useStudio(enabled: boolean) {
     failureOf,
     run,
     uploadNarration,
+    labs,
+    setLab,
+    wholeRun,
+    makeWholeEpisode,
+    stopWholeEpisode,
     cancel,
     assetUrls,
     error,

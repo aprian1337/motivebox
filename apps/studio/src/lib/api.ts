@@ -49,6 +49,10 @@ export type StageJobResponse = ApiComponents["schemas"]["StageJobResponse"];
 export type ExportResponse = ApiComponents["schemas"]["ExportResponse"];
 export type Language = ApiComponents["schemas"]["Language"];
 export type TranslateVideoResponse = ApiComponents["schemas"]["TranslateVideoResponse"];
+export type ApiKeyResponse = ApiComponents["schemas"]["ApiKeyResponse"];
+export type WebhookEndpoint = ApiComponents["schemas"]["WebhookEndpoint"];
+export type RunResponse = ApiComponents["schemas"]["RunResponse"];
+export type Experiment = ApiComponents["schemas"]["Experiment"];
 export type JobStage = ApiComponents["schemas"]["JobStage"];
 export type JsonPatchOp = ApiComponents["schemas"]["JsonPatchOp"];
 export type DeferredMediaAction = ApiComponents["schemas"]["DeferredMediaAction"];
@@ -516,6 +520,51 @@ export const studioApi = {
       method: "POST",
       body: JSON.stringify({ language }),
     }),
+
+  startRun: (videoId: string) =>
+    requestJson<RunResponse>(`/api/v1/videos/${videoId}/runs`, {
+      method: "POST",
+      body: JSON.stringify({ until: "scenes" }),
+    }),
+
+  getRun: (videoId: string) =>
+    requestJson<RunResponse | null>(`/api/v1/videos/${videoId}/runs/latest`),
+
+  cancelRun: (videoId: string) =>
+    requestJson<void>(`/api/v1/videos/${videoId}/runs/latest`, { method: "DELETE" }),
+
+  listLabs: () => requestJson<Experiment[]>("/api/v1/labs"),
+
+  setLab: (experiment: Experiment, on: boolean) =>
+    requestJson<void>(`/api/v1/labs/${experiment}`, {
+      method: "PUT",
+      body: JSON.stringify({ on }),
+    }),
+
+  listApiKeys: () => requestJson<ApiKeyResponse[]>("/api/v1/api-keys"),
+
+  createApiKey: (name: string) =>
+    requestJson<ApiComponents["schemas"]["CreatedApiKey"]>("/api/v1/api-keys", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+
+  deleteApiKey: (keyId: string) =>
+    requestJson<void>(`/api/v1/api-keys/${keyId}`, { method: "DELETE" }),
+
+  listWebhooks: () => requestJson<WebhookEndpoint[]>("/api/v1/webhook-endpoints"),
+
+  createWebhook: (url: string) =>
+    requestJson<ApiComponents["schemas"]["CreatedWebhook"]>("/api/v1/webhook-endpoints", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
+
+  deleteWebhook: (endpointId: string) =>
+    requestJson<void>(`/api/v1/webhook-endpoints/${endpointId}`, { method: "DELETE" }),
+
+  testWebhook: (endpointId: string) =>
+    requestJson<void>(`/api/v1/webhook-endpoints/${endpointId}/test`, { method: "POST" }),
 
   cancelJob: (jobId: string) =>
     requestJson<JobRecord>(`/api/v1/jobs/${jobId}/cancel`, { method: "POST" }),

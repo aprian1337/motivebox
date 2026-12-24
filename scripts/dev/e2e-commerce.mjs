@@ -253,6 +253,7 @@ try {
   // Credits run out of time.
   inTheDatabase(`UPDATE credit_wallets SET expires_at = NOW() - INTERVAL '1 minute' WHERE organization_id = '${twin.org}'`);
   await twin.call("POST", `/videos/${refused.video.id}/stages/script`, { payload_json: {} }, 402);
+  await twin.call("POST", `/videos/${refused.video.id}/runs`, {}, 402);
   await until("the credits to expire", async () => (await wallet(twin)).balance === 0, 90_000);
   assert.throws(() => inTheDatabase("DELETE FROM credit_ledger_entries"), /append-only/);
   assert.equal(inTheDatabase("SELECT COUNT(*) FROM credit_wallets w JOIN (SELECT organization_id, SUM(balance_change) b, SUM(reserved_change) r FROM credit_ledger_entries GROUP BY 1) l USING (organization_id) WHERE (balance, reserved) IS DISTINCT FROM (b, r)"), "0");

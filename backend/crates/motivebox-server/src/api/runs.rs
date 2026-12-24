@@ -16,8 +16,10 @@ use tracing::error;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::billing::run_credits;
 use super::production::require_video;
 use super::{EnqueueStageRequest, db_err, start_stage};
+use crate::billing::check_credits;
 use crate::productions::{latest_version, load_context, narration_matches};
 use crate::tenancy::{as_system, as_tenant, current_org};
 use crate::{ApiError, AppState};
@@ -109,6 +111,7 @@ pub(super) async fn missing_stages(
     responses(
         (status = 202, body = RunResponse),
         (status = 400, body = ErrorBody),
+        (status = 402, body = ErrorBody),
         (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody)
     )
@@ -118,14 +121,14 @@ pub(super) async fn start_run(
     Path(video_id): Path<Uuid>,
     Json(req): Json<StartRunRequest>,
 ) -> Result<(StatusCode, Json<RunResponse>), ApiError> {
-    let stages: Vec<&str> = missing_stages(&state, video_id, req.until)
-        .await?
-        .iter()
-        .map(JobStage::as_str)
-        .collect();
+    let missing = missing_stages(&state, video_id, req.until).await?;
+    let stages: Vec<&str> = missing.iter().map(JobStage::as_str).collect();
     if stages.is_empty() {
         return Err(MotiveboxError::Validation("this episode is already made".to_string()).into());
     }
+    // Better to say so now than to stop halfway.
+    let credits = run_credits(&state, video_id, &missing).await?;
+    check_credits(&state.pool, current_org()?, credits).await?;
     let run = sqlx::query_as(
         r#"
         INSERT INTO production_runs (id, organization_id, video_id, stages)
