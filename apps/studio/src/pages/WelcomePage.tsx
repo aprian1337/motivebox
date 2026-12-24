@@ -10,12 +10,16 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
   const [name, setName] = useState("");
   const [workspace, setWorkspace] = useState("");
   const [password, setPassword] = useState("");
-  const invited = link?.kind === "invite";
+  const joining = link?.kind === "member";
+  /** Makes a workspace of their own. */
+  const founding = link?.kind === "invite" || link?.kind === "signup";
+  const named = founding || (joining && !link.has_account);
   const form = useSubmit(
     () =>
       studioApi.acceptLink(token, {
         password,
-        ...(invited ? { name, workspace_name: workspace } : {}),
+        ...(named ? { name } : {}),
+        ...(founding ? { workspace_name: workspace } : {}),
       }),
     onDone
   );
@@ -51,9 +55,19 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
 
   return (
     <AccountLayout
-      title={invited ? "Come on in" : "New password"}
+      title={joining ? `Join ${link.workspace_name}` : founding ? "Come on in" : "New password"}
       intro={
-        invited ? (
+        joining ? (
+          <>
+            You were invited as <strong className="text-ink">{link.email}</strong>.
+            {link.has_account ? " Enter your password to join." : ""}
+          </>
+        ) : link.kind === "signup" ? (
+          <>
+            <strong className="text-ink">{link.email}</strong> is confirmed. Name your studio and
+            your 75 free credits are ready.
+          </>
+        ) : founding ? (
           <>
             This invitation is for <strong className="text-ink">{link.email}</strong>. You sign in
             with that address.
@@ -64,49 +78,49 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
           </>
         )
       }
-      color={invited ? "var(--color-film-green)" : "var(--color-film-violet)"}
-      expression={form.error ? "surprised" : invited ? "explaining" : "neutral"}
+      color={founding || joining ? "var(--color-film-green)" : "var(--color-film-violet)"}
+      expression={form.error ? "surprised" : founding || joining ? "explaining" : "neutral"}
     >
       <form onSubmit={form.onSubmit}>
         <input type="email" autoComplete="username" value={link.email} readOnly hidden />
-        {invited ? (
-          <>
-            <div className="mb-field">
-              <label className="mb-label" htmlFor="name">
-                Your name
-              </label>
-              <input
-                id="name"
-                className="mb-input"
-                autoComplete="name"
-                required
-                maxLength={80}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-            <div className="mb-field">
-              <label className="mb-label" htmlFor="workspace">
-                Workspace
-                <span>Your studio or brand</span>
-              </label>
-              <input
-                id="workspace"
-                className="mb-input"
-                autoComplete="organization"
-                required
-                maxLength={80}
-                value={workspace}
-                onChange={(e) => setWorkspace(e.target.value)}
-              />
-            </div>
-          </>
+        {named ? (
+          <div className="mb-field">
+            <label className="mb-label" htmlFor="name">
+              Your name
+            </label>
+            <input
+              id="name"
+              className="mb-input"
+              autoComplete="name"
+              required
+              maxLength={80}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+        ) : null}
+        {founding ? (
+          <div className="mb-field">
+            <label className="mb-label" htmlFor="workspace">
+              Workspace
+              <span>Your studio or brand</span>
+            </label>
+            <input
+              id="workspace"
+              className="mb-input"
+              autoComplete="organization"
+              required
+              maxLength={80}
+              value={workspace}
+              onChange={(e) => setWorkspace(e.target.value)}
+            />
+          </div>
         ) : null}
         <PasswordField
           id="new-password"
           label="Password"
-          hint="At least 10 characters"
-          autoComplete="new-password"
+          hint={link.has_account && joining ? undefined : "At least 10 characters"}
+          autoComplete={link.has_account && joining ? "current-password" : "new-password"}
           value={password}
           onChange={setPassword}
         />
@@ -116,7 +130,13 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
           className="mb-btn mb-btn-primary mb-btn-lg mt-2 w-full"
           disabled={form.busy}
         >
-          {form.busy ? "One moment..." : invited ? "Create my studio" : "Save and sign in"}
+          {form.busy
+            ? "One moment..."
+            : joining
+              ? "Join"
+              : founding
+                ? "Create my studio"
+                : "Save and sign in"}
         </button>
       </form>
     </AccountLayout>

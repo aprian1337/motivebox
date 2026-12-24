@@ -3,6 +3,7 @@ import {
   ArrowClockwise,
   ArrowCounterClockwise,
   ArrowLeft,
+  CoinVertical,
   FilmStrip,
   Moon,
   Palette,
@@ -12,12 +13,16 @@ import {
   Sun,
 } from "@phosphor-icons/react";
 import { BrandMark, Lockup, type ResolvedTheme } from "@motivebox/ui";
+import { Paywall } from "./components/billing/Paywall.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
 import { NewEpisodeDialog, NewProjectDialog } from "./components/StudioDialogs.js";
 import { STAGE_LABELS } from "./lib/stages.js";
 import { SignInPage } from "./pages/SignInPage.js";
+import { shortDate } from "./components/PublishForm.js";
+import { formatCredits, studioApi } from "./lib/api.js";
 import { useStudio, type Studio } from "./lib/useStudio.js";
+import { CreditsWorkspace } from "./workspaces/CreditsWorkspace.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
 import { EditorWorkspace } from "./workspaces/EditorWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
@@ -25,14 +30,70 @@ import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
 
-type Page = "episodes" | "identity" | "costs" | "workspace";
+type Page = "episodes" | "identity" | "costs" | "credits" | "workspace";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "episodes", label: "Episodes", icon: FilmStrip },
   { id: "identity", label: "Identity", icon: Palette },
-  { id: "costs", label: "Costs", icon: Receipt },
 ];
-const WORKSPACE_PAGE = { id: "workspace", label: "Workspace", icon: SlidersHorizontal } as const;
+const COSTS_PAGE = { id: "costs", label: "Costs", icon: Receipt } as const;
+const CREDITS_PAGE = { id: "credits", label: "Credits", icon: CoinVertical } as const;
+const WORKSPACE_PAGE = {
+  id: "workspace",
+  label: "Workspace",
+  icon: SlidersHorizontal,
+} as const;
+
+/** The one thing about the plan that is worth interrupting for. */
+const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
+  studio,
+  onOpenBilling,
+}) => {
+  const { billing, project } = studio;
+  const [error, setError] = useState<string | null>(null);
+  if (!billing?.pays_with_credits) return null;
+  const { pass, wallet, trial } = billing;
+  const daysLeft = pass ? (Date.parse(pass.ends_at) - Date.now()) / 86_400_000 : 0;
+  let text: string | null = null;
+  let action = "See plans";
+  let onAction = onOpenBilling;
+  if (project?.archived_at) {
+    text = `${project.name} is archived. You can look and download, but not change it.`;
+    action = "Make it active";
+    onAction = () => {
+      setError(null);
+      studio.archiveProject(project.id, false).catch((err: Error) => setError(err.message));
+    };
+  } else if (pass?.state === "grace") {
+    text = pass.own_keys_active
+      ? `Your ${pass.name} has ended. Everything keeps working for a few days.`
+      : `Your ${pass.name} has ended and your own AI keys are paused. New work uses credits.`;
+  } else if (pass?.state === "active" && daysLeft < 5) {
+    text = `Your ${pass.name} ends ${daysLeft < 1 ? "today" : `in ${Math.ceil(daysLeft)} days`}.`;
+    action = "Add time";
+  } else if (wallet.balance < 8 && !pass?.own_keys_active) {
+    text = `You have ${formatCredits(wallet.balance)} left.`;
+    action = "Buy credits";
+  } else if (trial && wallet.expires_at) {
+    text = `${formatCredits(wallet.balance)} to try Motivebox with, until ${shortDate(wallet.expires_at)}.`;
+    action = "See prices";
+  }
+  return text ? (
+    <div className="mb-8 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
+      <p className="flex flex-wrap items-center gap-x-4">
+        {text}
+        <button type="button" className="mb-text-btn" onClick={onAction}>
+          {action}
+        </button>
+      </p>
+      {error ? (
+        <p role="alert" className="text-err">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  ) : null;
+};
 
 /** One quiet line about background work: a running stage wins over the save state. */
 const Activity: React.FC<{ studio: Studio }> = ({ studio }) => {
@@ -49,6 +110,8 @@ const Activity: React.FC<{ studio: Studio }> = ({ studio }) => {
         Not saved, try again
       </button>
     );
+  } else if (studio.readOnly) {
+    content = "Archived, view only";
   } else if (studio.videoId) {
     content = studio.saveState === "saving" ? "Saving..." : "Saved";
   } else if (studio.demo) {
@@ -215,12 +278,36 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
   );
 };
 
-export const StudioApp: React.FC<{
+interface StudioAppProps {
   theme: { resolved: ResolvedTheme; toggle: () => void };
   onOpenHome: () => void;
-}> = ({ theme, onOpenHome }) => {
+}
+
+export const StudioApp: React.FC<StudioAppProps> = (props) => {
   const studio = useStudio(true);
-  const [page, setPage] = useState<Page>("episodes");
+  const [page, setPage] = useState<Page>(
+    window.location.pathname === "/billing" ? "credits" : "episodes"
+  );
+  const openBilling = () => {
+    setPage("credits");
+    if (studio.videoId) void studio.closeVideo();
+  };
+  return (
+    <>
+      <Screens {...props} studio={studio} page={page} setPage={setPage} openBilling={openBilling} />
+      <Paywall studio={studio} onOpenBilling={openBilling} />
+    </>
+  );
+};
+
+const Screens: React.FC<
+  StudioAppProps & {
+    studio: Studio;
+    page: Page;
+    setPage: (page: Page) => void;
+    openBilling: () => void;
+  }
+> = ({ theme, onOpenHome, studio, page, setPage, openBilling }) => {
   const [dialog, setDialog] = useState<"project" | "episode" | null>(null);
   // The demo has a single episode, so visitors land inside it.
   const [demoOpen, setDemoOpen] = useState(true);
@@ -237,12 +324,27 @@ export const StudioApp: React.FC<{
   }
 
   if (studio.connection === "signed_out") {
-    return <SignInPage onSignedIn={() => void studio.connect()} />;
+    return (
+      <SignInPage
+        openSignup={studio.account?.open_signup ?? false}
+        onSignedIn={() => void studio.connect()}
+      />
+    );
   }
 
   const workspace = studio.account?.workspace;
+  const { billing } = studio;
+  const pays = billing?.pays_with_credits ?? false;
+  const pages: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
+    ...PAGES,
+    ...(pays ? [CREDITS_PAGE] : []),
+    // With their own keys the provider sends a bill as well.
+    ...(!pays || billing?.pass?.own_keys_active ? [COSTS_PAGE] : []),
+    ...(workspace ? [WORKSPACE_PAGE] : []),
+  ];
   const needsKey =
-    workspace?.ai_access === "byok" && !studio.providerKeys.some((k) => k.provider === "openrouter");
+    workspace?.ai_access === "byok" &&
+    !studio.providerKeys.some((k) => k.provider === "openrouter");
 
   if (studio.demo ? demoOpen : studio.videoId) {
     const close = () => (studio.demo ? setDemoOpen(false) : void studio.closeVideo());
@@ -316,6 +418,7 @@ export const StudioApp: React.FC<{
               {studio.projects.map((project) => (
                 <option key={project.id} value={project.id}>
                   {project.name}
+                  {project.archived_at ? " (archived)" : ""}
                 </option>
               ))}
             </select>
@@ -331,13 +434,16 @@ export const StudioApp: React.FC<{
           </div>
         ) : null}
 
-        <nav aria-label="Studio" className="flex gap-1 max-lg:-mx-2 max-lg:pb-2 lg:flex-col">
-          {(workspace ? [...PAGES, WORKSPACE_PAGE] : PAGES).map(({ id, label, icon: Icon }) => (
+        <nav aria-label="Studio" className="flex gap-1 [scrollbar-width:none] max-lg:-mx-2 max-lg:overflow-x-auto max-lg:pb-2 lg:flex-col">
+          {pages.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               aria-current={page === id ? "page" : undefined}
-              className="mb-nav-item max-lg:justify-center"
+              className="mb-nav-item max-lg:w-auto max-lg:flex-1 max-lg:justify-center max-sm:!px-2.5"
+              ref={(el) => {
+                if (page === id) el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}
               onClick={() => setPage(id)}
             >
               <Icon
@@ -347,9 +453,39 @@ export const StudioApp: React.FC<{
                 aria-hidden="true"
               />
               {label}
+              {id === "credits" ? (
+                <span className="mb-mono ml-auto text-sm font-medium max-lg:hidden">
+                  {billing?.wallet.balance.toLocaleString("en-US")}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
+
+        {(studio.account?.workspaces.length ?? 0) > 1 ? (
+          <div className="max-lg:order-first lg:mt-auto">
+            <label className="mb-label max-lg:sr-only" htmlFor="workspace-switch">
+              Workspace
+            </label>
+            <select
+              id="workspace-switch"
+              className="mb-select"
+              value={workspace?.id}
+              onChange={(e) => {
+                // A full load leaves nothing of the other workspace in memory.
+                void studioApi
+                  .switchWorkspace(e.target.value)
+                  .then(() => window.location.assign("/studio"));
+              }}
+            >
+              {studio.account?.workspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
       </aside>
 
       <main className="min-w-0 flex-1 px-4 py-8 md:px-10 lg:py-10">
@@ -370,6 +506,9 @@ export const StudioApp: React.FC<{
               </button>
             </p>
           ) : null}
+          {page === "episodes" || page === "identity" ? (
+            <PlanNotice studio={studio} onOpenBilling={openBilling} />
+          ) : null}
           {studio.error ? (
             <p role="alert" className="mb-8 text-[15px] text-err">
               {studio.error}
@@ -377,7 +516,9 @@ export const StudioApp: React.FC<{
           ) : null}
           <ErrorBoundary resetKey={page}>
             {page === "workspace" && workspace ? (
-              <WorkspaceSettings studio={studio} />
+              <WorkspaceSettings studio={studio} onOpenBilling={openBilling} />
+            ) : page === "credits" && billing && pays ? (
+              <CreditsWorkspace studio={studio} billing={billing} />
             ) : page === "costs" ? (
               <CostsWorkspace studio={studio} />
             ) : page === "identity" && (studio.demo || studio.project) ? (

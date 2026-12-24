@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 import {
   ApiError,
+  onPaymentNeeded,
   onSignedOut,
   studioApi,
+  type BillingResponse,
   type CharacterResponse,
   type EpisodeSummary,
   type HealthResponse,
@@ -13,6 +15,7 @@ import {
   type ProjectResponse,
   type ProviderKeyResponse,
   type SessionResponse,
+  type VideoPrices,
 } from "./api.js";
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
 import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
@@ -70,6 +73,10 @@ export function useStudio(enabled: boolean) {
   /** Null in local mode, which has no accounts. */
   const [account, setAccount] = useState<SessionResponse | null>(null);
   const [providerKeys, setProviderKeys] = useState<ProviderKeyResponse[]>([]);
+  /** Null in local mode, which costs nothing. */
+  const [billing, setBilling] = useState<BillingResponse | null>(null);
+  const [prices, setPrices] = useState<VideoPrices | null>(null);
+  const [paywall, setPaywall] = useState<ApiError | null>(null);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [videos, setVideos] = useState<EpisodeSummary[]>([]);
@@ -84,11 +91,20 @@ export function useStudio(enabled: boolean) {
   const history = useDocumentHistory(STARTER_SCENE_DOCUMENT);
 
   // The autosave loop runs outside React's render cycle, so it reads the latest values here.
-  const current = useRef({ document: history.document, script: "", videoId: null as string | null });
+  const current = useRef({
+    document: history.document,
+    script: "",
+    videoId: null as string | null,
+    readOnly: false,
+  });
   current.current.document = history.document;
   current.current.script = script;
   current.current.videoId = videoId;
-  const saved = useRef<{ document: SceneDocumentV1 | null; revision: number; script: string }>({
+  const saved = useRef<{
+    document: SceneDocumentV1 | null;
+    revision: number;
+    script: string;
+  }>({
     document: null,
     revision: 0,
     script: "",
@@ -154,7 +170,8 @@ export function useStudio(enabled: boolean) {
 
   const save = useCallback(async () => {
     const id = current.current.videoId;
-    if (!id) return;
+    // An archived project can be looked at, but nothing in it changes.
+    if (!id || current.current.readOnly) return;
     const nextScript = current.current.script;
     const document = current.current.document;
     const scriptDirty = nextScript !== saved.current.script;
@@ -252,30 +269,27 @@ export function useStudio(enabled: boolean) {
     [applyProduction, flush]
   );
 
-  const openProject = useCallback(
-    async (id: string) => {
-      setProjectId(id);
-      setIdentity(null);
-      setCharacters([]);
-      setVideos([]);
-      try {
-        const [nextVideos, nextIdentity, nextCast] = await Promise.all([
-          studioApi.listVideos(id),
-          studioApi.getLatestIdentity(id).catch((err: unknown) => {
-            if (err instanceof ApiError && err.status === 404) return null;
-            throw err;
-          }),
-          studioApi.listCharacters(id),
-        ]);
-        setVideos(nextVideos);
-        setIdentity(nextIdentity);
-        setCharacters(nextCast);
-      } catch (err) {
-        setError(`Could not open this channel: ${messageOf(err)}`);
-      }
-    },
-    []
-  );
+  const openProject = useCallback(async (id: string) => {
+    setProjectId(id);
+    setIdentity(null);
+    setCharacters([]);
+    setVideos([]);
+    try {
+      const [nextVideos, nextIdentity, nextCast] = await Promise.all([
+        studioApi.listVideos(id),
+        studioApi.getLatestIdentity(id).catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 404) return null;
+          throw err;
+        }),
+        studioApi.listCharacters(id),
+      ]);
+      setVideos(nextVideos);
+      setIdentity(nextIdentity);
+      setCharacters(nextCast);
+    } catch (err) {
+      setError(`Could not open this channel: ${messageOf(err)}`);
+    }
+  }, []);
 
   const connect = useCallback(async () => {
     setConnection("connecting");
@@ -289,7 +303,10 @@ export function useStudio(enabled: boolean) {
         setConnection("signed_out");
         return;
       }
-      if (cloud) setProviderKeys(await studioApi.listProviderKeys());
+      if (cloud) {
+        setProviderKeys(await studioApi.listProviderKeys());
+        setBilling(await studioApi.getBilling());
+      }
       list = await studioApi.listProjects();
       setHealth(nextHealth);
     } catch {
@@ -308,7 +325,30 @@ export function useStudio(enabled: boolean) {
   useEffect(() => {
     if (enabled) void connect();
     onSignedOut(() => setConnection("signed_out"));
+    onPaymentNeeded(setPaywall);
   }, [connect, enabled]);
+
+  const cloud = account !== null;
+  const reloadBilling = useCallback(async () => {
+    if (cloud) setBilling(await studioApi.getBilling());
+  }, [cloud]);
+
+  // Prices follow the script, the scenes, the pass and the keys.
+  const paying = billing?.pays_with_credits ?? false;
+  useEffect(() => {
+    if (!paying || !videoId) {
+      setPrices(null);
+      return;
+    }
+    let active = true;
+    studioApi
+      .getPrices(videoId)
+      .then((next) => active && setPrices(next))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [billing, paying, production, videoId]);
 
   const signOut = useCallback(async () => {
     await studioApi.logout();
@@ -340,6 +380,7 @@ export function useStudio(enabled: boolean) {
     if (!enabled || connection !== "online") return;
     return studioApi.subscribeJobEvents(
       (ev) => {
+        if (!isActive(ev.status)) void reloadBilling().catch(() => undefined);
         if (ev.stage === "character_sheet") {
           void reloadCast().catch(() => undefined);
           return;
@@ -363,7 +404,7 @@ export function useStudio(enabled: boolean) {
         if (id) void reload(id).catch(() => undefined);
       }
     );
-  }, [connection, enabled, reload, reloadCast]);
+  }, [connection, enabled, reload, reloadBilling, reloadCast]);
 
   const run = useCallback(
     async (stage: JobStage, payload: Record<string, unknown> = {}) => {
@@ -385,11 +426,13 @@ export function useStudio(enabled: boolean) {
             error: null,
           },
         }));
+        await reloadBilling();
       } catch (err) {
-        setError(messageOf(err));
+        // A missing payment has a dialog of its own.
+        if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
       }
     },
-    [flush]
+    [flush, reloadBilling]
   );
 
   const cancel = useCallback(async (jobId: string) => {
@@ -424,20 +467,17 @@ export function useStudio(enabled: boolean) {
     [identity, openVideo, projectId]
   );
 
-  const updateEpisode = useCallback(
-    async (body: Parameters<typeof studioApi.updateVideo>[1]) => {
-      const id = current.current.videoId;
-      if (!id) return;
-      try {
-        const video = await studioApi.updateVideo(id, body);
-        setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...video } : v)));
-        setProduction((prev) => (prev ? { ...prev, video } : prev));
-      } catch (err) {
-        setError(messageOf(err));
-      }
-    },
-    []
-  );
+  const updateEpisode = useCallback(async (body: Parameters<typeof studioApi.updateVideo>[1]) => {
+    const id = current.current.videoId;
+    if (!id) return;
+    try {
+      const video = await studioApi.updateVideo(id, body);
+      setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...video } : v)));
+      setProduction((prev) => (prev ? { ...prev, video } : prev));
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }, []);
 
   const saveIdentity = useCallback(
     async (patch: {
@@ -449,13 +489,21 @@ export function useStudio(enabled: boolean) {
     }) => {
       if (!projectId || !identity) throw new Error("Open a channel first.");
       const next = await studioApi.createIdentityVersion(projectId, {
-        style_bible_json: { ...(patch.style ?? (identity.style_bible_json as object)) },
-        voice_bible_json: { ...(identity.voice_bible_json as object), ...patch.voice },
+        style_bible_json: {
+          ...(patch.style ?? (identity.style_bible_json as object)),
+        },
+        voice_bible_json: {
+          ...(identity.voice_bible_json as object),
+          ...patch.voice,
+        },
         storytelling_bible_json: {
           ...(identity.storytelling_bible_json as object),
           ...patch.storytelling,
         },
-        content_rules_json: { ...(identity.content_rules_json as object), ...patch.rules },
+        content_rules_json: {
+          ...(identity.content_rules_json as object),
+          ...patch.rules,
+        },
         locks_json: { ...(identity.locks_json as object), ...patch.locks },
       });
       setIdentity(next);
@@ -486,6 +534,23 @@ export function useStudio(enabled: boolean) {
     [projectId]
   );
 
+  /** Puts a project aside or brings it back. A plan for one project swaps the two. */
+  const archiveProject = useCallback(
+    async (id: string, archived: boolean) => {
+      const change = async (project: string, value: boolean) => {
+        const next = await studioApi.archiveProject(project, value);
+        setProjects((prev) => prev.map((p) => (p.id === next.id ? next : p)));
+      };
+      const active = projects.filter((p) => !p.archived_at);
+      if (!archived && billing?.limits?.projects === 1 && active[0]) {
+        await change(active[0].id, true);
+      }
+      await change(id, archived);
+      await reloadBilling();
+    },
+    [billing, projects, reloadBilling]
+  );
+
   const deleteProject = useCallback(async () => {
     if (!projectId) return;
     await studioApi.deleteProject(projectId);
@@ -501,7 +566,10 @@ export function useStudio(enabled: boolean) {
   }, []);
 
   const publishEpisode = useCallback(async (id: string, published: boolean, url?: string) => {
-    const video = await studioApi.setPublication(id, { published, url: url || null });
+    const video = await studioApi.setPublication(id, {
+      published,
+      url: url || null,
+    });
     setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...video } : v)));
     setProduction((prev) => (prev?.video.id === id ? { ...prev, video } : prev));
   }, []);
@@ -545,6 +613,10 @@ export function useStudio(enabled: boolean) {
   );
 
   const online = connection === "online";
+  const project =
+    projects.find((p) => p.id === (production?.video.project_id ?? projectId)) ?? null;
+  const readOnly = Boolean(project?.archived_at);
+  current.current.readOnly = readOnly;
   const assetUrls = useMemo<Record<string, string>>(() => {
     const cast = characters.flatMap((c) => {
       const ids = c.approved_sprite_ids_json as Record<string, string>;
@@ -571,8 +643,17 @@ export function useStudio(enabled: boolean) {
     signOut,
     providerKeys,
     setProviderKeys,
+    billing,
+    reloadBilling,
+    prices,
+    /** What was refused for lack of credits or room in the plan. */
+    paywall,
+    dismissPaywall: () => setPaywall(null),
+    canBuy: account?.role === "owner" || account?.role === "admin",
+    readOnly,
+    archiveProject,
     projects,
-    project: projects.find((p) => p.id === projectId) ?? null,
+    project,
     openProject,
     createProject,
     videos,

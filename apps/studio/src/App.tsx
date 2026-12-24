@@ -4,12 +4,16 @@ import { HomePage } from "./pages/HomePage.js";
 
 const StudioApp = lazy(() => import("./StudioApp.js").then((m) => ({ default: m.StudioApp })));
 
-const WelcomePage = lazy(() => import("./pages/WelcomePage.js").then((m) => ({ default: m.WelcomePage })));
+const WelcomePage = lazy(() =>
+  import("./pages/WelcomePage.js").then((m) => ({ default: m.WelcomePage }))
+);
 
 type AppRoute = "home" | "studio" | "welcome";
 
 function resolveRoute(pathname: string): AppRoute {
   if (pathname.startsWith("/welcome/")) return "welcome";
+  // Emails lead to /billing.
+  if (pathname === "/billing") return "studio";
   return pathname === "/studio" || pathname.startsWith("/studio/") ? "studio" : "home";
 }
 

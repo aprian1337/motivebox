@@ -3,17 +3,86 @@ import { AccountLayout, FormError, PasswordField } from "../components/AccountLa
 import { studioApi } from "../lib/api.js";
 import { useSubmit } from "../lib/useSubmit.js";
 
-export const SignInPage: React.FC<{ onSignedIn: () => void }> = ({ onSignedIn }) => {
+type Mode = "sign_in" | "sign_up" | "forgot";
+
+const COPY: Record<Mode, { title: string; intro: string; color: string; action: string }> = {
+  sign_in: {
+    title: "Sign in",
+    intro: "Your channels, your host and every episode are where you left them.",
+    color: "var(--color-film-yellow)",
+    action: "Sign in",
+  },
+  sign_up: {
+    title: "Make your first episode",
+    intro:
+      "You get 75 credits to try it with, enough to write, record and draw one short episode. No card needed.",
+    color: "var(--color-film-green)",
+    action: "Send me a link",
+  },
+  forgot: {
+    title: "New password",
+    intro: "We send a link to your email. It works once.",
+    color: "var(--color-film-violet)",
+    action: "Send the link",
+  },
+};
+
+export const SignInPage: React.FC<{
+  openSignup: boolean;
+  onSignedIn: () => void;
+}> = ({ openSignup, onSignedIn }) => {
+  const [mode, setMode] = useState<Mode>(
+    openSignup && window.location.search.includes("new") ? "sign_up" : "sign_in"
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [secret, setSecret] = useState(false);
-  const form = useSubmit(() => studioApi.login(email, password), onSignedIn);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const form = useSubmit(
+    () =>
+      mode === "sign_in"
+        ? studioApi.login(email, password)
+        : mode === "sign_up"
+          ? studioApi.signUp(email)
+          : studioApi.forgotPassword(email),
+    () => (mode === "sign_in" ? onSignedIn() : setSentTo(email))
+  );
+  const copy = COPY[mode];
+  const go = (next: Mode) => {
+    setMode(next);
+    setSentTo(null);
+  };
+  const switchTo = (next: Mode, label: string) => (
+    <button type="button" className="mb-text-btn min-h-11" onClick={() => go(next)}>
+      {label}
+    </button>
+  );
+
+  if (sentTo) {
+    return (
+      <AccountLayout
+        title="Check your email"
+        intro={
+          <>
+            If <strong className="text-ink">{sentTo}</strong> can be used, the link is on its way.
+            It can take a minute, and sometimes it lands in spam.
+          </>
+        }
+        color={copy.color}
+        expression="explaining"
+      >
+        <button type="button" className="mb-btn mb-btn-lg" onClick={() => setSentTo(null)}>
+          Use another address
+        </button>
+      </AccountLayout>
+    );
+  }
 
   return (
     <AccountLayout
-      title="Sign in"
-      intro="Your channels, your host and every episode are where you left them."
-      color="var(--color-film-yellow)"
+      title={copy.title}
+      intro={copy.intro}
+      color={copy.color}
       expression={form.error ? "surprised" : secret ? "neutral" : "curious"}
     >
       <form onSubmit={form.onSubmit}>
@@ -31,28 +100,41 @@ export const SignInPage: React.FC<{ onSignedIn: () => void }> = ({ onSignedIn })
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        <PasswordField
-          id="password"
-          label="Password"
-          autoComplete="current-password"
-          value={password}
-          onChange={setPassword}
-          onFocus={() => setSecret(true)}
-          onBlur={() => setSecret(false)}
-        />
+        {mode === "sign_in" ? (
+          <PasswordField
+            id="password"
+            label="Password"
+            autoComplete="current-password"
+            value={password}
+            onChange={setPassword}
+            onFocus={() => setSecret(true)}
+            onBlur={() => setSecret(false)}
+          />
+        ) : null}
         <FormError error={form.error} />
         <button
           type="submit"
           className="mb-btn mb-btn-primary mb-btn-lg mt-2 w-full"
           disabled={form.busy}
         >
-          {form.busy ? "Signing in..." : "Sign in"}
+          {form.busy ? "One moment..." : copy.action}
         </button>
       </form>
-      <p className="mt-8 text-[15px] leading-relaxed text-ink-secondary">
-        Motivebox is in private beta, so new accounts start with an invitation. Forgot your password?
-        Whoever invited you can send you a new link.
-      </p>
+      <div className="mt-6 flex flex-wrap justify-between gap-x-6 text-[15px]">
+        {mode === "sign_in" ? (
+          <>
+            {openSignup ? switchTo("sign_up", "Create an account") : null}
+            {switchTo("forgot", "Forgot your password?")}
+          </>
+        ) : (
+          switchTo("sign_in", "Back to sign in")
+        )}
+      </div>
+      {mode === "sign_in" && !openSignup ? (
+        <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
+          Motivebox is in private beta, so new accounts start with an invitation.
+        </p>
+      ) : null}
     </AccountLayout>
   );
 };

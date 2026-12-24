@@ -369,7 +369,7 @@ pub(super) async fn check_limit(
         }
         _ => return Ok(()),
     };
-    Err(MotiveboxError::PaymentRequired(problem.to_string()).into())
+    Err(MotiveboxError::PlanLimit(problem.to_string()).into())
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

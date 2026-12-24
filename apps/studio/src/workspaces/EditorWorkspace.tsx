@@ -14,6 +14,7 @@ import {
   templateUsesArt,
 } from "@motivebox/compositions";
 import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
+import { Cost } from "../components/billing/Cost.js";
 import { AskPanel } from "../components/editor/AskPanel.js";
 import { CaptionsPanel } from "../components/editor/CaptionsPanel.js";
 import { MusicPanel } from "../components/editor/MusicPanel.js";
@@ -32,7 +33,12 @@ import type { Studio } from "../lib/useStudio.js";
 
 type Panel = "script" | "scene" | "style" | "captions" | "music" | "ask";
 
-const PANELS: Array<{ id: Panel; label: string; title: string; icon: typeof ChatText }> = [
+const PANELS: Array<{
+  id: Panel;
+  label: string;
+  title: string;
+  icon: typeof ChatText;
+}> = [
   { id: "script", label: "Script", title: "Script", icon: TextAlignLeft },
   { id: "scene", label: "Scene", title: "Scene", icon: SlidersHorizontal },
   { id: "style", label: "Style", title: "Style", icon: Palette },
@@ -128,7 +134,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   };
 
   const draw = (target: SceneSpec) =>
-    studio.run("scene_regen", { scene_id: target.scene_id, prompt: target.visual_prompt });
+    studio.run("scene_regen", {
+      scene_id: target.scene_id,
+      prompt: target.visual_prompt,
+    });
 
   const discard = useCallback(() => {
     setProposal(null);
@@ -147,7 +156,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         return;
       }
       const target = e.target as HTMLElement | null;
-      if (e.code !== "Space" || target?.closest("input, textarea, select, button, a, [role=dialog]"))
+      if (
+        e.code !== "Space" ||
+        target?.closest("input, textarea, select, button, a, [role=dialog]")
+      )
         return;
       e.preventDefault();
       player?.toggle();
@@ -178,6 +190,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
           : proposeLocalCoEditorEdit(document, text, scene.scene_id, EDIT_RULES)
       );
       setAccepted([]);
+      void studio.reloadBilling().catch(() => undefined);
     } catch (err) {
       setProposalError(err instanceof Error ? err.message : "That did not work. Try again.");
     } finally {
@@ -208,7 +221,8 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       number={selectedIndex + 1}
       host={host}
       drawing={drawing(scene.scene_id)}
-      canDraw={!demo}
+      canDraw={!demo && !studio.readOnly}
+      price={studio.prices?.scene_visual}
       drawError={studio.failureOf("scene_regen")}
       onChange={(patch) => push(patchScene(document, selectedIndex, patch))}
       onDraw={() => void draw(scene)}
@@ -243,6 +257,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
                 }}
               >
                 Draw {undrawn.length} missing {undrawn.length === 1 ? "picture" : "pictures"}
+                <Cost price={studio.prices?.scene_visual} times={undrawn.length} />
               </button>
             ) : null}
           </>
@@ -255,7 +270,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
             styleTokens={document.style_tokens}
             identityStyle={(identity?.style_bible_json as StyleTokens | undefined) ?? null}
             onChangeStyle={(patch) =>
-              push({ ...document, style_tokens: { ...document.style_tokens, ...patch } })
+              push({
+                ...document,
+                style_tokens: { ...document.style_tokens, ...patch },
+              })
             }
             locked={
               (identity?.locks_json as { enforce_palette?: boolean } | undefined)
@@ -273,7 +291,9 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
               demo
                 ? null
                 : async () => {
-                    const next = await studio.saveIdentity({ style: document.style_tokens });
+                    const next = await studio.saveIdentity({
+                      style: document.style_tokens,
+                    });
                     await studio.adoptIdentity(next.id);
                     setNotice("New episodes will start with this look.");
                   }
@@ -300,6 +320,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       case "ask":
         return (
           <AskPanel
+            price={studio.prices?.ai_edit}
             instruction={instruction}
             onInstructionChange={setInstruction}
             onSubmit={(text) => void propose(text)}
@@ -326,7 +347,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
 
   const setHorizontal = (next: boolean) => {
     if (next === horizontal) return;
-    push({ ...document, canvas: { ...document.canvas, width: height, height: width } });
+    push({
+      ...document,
+      canvas: { ...document.canvas, width: height, height: width },
+    });
   };
 
   // A preview of a proposed edit must not be edited: the change would land on the old version.
@@ -344,11 +368,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
             aria-controls="editor-panel"
             onClick={() => setPanel(id)}
           >
-            <Icon
-              size={22}
-              weight={openPanel === id ? "fill" : "regular"}
-              aria-hidden="true"
-            />
+            <Icon size={22} weight={openPanel === id ? "fill" : "regular"} aria-hidden="true" />
             {label}
           </button>
         ))}
@@ -402,7 +422,11 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
               <Player
                 ref={setPlayer}
                 component={MotiveboxComposition}
-                inputProps={{ document: shown, assetUrls, includeAudioPreview: true }}
+                inputProps={{
+                  document: shown,
+                  assetUrls,
+                  includeAudioPreview: true,
+                }}
                 initialFrame={FIRST_FRAME}
                 durationInFrames={calculateDurationInFrames(shown)}
                 fps={fps}

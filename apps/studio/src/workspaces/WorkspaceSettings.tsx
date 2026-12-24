@@ -2,11 +2,17 @@ import React, { useState } from "react";
 import { ConfirmDialog } from "@motivebox/ui";
 import { FormError, PasswordField } from "../components/AccountLayout.js";
 import { shortDate } from "../components/PublishForm.js";
+import { People } from "../components/People.js";
 import { studioApi, type KeyProvider } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
 import { useSubmit } from "../lib/useSubmit.js";
 
-const PROVIDERS: Array<{ id: KeyProvider; name: string; use: string; href: string }> = [
+const PROVIDERS: Array<{
+  id: KeyProvider;
+  name: string;
+  use: string;
+  href: string;
+}> = [
   {
     id: "openrouter",
     name: "OpenRouter",
@@ -35,6 +41,7 @@ const KeyRow: React.FC<{
     async () => {
       const next = await studioApi.saveProviderKey(provider.id, key);
       studio.setProviderKeys([...others, next]);
+      await studio.reloadBilling();
     },
     () => {
       setKey("");
@@ -126,6 +133,7 @@ const KeyRow: React.FC<{
         onConfirm={async () => {
           await studioApi.deleteProviderKey(provider.id);
           studio.setProviderKeys(others);
+          await studio.reloadBilling();
         }}
       />
     </li>
@@ -177,11 +185,11 @@ const PasswordForm: React.FC = () => {
   );
 };
 
-const Section: React.FC<{ title: string; note?: string; children: React.ReactNode }> = ({
-  title,
-  note,
-  children,
-}) => (
+const Section: React.FC<{
+  title: string;
+  note?: string;
+  children: React.ReactNode;
+}> = ({ title, note, children }) => (
   <section className="grid gap-x-16 gap-y-6 border-t border-line py-10 lg:grid-cols-[280px_minmax(0,1fr)]">
     <div>
       <h2 className="font-display text-2xl font-extrabold tracking-[-0.03em]">{title}</h2>
@@ -192,8 +200,11 @@ const Section: React.FC<{ title: string; note?: string; children: React.ReactNod
 );
 
 /** The workspace and the signed-in person. Only in cloud mode. */
-export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
-  const { account } = studio;
+export const WorkspaceSettings: React.FC<{
+  studio: Studio;
+  onOpenBilling: () => void;
+}> = ({ studio, onOpenBilling }) => {
+  const { account, billing } = studio;
   const workspace = account?.workspace;
   const [name, setName] = useState(workspace?.name ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -205,7 +216,10 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
     if (!next || next === workspace.name) return setName(workspace.name);
     setError(null);
     try {
-      studio.setAccount({ ...account, workspace: await studioApi.renameWorkspace(next) });
+      studio.setAccount({
+        ...account,
+        workspace: await studioApi.renameWorkspace(next),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -216,8 +230,15 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
       <h1 className="mb-10 font-display text-[40px] leading-none font-extrabold tracking-[-0.04em]">
         Workspace
       </h1>
-      {workspace.ai_access === "byok" ? (
-        <Section title="AI keys" note="Providers bill you directly. Motivebox adds nothing on top.">
+      {workspace.ai_access === "byok" || billing?.pass?.state === "active" ? (
+        <Section
+          title="AI keys"
+          note={
+            workspace.ai_access === "byok"
+              ? "Providers bill you directly. Motivebox adds nothing on top."
+              : "Optional. With a key the provider bills you, and those steps cost no credits."
+          }
+        >
           <ul>
             {PROVIDERS.map((provider) => (
               <KeyRow key={provider.id} studio={studio} provider={provider} canEdit={canEdit} />
@@ -226,6 +247,16 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
           {canEdit ? null : (
             <p className="text-sm text-ink-secondary">Only an owner or admin can change keys.</p>
           )}
+        </Section>
+      ) : billing?.pays_with_credits ? (
+        <Section title="AI access">
+          <p className="max-w-[52ch] text-[17px] leading-relaxed">
+            Motivebox runs the AI and each step takes credits. A Studio Pass lets you use your own
+            keys instead.
+          </p>
+          <button type="button" className="mb-btn mt-5" onClick={onOpenBilling}>
+            Compare passes
+          </button>
         </Section>
       ) : (
         <Section title="AI access">
@@ -255,6 +286,9 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
             {error}
           </p>
         ) : null}
+      </Section>
+      <Section title="People" note="They see every project in this workspace.">
+        <People studio={studio} canEdit={canEdit} />
       </Section>
       <Section title="Your account" note={account.user.email}>
         <PasswordForm />

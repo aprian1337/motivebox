@@ -3,6 +3,7 @@ import { DownloadSimple, Export } from "@phosphor-icons/react";
 import { useDismiss } from "@motivebox/ui";
 import { exportBlocker } from "../lib/sceneEdits.js";
 import type { Studio } from "../lib/useStudio.js";
+import { Cost } from "./billing/Cost.js";
 import { PublishForm } from "./PublishForm.js";
 
 const when = (iso: string) =>
@@ -25,7 +26,10 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
     : demo
       ? "This is a demo. To export, run Motivebox on your own machine and open Studio there."
       : exportBlocker(history.document, production?.narration?.duration_ms);
-  const { width, height } = history.document.canvas;
+  const scale = studio.prices?.trial_export ? 2 / 3 : 1;
+  const width = history.document.canvas.width * scale;
+  const height = history.document.canvas.height * scale;
+  const passSeconds = studio.prices?.export?.pass_seconds ?? 0;
 
   return (
     <div ref={root} className="relative">
@@ -71,6 +75,14 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
               <p className="mt-1 text-sm text-ink-secondary">
                 {width} by {height}, 30 frames per second, sound leveled for YouTube, TikTok and
                 Reels.
+                {scale < 1
+                  ? " The free trial includes one export with a small Motivebox mark. Any credit pack gives you 1080p without it."
+                  : ""}
+                {passSeconds > 0
+                  ? ` Uses ${passSeconds} seconds of this month's pass, which has ${Math.floor(
+                      (studio.billing?.allowance?.render_seconds_left ?? 0) / 60
+                    )} minutes left.`
+                  : ""}
               </p>
               {blocker || failure ? (
                 <p role="alert" className="mt-3 text-sm text-warn">
@@ -80,10 +92,11 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
               <button
                 type="button"
                 className="mb-btn mb-btn-primary mt-4 w-full"
-                disabled={blocker !== null}
+                disabled={blocker !== null || studio.readOnly}
                 onClick={() => void studio.run("render")}
               >
                 {failure ? "Try again" : "Export MP4"}
+                <Cost price={studio.prices?.export} />
               </button>
             </>
           )}

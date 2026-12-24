@@ -65,6 +65,24 @@ export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
           {error}
         </p>
       ) : null}
+      {studio.billing && !studio.readOnly ? (
+        <div className="mt-2 mb-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+          <p className="max-w-[34ch] text-sm text-ink-secondary">
+            Archive it to make room for another project. You can bring it back.
+          </p>
+          <button
+            type="button"
+            className="mb-btn"
+            onClick={() =>
+              void studio
+                .archiveProject(project.id, true)
+                .catch((err: Error) => setError(err.message))
+            }
+          >
+            Archive project
+          </button>
+        </div>
+      ) : null}
       <button
         type="button"
         className="mt-2 min-h-10 text-sm font-semibold text-err hover:underline"

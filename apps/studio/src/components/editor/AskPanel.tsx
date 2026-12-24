@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
-import type { CoEditorProposeResponse } from "../../lib/api.js";
+import type { CoEditorProposeResponse, Price } from "../../lib/api.js";
+import { Cost } from "../billing/Cost.js";
 
 const EXAMPLES = [
   "Highlight key words in the captions",
@@ -10,6 +11,7 @@ const EXAMPLES = [
 ];
 
 export interface AskPanelProps {
+  price?: Price;
   instruction: string;
   onInstructionChange: (value: string) => void;
   onSubmit: (instruction: string) => void;
@@ -23,6 +25,7 @@ export interface AskPanelProps {
 
 /** Edits by request. A request only produces a preview; the stage holds Apply and Discard. */
 export const AskPanel: React.FC<AskPanelProps> = ({
+  price,
   instruction,
   onInstructionChange,
   onSubmit,
@@ -91,6 +94,7 @@ export const AskPanel: React.FC<AskPanelProps> = ({
           disabled={loading || !instruction.trim()}
         >
           {loading ? "Working on it..." : "Preview the edit"}
+          {loading ? null : <Cost price={price} />}
         </button>
       </form>
       {error ? (

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { ArrowsClockwise } from "@phosphor-icons/react";
 import { templateUsesArt } from "@motivebox/compositions";
+import type { Price } from "../../lib/api.js";
+import { Cost } from "../billing/Cost.js";
 import type {
   CameraMotion,
   CharacterPosition,
@@ -49,10 +51,10 @@ export interface Host {
 }
 
 /** Accepts any typing and applies a valid length on Enter or when the field loses focus. */
-const LengthInput: React.FC<{ valueMs: number; onCommit: (ms: number) => void }> = ({
-  valueMs,
-  onCommit,
-}) => {
+const LengthInput: React.FC<{
+  valueMs: number;
+  onCommit: (ms: number) => void;
+}> = ({ valueMs, onCommit }) => {
   const shown = String(Number((valueMs / 1000).toFixed(2)));
   const [draft, setDraft] = useState(shown);
   useEffect(() => setDraft(shown), [shown]);
@@ -118,10 +120,11 @@ export const SceneSettings: React.FC<{
   host: Host | undefined;
   drawing: boolean;
   canDraw: boolean;
+  price?: Price;
   drawError: string | null;
   onChange: (patch: Partial<SceneSpec>) => void;
   onDraw: () => void;
-}> = ({ scene, number, host, drawing, canDraw, drawError, onChange, onDraw }) => {
+}> = ({ scene, number, host, drawing, canDraw, price, drawError, onChange, onDraw }) => {
   const usesArt = templateUsesArt(scene.template);
   const layer = scene.character_layer;
   const overlay = (patch: Partial<NonNullable<SceneSpec["overlay"]>>) =>
@@ -204,6 +207,7 @@ export const SceneSettings: React.FC<{
               aria-hidden="true"
             />
             {drawing ? "Drawing..." : scene.motion_elements?.length ? "Draw again" : "Draw it"}
+            {drawing ? null : <Cost price={price} />}
           </button>
           {drawError ? (
             <p role="alert" className="mt-2 text-sm text-err">

@@ -76,11 +76,11 @@ const LookPreview: React.FC<{ style: StyleTokens }> = ({ style }) => {
   );
 };
 
-const Section: React.FC<{ title: string; hint: string; children: React.ReactNode }> = ({
-  title,
-  hint,
-  children,
-}) => (
+const Section: React.FC<{
+  title: string;
+  hint: string;
+  children: React.ReactNode;
+}> = ({ title, hint, children }) => (
   <section aria-label={title} className="mb-step">
     <h2>{title}</h2>
     <p className="mt-2 mb-6 max-w-[60ch] text-[15px] text-ink-secondary">{hint}</p>
@@ -230,6 +230,10 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
             projectId={studio.project.id}
             language={studio.project.language}
             voice={voice}
+            paid={Boolean(
+              studio.billing?.pays_with_credits && !studio.billing.pass?.own_keys_active
+            )}
+            onSpent={() => void studio.reloadBilling().catch(() => undefined)}
           />
         ) : null}
       </Section>
@@ -285,7 +289,11 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
             {error ?? "Finished episodes keep the version they were made with."}
           </p>
           <div className="flex shrink-0 gap-2">
-            <button type="button" className="mb-btn !bg-transparent !text-white" onClick={() => setDraft(saved)}>
+            <button
+              type="button"
+              className="mb-btn !bg-transparent !text-white"
+              onClick={() => setDraft(saved)}
+            >
               Discard
             </button>
             <button

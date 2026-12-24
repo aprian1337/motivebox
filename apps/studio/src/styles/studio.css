@@ -56,6 +56,31 @@
     border-radius: 8px;
   }
 
+  /* The price on a button, in the button's own color. */
+  .mb-cost {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 2px;
+    opacity: 0.72;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mb-waiting {
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background: var(--mb-accent);
+    animation: waiting 1.4s var(--mb-ease) infinite alternate;
+  }
+
+  @keyframes waiting {
+    from {
+      transform: scale(0.6);
+      opacity: 0.4;
+    }
+  }
+
   /* Library */
   .mb-covers {
     display: grid;

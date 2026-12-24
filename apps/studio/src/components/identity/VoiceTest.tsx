@@ -11,8 +11,10 @@ const LINES: Record<string, string> = {
 export const VoiceTest: React.FC<{
   projectId: string;
   language: string;
+  paid: boolean;
+  onSpent: () => void;
   voice: Omit<Parameters<typeof studioApi.previewVoice>[1], "text">;
-}> = ({ projectId, language, voice }) => {
+}> = ({ projectId, language, voice, paid, onSpent }) => {
   const [text, setText] = useState(LINES[language] ?? LINES.en);
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +44,7 @@ export const VoiceTest: React.FC<{
         const url = URL.createObjectURL(await studioApi.previewVoice(projectId, body));
         if (heard.current) URL.revokeObjectURL(heard.current.url);
         heard.current = { key, url };
+        onSpent();
       }
       const player = new Audio(heard.current.url);
       audio.current = player;
@@ -58,6 +61,7 @@ export const VoiceTest: React.FC<{
     <div className="mb-field">
       <label className="mb-label" htmlFor="voice-test">
         Hear it say
+        {paid ? <span>A new line or voice takes 2 to 4 credits</span> : null}
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input

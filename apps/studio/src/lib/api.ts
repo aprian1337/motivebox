@@ -21,7 +21,19 @@ export type ProductionResponse = Omit<
   ApiComponents["schemas"]["ProductionResponse"],
   "scene_document"
 > & { scene_document?: SceneDocumentV1 | null };
-export type EpisodeSummary = VideoResponse & { cover_document?: SceneDocumentV1 | null };
+export type BillingResponse = ApiComponents["schemas"]["BillingResponse"];
+export type VideoPrices = ApiComponents["schemas"]["VideoPrices"];
+export type Price = ApiComponents["schemas"]["Price"];
+export type CreditEntry = ApiComponents["schemas"]["CreditEntry"];
+export type ShopResponse = ApiComponents["schemas"]["ShopResponse"];
+export type PassOffer = ApiComponents["schemas"]["PassOffer"];
+export type OrderResponse = ApiComponents["schemas"]["OrderResponse"];
+export type Purchase = ApiComponents["schemas"]["Purchase"];
+export type PaymentMethod = ApiComponents["schemas"]["PaymentMethod"];
+export type MembersResponse = ApiComponents["schemas"]["MembersResponse"];
+export type EpisodeSummary = VideoResponse & {
+  cover_document?: SceneDocumentV1 | null;
+};
 export type StageJobResponse = ApiComponents["schemas"]["StageJobResponse"];
 export type ExportResponse = ApiComponents["schemas"]["ExportResponse"];
 export type JobStage = ApiComponents["schemas"]["JobStage"];
@@ -49,7 +61,8 @@ export interface CoEditorProposeResponse {
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    readonly code = ""
   ) {
     super(message);
   }
@@ -57,13 +70,24 @@ export class ApiError extends Error {
 
 async function errorFrom(resp: Response): Promise<ApiError> {
   let message = `HTTP ${resp.status}`;
+  let code = "";
   try {
-    const body = (await resp.json()) as { message?: string };
+    const body = (await resp.json()) as { message?: string; code?: string };
     if (body.message) message = body.message;
+    if (body.code) code = body.code;
   } catch {
     // The body was not JSON, so the status has to do.
   }
-  return new ApiError(resp.status, message);
+  const error = new ApiError(resp.status, message, code);
+  if (resp.status === 402) paymentNeeded?.(error);
+  return error;
+}
+
+let paymentNeeded: ((error: ApiError) => void) | null = null;
+
+/** Called when something needs more credits or a bigger pass. */
+export function onPaymentNeeded(listener: (error: ApiError) => void) {
+  paymentNeeded = listener;
 }
 
 let signedOut: (() => void) | null = null;
@@ -83,8 +107,9 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (resp.status === 401 && !url.startsWith("/api/v1/auth/")) signedOut?.();
   if (!resp.ok) throw await errorFrom(resp);
-  if (resp.status === 204) return undefined as T;
-  return (await resp.json()) as T;
+  // Some answers have no body.
+  const body = await resp.text();
+  return (body ? JSON.parse(body) : undefined) as T;
 }
 
 export const studioApi = {
@@ -100,13 +125,69 @@ export const studioApi = {
 
   logout: () => requestJson<void>("/api/v1/auth/logout", { method: "POST" }),
 
+  signUp: (email: string) =>
+    requestJson<void>("/api/v1/auth/signup", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
+  forgotPassword: (email: string) =>
+    requestJson<void>("/api/v1/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
+  switchWorkspace: (workspace_id: string) =>
+    requestJson<SessionResponse>("/api/v1/auth/workspace", {
+      method: "POST",
+      body: JSON.stringify({ workspace_id }),
+    }),
+
+  listMembers: () => requestJson<MembersResponse>("/api/v1/members"),
+
+  inviteMember: (email: string, role: string) =>
+    requestJson<{ url: string }>("/api/v1/members", {
+      method: "POST",
+      body: JSON.stringify({ email, role }),
+    }),
+
+  updateMember: (userId: string, role: string) =>
+    requestJson<void>(`/api/v1/members/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+
+  removeMember: (userId: string) =>
+    requestJson<void>(`/api/v1/members/${userId}`, { method: "DELETE" }),
+
+  withdrawInvite: (inviteId: string) =>
+    requestJson<void>(`/api/v1/members/invites/${inviteId}`, {
+      method: "DELETE",
+    }),
+
+  getBilling: () => requestJson<BillingResponse>("/api/v1/billing"),
+
+  getPrices: (videoId: string) => requestJson<VideoPrices>(`/api/v1/videos/${videoId}/prices`),
+
+  getShop: () => requestJson<ShopResponse>("/api/v1/billing/shop"),
+
+  listCredits: (before?: number) =>
+    requestJson<CreditEntry[]>(`/api/v1/billing/history${before ? `?before=${before}` : ""}`),
+
+  listOrders: () => requestJson<OrderResponse[]>("/api/v1/billing/orders"),
+
+  createOrder: (purchase: Purchase, method: PaymentMethod) =>
+    requestJson<OrderResponse>("/api/v1/billing/orders", {
+      method: "POST",
+      body: JSON.stringify({ purchase, method }),
+    }),
+
+  getOrder: (orderId: string) => requestJson<OrderResponse>(`/api/v1/billing/orders/${orderId}`),
+
   accountLink: (token: string) =>
     requestJson<AccountLinkResponse>(`/api/v1/auth/links/${encodeURIComponent(token)}`),
 
-  acceptLink: (
-    token: string,
-    body: { password: string; name?: string; workspace_name?: string }
-  ) =>
+  acceptLink: (token: string, body: { password: string; name?: string; workspace_name?: string }) =>
     requestJson<SessionResponse>(`/api/v1/auth/links/${encodeURIComponent(token)}`, {
       method: "POST",
       body: JSON.stringify(body),
@@ -133,7 +214,9 @@ export const studioApi = {
     }),
 
   deleteProviderKey: (provider: KeyProvider) =>
-    requestJson<void>(`/api/v1/provider-keys/${provider}`, { method: "DELETE" }),
+    requestJson<void>(`/api/v1/provider-keys/${provider}`, {
+      method: "DELETE",
+    }),
 
   listProjects: () => requestJson<ProjectResponse[]>("/api/v1/projects"),
 
@@ -150,11 +233,21 @@ export const studioApi = {
 
   updateProject: (
     projectId: string,
-    body: { name?: string; language?: string; default_aspect_ratio?: "9:16" | "16:9" }
+    body: {
+      name?: string;
+      language?: string;
+      default_aspect_ratio?: "9:16" | "16:9";
+    }
   ) =>
     requestJson<ProjectResponse>(`/api/v1/projects/${projectId}`, {
       method: "PATCH",
       body: JSON.stringify(body),
+    }),
+
+  archiveProject: (projectId: string, archived: boolean) =>
+    requestJson<ProjectResponse>(`/api/v1/projects/${projectId}/archive`, {
+      method: "PUT",
+      body: JSON.stringify({ archived }),
     }),
 
   deleteProject: (projectId: string) =>
@@ -216,7 +309,11 @@ export const studioApi = {
   updateCharacter: (
     projectId: string,
     characterId: string,
-    body: { name?: string; role?: string; traits_json?: Record<string, unknown> }
+    body: {
+      name?: string;
+      role?: string;
+      traits_json?: Record<string, unknown>;
+    }
   ) =>
     requestJson<CharacterResponse>(`/api/v1/projects/${projectId}/characters/${characterId}`, {
       method: "PATCH",
@@ -257,7 +354,11 @@ export const studioApi = {
 
   updateVideo: (
     videoId: string,
-    body: { title?: string; topic_brief?: string; target_duration_sec?: number }
+    body: {
+      title?: string;
+      topic_brief?: string;
+      target_duration_sec?: number;
+    }
   ) =>
     requestJson<VideoResponse>(`/api/v1/videos/${videoId}`, {
       method: "PATCH",
@@ -297,7 +398,11 @@ export const studioApi = {
   uploadSprite: (projectId: string, characterId: string, expression: string, file: File) =>
     requestJson<CharacterResponse>(
       `/api/v1/projects/${projectId}/characters/${characterId}/sprites/${expression}`,
-      { method: "PUT", body: file, headers: { "content-type": "application/octet-stream" } }
+      {
+        method: "PUT",
+        body: file,
+        headers: { "content-type": "application/octet-stream" },
+      }
     ),
 
   estimateVideo: (videoId: string, input: VideoEstimateInput) =>
@@ -347,6 +452,9 @@ export const studioApi = {
     return () => source.close();
   },
 };
+
+export const formatCredits = (credits: number): string =>
+  `${credits.toLocaleString("en-US")} ${Math.abs(credits) === 1 ? "credit" : "credits"}`;
 
 export function formatIdr(amount: number): string {
   return `Rp ${Math.round(amount).toLocaleString("id-ID")}`;

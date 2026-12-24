@@ -23,6 +23,10 @@ pub enum MotiveboxError {
     #[error("payment needed: {0}")]
     PaymentRequired(String),
 
+    /// The plan has no room for it. Credits do not help, a bigger pass does.
+    #[error("over the plan's limit: {0}")]
+    PlanLimit(String),
+
     #[error("too many requests: {0}")]
     TooManyRequests(String),
 
@@ -66,6 +70,7 @@ impl MotiveboxError {
             | Self::Unauthorized(m)
             | Self::Forbidden(m)
             | Self::PaymentRequired(m)
+            | Self::PlanLimit(m)
             | Self::TooManyRequests(m) => m.clone(),
             other => other.to_string(),
         };

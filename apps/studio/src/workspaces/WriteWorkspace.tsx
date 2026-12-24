@@ -3,6 +3,7 @@ import { Check } from "@phosphor-icons/react";
 import { AudioPlayer } from "../components/AudioPlayer.js";
 import { SceneThumb } from "../components/editor/SceneThumb.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
+import { Cost } from "../components/billing/Cost.js";
 import type { JobStage } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
 
@@ -47,12 +48,7 @@ const Step: React.FC<{
     <p className="mt-2 mb-6 max-w-[60ch] text-[15px] text-ink-secondary">{hint}</p>
     {children}
     {progress !== undefined ? (
-      <div
-        role="progressbar"
-        aria-label={title}
-        aria-valuenow={progress}
-        className="mb-meter mt-6"
-      >
+      <div role="progressbar" aria-label={title} aria-valuenow={progress} className="mb-meter mt-6">
         <i style={{ width: `${Math.max(4, progress)}%` }} />
       </div>
     ) : null}
@@ -114,14 +110,22 @@ export const WriteWorkspace: React.FC<{
 
   const stageButton = (stage: JobStage, label: string, enabled = true) => {
     const job = running(stage);
+    const price = studio.prices?.[stage as "research" | "script" | "voice" | "scene_plan"];
     return (
       <button
         type="button"
         className={`mb-btn mb-btn-lg ${next === stage ? "mb-btn-primary" : ""}`}
-        disabled={demo || !enabled || Boolean(job)}
+        disabled={demo || studio.readOnly || !enabled || Boolean(job)}
         onClick={() => void saveTopic().then(() => studio.run(stage))}
       >
-        {job ? "Working on it..." : label}
+        {job ? (
+          "Working on it..."
+        ) : (
+          <>
+            {label}
+            <Cost price={price} />
+          </>
+        )}
       </button>
     );
   };
@@ -130,7 +134,11 @@ export const WriteWorkspace: React.FC<{
     { id: "brief", label: "Brief", done: Boolean(topic.trim()) },
     ...(demo ? [] : [{ id: "sources" as const, label: "Sources", done: Boolean(research) }]),
     { id: "script", label: "Script", done: Boolean(script.trim()) },
-    { id: "narration", label: "Narration", done: Boolean(narration?.matches_script) },
+    {
+      id: "narration",
+      label: "Narration",
+      done: Boolean(narration?.matches_script),
+    },
     { id: "scenes", label: "Scenes", done: studio.hasScenes && !scenesStale },
   ];
 
@@ -174,7 +182,7 @@ export const WriteWorkspace: React.FC<{
             aria-label="Brief"
             className="mb-textarea mb-script !min-h-16"
             value={topic}
-            readOnly={demo}
+            readOnly={demo || studio.readOnly}
             onChange={(e) => setTopic(e.target.value)}
             onBlur={() => void saveTopic()}
           />
@@ -232,7 +240,9 @@ export const WriteWorkspace: React.FC<{
               <>
                 {stageButton("script", script.trim() ? "Write it again" : "Write script")}
                 {script.trim() ? (
-                  <span className="text-sm text-ink-secondary">This replaces the script above.</span>
+                  <span className="text-sm text-ink-secondary">
+                    This replaces the script above.
+                  </span>
                 ) : null}
               </>
             )
@@ -264,7 +274,7 @@ export const WriteWorkspace: React.FC<{
             aria-label="Script"
             className={`mb-textarea mb-script ${script.trim() ? "" : "!min-h-16"}`}
             value={script}
-            readOnly={demo}
+            readOnly={demo || studio.readOnly}
             placeholder="Write exactly what should be said."
             onChange={(e) => studio.setScript(e.target.value)}
           />

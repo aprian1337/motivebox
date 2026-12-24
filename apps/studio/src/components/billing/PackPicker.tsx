@@ -1,0 +1,60 @@
+import React from "react";
+import { formatIdr, type ShopResponse } from "../../lib/api.js";
+
+export type Pack = ShopResponse["packs"][number];
+
+/** The four sizes of credit pack, one of them selected. */
+export const PackPicker: React.FC<{
+  packs: Pack[];
+  value: Pack["pack"];
+  compact?: boolean;
+  onChange: (pack: Pack["pack"]) => void;
+}> = ({ packs, value, compact, onChange }) => (
+  <fieldset>
+    <legend className="sr-only">Credit pack</legend>
+    <div className={compact ? "grid gap-2" : "grid grid-cols-2 gap-3 xl:grid-cols-4"}>
+      {packs.map((pack) => (
+        <label
+          key={pack.pack}
+          className={`mb-choice ${
+            compact ? "justify-between" : "!flex-col !items-start !gap-0 !p-4 sm:!p-5"
+          }`}
+          data-selected={value === pack.pack}
+        >
+          <input
+            type="radio"
+            name="credit-pack"
+            className="sr-only"
+            checked={value === pack.pack}
+            onChange={() => onChange(pack.pack)}
+          />
+          <span
+            className={
+              compact
+                ? "text-[17px] font-bold"
+                : "font-display text-[34px] sm:text-[40px] leading-none font-extrabold tracking-[-0.04em]"
+            }
+          >
+            {pack.credits.toLocaleString("en-US")}
+            {compact ? " credits" : <span className="sr-only"> credits</span>}
+          </span>
+          {compact ? null : (
+            <span className="mt-2 text-[15px] font-medium text-ink-secondary">
+              {pack.bonus > 0
+                ? `credits, ${pack.bonus.toLocaleString("en-US")} of them free`
+                : "credits"}
+            </span>
+          )}
+          <span className={compact ? "text-[15px]" : "mt-8 text-[17px] font-bold"}>
+            {formatIdr(pack.price_idr)}
+          </span>
+          {compact ? null : (
+            <span className="mt-0.5 text-sm font-normal text-ink-secondary">
+              Rp {Math.round(pack.price_idr / pack.credits)} each
+            </span>
+          )}
+        </label>
+      ))}
+    </div>
+  </fieldset>
+);

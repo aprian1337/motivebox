@@ -143,10 +143,10 @@ function noteOf(video: EpisodeSummary): string {
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-const Episodes: React.FC<{ studio: Studio; onOpenEpisode: (videoId: string) => void }> = ({
-  studio,
-  onOpenEpisode,
-}) => {
+const Episodes: React.FC<{
+  studio: Studio;
+  onOpenEpisode: (videoId: string) => void;
+}> = ({ studio, onOpenEpisode }) => {
   const [filter, setFilter] = useState<Filter>("all");
   const [publishing, setPublishing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<EpisodeSummary | null>(null);
@@ -160,12 +160,7 @@ const Episodes: React.FC<{ studio: Studio; onOpenEpisode: (videoId: string) => v
     <>
       <div role="group" aria-label="Show" className="mb-filters">
         {FILTERS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={filter === id}
-            onClick={() => setFilter(id)}
-          >
+          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label} <span className="mb-mono">{count(id)}</span>
           </button>
         ))}
@@ -201,7 +196,11 @@ const Episodes: React.FC<{ studio: Studio; onOpenEpisode: (videoId: string) => v
                             onSelect: () => setPublishing(video.id),
                           },
                         ]),
-                    { label: "Delete", danger: true, onSelect: () => setDeleting(video) },
+                    {
+                      label: "Delete",
+                      danger: true,
+                      onSelect: () => setDeleting(video),
+                    },
                   ]}
                 />
               }
@@ -220,7 +219,7 @@ const Episodes: React.FC<{ studio: Studio; onOpenEpisode: (videoId: string) => v
         open={deleting !== null}
         onOpenChange={() => setDeleting(null)}
         title={`Delete "${deleting?.title ?? ""}"?`}
-        body="Its script, narration, scenes and exports are deleted from this computer. Anything you already posted stays online."
+        body="Its script, narration, scenes and exports are deleted for good. Anything you already posted stays online."
         action="Delete episode"
         onConfirm={async () => {
           if (deleting) await studio.deleteEpisode(deleting.id);
@@ -277,7 +276,12 @@ export const LibraryWorkspace: React.FC<{
           ) : null}
         </div>
         {studio.demo ? null : (
-          <button type="button" className="mb-btn mb-btn-primary" onClick={onNewEpisode}>
+          <button
+            type="button"
+            className="mb-btn mb-btn-primary"
+            disabled={studio.readOnly}
+            onClick={onNewEpisode}
+          >
             <Plus size={16} weight="bold" aria-hidden="true" />
             New episode
           </button>

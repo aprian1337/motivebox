@@ -3,6 +3,7 @@ import { PencilSimpleLine, Plus, UploadSimple } from "@phosphor-icons/react";
 import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
 import { studioApi, type CharacterResponse } from "../../lib/api.js";
 import type { Studio } from "../../lib/useStudio.js";
+import { Cost } from "../billing/Cost.js";
 
 const EXPRESSIONS = ["neutral", "curious", "explaining", "surprised"];
 /** Film colors behind the cast, one per expression. */
@@ -11,7 +12,9 @@ const BACKDROPS = ["#B593FF", "#4CC38A", "#FCC24C", "#FF6DA6"];
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function descriptionOf(character: CharacterResponse): string {
-  const { description } = (character.traits_json ?? {}) as { description?: unknown };
+  const { description } = (character.traits_json ?? {}) as {
+    description?: unknown;
+  };
   return typeof description === "string" ? description : "";
 }
 
@@ -91,12 +94,7 @@ const Drafts: React.FC<{ studio: Studio; character: CharacterResponse }> = ({
         >
           {kept.length === drawn.length ? "Keep all" : `Keep ${kept.length}`}
         </button>
-        <button
-          type="button"
-          className="mb-text-btn"
-          disabled={busy}
-          onClick={() => void keep([])}
-        >
+        <button type="button" className="mb-text-btn" disabled={busy} onClick={() => void keep([])}>
           Throw all away
         </button>
       </div>
@@ -141,7 +139,7 @@ const CastMember: React.FC<{
   const draw = () =>
     attempt("draw", async () => {
       await studioApi.drawCharacter(character.project_id, character.id);
-      await studio.reloadCast();
+      await Promise.all([studio.reloadCast(), studio.reloadBilling()]);
     });
 
   const upload = (file: File) =>
@@ -181,7 +179,11 @@ const CastMember: React.FC<{
                       }),
                   },
                 ]),
-            { label: "Remove", danger: true, onSelect: () => setRemoving(true) },
+            {
+              label: "Remove",
+              danger: true,
+              onSelect: () => setRemoving(true),
+            },
           ]}
         />
       </div>
@@ -245,10 +247,9 @@ const CastMember: React.FC<{
           >
             <PencilSimpleLine size={16} aria-hidden="true" />
             Draw from the description
+            <Cost price={studio.billing?.character_price} />
           </button>
-          <span className="text-sm text-ink-secondary">
-            Or click a picture to upload your own.
-          </span>
+          <span className="text-sm text-ink-secondary">Or click a picture to upload your own.</span>
         </div>
       )}
       {error || (drawing && !isDrawing) ? (
@@ -286,7 +287,10 @@ const CharacterForm: React.FC<{
     setError(null);
     const body = {
       name: name.trim(),
-      traits_json: { ...((character?.traits_json as object) ?? {}), description: traits.trim() },
+      traits_json: {
+        ...((character?.traits_json as object) ?? {}),
+        description: traits.trim(),
+      },
     };
     try {
       studio.upsertCharacter(

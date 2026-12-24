@@ -1,0 +1,505 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Modal } from "@motivebox/ui";
+import { Checkout, Payment } from "../components/billing/Checkout.js";
+import { PackPicker, type Pack } from "../components/billing/PackPicker.js";
+import { shortDate } from "../components/PublishForm.js";
+import {
+  formatCredits,
+  formatIdr,
+  studioApi,
+  type BillingResponse,
+  type CreditEntry,
+  type OrderResponse,
+  type PassOffer,
+  type Purchase,
+  type ShopResponse,
+} from "../lib/api.js";
+import type { Studio } from "../lib/useStudio.js";
+
+const ITEMS: Record<string, string> = {
+  research: "Research",
+  script: "Script",
+  voice: "Narration",
+  scene_plan: "Scene plan",
+  scene_visuals: "Scene drawings",
+  scene_regen: "Scene drawing",
+  character_sheet: "Character drawings",
+  render: "Export",
+  ai_edit: "Requested edit",
+  voice_preview: "Voice preview",
+  starter: "Starter Pack",
+  creator: "Creator Pack",
+  pro: "Pro Pack",
+  studio: "Studio Pack",
+};
+
+const KINDS: Record<string, string> = {
+  trial: "Welcome credits",
+  refund_failure: "Returned, it did not finish",
+  refund: "Returned, it did not finish",
+  expiry: "Expired",
+  adjustment: "Changed by Motivebox",
+};
+
+const HISTORY_PAGE = 50;
+const DAY_MS = 86_400_000;
+const gigabytes = (bytes: number) => bytes / 1024 ** 3;
+
+const H2: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <h2 className="font-display text-[28px] leading-tight font-extrabold tracking-[-0.03em]">
+    {children}
+  </h2>
+);
+
+function walletNote({ wallet, trial, pass }: BillingResponse): string {
+  const parts: string[] = [];
+  if (wallet.reserved > 0)
+    parts.push(`${formatCredits(wallet.reserved)} held by work in progress.`);
+  if (wallet.balance > 0 && wallet.expires_at) {
+    parts.push(
+      `${trial ? "Free to try until" : "Good until"} ${shortDate(wallet.expires_at)}${
+        trial ? "." : ", and every purchase makes that a year from then."
+      }`
+    );
+  } else if (wallet.balance === 0) {
+    parts.push("Each step shows its price before you press it, and a step that fails is free.");
+  }
+  if (pass?.state === "active" && pass.own_keys_active === false) {
+    parts.push("Exports use the minutes of your pass first.");
+  }
+  return parts.join(" ");
+}
+
+const Meter: React.FC<{
+  label: string;
+  used: number;
+  of: number | null;
+  unit?: string;
+}> = ({ label, used, of, unit = "" }) => {
+  const shown = (n: number) =>
+    `${n < 10 && !Number.isInteger(n) ? Number(n.toFixed(1)) : Math.round(n)}${unit}`;
+  return (
+    <div>
+      <p className="mb-2 flex justify-between gap-3 text-[15px]">
+        <span className="font-semibold">{label}</span>
+        <span className="text-ink-secondary">
+          {of === null ? shown(used) : `${shown(used)} of ${shown(of)}`}
+        </span>
+      </p>
+      {of === null ? null : (
+        <div
+          className="mb-meter"
+          role="meter"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={of}
+          aria-valuenow={Math.min(used, of)}
+        >
+          <i style={{ width: `${Math.min(100, (used / of) * 100)}%` }} />
+        </div>
+      )}
+    </div>
+  );
+};
+
+const Usage: React.FC<{ billing: BillingResponse }> = ({ billing }) => {
+  const { usage, limits, allowance } = billing;
+  if (!limits) return null;
+  return (
+    <div className="mt-6 grid gap-x-12 gap-y-6 sm:grid-cols-2">
+      {allowance ? (
+        <>
+          <Meter
+            label="Export minutes this month"
+            used={(allowance.render_seconds - allowance.render_seconds_left) / 60}
+            of={allowance.render_seconds / 60}
+          />
+          <Meter
+            label="Requested edits this month"
+            used={allowance.ai_edits - allowance.ai_edits_left}
+            of={allowance.ai_edits}
+          />
+        </>
+      ) : null}
+      <Meter label="Active projects" used={usage.projects} of={limits.projects ?? null} />
+      <Meter
+        label="Storage"
+        used={gigabytes(usage.storage_bytes)}
+        of={gigabytes(limits.storage_bytes)}
+        unit=" GB"
+      />
+      <Meter label="Characters" used={usage.characters} of={limits.characters} />
+      {limits.seats > 1 ? <Meter label="People" used={usage.seats} of={limits.seats} /> : null}
+    </div>
+  );
+};
+
+const passPoints = (pass: PassOffer): string[] => [
+  pass.projects ? `${pass.projects} active projects` : "Unlimited active projects",
+  `${pass.render_minutes} minutes of 1080p export a month`,
+  `${pass.ai_edits} requested edits a month`,
+  "Use your own AI keys, billed by the provider",
+  `${gigabytes(pass.storage_bytes)} GB that stays as long as the pass`,
+  pass.seats > 1 ? `${pass.seats} people` : `${pass.characters} characters`,
+  `${pass.pack_bonus_percent}% more credits in every pack`,
+];
+
+const Passes: React.FC<{
+  offers: PassOffer[];
+  billing: BillingResponse;
+  canBuy: boolean;
+  onBuy: (purchase: Purchase, name: string, detail: string, amount: number) => void;
+}> = ({ offers, billing, canBuy, onBuy }) => {
+  const [yearly, setYearly] = useState(false);
+  const current = billing.pass?.state === "ended" ? null : billing.pass;
+  const rank = (plan: string) => offers.findIndex((offer) => offer.plan === plan);
+  return (
+    <section id="passes" aria-label="Studio Pass" className="mt-20 scroll-mt-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <H2>{current ? current.name : "Making more than one channel?"}</H2>
+          <p className="mt-2 max-w-[60ch] text-[15px] leading-relaxed text-ink-secondary">
+            {current?.state === "active"
+              ? `Runs until ${shortDate(current.ends_at)}. It never renews by itself, so buy more time whenever you like.`
+              : current
+                ? `Ended ${shortDate(current.ends_at)}. ${
+                    current.own_keys_active
+                      ? "Everything still works for a few days."
+                      : "Your own AI keys are paused, your projects still open."
+                  }`
+                : "A pass adds projects, export minutes and your own AI keys. You pay for a month or a year up front, and it never renews by itself."}
+          </p>
+        </div>
+        <div role="group" aria-label="Pay for" className="mb-segmented whitespace-nowrap">
+          <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>
+            A month
+          </button>
+          <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>
+            A year, 20% less
+          </button>
+        </div>
+      </div>
+      <ul className="mt-8 grid gap-x-10 lg:grid-cols-3">
+        {offers.map((pass) => {
+          const mine = current?.plan === pass.plan;
+          const amount = yearly ? pass.year_idr : pass.month_idr;
+          const verb = mine ? "Add" : current ? "Switch for" : "Buy";
+          return (
+            <li key={pass.plan} className="flex flex-col border-t border-line py-7">
+              <h3 className="text-[17px] font-bold">
+                {pass.name}
+                {mine ? <span className="ml-2 font-normal text-ink-secondary">Yours</span> : null}
+              </h3>
+              <p className="mt-3 font-display text-[34px] leading-none font-extrabold tracking-[-0.04em]">
+                {formatIdr(yearly ? pass.year_idr / 12 : pass.month_idr)}
+              </p>
+              <p className="mt-2 text-sm text-ink-secondary">
+                {yearly ? `a month, ${formatIdr(amount)} now` : "for one month"}
+              </p>
+              <ul className="mt-6 mb-7 grid gap-2.5 text-[15px] leading-snug">
+                {passPoints(pass).map((point) => (
+                  <li key={point}>{point}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="mb-btn mb-btn-lg mt-auto w-full"
+                disabled={!canBuy}
+                onClick={() =>
+                  onBuy(
+                    {
+                      kind: "pass",
+                      plan: pass.plan,
+                      term: yearly ? "year" : "month",
+                    },
+                    pass.name,
+                    current && !mine
+                      ? rank(pass.plan) > rank(current.plan)
+                        ? `${yearly ? "One year" : "One month"}, plus what is left of ${current.name}`
+                        : `${yearly ? "One year" : "One month"}. ${current.name} is exchanged for more time`
+                      : yearly
+                        ? "One year"
+                        : "One month",
+                    amount
+                  )
+                }
+              >
+                {verb} {yearly ? "a year" : "a month"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+};
+
+const entryTitle = (entry: CreditEntry) =>
+  KINDS[entry.kind] ?? ITEMS[entry.item] ?? entry.item.replaceAll("_", " ");
+
+const History: React.FC<{ version: number }> = ({ version }) => {
+  const [entries, setEntries] = useState<CreditEntry[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (before?: number) => {
+    setError(null);
+    try {
+      const page = await studioApi.listCredits(before);
+      setMore(page.length === HISTORY_PAGE);
+      setEntries((prev) => (before ? [...(prev ?? []), ...page] : page));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+  useEffect(() => void load(), [load, version]);
+
+  return (
+    <section aria-label="Credit history" className="mt-20">
+      <H2>Where credits went</H2>
+      {error ? (
+        <p role="alert" className="mt-4 text-[15px] text-err">
+          {error}{" "}
+          <button type="button" className="mb-text-btn" onClick={() => void load()}>
+            Try again
+          </button>
+        </p>
+      ) : entries === null ? (
+        <p role="status" className="mt-4 text-[15px] text-ink-secondary">
+          Loading...
+        </p>
+      ) : entries.length === 0 ? (
+        <p className="mt-4 text-[15px] text-ink-secondary">Nothing yet.</p>
+      ) : (
+        <ul className="mt-5">
+          {entries.map((entry) => (
+            <li
+              key={entry.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 border-t border-line py-4 sm:grid-cols-[minmax(0,1fr)_7rem_6rem]"
+            >
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold">{entryTitle(entry)}</p>
+                <p className="truncate text-sm text-ink-secondary">
+                  {[KINDS[entry.kind] && ITEMS[entry.item], entry.video_title, entry.note]
+                    .filter(Boolean)
+                    .join(", ")}
+                  <span className="sm:hidden">
+                    {entry.video_title || entry.note ? ", " : ""}
+                    {shortDate(entry.created_at)}
+                  </span>
+                </p>
+              </div>
+              <p className="text-sm text-ink-secondary max-sm:hidden">
+                {shortDate(entry.created_at)}
+              </p>
+              <p
+                className={`mb-mono text-right text-[15px] font-semibold ${
+                  entry.credits > 0 ? "text-ok" : ""
+                }`}
+              >
+                {entry.credits > 0 ? "+" : ""}
+                {entry.credits.toLocaleString("en-US")}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {more && entries ? (
+        <button type="button" className="mb-btn mt-4" onClick={() => void load(entries.at(-1)?.id)}>
+          Show older
+        </button>
+      ) : null}
+    </section>
+  );
+};
+
+type Sale = {
+  purchase: Purchase;
+  name: string;
+  detail: string;
+  amount: number;
+};
+
+/** The wallet, the pass and the shop. Only for workspaces that pay as they go. */
+export const CreditsWorkspace: React.FC<{
+  studio: Studio;
+  billing: BillingResponse;
+}> = ({ studio, billing }) => {
+  const [shop, setShop] = useState<ShopResponse | null>(null);
+  const [orders, setOrders] = useState<OrderResponse[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Pack["pack"]>("creator");
+  const [sale, setSale] = useState<Sale | null>(null);
+  const [resumed, setResumed] = useState<OrderResponse | null>(null);
+  const { canBuy } = studio;
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [nextShop, nextOrders] = await Promise.all([
+        studioApi.getShop(),
+        studioApi.listOrders(),
+      ]);
+      setShop(nextShop);
+      setOrders(nextOrders);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+  // A purchase changes the bonus and the list of payments.
+  const { balance } = billing.wallet;
+  useEffect(() => void load(), [balance, billing.pass?.ends_at, load]);
+  useEffect(() => {
+    if (window.location.hash === "#passes" && shop) {
+      document.getElementById("passes")?.scrollIntoView();
+    }
+  }, [shop]);
+
+  const pack = shop?.packs.find((p) => p.pack === selected);
+  const waiting = orders.find((order) => order.status === "pending");
+  const paid = orders.filter((order) => order.paid_at);
+  const lapsed = billing.wallet.expires_at
+    ? Date.parse(billing.wallet.expires_at) - Date.now() < 14 * DAY_MS && balance > 0
+    : false;
+  const close = () => {
+    setSale(null);
+    setResumed(null);
+    void load();
+  };
+
+  return (
+    <div className="max-w-[1040px]">
+      <h1 className="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-none font-extrabold tracking-[-0.045em]">
+        {formatCredits(balance)}
+      </h1>
+      <p
+        className={`mt-5 max-w-[60ch] text-lg leading-relaxed ${
+          lapsed && !billing.trial ? "text-warn" : "text-ink-secondary"
+        }`}
+      >
+        {walletNote(billing)}
+      </p>
+
+      {waiting && canBuy ? (
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-md bg-accent-soft px-5 py-4 text-[15px]">
+          <p>
+            <span className="font-bold">{waiting.name}</span> is waiting for{" "}
+            {formatIdr(waiting.amount_idr)}.
+          </p>
+          <button type="button" className="mb-text-btn" onClick={() => setResumed(waiting)}>
+            Show how to pay
+          </button>
+        </div>
+      ) : null}
+
+      <section aria-label="Buy credits" className="mt-12">
+        {error ? (
+          <p role="alert" className="text-[15px] text-err">
+            The shop could not be loaded: {error}{" "}
+            <button type="button" className="mb-text-btn" onClick={() => void load()}>
+              Try again
+            </button>
+          </p>
+        ) : !shop || !pack ? (
+          <p role="status" className="h-[220px] text-[15px] text-ink-secondary">
+            Loading packs...
+          </p>
+        ) : (
+          <>
+            <PackPicker packs={shop.packs} value={selected} onChange={setSelected} />
+            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <button
+                type="button"
+                className="mb-btn mb-btn-primary mb-btn-lg"
+                disabled={!shop.open || !canBuy}
+                onClick={() =>
+                  setSale({
+                    purchase: { kind: "pack", pack: pack.pack },
+                    name: pack.name,
+                    detail: formatCredits(pack.credits),
+                    amount: pack.price_idr,
+                  })
+                }
+              >
+                Buy {formatCredits(pack.credits)}
+              </button>
+              <p className="text-sm text-ink-secondary">
+                {!canBuy
+                  ? "Only an owner or admin can buy."
+                  : shop.open
+                    ? "Pay with QRIS or a bank transfer. No subscription."
+                    : "Payments are not open yet."}
+              </p>
+            </div>
+          </>
+        )}
+      </section>
+
+      {shop ? (
+        <Passes
+          offers={shop.passes}
+          billing={billing}
+          canBuy={canBuy && shop.open}
+          onBuy={(purchase, name, detail, amount) => setSale({ purchase, name, detail, amount })}
+        />
+      ) : null}
+
+      <section aria-label="Usage" className="mt-20">
+        <H2>In use</H2>
+        <Usage billing={billing} />
+        {billing.pass?.state === "active" ? null : (
+          <p className="mt-6 max-w-[60ch] text-sm leading-relaxed text-ink-secondary">
+            Without a pass, episodes you have not touched for 90 days are deleted. We write to you
+            two weeks before.
+          </p>
+        )}
+      </section>
+
+      <History version={balance} />
+
+      {paid.length > 0 ? (
+        <section aria-label="Payments" className="mt-20">
+          <H2>Payments</H2>
+          <ul className="mt-5">
+            {paid.map((order) => (
+              <li
+                key={order.id}
+                className="flex items-baseline justify-between gap-6 border-t border-line py-4 text-[15px]"
+              >
+                <span className="font-semibold">
+                  {order.name}
+                  {order.status === "refunded" ? (
+                    <span className="font-normal text-ink-secondary">, refunded</span>
+                  ) : null}
+                  <span className="block text-sm font-normal text-ink-secondary">
+                    {shortDate(order.paid_at!)}
+                  </span>
+                </span>
+                <span className="mb-mono">{formatIdr(order.amount_idr)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <Modal
+        open={sale !== null || resumed !== null}
+        onOpenChange={close}
+        title={
+          resumed ? resumed.name : sale?.purchase.kind === "pass" ? "Buy a pass" : "Buy credits"
+        }
+      >
+        {resumed ? (
+          <Payment
+            order={resumed}
+            onPaid={() => void studio.reloadBilling()}
+            onDone={close}
+            onRetry={close}
+          />
+        ) : sale ? (
+          <Checkout {...sale} onPaid={() => void studio.reloadBilling()} onDone={close} />
+        ) : null}
+      </Modal>
+    </div>
+  );
+};

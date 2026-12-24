@@ -156,6 +156,7 @@ impl IntoResponse for ApiError {
             MotiveboxError::PaymentRequired(_) => {
                 (StatusCode::PAYMENT_REQUIRED, "payment_required")
             }
+            MotiveboxError::PlanLimit(_) => (StatusCode::PAYMENT_REQUIRED, "plan_limit"),
             MotiveboxError::TooManyRequests(_) => {
                 (StatusCode::TOO_MANY_REQUESTS, "too_many_requests")
             }

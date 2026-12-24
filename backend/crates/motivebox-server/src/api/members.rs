@@ -336,7 +336,7 @@ pub(super) async fn check_seat(
             .await
             .map_err(db_err)?;
     if taken >= limits.seats {
-        return Err(MotiveboxError::PaymentRequired(match limits.seats {
+        return Err(MotiveboxError::PlanLimit(match limits.seats {
             1 => "working with others needs a Studio Pass".to_string(),
             seats => format!("all {seats} seats of this workspace are taken"),
         })
