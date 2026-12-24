@@ -56,11 +56,13 @@ the media folder that was there next to the restored one.
 | `pnpm check` | Lint, Rust tests, and types |
 | `pnpm test:ts` | Contracts, video templates, and renderer |
 | `pnpm test:e2e` | Idea to mastered MP4 on the running app (start it with `pnpm dev:mock`) |
+| `MOCK_FAIL_RATE=0.1 pnpm dev:mock`, then `node scripts/dev/soak.mjs` | 30 episodes at once with a provider that refuses one request in ten. Fewer than 5% of steps may fail |
 | `PG_ADMIN_URL=... pnpm test:recovery` | Kills the server during paid work and during an export, then restores a backup. Nothing may be lost or paid for twice |
 
 ## Status
 
-Phase 0 of the [roadmap](./MOTIVEBOX.md) is built: research with sources, script, narration with word
-timings, scenes, editing, and a mastered 1080p export, with crash recovery and backups tested against the
-stand-in provider. Its exit gate still needs real videos: three published ones, measured for cost, effort,
-caption drift, and character consistency ([criteria](./docs/PHASE_0_SPEC.md#8-measurable-phase-0-acceptance-criteria-gono-go-exit-gate)).
+Phases 0 and 1 of the [roadmap](./MOTIVEBOX.md) are built: idea to mastered 1080p export, a versioned Project
+Identity (look, cast, voice, script rules), AI character drawings, a publishing log, crash recovery, and
+backups. All of it is tested against the stand-in provider. The exit gates still need real videos,
+measured for cost, effort, caption drift, and character consistency
+([criteria](./docs/PHASE_0_SPEC.md#8-measurable-phase-0-acceptance-criteria-gono-go-exit-gate)).

@@ -14,6 +14,8 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const port = Number(process.env.PORT ?? 4010);
 const delayMs = Number(process.env.MOCK_DELAY_MS ?? 0);
+/** Share of requests that fail the way a busy provider does, from 0 to 1. */
+const failRate = Number(process.env.MOCK_FAIL_RATE ?? 0);
 const calls = {};
 let lastSpeech = "";
 
@@ -164,6 +166,11 @@ http
     try {
       if (req.url === "/calls") return json(200, calls);
       if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (Math.random() < failRate) {
+        calls.failed = (calls.failed ?? 0) + 1;
+        const [status, message] = Math.random() < 0.5 ? [429, "rate limited"] : [503, "overloaded"];
+        return json(status, { error: { message: `mock: ${message}` } });
+      }
       if (req.url === "/audio/speech") {
         calls.speech = (calls.speech ?? 0) + 1;
         lastSpeech = JSON.parse(raw.toString()).input;
