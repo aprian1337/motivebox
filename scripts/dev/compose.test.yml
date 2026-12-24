@@ -1,0 +1,17 @@
+# For the package test: storage without an account. The server only speaks plain HTTP to 127.0.0.1, so
+# both share one network address, which the other services know as the server's.
+services:
+  storage:
+    image: node:22-bookworm-slim
+    command: node /mock-s3.mjs
+    environment:
+      PORT: "4020"
+    volumes:
+      - ./scripts/dev/mock-s3.mjs:/mock-s3.mjs:ro
+    networks:
+      data: { aliases: [motivebox-server] }
+      render: { aliases: [motivebox-server] }
+      web: { aliases: [motivebox-server] }
+  motivebox-server:
+    networks: !reset null
+    network_mode: service:storage

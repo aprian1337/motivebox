@@ -12,6 +12,7 @@ on:
       - "deploy/**"
       - "scripts/*.sh"
       - "scripts/lib/**"
+      - "scripts/dev/compose.test.yml"
       - "scripts/dev/render-in-container.cjs"
       - "config/**"
       - "assets/**"
@@ -74,7 +75,7 @@ jobs:
       HTTPS_PORT: 8443
       APP_DOMAIN: studio.localhost
       ADMIN_DOMAIN: ops.localhost
-      R2_ENDPOINT: https://account.r2.cloudflarestorage.com
+      R2_ENDPOINT: http://127.0.0.1:4020
       R2_BUCKET: test
       R2_ACCESS_KEY_ID: test
       R2_SECRET_ACCESS_KEY: test
@@ -88,6 +89,8 @@ jobs:
           password: ${{ github.token }}
       - name: Install
         run: |
+          docker compose -f docker-compose.cloud.yml -f scripts/dev/compose.test.yml config --no-interpolate > merged.yml
+          mv merged.yml docker-compose.cloud.yml
           bash scripts/install-server.sh
           bash scripts/operator-link.sh ops@example.com | grep -q "https://ops.localhost/setup/"
       - name: Studio, console and API answer over HTTPS
