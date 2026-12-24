@@ -2,7 +2,7 @@
 
 Tagline: **Make ideas move.** The interface is quiet and white. The color and movement come from the videos people make and from Raka, the starter host.
 
-Tokens live in `apps/studio/src/styles/app.css`. Home page styles are in `home.css`, Studio styles in `studio.css`. When this file and the code disagree, fix one of them in the same change.
+Tokens live in `packages/ui/src/tokens.css`. Home page styles are in `home.css`, Studio styles in `studio.css`. When this file and the code disagree, fix one of them in the same change.
 
 ## 1. References
 

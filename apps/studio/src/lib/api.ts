@@ -1,6 +1,11 @@
 import type { ApiComponents, SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 
 export type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
+export type SessionResponse = ApiComponents["schemas"]["SessionResponse"];
+export type AccountLinkResponse = ApiComponents["schemas"]["AccountLinkResponse"];
+export type ProviderKeyResponse = ApiComponents["schemas"]["ProviderKeyResponse"];
+export type KeyProvider = ApiComponents["schemas"]["KeyProvider"];
+export type WorkspaceResponse = ApiComponents["schemas"]["WorkspaceResponse"];
 export type ProjectResponse = ApiComponents["schemas"]["ProjectResponse"];
 export type IdentityVersionResponse = ApiComponents["schemas"]["IdentityVersionResponse"];
 export type CharacterResponse = ApiComponents["schemas"]["CharacterResponse"];
@@ -61,6 +66,13 @@ async function errorFrom(resp: Response): Promise<ApiError> {
   return new ApiError(resp.status, message);
 }
 
+let signedOut: (() => void) | null = null;
+
+/** Called when the server no longer knows the session, for instance after a password change. */
+export function onSignedOut(listener: () => void) {
+  signedOut = listener;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     ...init,
@@ -69,6 +81,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   });
+  if (resp.status === 401 && !url.startsWith("/api/v1/auth/")) signedOut?.();
   if (!resp.ok) throw await errorFrom(resp);
   if (resp.status === 204) return undefined as T;
   return (await resp.json()) as T;
@@ -76,6 +89,51 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const studioApi = {
   health: () => requestJson<HealthResponse>("/health"),
+
+  session: () => requestJson<SessionResponse>("/api/v1/auth/session"),
+
+  login: (email: string, password: string) =>
+    requestJson<SessionResponse>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  logout: () => requestJson<void>("/api/v1/auth/logout", { method: "POST" }),
+
+  accountLink: (token: string) =>
+    requestJson<AccountLinkResponse>(`/api/v1/auth/links/${encodeURIComponent(token)}`),
+
+  acceptLink: (
+    token: string,
+    body: { password: string; name?: string; workspace_name?: string }
+  ) =>
+    requestJson<SessionResponse>(`/api/v1/auth/links/${encodeURIComponent(token)}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  changePassword: (current_password: string, new_password: string) =>
+    requestJson<void>("/api/v1/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+
+  renameWorkspace: (name: string) =>
+    requestJson<WorkspaceResponse>("/api/v1/workspace", {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+
+  listProviderKeys: () => requestJson<ProviderKeyResponse[]>("/api/v1/provider-keys"),
+
+  saveProviderKey: (provider: KeyProvider, api_key: string) =>
+    requestJson<ProviderKeyResponse>(`/api/v1/provider-keys/${provider}`, {
+      method: "PUT",
+      body: JSON.stringify({ api_key }),
+    }),
+
+  deleteProviderKey: (provider: KeyProvider) =>
+    requestJson<void>(`/api/v1/provider-keys/${provider}`, { method: "DELETE" }),
 
   listProjects: () => requestJson<ProjectResponse[]>("/api/v1/projects"),
 

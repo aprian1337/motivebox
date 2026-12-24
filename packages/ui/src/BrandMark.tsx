@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import "../styles/mark.css";
+import "./mark.css";
 
 interface BrandMarkProps {
   /** Height in pixels. */

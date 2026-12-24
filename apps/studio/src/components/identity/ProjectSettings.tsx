@@ -1,6 +1,6 @@
 import React, { useState } from "react";
+import { ConfirmDialog } from "@motivebox/ui";
 import type { Studio } from "../../lib/useStudio.js";
-import { ConfirmDialog } from "../ConfirmDialog.js";
 import { AspectField } from "../StudioDialogs.js";
 
 /** Name, language and format of the project. Each change is saved when it is made. */

@@ -1,0 +1,58 @@
+import React, { useState } from "react";
+import { adminApi, type AuditRow } from "../api.js";
+import { ACTIONS, when } from "../format.js";
+import { ListState, PageTitle, Pager, useLoad } from "../shared.js";
+
+const detail = (row: AuditRow) =>
+  Object.entries((row.detail_json ?? {}) as Record<string, unknown>)
+    .filter(([, value]) => value !== null && value !== undefined)
+    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${String(value)}`)
+    .join(", ");
+
+export const AuditTable: React.FC<{ rows: AuditRow[] }> = ({ rows }) => (
+  <div className="ad-scroll">
+    <table className="mb-table">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Who</th>
+          <th>What</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} className="align-top">
+            <td className="text-ink-secondary">{when(row.created_at)}</td>
+            <td>{row.actor}</td>
+            <td className="font-semibold">{ACTIONS[row.action] ?? row.action}</td>
+            <td className="min-w-[220px] !whitespace-normal text-ink-secondary">
+              {[row.target, detail(row)].filter(Boolean).join(", ")}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+export const AuditPage: React.FC = () => {
+  const [page, setPage] = useState(0);
+  const { data, error, reload } = useLoad(() => adminApi.auditLogs(page), String(page));
+  return (
+    <>
+      <PageTitle title="Audit log" />
+      <p className="-mt-3 mb-6 max-w-[60ch] text-[15px] text-ink-secondary">
+        Every change made here. The database refuses to edit or delete these rows.
+      </p>
+      <ListState
+        loading={!data}
+        error={error}
+        empty={data?.length === 0 && "Nothing yet."}
+        onRetry={reload}
+      />
+      {data?.length ? <AuditTable rows={data} /> : null}
+      <Pager page={page} rows={data?.length ?? 0} onPage={setPage} />
+    </>
+  );
+};

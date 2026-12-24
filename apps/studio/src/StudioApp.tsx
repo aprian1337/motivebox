@@ -8,28 +8,31 @@ import {
   Palette,
   Plus,
   Receipt,
+  SlidersHorizontal,
   Sun,
 } from "@phosphor-icons/react";
-import { BrandMark } from "./components/BrandMark.js";
+import { BrandMark, Lockup, type ResolvedTheme } from "@motivebox/ui";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
 import { NewEpisodeDialog, NewProjectDialog } from "./components/StudioDialogs.js";
 import { STAGE_LABELS } from "./lib/stages.js";
-import type { ResolvedTheme } from "./lib/useTheme.js";
+import { SignInPage } from "./pages/SignInPage.js";
 import { useStudio, type Studio } from "./lib/useStudio.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
 import { EditorWorkspace } from "./workspaces/EditorWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
 import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
+import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
 
-type Page = "episodes" | "identity" | "costs";
+type Page = "episodes" | "identity" | "costs" | "workspace";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "episodes", label: "Episodes", icon: FilmStrip },
   { id: "identity", label: "Identity", icon: Palette },
   { id: "costs", label: "Costs", icon: Receipt },
 ];
+const WORKSPACE_PAGE = { id: "workspace", label: "Workspace", icon: SlidersHorizontal } as const;
 
 /** One quiet line about background work: a running stage wins over the save state. */
 const Activity: React.FC<{ studio: Studio }> = ({ studio }) => {
@@ -233,6 +236,14 @@ export const StudioApp: React.FC<{
     );
   }
 
+  if (studio.connection === "signed_out") {
+    return <SignInPage onSignedIn={() => void studio.connect()} />;
+  }
+
+  const workspace = studio.account?.workspace;
+  const needsKey =
+    workspace?.ai_access === "byok" && !studio.providerKeys.some((k) => k.provider === "openrouter");
+
   if (studio.demo ? demoOpen : studio.videoId) {
     const close = () => (studio.demo ? setDemoOpen(false) : void studio.closeVideo());
     if (studio.demo || studio.production) {
@@ -284,19 +295,12 @@ export const StudioApp: React.FC<{
         <div className="flex items-center justify-between">
           <a
             href="/"
-            className="inline-flex min-h-11 items-center gap-2.5"
             onClick={(e) => {
               e.preventDefault();
               onOpenHome();
             }}
           >
-            <BrandMark size={17} motion="hover" />
-            <span className="font-display text-lg font-extrabold tracking-[-0.03em]">
-              motivebox
-            </span>
-            <span className="border-l border-line-strong pl-2.5 font-display text-lg leading-tight font-medium tracking-[-0.02em] text-ink-muted">
-              Studio
-            </span>
+            <Lockup product="Studio" />
           </a>
           {themeButton}
         </div>
@@ -328,7 +332,7 @@ export const StudioApp: React.FC<{
         ) : null}
 
         <nav aria-label="Studio" className="flex gap-1 max-lg:-mx-2 max-lg:pb-2 lg:flex-col">
-          {PAGES.map(({ id, label, icon: Icon }) => (
+          {(workspace ? [...PAGES, WORKSPACE_PAGE] : PAGES).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -358,13 +362,23 @@ export const StudioApp: React.FC<{
               </button>
             </p>
           ) : null}
+          {needsKey && page !== "workspace" ? (
+            <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
+              Add your OpenRouter key to start making episodes.
+              <button type="button" className="mb-text-btn" onClick={() => setPage("workspace")}>
+                Add the key
+              </button>
+            </p>
+          ) : null}
           {studio.error ? (
             <p role="alert" className="mb-8 text-[15px] text-err">
               {studio.error}
             </p>
           ) : null}
           <ErrorBoundary resetKey={page}>
-            {page === "costs" ? (
+            {page === "workspace" && workspace ? (
+              <WorkspaceSettings studio={studio} />
+            ) : page === "costs" ? (
               <CostsWorkspace studio={studio} />
             ) : page === "identity" && (studio.demo || studio.project) ? (
               <IdentityWorkspace studio={studio} />

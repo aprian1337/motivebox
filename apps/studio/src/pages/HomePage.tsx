@@ -1,8 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Moon, Pause, Play, Plus, Sun } from "@phosphor-icons/react";
-import { BrandMark } from "../components/BrandMark.js";
+import { BrandMark, Modal, type ResolvedTheme } from "@motivebox/ui";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
-import { Modal } from "../components/Modal.js";
 import { Raka } from "../components/Raka.js";
 import {
   CLIPS,
@@ -18,7 +17,6 @@ import { LOOKS } from "../lib/looks.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import { useMedia } from "../lib/useMedia.js";
 import { useNearScreen } from "../lib/useNearScreen.js";
-import type { ResolvedTheme } from "../lib/useTheme.js";
 import "../styles/home.css";
 
 // The templates and Remotion are heavy, so the page loads them only on the way to the looks.

@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 import { DotsThree } from "@phosphor-icons/react";
-import { useDismiss } from "../lib/useDismiss.js";
+import { useDismiss } from "./useDismiss.js";
 
 export interface MenuItem {
   label: string;

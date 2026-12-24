@@ -1,12 +1,15 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { useTheme } from "./lib/useTheme.js";
+import { useTheme } from "@motivebox/ui";
 import { HomePage } from "./pages/HomePage.js";
 
 const StudioApp = lazy(() => import("./StudioApp.js").then((m) => ({ default: m.StudioApp })));
 
-type AppRoute = "home" | "studio";
+const WelcomePage = lazy(() => import("./pages/WelcomePage.js").then((m) => ({ default: m.WelcomePage })));
+
+type AppRoute = "home" | "studio" | "welcome";
 
 function resolveRoute(pathname: string): AppRoute {
+  if (pathname.startsWith("/welcome/")) return "welcome";
   return pathname === "/studio" || pathname.startsWith("/studio/") ? "studio" : "home";
 }
 
@@ -27,7 +30,11 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    document.title = route === "studio" ? "Studio | MOTIVEBOX" : "MOTIVEBOX: Make ideas move.";
+    document.title = {
+      studio: "Studio | MOTIVEBOX",
+      welcome: "Welcome | MOTIVEBOX",
+      home: "MOTIVEBOX: Make ideas move.",
+    }[route];
   }, [route]);
 
   return route === "home" ? (
@@ -36,6 +43,14 @@ export const App: React.FC = () => {
       onToggleTheme={theme.toggle}
       onOpenStudio={() => navigate("/studio")}
     />
+  ) : route === "welcome" ? (
+    <Suspense fallback={null}>
+      <WelcomePage
+        token={window.location.pathname.split("/")[2] ?? ""}
+        // Replaces the page, so the used link is not in the history.
+        onDone={() => window.location.replace("/studio")}
+      />
+    </Suspense>
   ) : (
     <Suspense fallback={null}>
       <StudioApp theme={theme} onOpenHome={() => navigate("/")} />

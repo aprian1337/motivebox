@@ -1,0 +1,106 @@
+/* Admin only. Tokens and controls come from packages/ui. */
+@layer components {
+  .ad-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 28px 32px;
+  }
+
+  .ad-figures dt {
+    color: var(--mb-ink-2);
+    font-size: 14px;
+  }
+
+  .ad-figures dd {
+    margin-top: 2px;
+    font-family: var(--font-display);
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+  }
+
+  .ad-figures small {
+    display: block;
+    margin-top: 4px;
+    color: var(--mb-ink-2);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  /* One measure over 14 days. Bars start at the baseline. */
+  .ad-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 88px;
+    border-bottom: 1px solid var(--mb-line-strong);
+  }
+
+  .ad-bars button {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    height: 100%;
+    outline-offset: -2px;
+  }
+
+  .ad-bars i {
+    display: block;
+    width: 100%;
+    max-width: 22px;
+    margin: 0 auto;
+    border-radius: 4px 4px 0 0;
+    background: var(--mb-accent);
+    transition: opacity 120ms;
+  }
+
+  .ad-bars:has(button:hover) button:not(:hover) i {
+    opacity: 0.45;
+  }
+
+  .ad-clickable {
+    cursor: pointer;
+  }
+
+  .ad-clickable:hover td {
+    background: var(--mb-muted);
+  }
+
+  .ad-clickable td:first-child,
+  .ad-clickable:hover td:first-child {
+    border-radius: 0;
+  }
+
+  .ad-scroll {
+    /* Keeps hidden labels inside, so they cannot widen the page. */
+    position: relative;
+    overflow-x: auto;
+  }
+
+  .ad-code {
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 28px;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+  }
+
+  .ad-qr {
+    display: grid;
+    place-items: center;
+    width: 216px;
+    height: 216px;
+    border-radius: 14px;
+    /* Scanners need dark squares on white, in both themes. */
+    background: #ffffff;
+  }
+
+  .ad-qr svg {
+    width: 200px;
+    height: 200px;
+  }
+}

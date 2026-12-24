@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { PencilSimpleLine, Plus, UploadSimple } from "@phosphor-icons/react";
+import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
 import { studioApi, type CharacterResponse } from "../../lib/api.js";
 import type { Studio } from "../../lib/useStudio.js";
-import { ConfirmDialog } from "../ConfirmDialog.js";
-import { Menu } from "../Menu.js";
-import { Modal } from "../Modal.js";
 
 const EXPRESSIONS = ["neutral", "curious", "explaining", "surprised"];
 /** Film colors behind the cast, one per expression. */

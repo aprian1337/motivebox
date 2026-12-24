@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Plus } from "@phosphor-icons/react";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
-import { ConfirmDialog } from "../components/ConfirmDialog.js";
-import { Menu } from "../components/Menu.js";
-import { Modal } from "../components/Modal.js";
+import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
 import { PublishForm, shortDate } from "../components/PublishForm.js";
 import { Raka, type RakaExpression } from "../components/Raka.js";
 import { SceneStill } from "../components/SceneStill.js";

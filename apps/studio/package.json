@@ -18,6 +18,7 @@
     "@fontsource/instrument-serif": "^5.3.1",
     "@motivebox/compositions": "workspace:*",
     "@motivebox/contracts": "workspace:*",
+    "@motivebox/ui": "workspace:*",
     "@phosphor-icons/react": "^2.1.10",
     "@radix-ui/react-dialog": "^1.3.6",
     "@radix-ui/react-switch": "^1.4.6",

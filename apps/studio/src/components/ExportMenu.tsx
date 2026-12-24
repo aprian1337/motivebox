@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { DownloadSimple, Export } from "@phosphor-icons/react";
+import { useDismiss } from "@motivebox/ui";
 import { exportBlocker } from "../lib/sceneEdits.js";
-import { useDismiss } from "../lib/useDismiss.js";
 import type { Studio } from "../lib/useStudio.js";
 import { PublishForm } from "./PublishForm.js";
 
@@ -31,13 +31,13 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
     <div ref={root} className="relative">
       <button
         type="button"
-        className="mb-btn mb-btn-primary"
+        className="mb-btn mb-btn-primary max-[379px]:!px-3"
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen((o) => !o)}
       >
         <Export size={16} weight="bold" aria-hidden="true" />
-        {job ? `${job.progressPct}%` : "Export"}
+        {job ? `${job.progressPct}%` : <span className="max-[379px]:sr-only">Export</span>}
       </button>
       {open ? (
         <div role="dialog" aria-label="Export" className="mb-pop">

@@ -1,0 +1,62 @@
+const TIME = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+export const when = (iso: string) => TIME.format(new Date(iso));
+export const day = (iso: string) => DAY.format(new Date(iso));
+
+/** How long ago, in the largest unit that fits. */
+export function ago(iso: string | null | undefined): string {
+  if (!iso) return "Never";
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "Now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return `${Math.round(minutes / 1440)} days ago`;
+}
+
+export const usd = (value: string | number) =>
+  Number(value).toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+export function size(bytes: number): string {
+  if (bytes < 1e6) return `${Math.round(bytes / 1e3)} KB`;
+  return bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+export const STAGES: Record<string, string> = {
+  research: "Research",
+  script: "Script",
+  voice: "Voice",
+  scene_plan: "Scene plan",
+  character_sheet: "Character drawings",
+  scene_visuals: "Scene drawing",
+  scene_regen: "Scene drawing",
+  render: "Export",
+};
+
+export const STATUSES: Record<string, { label: string; tone: string }> = {
+  queued: { label: "Waiting", tone: "text-ink-secondary" },
+  running: { label: "Running", tone: "text-accent-text" },
+  succeeded: { label: "Done", tone: "text-ok" },
+  canceled: { label: "Canceled", tone: "text-ink-secondary" },
+  failed: { label: "Failed", tone: "text-err" },
+  dead_letter: { label: "Failed", tone: "text-err" },
+};
+
+export const ACTIONS: Record<string, string> = {
+  "admin.sign_in": "Signed in",
+  "organization.suspend": "Suspended a workspace",
+  "organization.reactivate": "Reactivated a workspace",
+  "organization.set_ai_access": "Changed AI access",
+  "user.password_reset_link": "Made a password link",
+  "invite.create": "Invited a creator",
+  "invite.revoke": "Withdrew an invitation",
+  "job.retry": "Retried a job",
+  "job.cancel": "Canceled a job",
+  "operator.invite": "Added an operator",
+  "operator.update": "Changed an operator",
+};

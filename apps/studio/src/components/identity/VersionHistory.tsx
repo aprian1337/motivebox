@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import type { StyleTokens } from "@motivebox/contracts";
+import { Modal } from "@motivebox/ui";
 import { studioApi, type IdentityVersionResponse } from "../../lib/api.js";
 import type { Studio } from "../../lib/useStudio.js";
-import { Modal } from "../Modal.js";
 
 const PARTS: Array<{ key: keyof IdentityVersionResponse; label: string }> = [
   { key: "style_bible_json", label: "look" },

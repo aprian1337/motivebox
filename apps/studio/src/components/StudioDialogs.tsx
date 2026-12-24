@@ -1,8 +1,9 @@
 import React, { useState } from "react";
+import { Modal } from "@motivebox/ui";
 import type { NewEpisode, NewProject } from "../lib/useStudio.js";
 import { LOOKS } from "../lib/looks.js";
+import { useSubmit } from "../lib/useSubmit.js";
 import { LookPicker } from "./LookPicker.js";
-import { Modal } from "./Modal.js";
 
 type AspectRatio = "9:16" | "16:9";
 
@@ -40,26 +41,6 @@ export const AspectField: React.FC<{
     </div>
   </fieldset>
 );
-
-/** Runs `submit`, closes on success, and keeps the form open with the reason when it fails. */
-function useSubmit(submit: () => Promise<void>, onDone: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await submit();
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, onSubmit };
-}
 
 const FormFooter: React.FC<{
   busy: boolean;

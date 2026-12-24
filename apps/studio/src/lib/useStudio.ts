@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 import {
   ApiError,
+  onSignedOut,
   studioApi,
   type CharacterResponse,
   type EpisodeSummary,
@@ -10,13 +11,15 @@ import {
   type JobStage,
   type ProductionResponse,
   type ProjectResponse,
+  type ProviderKeyResponse,
+  type SessionResponse,
 } from "./api.js";
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
 import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "./sampleProject.js";
 import { useDocumentHistory } from "./useDocumentHistory.js";
 
-export type Connection = "connecting" | "online" | "offline";
+export type Connection = "connecting" | "online" | "offline" | "signed_out";
 export type SaveState = "saved" | "saving" | "error";
 
 export interface StudioJob {
@@ -64,6 +67,9 @@ function setVideoInUrl(videoId: string | null) {
 export function useStudio(enabled: boolean) {
   const [connection, setConnection] = useState<Connection>("connecting");
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  /** Null in local mode, which has no accounts. */
+  const [account, setAccount] = useState<SessionResponse | null>(null);
+  const [providerKeys, setProviderKeys] = useState<ProviderKeyResponse[]>([]);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [videos, setVideos] = useState<EpisodeSummary[]>([]);
@@ -276,6 +282,14 @@ export function useStudio(enabled: boolean) {
     let list: ProjectResponse[];
     try {
       const nextHealth = await studioApi.health();
+      const session = await studioApi.session();
+      const cloud = session.mode === "cloud";
+      setAccount(cloud ? session : null);
+      if (cloud && !session.user) {
+        setConnection("signed_out");
+        return;
+      }
+      if (cloud) setProviderKeys(await studioApi.listProviderKeys());
       list = await studioApi.listProjects();
       setHealth(nextHealth);
     } catch {
@@ -293,7 +307,14 @@ export function useStudio(enabled: boolean) {
 
   useEffect(() => {
     if (enabled) void connect();
+    onSignedOut(() => setConnection("signed_out"));
   }, [connect, enabled]);
+
+  const signOut = useCallback(async () => {
+    await studioApi.logout();
+    // A full load leaves nothing of this account in memory.
+    window.location.assign("/studio");
+  }, []);
 
   /** Back to the library, with titles and covers as they are now. */
   const closeVideo = useCallback(async () => {
@@ -545,6 +566,11 @@ export function useStudio(enabled: boolean) {
     demo: connection === "offline",
     health,
     connect,
+    account,
+    setAccount,
+    signOut,
+    providerKeys,
+    setProviderKeys,
     projects,
     project: projects.find((p) => p.id === projectId) ?? null,
     openProject,

@@ -1,0 +1,182 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Buildings,
+  EnvelopeSimple,
+  IdentificationBadge,
+  ListChecks,
+  Moon,
+  Pulse,
+  Scroll,
+  SignOut,
+  Sun,
+} from "@phosphor-icons/react";
+import { Lockup, useTheme } from "@motivebox/ui";
+import { adminApi, onSignedOut, type AdminSession } from "./api.js";
+import { AuditPage } from "./pages/AuditPage.js";
+import { InvitesPage } from "./pages/InvitesPage.js";
+import { JobsPage } from "./pages/JobsPage.js";
+import { OperatorsPage } from "./pages/OperatorsPage.js";
+import { OverviewPage } from "./pages/OverviewPage.js";
+import { Setup, SignIn } from "./pages/SignIn.js";
+import { WorkspacesPage } from "./pages/WorkspacesPage.js";
+
+const PAGES = [
+  { id: "overview", label: "Overview", icon: Pulse },
+  { id: "workspaces", label: "Workspaces", icon: Buildings },
+  { id: "invitations", label: "Invitations", icon: EnvelopeSimple },
+  { id: "jobs", label: "Jobs", icon: ListChecks },
+  { id: "audit", label: "Audit log", icon: Scroll },
+  { id: "operators", label: "Operators", icon: IdentificationBadge },
+];
+const SIGNED_OUT: AdminSession = { step: "signed_out", email: null, role: null };
+
+/** The address is `/page` or `/page/detail`, so every screen can be linked and reloaded. */
+function usePath() {
+  const [path, setPath] = useState(window.location.pathname);
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const go = useCallback((next: string) => {
+    window.history.pushState(null, "", next);
+    setPath(next);
+    window.scrollTo({ top: 0 });
+  }, []);
+  const [, page = "", detail = null] = path.split("/");
+  return { page: page || "overview", detail: detail as string | null, go };
+}
+
+export const App: React.FC = () => {
+  const theme = useTheme();
+  const { page, detail, go } = usePath();
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [offline, setOffline] = useState(false);
+
+  const load = useCallback(() => {
+    setOffline(false);
+    adminApi.session().then(setSession, () => setOffline(true));
+  }, []);
+  useEffect(() => {
+    load();
+    onSignedOut(() => setSession(SIGNED_OUT));
+  }, [load]);
+
+  if (page === "setup" && detail) {
+    return (
+      <Setup
+        token={detail}
+        onNext={(next) => {
+          window.history.replaceState(null, "", "/");
+          go("/overview");
+          setSession(next);
+        }}
+      />
+    );
+  }
+  if (!session) {
+    return (
+      <div className="grid min-h-dvh place-content-center gap-4 px-5 text-center">
+        <p role={offline ? "alert" : "status"} className="text-ink-secondary">
+          {offline ? "The Motivebox server does not answer." : "Opening..."}
+        </p>
+        {offline ? (
+          <button type="button" className="mb-btn mb-btn-primary" onClick={load}>
+            Try again
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  if (session.step !== "ready") return <SignIn step={session.step} onNext={setSession} />;
+
+  const role = session.role ?? "";
+  const operates = role === "super_admin" || role === "ops";
+  const pages = PAGES.filter((p) => p.id !== "operators" || role === "super_admin");
+
+  const actions = (
+    <div className="flex">
+      <button
+        type="button"
+        className="mb-icon-btn"
+        aria-label={theme.resolved === "dark" ? "Use light theme" : "Use dark theme"}
+        onClick={theme.toggle}
+      >
+        {theme.resolved === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+      </button>
+      <button
+        type="button"
+        className="mb-icon-btn"
+        aria-label={`Sign out ${session.email ?? ""}`}
+        title="Sign out"
+        onClick={() => void adminApi.logout().then(() => setSession(SIGNED_OUT))}
+      >
+        <SignOut size={18} />
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-dvh flex-col lg:flex-row">
+      <aside className="flex shrink-0 flex-col gap-3 border-line px-4 pt-4 max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-[264px] lg:gap-6 lg:border-r lg:p-5">
+        <div className="flex items-center justify-between">
+          <Lockup product="Admin" />
+          <div className="lg:hidden">{actions}</div>
+        </div>
+        <nav
+          aria-label="Admin"
+          className="flex gap-1 max-lg:-mx-4 max-lg:overflow-x-auto max-lg:px-4 max-lg:pb-2 lg:flex-col"
+        >
+          {pages.map(({ id, label, icon: Icon }) => (
+            <a
+              key={id}
+              href={`/${id}`}
+              aria-current={page === id ? "page" : undefined}
+              className="mb-nav-item whitespace-nowrap max-lg:w-auto"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey) return;
+                e.preventDefault();
+                go(`/${id}`);
+              }}
+            >
+              <Icon
+                size={20}
+                weight={page === id ? "fill" : "regular"}
+                className="max-lg:hidden"
+                aria-hidden="true"
+              />
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="mt-auto flex items-center justify-between gap-2 max-lg:hidden">
+          <p className="truncate text-sm text-ink-secondary" title={session.email ?? ""}>
+            {session.email}
+          </p>
+          {actions}
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 px-4 py-8 md:px-10 lg:py-10">
+        <div className="mx-auto max-w-[1120px]">
+          {page === "workspaces" ? (
+            <WorkspacesPage
+              role={role}
+              openId={detail}
+              onOpen={(id) => go(id ? `/workspaces/${id}` : "/workspaces")}
+            />
+          ) : page === "invitations" ? (
+            <InvitesPage canChange={operates || role === "support"} />
+          ) : page === "jobs" ? (
+            <JobsPage key={detail ?? ""} initialStatus={detail ?? ""} canChange={operates} />
+          ) : page === "audit" ? (
+            <AuditPage />
+          ) : page === "operators" && role === "super_admin" ? (
+            <OperatorsPage email={session.email ?? ""} />
+          ) : (
+            <OverviewPage onOpenFailed={() => go("/jobs/failed")} />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
