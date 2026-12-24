@@ -48,6 +48,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y --no-install-recommends postgresql-client-18
+          # The runner's own version 16 would win otherwise.
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Lint
         run: |
           rustup component add clippy rustfmt
