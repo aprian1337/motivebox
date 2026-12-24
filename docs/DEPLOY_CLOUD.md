@@ -3,7 +3,9 @@
 This puts Studio, the operations console, the server, the renderer and PostgreSQL on one server with
 HTTPS. Media goes to Cloudflare R2. It is enough for the private beta.
 
-You need a Linux server with Docker, 4 CPU cores and 8 GB of memory, two DNS names, and an R2 bucket.
+You need a Linux server, two DNS names, and an R2 bucket. With 4 CPU cores and 8 GB of memory exports are quick. With
+2 cores and 2 GB it works too: the install script then gives the renderer less memory and 4 GB of swap, and exports
+take longer.
 
 ## 1. Domains
 
@@ -23,36 +25,37 @@ the bucket, so the timeline can draw the voice:
 [{ "AllowedOrigins": ["https://studio.example.com"], "AllowedMethods": ["GET"], "AllowedHeaders": ["*"] }]
 ```
 
-## 3. Install
+## 3. Install from GitHub Actions
 
-The repository is private, so the server gets a key that can only read it. On the server, as root:
+`.github/workflows/package.yml` builds the images, installs them on a clean machine, makes a video there, and on
+`main` puts the same images on your server. The server never builds anything.
 
-```bash
-ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -q; cat ~/.ssh/id_ed25519.pub
-```
+1. On the new server, as root, paste the contents of `scripts/prepare-server.sh`. It installs Docker, adds swap,
+   makes a user `motivebox` for the deployments, and prints two secrets.
+2. On GitHub, under Settings, Secrets and variables, Actions, add:
+   `SERVER_KNOWN_HOSTS`, `SERVER_SSH_KEY` (both printed by the script), `R2_ACCESS_KEY_ID`,
+   `R2_SECRET_ACCESS_KEY` and `OPENROUTER_API_KEY`.
+3. Set your domains and R2 bucket in the `deploy` job of the workflow. Open the ports 22, 80 and 443 in the firewall
+   of your provider.
+4. Run the workflow "Package and deploy" on `main`. From then on every push does it.
 
-Add the line it shows on GitHub, in the repository under Settings, Deploy keys. Leave write access off. Then:
+The server makes the other secrets itself and keeps them in `/opt/motivebox/.env.cloud`. Other settings, such as
+Resend and payments, go into that file too. Keep a copy of `VAULT_KEY` somewhere safe and apart from the database
+backups. Without it nobody can open the provider keys that creators saved.
 
-```bash
-git clone git@github.com:aprian1337/motivebox.git /opt/motivebox
-bash /opt/motivebox/scripts/install-server.sh
-```
-
-The script installs Docker, asks for the two domains, R2, your OpenRouter key and your email, makes every other
-secret itself, starts everything and turns on a daily backup of the database. The answers are in `.env.cloud`.
-
-Keep a copy of `VAULT_KEY` somewhere safe and apart from the database backups. Without it nobody can
-open the provider keys that creators saved.
+Without GitHub Actions, copy the repository to the server and run `bash scripts/install-server.sh` there. It asks for
+the settings and builds the images itself, which needs about 8 GB of memory.
 
 ## 4. The first operator
 
-The script ends with a link. Open it, choose a password, and scan the code with an authenticator app. The link
-works once. Invite creators from the Invitations page and send each of them their link. For another operator:
+On the server, as root:
 
 ```bash
-docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec motivebox-server \
-  motivebox-server admin-link --email you@example.com --name "Your name"
+bash /opt/motivebox/scripts/operator-link.sh you@example.com "Your name"
 ```
+
+Open the link, choose a password, and scan the code with an authenticator app. The link works once. Invite
+creators from the Invitations page and send each of them their link.
 
 ## 5. Sign-up, email and payments
 
@@ -131,12 +134,7 @@ services and give all servers the same secrets, the same `.env.cloud` and the sa
 
 ## Updates
 
-```bash
-git pull
-bash scripts/install-server.sh
-```
-
-Jobs that were running continue from their last saved step.
+Push to `main`. Jobs that were running continue from their last saved step.
 
 ## Try it first on your computer
 

@@ -7,9 +7,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ENV_FILE=.env.cloud
 
-[ "$(id -u)" = 0 ] || { echo "Run this as root: sudo bash scripts/install-server.sh" >&2; exit 1; }
-
 if ! command -v docker >/dev/null; then
+  [ "$(id -u)" = 0 ] || { echo "Run this as root: sudo bash scripts/install-server.sh" >&2; exit 1; }
   echo "Installing Docker..."
   curl -fsSL https://get.docker.com | sh
 fi
@@ -26,6 +25,7 @@ ask() {
   local value="${!1:-}"
   [ -n "$value" ] || value="$(saved "$1")"
   while [ -z "$value" ]; do
+    [ -t 0 ] || { echo "$1 is missing" >&2; exit 1; }
     if [ "${3:-}" = secret ]; then
       read -rsp "$2: " value && echo
     else
@@ -47,15 +47,33 @@ ask R2_BUCKET "R2 bucket"
 ask R2_ACCESS_KEY_ID "R2 access key id"
 ask R2_SECRET_ACCESS_KEY "R2 secret access key (not shown)" secret
 ask OPENROUTER_API_KEY "OpenRouter API key (not shown)" secret
-ask OPERATOR_EMAIL "Your email, for the console"
 make POSTGRES_PASSWORD 32 hex
 make MEDIA_SIGNING_SECRET 32 hex
 make RENDERER_HMAC_SECRET 32 hex
 make VAULT_KEY 32 base64
 
+# An export needs about 3 GB when it draws with several tabs. A small server draws with one, and swaps.
+if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 6000 ] || [ "${SMALL_SERVER:-}" = yes ]; then
+  save RENDERER_MEMORY 1200m
+  save RENDERER_MEMORY_AND_SWAP 4g
+  save RENDER_TABS 1
+  save RENDER_CACHE_MB 128
+  save MOTIVEBOX_WORKER_CONCURRENCY 2
+fi
+
 compose() { docker compose --env-file "$ENV_FILE" -f docker-compose.cloud.yml "$@"; }
-echo "Building and starting. The first time takes 10 to 20 minutes..."
-compose up -d --build
+if [ -n "${MOTIVEBOX_VERSION:-}" ]; then
+  # Images that GitHub Actions built and tested.
+  save MOTIVEBOX_IMAGES "$MOTIVEBOX_IMAGES"
+  save MOTIVEBOX_VERSION "$MOTIVEBOX_VERSION"
+  compose pull --quiet
+  compose up -d --no-build --remove-orphans
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$MOTIVEBOX_IMAGES/" |
+    grep -v ":$MOTIVEBOX_VERSION$" | xargs -r docker rmi >/dev/null || true
+else
+  echo "Building and starting. The first time takes 10 to 20 minutes..."
+  compose up -d --build
+fi
 
 for _ in $(seq 60); do
   compose exec -T motivebox-server curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1 && ready=yes && break
@@ -67,11 +85,8 @@ if [ -z "${ready:-}" ]; then
   exit 1
 fi
 
-cat > /etc/cron.daily/motivebox-backup <<CRON
-#!/bin/sh
-cd "$PWD" && bash scripts/backup-local.sh --database-only && find backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -r {} +
-CRON
-chmod 755 /etc/cron.daily/motivebox-backup
+backup="cd $PWD && bash scripts/backup-local.sh --database-only && find backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -r {} +"
+{ crontab -l 2>/dev/null | grep -v "cd $PWD && bash scripts/backup-local.sh" || true; echo "17 20 * * * $backup"; } | crontab -
 
 echo
 echo "Studio:  https://$(saved APP_DOMAIN)"
@@ -79,6 +94,5 @@ echo "Console: https://$(saved ADMIN_DOMAIN)"
 echo "The database is saved every day in $PWD/backups. Copy that folder, and VAULT_KEY from $ENV_FILE, to another place."
 if [ -z "$(saved INSTALLED)" ]; then
   save INSTALLED yes
-  echo "Set up your operator account:"
-  compose exec -T motivebox-server motivebox-server admin-link --email "$(saved OPERATOR_EMAIL)" --name Operator
+  echo "Set up your operator account: bash $PWD/scripts/operator-link.sh you@example.com"
 fi

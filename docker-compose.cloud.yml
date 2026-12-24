@@ -28,6 +28,7 @@ services:
     networks: [data]
 
   motivebox-server:
+    image: ${MOTIVEBOX_IMAGES:-motivebox}/server:${MOTIVEBOX_VERSION:-local}
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -78,6 +79,7 @@ services:
 
   # Has no database password, no provider keys and no way to the database.
   motivebox-renderer:
+    image: ${MOTIVEBOX_IMAGES:-motivebox}/renderer:${MOTIVEBOX_VERSION:-local}
     build:
       context: .
       dockerfile: workers/renderer/Dockerfile
@@ -86,7 +88,10 @@ services:
       PORT: "4001"
       MAX_CONCURRENT_RENDERS: ${MAX_CONCURRENT_RENDERS:-1}
       RENDERER_HMAC_SECRET: ${RENDERER_HMAC_SECRET}
-    mem_limit: 4g
+      RENDER_TABS: ${RENDER_TABS:-}
+      RENDER_CACHE_MB: ${RENDER_CACHE_MB:-}
+    mem_limit: ${RENDERER_MEMORY:-4g}
+    memswap_limit: ${RENDERER_MEMORY_AND_SWAP:-4g}
     read_only: true
     tmpfs:
       - /tmp:size=2g
@@ -94,6 +99,7 @@ services:
 
   # HTTPS certificates, Studio and the operations console. The only service open to the internet.
   web:
+    image: ${MOTIVEBOX_IMAGES:-motivebox}/web:${MOTIVEBOX_VERSION:-local}
     build:
       context: .
       dockerfile: deploy/web.Dockerfile

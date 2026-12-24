@@ -6,6 +6,9 @@ import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/rend
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/** On a small server: how many browser tabs draw at once, and how much memory video clips may take. */
+const TABS = Number(process.env.RENDER_TABS) || null;
+const CACHE_BYTES = Number(process.env.RENDER_CACHE_MB) * 1024 * 1024 || null;
 let bundling: Promise<string> | null = null;
 
 export function detectBrowserExecutable(): string | undefined {
@@ -95,6 +98,8 @@ export async function renderSilentVideo(opts: {
     // Both canvases are 1080 on their short side.
     scale: opts.trial ? 2 / 3 : 1,
     muted: true,
+    concurrency: TABS,
+    offthreadVideoCacheSizeInBytes: CACHE_BYTES,
     outputLocation: opts.outputPath,
     inputProps,
     browserExecutable,

@@ -1,6 +1,7 @@
-name: Package
+name: Package and deploy
 
-# Installs Motivebox the way docs/DEPLOY_CLOUD.md says, on a clean machine.
+# Builds the images, installs them on a clean machine the way docs/DEPLOY_CLOUD.md says, and on main
+# puts exactly those images on the server.
 on:
   push:
     branches: [main, "claude/**"]
@@ -9,7 +10,11 @@ on:
       - "docker-compose.cloud.yml"
       - ".env.cloud.example"
       - "deploy/**"
-      - "scripts/install-server.sh"
+      - "scripts/*.sh"
+      - "scripts/lib/**"
+      - "scripts/dev/render-in-container.cjs"
+      - "config/**"
+      - "assets/**"
       - "backend/**"
       - "workers/**"
       - "packages/**"
@@ -19,44 +24,136 @@ on:
 
 concurrency:
   group: package-${{ github.ref }}
-  cancel-in-progress: true
+  # A deployment that has begun is never cut off.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
+  packages: write
+
+env:
+  MOTIVEBOX_IMAGES: ghcr.io/${{ github.repository }}
+  MOTIVEBOX_VERSION: ${{ github.sha }}
 
 jobs:
-  install:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - { name: server, file: backend/Dockerfile }
+          - { name: renderer, file: workers/renderer/Dockerfile }
+          - { name: web, file: deploy/web.Dockerfile }
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          push: true
+          provenance: false
+          tags: ${{ env.MOTIVEBOX_IMAGES }}/${{ matrix.name }}:${{ env.MOTIVEBOX_VERSION }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SMALL_SERVER: "yes"
+      APP_DOMAIN: studio.localhost
+      ADMIN_DOMAIN: ops.localhost
+      R2_ENDPOINT: https://account.r2.cloudflarestorage.com
+      R2_BUCKET: test
+      R2_ACCESS_KEY_ID: test
+      R2_SECRET_ACCESS_KEY: test
+      OPENROUTER_API_KEY: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - name: Install
         run: |
-          sudo env APP_DOMAIN=studio.localhost ADMIN_DOMAIN=ops.localhost \
-            R2_ENDPOINT=https://account.r2.cloudflarestorage.com R2_BUCKET=test R2_ACCESS_KEY_ID=test \
-            R2_SECRET_ACCESS_KEY=test OPENROUTER_API_KEY=test OPERATOR_EMAIL=ops@example.com \
-            bash scripts/install-server.sh | tee install.log
-          grep -q "https://ops.localhost/setup/" install.log
+          bash scripts/install-server.sh
+          bash scripts/operator-link.sh ops@example.com | grep -q "https://ops.localhost/setup/"
       - name: Studio, console and API answer over HTTPS
         run: |
           get() { curl -fsSk --retry 10 --retry-all-errors --resolve "$1:443:127.0.0.1" "https://$1$2"; }
           get studio.localhost /health
-          get studio.localhost /studio | grep -q "<div id=\"root\">"
-          get ops.localhost / | grep -q "<div id=\"root\">"
+          get studio.localhost /studio | grep -q '<div id="root">'
+          get ops.localhost / | grep -q '<div id="root">'
           get studio.localhost /api/v1/openapi.json | grep -q "/api/v1/videos"
           test "$(curl -sk -o /dev/null -w '%{http_code}' --resolve studio.localhost:443:127.0.0.1 https://studio.localhost/api/v1/projects)" = 401
-      - name: The renderer makes a video inside its container
+      - name: The renderer makes a minute of video with little memory
         run: |
-          sudo docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T motivebox-renderer \
+          nproc; free -m
+          docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T -e VIDEO_SECONDS=60 motivebox-renderer \
             node - < scripts/dev/render-in-container.cjs
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
       - name: Installing again keeps the secrets, and the backup works
         run: |
-          before=$(sudo sha256sum .env.cloud)
-          sudo bash scripts/install-server.sh | tee again.log
-          test "$before" = "$(sudo sha256sum .env.cloud)"
-          ! grep -q "/setup/" again.log
-          sudo sh /etc/cron.daily/motivebox-backup
-          sudo sh -c 'test -s backups/*/motivebox.sql'
+          before=$(sha256sum .env.cloud)
+          bash scripts/install-server.sh
+          test "$before" = "$(sha256sum .env.cloud)"
+          bash scripts/backup-local.sh --database-only
+          test -s backups/*/motivebox.sql
       - name: What went wrong
         if: failure()
-        run: sudo docker compose --env-file .env.cloud -f docker-compose.cloud.yml logs --tail 80
+        run: docker compose --env-file .env.cloud -f docker-compose.cloud.yml logs --tail 80
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+      SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+      APP_DOMAIN: studio.aprian1337.dev
+      ADMIN_DOMAIN: ops.aprian1337.dev
+      R2_ENDPOINT: https://c8844a581a845b072e7275860763ef1e.r2.cloudflarestorage.com
+      R2_BUCKET: motivebox
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      REGISTRY_TOKEN: ${{ github.token }}
+      REGISTRY_USER: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the server
+        run: |
+          if [ -z "$SERVER_SSH_KEY" ]; then
+            echo "::notice::No server yet. Add the secrets listed in docs/DEPLOY_CLOUD.md."
+            exit 0
+          fi
+          umask 077
+          mkdir -p ~/.ssh
+          echo "$SERVER_SSH_KEY" > ~/.ssh/id_ed25519
+          echo "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          server="motivebox@$(cut -d' ' -f1 <<< "$SERVER_KNOWN_HOSTS" | head -1)"
+          tar cz docker-compose.cloud.yml .env.cloud.example scripts/*.sh scripts/lib |
+            ssh "$server" 'tar xz -C /opt/motivebox'
+          # The settings travel inside the connection, never as arguments that others can see.
+          {
+            echo 'set -euo pipefail; cd /opt/motivebox; export DOCKER_CONFIG="$(mktemp -d)"; trap "rm -rf $DOCKER_CONFIG" EXIT'
+            for name in REGISTRY_TOKEN REGISTRY_USER MOTIVEBOX_IMAGES MOTIVEBOX_VERSION APP_DOMAIN ADMIN_DOMAIN \
+              R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY; do
+              printf 'export %s=%q\n' "$name" "${!name}"
+            done
+            echo 'docker login ghcr.io -u "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" >/dev/null 2>&1'
+            echo 'bash scripts/install-server.sh < /dev/null'
+          } | ssh "$server" bash -s
+      - name: Studio answers
+        if: env.SERVER_SSH_KEY != ''
+        run: curl -fsS --retry 20 --retry-delay 5 --retry-all-errors "https://$APP_DOMAIN/health"
