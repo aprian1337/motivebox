@@ -114,7 +114,10 @@ const HeroStage: React.FC = () => {
   );
 };
 
-/** Plays only while on screen, and shows its poster when motion is reduced. */
+/**
+ * Plays only while on screen, and shows its poster when motion is reduced. The file is let go again
+ * off screen, because a phone runs out of memory when it keeps every clip on the page decoded.
+ */
 const Clip: React.FC<{ id: string; className?: string; style?: React.CSSProperties }> = ({
   id,
   className,
@@ -125,18 +128,22 @@ const Clip: React.FC<{ id: string; className?: string; style?: React.CSSProperti
     const el = video.current;
     if (!el || reducedMotion()) return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) void el.play().catch(() => undefined);
-      else el.pause();
+      if (entry.isIntersecting) {
+        el.src = `/showcase/${id}.mp4`;
+        void el.play().catch(() => undefined);
+      } else if (el.hasAttribute("src")) {
+        el.removeAttribute("src");
+        el.load();
+      }
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [id]);
   return (
     <video
       ref={video}
       className={className}
       style={style}
-      src={`/showcase/${id}.mp4`}
       poster={`/showcase/${id}.webp`}
       muted
       loop

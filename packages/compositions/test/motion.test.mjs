@@ -104,8 +104,13 @@ test("parseStatValue and formatAnimatedStat handle percentages, multipliers, and
 });
 
 test("resolveCameraTransform and splitComparisonPair behave deterministically", () => {
-  assert.equal(resolveCameraTransform("slow_push_in", 0), "scale(1.0000) translate3d(0%, 0%, 0)");
-  assert.equal(resolveCameraTransform("slow_push_in", 1), "scale(1.0800) translate3d(0%, 0%, 0)");
+  assert.equal(resolveCameraTransform("slow_push_in", 0), "scale(1.0000) translate(0%, 0%)");
+  assert.equal(resolveCameraTransform("slow_push_in", 1), "scale(1.0800) translate(0%, 0%)");
+
+  // A 3D transform would give every still its own full-size GPU layers and crash phones.
+  for (const motion of ["static", "slow_push_in", "slow_pull_out", "pan_left", "pan_right"]) {
+    assert.doesNotMatch(resolveCameraTransform(motion, 0.5), /3d|translateZ/i);
+  }
 
   const pair = splitComparisonPair({
     scene_id: "sc_cmp",

@@ -27,27 +27,29 @@ export function calculateDurationInFrames(doc: SceneDocumentV1): number {
 
 /**
  * Computes deterministic CSS transform for scene camera motions (0 <= progress <= 1).
+ * Only 2D: a 3D transform gives the canvas and all above it their own full-size GPU layers, about
+ * 75 MB each on a phone, and Safari kills the page after a few.
  */
 export function resolveCameraTransform(motion: CameraMotion, progress: number): string {
   const t = Math.min(1, Math.max(0, progress));
   switch (motion) {
     case "static":
-      return "scale(1) translate3d(0%, 0%, 0)";
+      return "scale(1) translate(0%, 0%)";
     case "slow_push_in": {
       const scale = 1 + 0.08 * t;
-      return `scale(${scale.toFixed(4)}) translate3d(0%, 0%, 0)`;
+      return `scale(${scale.toFixed(4)}) translate(0%, 0%)`;
     }
     case "slow_pull_out": {
       const scale = 1.08 - 0.08 * t;
-      return `scale(${scale.toFixed(4)}) translate3d(0%, 0%, 0)`;
+      return `scale(${scale.toFixed(4)}) translate(0%, 0%)`;
     }
     case "pan_left": {
       const tx = 2.5 - 5.0 * t;
-      return `scale(1.08) translate3d(${tx.toFixed(3)}%, 0%, 0)`;
+      return `scale(1.08) translate(${tx.toFixed(3)}%, 0%)`;
     }
     case "pan_right": {
       const tx = -2.5 + 5.0 * t;
-      return `scale(1.08) translate3d(${tx.toFixed(3)}%, 0%, 0)`;
+      return `scale(1.08) translate(${tx.toFixed(3)}%, 0%)`;
     }
   }
 }
