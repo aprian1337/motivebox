@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { LanguageOptions } from "../LanguageOptions.js";
+import type { Language } from "../../lib/languages.js";
 import { ConfirmDialog } from "@motivebox/ui";
 import type { Studio } from "../../lib/useStudio.js";
 import { AspectField } from "../StudioDialogs.js";
@@ -50,10 +52,9 @@ export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
           id="project-speech"
           className="mb-select"
           value={project.language}
-          onChange={(e) => void save({ language: e.target.value })}
+          onChange={(e) => void save({ language: e.target.value as Language })}
         >
-          <option value="id">Indonesian</option>
-          <option value="en">English</option>
+          <LanguageOptions />
         </select>
       </div>
       <AspectField

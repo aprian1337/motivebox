@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use motivebox_core::domain::ProviderVoiceRef;
+use motivebox_core::domain::{Language, ProviderVoiceRef};
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::learning;
 use motivebox_core::scene_dsl::{
@@ -41,6 +41,7 @@ pub struct VideoContext {
     pub aspect_ratio: String,
     pub target_duration_sec: i32,
     pub language: String,
+    pub translated_from: Option<Uuid>,
     pub style_bible_json: serde_json::Value,
     pub voice_bible_json: serde_json::Value,
     pub storytelling_bible_json: serde_json::Value,
@@ -63,11 +64,7 @@ impl VideoContext {
     }
 
     pub fn language_name(&self) -> &str {
-        match self.language.as_str() {
-            "id" => "Bahasa Indonesia",
-            "en" => "English",
-            other => other,
-        }
+        Language::parse(&self.language).map_or(self.language.as_str(), |l| l.name())
     }
 
     pub fn tone_rules(&self) -> &str {
@@ -135,7 +132,8 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
     sqlx::query_as(
         r#"
         SELECT v.project_id, v.identity_version_id, v.title, v.topic_brief, v.aspect_ratio,
-               v.target_duration_sec, p.language,
+               v.target_duration_sec, COALESCE(v.language, p.language) AS language,
+               v.translated_from,
                i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json,
                i.content_rules_json
         FROM videos v
@@ -459,7 +457,16 @@ pub async fn delete_videos(
         .collect();
     let names: Vec<String> = video_ids.iter().map(Uuid::to_string).collect();
     sqlx::query_scalar(
-        "DELETE FROM assets WHERE organization_id = $1 AND (id = ANY($2) OR metadata_json->>'video_id' = ANY($3)) RETURNING storage_key",
+        // A version in another language shows the same drawings and clips.
+        r#"
+        DELETE FROM assets
+        WHERE organization_id = $1 AND (id = ANY($2) OR metadata_json->>'video_id' = ANY($3))
+          AND NOT EXISTS (
+              SELECT 1 FROM video_versions v
+              WHERE v.organization_id = $1 AND STRPOS(v.scene_dsl_json::TEXT, assets.id::TEXT) > 0
+          )
+        RETURNING storage_key
+        "#,
     )
     .bind(org)
     .bind(made_for_them)

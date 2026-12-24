@@ -17,7 +17,7 @@ const isIndonesia = () =>
   navigator.language.startsWith("id");
 
 /** What people here most likely want to write and speak in. */
-export const localLanguage = () => (isIndonesia() ? "id" : "en");
+export const localLanguage = (): "id" | "en" => (isIndonesia() ? "id" : "en");
 
 function preferred(): Currency {
   try {

@@ -47,6 +47,8 @@ export type EpisodeSummary = VideoResponse & {
 };
 export type StageJobResponse = ApiComponents["schemas"]["StageJobResponse"];
 export type ExportResponse = ApiComponents["schemas"]["ExportResponse"];
+export type Language = ApiComponents["schemas"]["Language"];
+export type TranslateVideoResponse = ApiComponents["schemas"]["TranslateVideoResponse"];
 export type JobStage = ApiComponents["schemas"]["JobStage"];
 export type JsonPatchOp = ApiComponents["schemas"]["JsonPatchOp"];
 export type DeferredMediaAction = ApiComponents["schemas"]["DeferredMediaAction"];
@@ -233,7 +235,7 @@ export const studioApi = {
 
   createProject: (body: {
     name: string;
-    language?: string;
+    language?: Language;
     default_aspect_ratio?: "9:16" | "16:9";
     style?: StyleTokens;
   }) =>
@@ -246,7 +248,7 @@ export const studioApi = {
     projectId: string,
     body: {
       name?: string;
-      language?: string;
+      language?: Language;
       default_aspect_ratio?: "9:16" | "16:9";
     }
   ) =>
@@ -500,6 +502,12 @@ export const studioApi = {
     requestJson<JobRecord>(`/api/v1/videos/${videoId}/stages/${stage}`, {
       method: "POST",
       body: JSON.stringify({ payload_json, idempotency_key }),
+    }),
+
+  translateVideo: (videoId: string, language: Language) =>
+    requestJson<TranslateVideoResponse>(`/api/v1/videos/${videoId}/translations`, {
+      method: "POST",
+      body: JSON.stringify({ language }),
     }),
 
   cancelJob: (jobId: string) =>

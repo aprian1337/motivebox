@@ -26,6 +26,29 @@ const SCRIPT =
   "Light movement brings fresh blood and eases it. " +
   "So walk it off, and save this for your next workout.";
 
+/** The same script in Indonesian, a sentence for each sentence. */
+const INDONESIAN = [
+  "Ototmu tidak sakit karena asam laktat.",
+  "Asam itu sudah hilang dalam satu jam.",
+  "Rasa nyerinya datang dari robekan kecil di serat otot, dan dari perbaikan setelahnya.",
+  "Nyeri itu muncul pelan-pelan, makanya puncaknya sekitar 48 jam kemudian.",
+  "Gerakan ringan membawa darah segar dan meredakannya.",
+  "Jadi jalan santai saja, dan simpan ini untuk latihan berikutnya.",
+];
+
+function translation({ title, scenes }) {
+  const sentences = SCRIPT.match(/[^.]+\./g).map((s) => s.trim());
+  return {
+    title: `${title} (id)`,
+    scenes: scenes.map((scene) => ({
+      ...scene,
+      narration: sentences.reduce((text, s, i) => text.replace(s, INDONESIAN[i]), scene.narration),
+      headline: scene.headline && `ID ${scene.headline}`,
+      labels: scene.labels.map((label) => `ID ${label}`),
+    })),
+  };
+}
+
 const HOOKS = [
   "Your muscles do not hurt from lactic acid.",
   "The worst day is never the first day.",
@@ -82,6 +105,7 @@ const MOTION = {
 
 function structured(name, user) {
   if (name === "ScenePlanV1") return scenePlan(user);
+  if (name === "EpisodeWordsV1") return translation(JSON.parse(user));
   if (name === "SceneMotionElementsV1") return MOTION;
   if (name === "ContentCheckV1") {
     const refused = /REFUSE THIS/.test(user);

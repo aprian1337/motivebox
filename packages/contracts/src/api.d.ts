@@ -1335,6 +1335,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creates the episode and starts translating its words. The narration is recorded afterwards, once
+         *     the creator has read the translation.
+         */
+        post: operations["translate_video"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/youtube": {
         parameters: {
             query?: never;
@@ -1756,7 +1776,7 @@ export interface components {
         };
         CreateProjectRequest: {
             default_aspect_ratio?: null | components["schemas"]["AspectRatio"];
-            language?: string | null;
+            language?: null | components["schemas"]["Language"];
             name: string;
             style?: null | components["schemas"]["StyleTokens"];
         };
@@ -1994,7 +2014,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "scene_plan" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload";
+        JobStage: "research" | "script" | "voice" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2013,6 +2033,11 @@ export interface components {
          * @enum {string}
          */
         KeyProvider: "openrouter" | "elevenlabs";
+        /**
+         * @description Languages an episode can be spoken in: those the voices speak and every caption font can draw.
+         * @enum {string}
+         */
+        Language: "id" | "en" | "ms" | "fil" | "es" | "pt" | "fr" | "de" | "it" | "nl" | "tr" | "pl";
         LeaveNoteRequest: {
             /** Format: int32 */
             at_ms?: number | null;
@@ -2747,6 +2772,13 @@ export interface components {
         };
         /** @enum {string} */
         TransitionKind: "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
+        TranslateVideoRequest: {
+            language: components["schemas"]["Language"];
+        };
+        TranslateVideoResponse: {
+            job: components["schemas"]["JobRecord"];
+            video: components["schemas"]["VideoResponse"];
+        };
         UpdateCharacterRequest: {
             name?: string | null;
             /** @description `host` or `supporting`. A project has one host, so this demotes the previous one. */
@@ -2762,7 +2794,7 @@ export interface components {
         };
         UpdateProjectRequest: {
             default_aspect_ratio?: null | components["schemas"]["AspectRatio"];
-            language?: string | null;
+            language?: null | components["schemas"]["Language"];
             name?: string | null;
         };
         UpdateVideoRequest: {
@@ -2815,6 +2847,7 @@ export interface components {
             /** @description One scene. */
             scene_visual: components["schemas"]["Price"];
             script: components["schemas"]["Price"];
+            translate: components["schemas"]["Price"];
             /** @description The trial exports once, in 720p with a watermark. */
             trial_export: boolean;
             voice?: null | components["schemas"]["Price"];
@@ -2828,6 +2861,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             identity_version_id: string;
+            /** @description Absent while it follows the project. */
+            language?: string | null;
             /** Format: uuid */
             organization_id: string;
             /** Format: uuid */
@@ -2839,6 +2874,11 @@ export interface components {
             target_duration_sec: number;
             title: string;
             topic_brief: string;
+            /**
+             * Format: uuid
+             * @description The episode this one says in another language.
+             */
+            translated_from?: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -6194,6 +6234,56 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    translate_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The original episode */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslateVideoRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslateVideoResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

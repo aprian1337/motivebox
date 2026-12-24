@@ -13,10 +13,12 @@ use motivebox_core::providers::{
     ImageGenRequest, SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse,
     SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest, VideoGenState,
 };
+use motivebox_core::retime::fit_to_recording;
 use motivebox_core::scene_dsl::{
     BackgroundClip, CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, ScenePlan, ScenePlanContext};
+use motivebox_core::translation::EpisodeWords;
 use reqwest::Client;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -290,6 +292,7 @@ async fn execute_stage(
         JobStage::Script => run_script_stage(ctx, job).await,
         JobStage::Voice => run_voice_stage(ctx, job).await,
         JobStage::ScenePlan => run_scene_plan_stage(ctx, job).await,
+        JobStage::Translate => run_translate_stage(ctx, job).await,
         JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
         JobStage::SceneVisuals | JobStage::SceneRegen => run_image_stage(ctx, job).await,
         JobStage::SceneClip => run_clip_stage(ctx, job).await,
@@ -327,7 +330,10 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .map_err(db)?
         .flatten(),
         // Made from a script that was judged before.
-        JobStage::ScenePlan | JobStage::Render | JobStage::YoutubeUpload => None,
+        JobStage::ScenePlan
+        | JobStage::Translate
+        | JobStage::Render
+        | JobStage::YoutubeUpload => None,
     };
     let Some(content) = content.filter(|text| !text.trim().is_empty()) else {
         return Ok(());
@@ -811,33 +817,14 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
         ));
     }
 
-    let cues_json = json!(word_cues);
-    let save_failed =
-        |e: sqlx::Error| MotiveboxError::Internal(format!("failed to save voice metadata: {e}"));
-    let mut tx = ctx.pool.begin().await.map_err(save_failed)?;
-    sqlx::query(
-        "UPDATE assets SET metadata_json = metadata_json || jsonb_build_object('duration_ms', $2::bigint) WHERE id = $1",
-    )
-    .bind(narration.asset_id)
-    .bind(i64::from(duration_ms))
-    .execute(&mut *tx)
-    .await
-    .map_err(save_failed)?;
-    sqlx::query(
-        "UPDATE video_versions SET voice_asset_id = $1, word_timestamps_json = $2 WHERE id = $3",
-    )
-    .bind(narration.asset_id)
-    .bind(&cues_json)
-    .bind(ver_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(save_failed)?;
-    tx.commit().await.map_err(save_failed)?;
-    update_video_stage(
-        &ctx.pool,
-        job.organization_id,
+    save_narration(
+        ctx,
+        job,
         video_id,
-        VideoStage::VoiceReady,
+        ver_id,
+        narration.asset_id,
+        &word_cues,
+        duration_ms,
     )
     .await?;
 
@@ -846,6 +833,68 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
         "duration_ms": duration_ms,
         "word_count": word_cues.len()
     })))
+}
+
+/// Makes a recording the narration of an episode. Scenes that exist are fitted to it.
+async fn save_narration(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    video_id: Uuid,
+    version_id: Uuid,
+    asset_id: Uuid,
+    words: &[WordCue],
+    duration_ms: u32,
+) -> Result<()> {
+    let save_failed =
+        |e: sqlx::Error| MotiveboxError::Internal(format!("failed to save voice metadata: {e}"));
+    let mut tx = ctx.pool.begin().await.map_err(save_failed)?;
+    sqlx::query(
+        "UPDATE assets SET metadata_json = metadata_json || jsonb_build_object('duration_ms', $2::bigint) WHERE id = $1",
+    )
+    .bind(asset_id)
+    .bind(i64::from(duration_ms))
+    .execute(&mut *tx)
+    .await
+    .map_err(save_failed)?;
+    let scenes: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT scene_dsl_json FROM video_versions WHERE id = $1 FOR UPDATE")
+            .bind(version_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(save_failed)?;
+    let length_ms = words
+        .last()
+        .map_or(duration_ms, |w| w.end_ms.max(duration_ms));
+    let fitted = scenes
+        .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
+        .and_then(|doc| fit_to_recording(&doc, asset_id, words, length_ms));
+    sqlx::query(
+        r#"
+        UPDATE video_versions
+        SET voice_asset_id = $1, word_timestamps_json = $2,
+            scene_dsl_json = COALESCE($4, scene_dsl_json),
+            scene_dsl_revision = scene_dsl_revision + CASE WHEN $4 IS NULL THEN 0 ELSE 1 END
+        WHERE id = $3
+        "#,
+    )
+    .bind(asset_id)
+    .bind(json!(words))
+    .bind(version_id)
+    .bind(fitted.as_ref().map(|doc| json!(doc)))
+    .execute(&mut *tx)
+    .await
+    .map_err(save_failed)?;
+    tx.commit().await.map_err(save_failed)?;
+    update_video_stage(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        match fitted {
+            Some(_) => VideoStage::TimelineReady,
+            None => VideoStage::VoiceReady,
+        },
+    )
+    .await
 }
 
 /// Calls the voice provider and stores the audio. The project's Voice Bible decides the voice.
@@ -916,6 +965,114 @@ async fn synthesize_narration(
         duration_ms: res.duration_ms,
         word_timestamps: res.word_timestamps,
     })
+}
+
+/// Says and writes another episode in the language of this one, over the same scenes.
+async fn run_translate_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    let org = job.organization_id;
+    let routing = &ctx.config.providers.routing.script_and_scene;
+    let video_id = require_video(job)?;
+    let video = load_context(&ctx.pool, org, video_id).await?;
+    let source_id = video.translated_from.ok_or_else(|| {
+        MotiveboxError::Validation("the episode this was translated from is gone".to_string())
+    })?;
+    let source = load_context(&ctx.pool, org, source_id).await?;
+    let source_scenes: SceneDocumentV1 = latest_version(&ctx.pool, org, source_id)
+        .await?
+        .and_then(|v| v.scene_dsl_json)
+        .and_then(|doc| serde_json::from_value(doc).ok())
+        .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))?;
+    let words = EpisodeWords::of(&source.title, &source_scenes);
+
+    let (res, reused) = checkpointed_llm(
+        ctx,
+        job,
+        StructuredLlmRequest {
+            model: routing.model.clone(),
+            system_prompt: format!(
+                "You localize short animated explainers from {} into {}. Rules:\n\
+                 - Return the same number of scenes in the same order.\n\
+                 - narration is spoken aloud. Write what a native speaker would say, not a literal \
+                 translation, and about as long as the original so it fits the picture. Plain \
+                 sentences only.\n\
+                 - headline, stat_value, badge and labels are on screen: keep them as short as the \
+                 original. Return null where the original is null, and one label for each label.\n\
+                 - Keep every fact and figure. Write numbers and units the way {} readers expect.\n\
+                 - Keep names of people, products and channels.\n\
+                 - Where a headline compares two things with ' vs ', keep ' vs ' between them.\n\
+                 Tone of this channel: {}",
+                source.language_name(),
+                video.language_name(),
+                video.language_name(),
+                video.tone_rules()
+            ),
+            user_prompt: json!(words).to_string(),
+            json_schema_name: "EpisodeWordsV1".to_string(),
+            json_schema: EpisodeWords::llm_schema(),
+            temperature: Some(0.3),
+            images: vec![],
+        },
+    )
+    .await?;
+    record_cost_event_unless(
+        reused,
+        ctx,
+        job,
+        CapabilityKind::TextLlm,
+        &res.provider,
+        &res.model,
+        res.input_tokens as i64,
+        res.output_tokens as i64,
+        res.reported_usd_cost,
+    )
+    .await;
+
+    let translated: EpisodeWords = serde_json::from_value(res.json_output).map_err(|err| {
+        MotiveboxError::Validation(format!("the model returned an unusable translation: {err}"))
+    })?;
+    let title = translated.title.trim().to_string();
+    let script = translated.script();
+    let mut document = translated.into_document(&source_scenes)?;
+    document.video_id = video_id;
+    validate_document(&ctx.pool, org, &document, None).await?;
+
+    let failed =
+        |e: sqlx::Error| MotiveboxError::Internal(format!("failed to save translation: {e}"));
+    let version_id = ensure_latest_version(&ctx.pool, org, video_id).await?;
+    let mut tx = ctx.pool.begin().await.map_err(failed)?;
+    // The old recording says the old words.
+    sqlx::query(
+        r#"
+        UPDATE video_versions
+        SET script_text = $2, scene_dsl_json = $3, scene_dsl_schema_version = $4,
+            scene_dsl_revision = scene_dsl_revision + 1,
+            voice_asset_id = NULL, word_timestamps_json = NULL
+        WHERE id = $1
+        "#,
+    )
+    .bind(version_id)
+    .bind(&script)
+    .bind(json!(document))
+    .bind(&document.schema_version)
+    .execute(&mut *tx)
+    .await
+    .map_err(failed)?;
+    sqlx::query(
+        "UPDATE videos SET title = COALESCE(NULLIF($2, ''), title), current_stage = $3, updated_at = NOW() WHERE id = $1",
+    )
+    .bind(video_id)
+    .bind(&title)
+    .bind(VideoStage::ScriptReady.as_str())
+    .execute(&mut *tx)
+    .await
+    .map_err(failed)?;
+    tx.commit().await.map_err(failed)?;
+    learning::forget(&ctx.pool, org, video_id, "scene.").await?;
+    learning::forget(&ctx.pool, org, video_id, "script").await?;
+
+    Ok(StageOutcome::Completed(
+        json!({ "scene_count": document.scenes.len() }),
+    ))
 }
 
 async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {

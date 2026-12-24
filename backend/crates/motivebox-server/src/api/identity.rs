@@ -8,7 +8,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use motivebox_core::credits::BillableOperation;
-use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, ProviderVoiceRef};
+use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, Language, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::learning::EPISODE_DEFAULTS;
 use motivebox_core::providers::TtsRequest;
@@ -35,7 +35,7 @@ const MAX_PREVIEW_CHARS: usize = 200;
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateProjectRequest {
     pub name: String,
-    pub language: Option<String>,
+    pub language: Option<Language>,
     pub default_aspect_ratio: Option<AspectRatio>,
     /// The look of the first identity version. Omitted, it is the default one.
     pub style: Option<StyleTokens>,
@@ -70,7 +70,7 @@ pub(super) async fn create_project(
     }
     let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
     check_limit(&state, &plan, Resource::Project).await?;
-    let language = req.language.unwrap_or_else(|| "id".to_string());
+    let language = req.language.unwrap_or(Language::Id).as_str();
     let aspect = req
         .default_aspect_ratio
         .unwrap_or(AspectRatio::Vertical9x16)
@@ -87,13 +87,13 @@ pub(super) async fn create_project(
     .bind(Uuid::now_v7())
     .bind(current_org()?)
     .bind(name)
-    .bind(&language)
+    .bind(language)
     .bind(aspect)
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
     let style = req.style.unwrap_or_else(default_style_tokens);
-    production::seed_project(&mut tx, project.id, &language, style).await?;
+    production::seed_project(&mut tx, project.id, language, style).await?;
     tx.commit().await.map_err(db_err)?;
 
     Ok((StatusCode::CREATED, Json(project)))
@@ -457,7 +457,7 @@ pub struct DrawingJob {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateProjectRequest {
     pub name: Option<String>,
-    pub language: Option<String>,
+    pub language: Option<Language>,
     pub default_aspect_ratio: Option<AspectRatio>,
 }
 
@@ -494,7 +494,7 @@ pub(super) async fn update_project(
     .bind(project_id)
     .bind(current_org()?)
     .bind(req.name.as_deref().map(str::trim))
-    .bind(req.language)
+    .bind(req.language.map(|l| l.as_str()))
     .bind(req.default_aspect_ratio.map(|a| a.as_str()))
     .fetch_optional(&state.pool)
     .await

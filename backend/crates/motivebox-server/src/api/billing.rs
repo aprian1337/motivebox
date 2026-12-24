@@ -54,14 +54,19 @@ pub(super) async fn stage_quote(
             quote
         }
         JobStage::Render => {
+            let version = latest_version(&state.pool, org, video_id).await?;
+            // A translation shows its scenes over the original voice until it has its own.
+            if version.as_ref().is_none_or(|v| v.voice_asset_id.is_none()) {
+                return Err(MotiveboxError::Validation(
+                    "record the narration before exporting".to_string(),
+                )
+                .into());
+            }
             let document = match payload.get("scene_document") {
                 Some(document) => document.clone(),
-                None => latest_version(&state.pool, org, video_id)
-                    .await?
-                    .and_then(|v| v.scene_dsl_json)
-                    .ok_or_else(|| {
-                        MotiveboxError::Validation("plan the scenes before exporting".to_string())
-                    })?,
+                None => version.and_then(|v| v.scene_dsl_json).ok_or_else(|| {
+                    MotiveboxError::Validation("plan the scenes before exporting".to_string())
+                })?,
             };
             let parsed: SceneDocumentV1 =
                 serde_json::from_value(document.clone()).map_err(|err| {
@@ -79,6 +84,16 @@ pub(super) async fn stage_quote(
         JobStage::Research => plan.quote(
             KeyProvider::of_adapter(&routing.research.search_provider),
             BillableOperation::TopicResearch,
+        ),
+        JobStage::Translate if video.translated_from.is_none() => {
+            return Err(MotiveboxError::Validation(
+                "this episode is not a translation".to_string(),
+            )
+            .into());
+        }
+        JobStage::Translate => plan.quote(
+            KeyProvider::of_adapter(&routing.script_and_scene.provider),
+            BillableOperation::Translation,
         ),
         JobStage::Script => plan.quote(
             KeyProvider::of_adapter(&routing.script_and_scene.provider),
@@ -214,6 +229,7 @@ pub struct VideoPrices {
     /// Unknown until there is a script.
     pub voice: Option<Price>,
     pub scene_plan: Price,
+    pub translate: Price,
     /// One scene.
     pub scene_visual: Price,
     /// One per length, shortest first. A scene gets the shortest that covers it, or else the longest.
@@ -267,6 +283,10 @@ pub(super) async fn get_video_prices(
         scene_plan: llm(
             &routing.script_and_scene.provider,
             BillableOperation::ScenePlan,
+        ),
+        translate: llm(
+            &routing.script_and_scene.provider,
+            BillableOperation::Translation,
         ),
         scene_visual: llm(&routing.motion.provider, BillableOperation::SceneImage),
         scene_clips: routing

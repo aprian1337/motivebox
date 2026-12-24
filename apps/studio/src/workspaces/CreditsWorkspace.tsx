@@ -29,6 +29,7 @@ const ITEMS: Record<string, string> = {
   script: "Script",
   voice: "Narration",
   scene_plan: "Scene plan",
+  translate: "Translation",
   scene_visuals: "Scene drawings",
   scene_clip: "Video clips",
   scene_regen: "Scene drawing",

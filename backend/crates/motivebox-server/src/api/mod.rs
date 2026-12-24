@@ -8,6 +8,7 @@ mod members;
 mod orders;
 mod production;
 mod reviews;
+mod translations;
 mod youtube;
 
 use std::convert::Infallible;
@@ -30,7 +31,7 @@ use motivebox_core::credits::{
     estimate_video_credits,
 };
 use motivebox_core::domain::{
-    AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, WordCue,
+    AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, Language, WordCue,
 };
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::scene_dsl::{
@@ -87,6 +88,7 @@ pub async fn operator_link(
         admin::JobAction,
         AspectRatio,
         JobStage,
+        Language,
         CreateProjectRequest,
         ProjectResponse,
         CreateIdentityVersionRequest,
@@ -202,6 +204,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(youtube::upload_video))
         .routes(routes!(estimate_video_cost))
         .routes(routes!(enqueue_video_stage))
+        .routes(routes!(translations::translate_video))
         .routes(routes!(propose_co_editor_edit))
         .routes(routes!(get_job))
         .routes(routes!(cancel_job))
@@ -287,6 +290,10 @@ pub struct VideoResponse {
     pub topic_brief: String,
     pub aspect_ratio: String,
     pub target_duration_sec: i32,
+    /// Absent while it follows the project.
+    pub language: Option<String>,
+    /// The episode this one says in another language.
+    pub translated_from: Option<Uuid>,
     pub current_stage: String,
     pub published_at: Option<DateTime<Utc>>,
     pub published_url: Option<String>,
@@ -425,7 +432,7 @@ async fn estimate_video_cost(
     Ok(Json(estimate_video_credits(&input)))
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct EnqueueStageRequest {
     pub idempotency_key: Option<String>,
     pub payload_json: Option<serde_json::Value>,
@@ -451,14 +458,24 @@ async fn enqueue_video_stage(
     Path((video_id, stage)): Path<(Uuid, JobStage)>,
     Json(req): Json<EnqueueStageRequest>,
 ) -> Result<(StatusCode, Json<JobRecord>), ApiError> {
+    let job = start_stage(&state, video_id, stage, req).await?;
+    Ok((StatusCode::ACCEPTED, Json(job)))
+}
+
+async fn start_stage(
+    state: &AppState,
+    video_id: Uuid,
+    stage: JobStage,
+    req: EnqueueStageRequest,
+) -> Result<JobRecord, ApiError> {
     let key = req
         .idempotency_key
         .unwrap_or_else(|| format!("{}:{}:{}", video_id, stage.as_str(), Uuid::now_v7()));
     let org = current_org()?;
     let plan = Plan::load(&state.config, &state.pool, org).await?;
     let mut payload_json = req.payload_json.unwrap_or_else(|| json!({}));
-    let quote = billing::stage_quote(&state, &plan, video_id, stage, &mut payload_json).await?;
-    let job = state
+    let quote = billing::stage_quote(state, &plan, video_id, stage, &mut payload_json).await?;
+    Ok(state
         .jobs
         .enqueue(EnqueueJobRequest {
             organization_id: org,
@@ -474,9 +491,7 @@ async fn enqueue_video_stage(
             payload_json,
             max_attempts: 3,
         })
-        .await?;
-
-    Ok((StatusCode::ACCEPTED, Json(job)))
+        .await?)
 }
 
 #[utoipa::path(

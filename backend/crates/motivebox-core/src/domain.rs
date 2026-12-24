@@ -31,6 +31,65 @@ impl AspectRatio {
     }
 }
 
+/// Languages an episode can be spoken in: those the voices speak and every caption font can draw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    Id,
+    En,
+    Ms,
+    Fil,
+    Es,
+    Pt,
+    Fr,
+    De,
+    It,
+    Nl,
+    Tr,
+    Pl,
+}
+
+impl Language {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Id => "id",
+            Self::En => "en",
+            Self::Ms => "ms",
+            Self::Fil => "fil",
+            Self::Es => "es",
+            Self::Pt => "pt",
+            Self::Fr => "fr",
+            Self::De => "de",
+            Self::It => "it",
+            Self::Nl => "nl",
+            Self::Tr => "tr",
+            Self::Pl => "pl",
+        }
+    }
+
+    /// How a prompt names it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Id => "Bahasa Indonesia",
+            Self::En => "English",
+            Self::Ms => "Malay (Bahasa Melayu)",
+            Self::Fil => "Filipino",
+            Self::Es => "Spanish",
+            Self::Pt => "Brazilian Portuguese",
+            Self::Fr => "French",
+            Self::De => "German",
+            Self::It => "Italian",
+            Self::Nl => "Dutch",
+            Self::Tr => "Turkish",
+            Self::Pl => "Polish",
+        }
+    }
+
+    pub fn parse(code: &str) -> Option<Self> {
+        serde_json::from_value(serde_json::Value::String(code.to_string())).ok()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AssetKind {
@@ -94,6 +153,8 @@ pub enum JobStage {
     Script,
     Voice,
     ScenePlan,
+    /// Puts the words of another episode into this one's language.
+    Translate,
     CharacterSheet,
     SceneVisuals,
     SceneRegen,
@@ -110,6 +171,7 @@ impl JobStage {
             Self::Script => "script",
             Self::Voice => "voice",
             Self::ScenePlan => "scene_plan",
+            Self::Translate => "translate",
             Self::CharacterSheet => "character_sheet",
             Self::SceneVisuals => "scene_visuals",
             Self::SceneRegen => "scene_regen",

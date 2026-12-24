@@ -69,7 +69,9 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
     ? null
     : demo
       ? "This is a demo. To export, run Motivebox on your own machine and open Studio there."
-      : exportBlocker(history.document, production?.narration?.duration_ms);
+      : production && !production.narration
+        ? "Record the narration first. Until then you hear the original."
+        : exportBlocker(history.document, production?.narration?.duration_ms);
   const scale = studio.prices?.trial_export ? 2 / 3 : 1;
   const width = history.document.canvas.width * scale;
   const height = history.document.canvas.height * scale;

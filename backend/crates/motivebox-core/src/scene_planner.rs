@@ -301,7 +301,7 @@ impl ScenePlan {
 }
 
 /// Cuts halfway through the pause after `last_word`, so no word is split across scenes.
-fn scene_end_ms(words: &[WordCue], last_word: usize, total_ms: u32) -> u32 {
+pub(crate) fn scene_end_ms(words: &[WordCue], last_word: usize, total_ms: u32) -> u32 {
     match words.get(last_word + 1) {
         Some(next) => {
             let end = words[last_word].end_ms;
@@ -334,7 +334,7 @@ fn non_empty(value: Option<String>) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::HashSet;
 
     use super::*;
@@ -386,6 +386,29 @@ mod tests {
             camera_motion: CameraMotion::Static,
             transition_out: TransitionKind::Crossfade,
         }
+    }
+
+    /// A document with one scene for each text, spoken at 400 ms a word.
+    pub(crate) fn planned(texts: &[&str]) -> SceneDocumentV1 {
+        let spoken: Vec<&str> = texts.iter().flat_map(|t| t.split_whitespace()).collect();
+        let mut ctx = ctx(spoken.len() as u32, None);
+        for (cue, word) in ctx.words.iter_mut().zip(&spoken) {
+            cue.word = word.to_string();
+        }
+        let mut last = 0;
+        let scenes = texts
+            .iter()
+            .map(|text| {
+                last += text.split_whitespace().count();
+                scene(last - 1, SceneTemplate::MotionCanvas)
+            })
+            .collect();
+        ScenePlan {
+            scenes,
+            emphasis_word_indices: vec![],
+        }
+        .into_document(ctx)
+        .expect("a plan with words")
     }
 
     fn assert_valid(doc: &SceneDocumentV1, narration_duration_ms: u32) {

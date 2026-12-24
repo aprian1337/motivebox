@@ -2618,6 +2618,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/translations:
+    post:
+      summary: |-
+        Creates the episode and starts translating its words. The narration is recorded afterwards, once
+        the creator has read the translation.
+      operationId: translate_video
+      parameters:
+      - name: video_id
+        in: path
+        description: The original episode
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslateVideoRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslateVideoResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/youtube:
     post:
       operationId: upload_video
@@ -3551,9 +3596,9 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/AspectRatio'
         language:
-          type:
-          - string
-          - 'null'
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Language'
         name:
           type: string
         style:
@@ -4090,6 +4135,7 @@ components:
       - script
       - voice
       - scene_plan
+      - translate
       - character_sheet
       - scene_visuals
       - scene_regen
@@ -4132,6 +4178,22 @@ components:
       enum:
       - openrouter
       - elevenlabs
+    Language:
+      type: string
+      description: 'Languages an episode can be spoken in: those the voices speak and every caption font can draw.'
+      enum:
+      - id
+      - en
+      - ms
+      - fil
+      - es
+      - pt
+      - fr
+      - de
+      - it
+      - nl
+      - tr
+      - pl
     LeaveNoteRequest:
       type: object
       required:
@@ -5832,6 +5894,23 @@ components:
       - crossfade
       - soft_wipe_left
       - soft_wipe_up
+    TranslateVideoRequest:
+      type: object
+      required:
+      - language
+      properties:
+        language:
+          $ref: '#/components/schemas/Language'
+    TranslateVideoResponse:
+      type: object
+      required:
+      - video
+      - job
+      properties:
+        job:
+          $ref: '#/components/schemas/JobRecord'
+        video:
+          $ref: '#/components/schemas/VideoResponse'
     UpdateCharacterRequest:
       type: object
       properties:
@@ -5871,9 +5950,9 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/AspectRatio'
         language:
-          type:
-          - string
-          - 'null'
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Language'
         name:
           type:
           - string
@@ -5978,6 +6057,7 @@ components:
       - research
       - script
       - scene_plan
+      - translate
       - scene_visual
       - scene_clips
       - ai_edit
@@ -6003,6 +6083,8 @@ components:
           $ref: '#/components/schemas/Price'
           description: One scene.
         script:
+          $ref: '#/components/schemas/Price'
+        translate:
           $ref: '#/components/schemas/Price'
         trial_export:
           type: boolean
@@ -6040,6 +6122,11 @@ components:
         identity_version_id:
           type: string
           format: uuid
+        language:
+          type:
+          - string
+          - 'null'
+          description: Absent while it follows the project.
         organization_id:
           type: string
           format: uuid
@@ -6062,6 +6149,12 @@ components:
           type: string
         topic_brief:
           type: string
+        translated_from:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The episode this one says in another language.
         updated_at:
           type: string
           format: date-time

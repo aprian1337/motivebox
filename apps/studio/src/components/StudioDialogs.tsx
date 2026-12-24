@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { LanguageOptions } from "./LanguageOptions.js";
+import type { Language } from "../lib/languages.js";
 import { Modal } from "@motivebox/ui";
 import { localLanguage } from "../lib/currency.js";
 import type { NewEpisode, NewProject } from "../lib/useStudio.js";
@@ -64,7 +66,7 @@ const NewProjectForm: React.FC<{
   onDone: () => void;
 }> = ({ onCreate, onDone }) => {
   const [name, setName] = useState("");
-  const [language, setLanguage] = useState(localLanguage);
+  const [language, setLanguage] = useState<Language>(localLanguage);
   const [aspect, setAspect] = useState<AspectRatio>("9:16");
   const [style, setStyle] = useState(LOOKS[1].tokens);
   const form = useSubmit(
@@ -95,10 +97,9 @@ const NewProjectForm: React.FC<{
           id="project-language"
           className="mb-select"
           value={language}
-          onChange={(e) => setLanguage(e.target.value)}
+          onChange={(e) => setLanguage(e.target.value as Language)}
         >
-          <option value="id">Indonesian</option>
-          <option value="en">English</option>
+          <LanguageOptions />
         </select>
       </div>
       <AspectField value={aspect} onChange={setAspect} />

@@ -105,6 +105,28 @@ assert.equal(clip.headers.get("content-type"), "video/mp4");
 assert.equal(made.scene_document.scenes[1].background_clip, undefined);
 step("a video clip was ordered once, collected and put behind its scene, and a refused one says why");
 
+const { video: abroad, job: translating } = await call("POST", `${on}/translations`, { language: "id" }, 202);
+await call("POST", `${on}/translations`, { language: "id" }, 409);
+await call("POST", `${on}/translations`, { language: "en" }, 400);
+await finish(translating);
+const inIndonesian = `/api/v1/videos/${abroad.id}`;
+await call("POST", `${inIndonesian}/translations`, { language: "es" }, 400);
+const draft = await call("GET", `${inIndonesian}/production`);
+assert.match(draft.script_text, /^Ototmu tidak sakit/);
+assert.equal(draft.narration, null);
+assert.deepEqual(draft.scene_document.scenes.map((s) => s.duration_ms), made.scene_document.scenes.map((s) => s.duration_ms));
+assert.match(draft.scene_document.scenes[0].overlay.headline, /^ID /);
+await call("POST", `${inIndonesian}/stages/render`, {}, 400);
+await finish(await call("POST", `${inIndonesian}/stages/voice`, {}));
+const dubbed = await call("GET", `${inIndonesian}/production`);
+const scenesOf = (p) => p.scene_document.scenes.map((s) => s.narration_segment);
+assert.deepEqual(scenesOf(dubbed), scenesOf(draft), "every scene keeps its sentence");
+assert.equal(dubbed.scene_document.audio.narration_asset_id, dubbed.narration.asset_id);
+assert.equal(dubbed.scene_document.scenes.reduce((sum, s) => sum + s.duration_ms, 0), dubbed.narration.duration_ms);
+assert.equal(dubbed.scene_document.scenes[0].background_clip.asset_id, background_clip.asset_id);
+assert.equal(dubbed.video.current_stage, "timeline_ready");
+step("translated over the same scenes, which followed the new narration");
+
 const proposal = await call("POST", `${on}/co-editor/propose`, {
   current_document: made.scene_document, instruction: "Shorter headline",
 });
@@ -175,6 +197,10 @@ step("three equal edits were suggested, the answers made version 2, and the next
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);
 await call("DELETE", on, undefined, 204);
+const orphan = await call("GET", `${inIndonesian}/production`);
+const kept = await send("GET", orphan.asset_urls[background_clip.asset_id]);
+assert.ok((await kept.arrayBuffer()).byteLength > 1000, "a translation keeps the clip it shows");
+assert.equal(orphan.video.language, "id");
 await call("GET", on, undefined, 404);
 assert.equal((await send("GET", narration)).status, 404);
 await call("DELETE", `${at}/characters/${sari.id}`, undefined, 204);

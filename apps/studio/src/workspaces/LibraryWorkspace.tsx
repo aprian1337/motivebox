@@ -2,11 +2,12 @@ import React, { useEffect, useState } from "react";
 import { Plus } from "@phosphor-icons/react";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
-import { PublishForm, shortDate } from "../components/PublishForm.js";
+import { PublishForm } from "../components/PublishForm.js";
 import { Raka, type RakaExpression } from "../components/Raka.js";
 import { SceneStill } from "../components/SceneStill.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { EpisodeSummary } from "../lib/api.js";
+import { noteOf, statusOf, type EpisodeStatus } from "../lib/episodes.js";
 import type { Studio } from "../lib/useStudio.js";
 
 /** Covers for episodes without scenes, in the film colors. */
@@ -121,7 +122,7 @@ export const Welcome: React.FC<{
   </div>
 );
 
-type Filter = "all" | "making" | "exported" | "published";
+type Filter = "all" | EpisodeStatus;
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "all", label: "All" },
@@ -129,17 +130,6 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "exported", label: "Exported" },
   { id: "published", label: "Published" },
 ];
-
-function statusOf(video: EpisodeSummary): Exclude<Filter, "all"> {
-  if (video.published_at) return "published";
-  return video.current_stage === "exported" ? "exported" : "making";
-}
-
-function noteOf(video: EpisodeSummary): string {
-  if (video.published_at) return `Published ${shortDate(video.published_at)}`;
-  if (video.current_stage === "exported") return "Exported";
-  return video.cover_document ? "Editing" : "Writing";
-}
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 

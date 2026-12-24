@@ -6,8 +6,10 @@ pub mod domain;
 pub mod error;
 pub mod learning;
 pub mod providers;
+pub mod retime;
 pub mod scene_dsl;
 pub mod scene_planner;
+pub mod translation;
 
 pub use co_editor::{
     CoEditorError, CoEditorProposalV1, CoEditorProposeRequest, CoEditorProposeResponse,

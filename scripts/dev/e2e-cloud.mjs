@@ -209,6 +209,7 @@ try {
       duration_sec: 60,
     },
     "POST /api/v1/videos/{video_id}/youtube": details,
+    "POST /api/v1/videos/{video_id}/translations": { language: "es" },
     "POST /api/v1/videos/{video_id}/review/notes": { body: "hello" },
     "PUT /api/v1/videos/{video_id}/review/notes/{note_id}": { resolved: true },
     "PATCH /api/v1/members/{user_id}": { role: "viewer" },

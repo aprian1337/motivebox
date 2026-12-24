@@ -12,6 +12,7 @@ import {
   type IdentityVersionResponse,
   type JobRecord,
   type JobStage,
+  type Language,
   type ProductionResponse,
   type ProjectResponse,
   type ProviderKeyResponse,
@@ -40,7 +41,7 @@ export interface StudioJob {
 
 export interface NewProject {
   name: string;
-  language: string;
+  language: Language;
   default_aspect_ratio: "9:16" | "16:9";
   style: StyleTokens;
 }
@@ -129,6 +130,7 @@ export function useStudio(enabled: boolean) {
   const applyProduction = useCallback(
     (next: ProductionResponse, firstLoad: boolean) => {
       setProduction(next);
+      setVideos((prev) => prev.map((v) => (v.id === next.video.id ? { ...v, ...next.video } : v)));
       setJobs((prev) => {
         const merged: Record<string, StudioJob> = firstLoad ? {} : { ...prev };
         for (const job of next.jobs) {
@@ -512,6 +514,25 @@ export function useStudio(enabled: boolean) {
     [identity, openVideo, projectId]
   );
 
+  /** Makes the open episode in another language and opens that version. */
+  const translateEpisode = useCallback(
+    async (language: Language) => {
+      const id = current.current.videoId;
+      if (!id) return;
+      setError(null);
+      try {
+        await flush();
+        const { video } = await studioApi.translateVideo(id, language);
+        setVideos((prev) => [video, ...prev]);
+        await openVideo(video.id);
+        await reloadBilling();
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
+      }
+    },
+    [flush, openVideo, reloadBilling]
+  );
+
   const updateEpisode = useCallback(async (body: Parameters<typeof studioApi.updateVideo>[1]) => {
     const id = current.current.videoId;
     if (!id) return;
@@ -707,6 +728,7 @@ export function useStudio(enabled: boolean) {
     openVideo,
     closeVideo,
     createEpisode,
+    translateEpisode,
     updateEpisode,
     identity,
     inbox,

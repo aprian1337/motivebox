@@ -61,6 +61,9 @@ A strict, versioned, declarative JSON specification describing canvas geometry, 
 ### Studio Pass
 Motivebox's prepaid platform access (Editor, Pro, or Studio Pass) for a month or a year. It never renews by itself, and it unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
 
+### Translation
+A Video that says another Video in a different language, over the same scenes and drawings. It has its own script, narration and exports.
+
 ### Video
 An individual production inside a Project, linked to an immutable Project Identity version and tracking its current production stage.
 

@@ -17,6 +17,8 @@ pub enum BillableOperation {
     TopicResearch,
     ScriptAndHooks,
     ScenePlan,
+    /// The words of a whole episode in another language.
+    Translation,
     AiCoEditorPatch,
     VoiceTts {
         tier: VoiceQualityTier,
@@ -73,6 +75,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         BillableOperation::TopicResearch => 4,
         BillableOperation::ScriptAndHooks => 8,
         BillableOperation::ScenePlan => 8,
+        BillableOperation::Translation => 8,
         BillableOperation::AiCoEditorPatch => 1,
         BillableOperation::VoiceTts { tier, char_count } => {
             if char_count == 0 {
