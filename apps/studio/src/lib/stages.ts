@@ -1,6 +1,7 @@
 /** What each background job is called while it runs. */
 export const STAGE_LABELS: Record<string, { running: string }> = {
   research: { running: "Finding sources" },
+  topic_ideas: { running: "Finding topics" },
   script: { running: "Writing script" },
   voice: { running: "Recording narration" },
   transcribe: { running: "Listening to your recording" },

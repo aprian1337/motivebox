@@ -103,7 +103,47 @@ const MOTION = {
   ],
 };
 
+/** Ideas for a channel about the body. The numbers point at the mock sources of the three searches. */
+function topicIdeas(user) {
+  const wish = user.match(/<wish>\n([\s\S]*?)\n<\/wish>/)?.[1] ?? "";
+  const idea = (title, cover_line, question, hook, angle, ratings, over = {}) => ({
+    title, cover_line, question, hook, angle,
+    fit: "It answers a question about the body that people can feel for themselves.",
+    facts: [
+      { text: "The mock source says the effect is stronger than people expect.", source: 1 },
+      { text: "A second mock source measured it in everyday conditions.", source: 5 },
+      { text: "Most existing videos stop at the first explanation.", source: 8 },
+      { text: "This line points at a source that does not exist.", source: 99 },
+    ],
+    ratings: Object.fromEntries(
+      ["curiosity", "feeling", "usefulness", "demand", "timing", "room"].map((kind, i) => [
+        kind, { rating: ratings[i], reason: `Canned reason for ${kind} from the mock.` },
+      ])
+    ),
+    ad_risk: "low", ad_note: "An everyday subject without harm.",
+    length_sec: 58, shots: ["A close view of an eye", "A city street at dusk", "A simple cutaway drawing"],
+    ...over,
+  });
+  return {
+    ideas: [
+      idea("Why your legs fall asleep", "Your leg is not asleep", "What really happens when a leg goes numb after sitting?", "Your leg is not asleep. Its nerves ran out of power.", "Follow the nerve, not the blood.", [4, 2, 3, 3, 1, 3]),
+      idea("Why yawns jump between people", "You will yawn at this", "Why does seeing a yawn make you yawn?", "You are about to yawn, and it will be my fault.", "Turn the viewer into the experiment.", [4, 3, 1, 3, 1, 2], { length_sec: 31 }),
+      idea("What cracking your knuckles does", "That crack is a bubble", "Does cracking your knuckles hurt your joints?", "One doctor cracked one hand for sixty years.", "Tell it through the doctor who tested himself.", [3, 2, 3, 4, 0, 1]),
+      idea("The stripe your eye cannot see", "You have a blind spot", "Why do we not notice the hole in our sight?", "There is a hole in what you see right now.", "Let the viewer find it on their own screen.", [4, 4, 2, 2, 1, 3], { facts: [], ad_risk: "medium" }),
+      idea("Why fever makes you shiver", "Hot, but freezing", "Why do we feel cold when the body is hot?", "Your body turned up the heating and you feel cold.", "The thermostat was moved, not broken.", [3, 1, 3, 2, 3, 2], { title: wish.includes("fever") ? "Why do muscles ache" : "Why fever makes you shiver" }),
+    ],
+  };
+}
+
 function structured(name, user) {
+  if (name === "TopicSearchPlanV1") {
+    return {
+      asked: "why does my body do that common questions",
+      new: "new study human body everyday sensation",
+      covered: "popular explainer videos about the human body",
+    };
+  }
+  if (name === "TopicIdeasV1") return topicIdeas(user);
   if (name === "ScenePlanV1") return scenePlan(user);
   if (name === "EpisodeWordsV1") return translation(JSON.parse(user));
   if (name === "SceneMotionElementsV1") return MOTION;
@@ -273,7 +313,9 @@ http
           ? { content: JSON.stringify(structured(schema, typeof user === "string" ? user : user[0].text)) }
           : {
               content: "Soreness after exercise follows small tears in muscle fibre and usually peaks one to three days later. (Mock research, not a real source.)",
-              annotations: [
+              annotations: /common questions|new study|popular explainer/.test(user) ? [1, 2, 3].map((n) => (
+                { type: "url_citation", url_citation: { url: `https://example-${n}.com/${encodeURIComponent(user.slice(-24))}`, title: `Mock source ${n}: ${user.split("topic: ")[1]}`, content: "Placeholder result from the mock provider." } }
+              )) : [
                 { type: "url_citation", url_citation: { url: "https://example.com/mock-soreness", title: "Mock source: exercise soreness", content: "Placeholder result from the mock provider." } },
               ],
             };

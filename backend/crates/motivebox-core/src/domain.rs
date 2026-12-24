@@ -164,6 +164,8 @@ pub enum JobStage {
     SceneClip,
     Render,
     YoutubeUpload,
+    /// Looks for topics a project could make next. Belongs to no episode.
+    TopicIdeas,
 }
 
 impl JobStage {
@@ -181,6 +183,7 @@ impl JobStage {
             Self::SceneClip => "scene_clip",
             Self::Render => "render",
             Self::YoutubeUpload => "youtube_upload",
+            Self::TopicIdeas => "topic_ideas",
         }
     }
 }

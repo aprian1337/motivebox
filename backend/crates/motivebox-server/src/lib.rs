@@ -7,6 +7,7 @@ pub mod co_editor_service;
 pub mod config;
 pub mod dodo;
 pub mod email;
+pub mod ideas;
 pub mod jobs;
 pub mod learning;
 pub mod lifecycle;

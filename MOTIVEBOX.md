@@ -163,6 +163,7 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 | Billable Operation | Verified Provider Basis (Dec 2026) | Direct COGS (USD / IDR) | Credits Charged | Retail Value (Base) | Gross Margin |
 |---|---|---|---|---|---|
 | **Topic Research** (1 topic) | OpenRouter Exa (USD 0.007) + Flash synthesis | USD 0.015 / Rp 278 | **4 cr** | Rp 800 | **65%** |
+| **Topic Ideas** (5 ideas with their research) | 3 Exa searches with synthesis (USD 0.045) + Haiku plan + Sonnet 5.5 (est. USD 0.065) | USD 0.11 / Rp 2,035 | **24 cr** | Rp 4,800 | **58%** |
 | **Script + Hooks** (1 pass) | Claude Sonnet 5.5 w/ prompt cache | USD 0.032 / Rp 592 | **8 cr** | Rp 1,600 | **63%** |
 | **Scene Planning** (`SceneDocumentV1`) | Claude Sonnet 5.5 w/ prompt cache | USD 0.033 / Rp 610 | **8 cr** | Rp 1,600 | **62%** |
 | **AI Co-Editor Patch** (1 fast JSON edit) | Claude Haiku 5.5 / Gemini 3.5 Flash-Lite *(never Sonnet 5.5)* | USD 0.0004–0.0012 / Rp 8–22 | **1 cr** | Rp 200 | **89%–95.5%** |

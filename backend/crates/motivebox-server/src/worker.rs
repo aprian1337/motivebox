@@ -18,6 +18,7 @@ use motivebox_core::scene_dsl::{
     BackgroundClip, CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, ScenePlan, ScenePlanContext};
+use motivebox_core::topic_ideas::{self, IdeaDraft};
 use motivebox_core::translation::EpisodeWords;
 use reqwest::Client;
 use rust_decimal::Decimal;
@@ -32,6 +33,7 @@ use uuid::Uuid;
 
 use crate::bundled_assets::DEFAULT_BGM_ASSET_ID;
 use crate::config::AppConfig;
+use crate::ideas::{self, Look, LookPlan};
 use crate::jobs::{
     DEFAULT_LEASE_SECONDS, HEARTBEAT_INTERVAL_SECONDS, JobQueue, JobRecord, LeaseStatus,
     REAPER_INTERVAL_SECONDS, RENDER_CALLBACK_LEASE_SECONDS, RENDER_DISPATCHED_PCT,
@@ -299,6 +301,7 @@ async fn execute_stage(
         JobStage::SceneClip => run_clip_stage(ctx, job).await,
         JobStage::Render => run_render_dispatch_stage(ctx, job).await,
         JobStage::YoutubeUpload => run_youtube_stage(ctx, job, lease_status).await,
+        JobStage::TopicIdeas => run_ideas_stage(ctx, job).await,
     }
 }
 
@@ -330,6 +333,7 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .await
         .map_err(db)?
         .flatten(),
+        JobStage::TopicIdeas => from_payload("wish"),
         // Judged once the words are known.
         JobStage::Transcribe => None,
         // Made from a script that was judged before.
@@ -613,6 +617,141 @@ async fn run_research_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<S
     }
 
     Ok(StageOutcome::Completed(research_payload))
+}
+
+/// Looks at a subject from three sides, then weighs what the project could make of it.
+async fn run_ideas_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    let payload = |key: &str| job.payload_json.get(key).and_then(|v| v.as_str());
+    let project_id = payload("project_id")
+        .and_then(|id| Uuid::parse_str(id).ok())
+        .ok_or_else(|| MotiveboxError::Validation("this search has no project".to_string()))?;
+    let wish = payload("wish");
+    let today = Utc::now().format("%-d %B %Y").to_string();
+    let channel = ideas::load_channel(&ctx.pool, job.organization_id, project_id).await?;
+
+    let looks: Vec<Look> = match ctx.jobs.load_checkpoint(job.id, "looks").await? {
+        Some(looks) => looks,
+        None => {
+            let routing = &ctx.config.providers.routing.co_editor;
+            let res = complete_llm_with_fallback(
+                ctx,
+                &routing.provider,
+                routing.fallback_provider.as_deref(),
+                routing.fallback_model.as_deref(),
+                channel.plan_request(&routing.model, wish, &today),
+            )
+            .await?;
+            record_llm_cost(ctx, job, &res).await;
+            let plan: LookPlan = parsed(&res)?;
+            let looks = plan.looks();
+            if looks.is_empty() {
+                return Err(MotiveboxError::provider_transient(
+                    &res.provider,
+                    "the model planned no searches",
+                ));
+            }
+            ctx.jobs.save_checkpoint(job.id, "looks", &looks).await?;
+            looks
+        }
+    };
+
+    let search = ctx
+        .providers
+        .search(&ctx.config.providers.routing.research.search_provider)?;
+    let mut found: Vec<(Look, SearchResponse)> = Vec::with_capacity(looks.len());
+    for (i, look) in looks.into_iter().enumerate() {
+        ctx.jobs
+            .mark_progress(job.id, job.attempt, 20 + 15 * i as i16, None, None)
+            .await?;
+        let step = format!("look_{i}");
+        let res = match ctx.jobs.load_checkpoint(job.id, &step).await? {
+            Some(res) => res,
+            None => {
+                let res = search
+                    .search(SearchRequest {
+                        query: look.query.clone(),
+                        language: channel.language_name().to_string(),
+                        max_results: 5,
+                    })
+                    .await?;
+                ctx.jobs.save_checkpoint(job.id, &step, &res).await?;
+                record_cost_event(
+                    ctx,
+                    job,
+                    CapabilityKind::Research,
+                    &res.provider,
+                    &res.model,
+                    res.sources.len() as i64,
+                    0,
+                    res.usd_cost,
+                )
+                .await;
+                res
+            }
+        };
+        found.push((look, res));
+    }
+
+    ctx.jobs
+        .mark_progress(job.id, job.attempt, 70, None, None)
+        .await?;
+    #[derive(Deserialize)]
+    struct Drafts {
+        ideas: Vec<IdeaDraft>,
+    }
+    let saved: Option<StructuredLlmResponse> = ctx.jobs.load_checkpoint(job.id, "llm").await?;
+    let drafts: Drafts = match saved {
+        Some(res) => parsed(&res)?,
+        None => {
+            let routing = &ctx.config.providers.routing.script_and_scene;
+            let res = complete_llm_with_fallback(
+                ctx,
+                &routing.provider,
+                routing.fallback_provider.as_deref(),
+                routing.fallback_model.as_deref(),
+                channel.ideas_request(&routing.model, wish, &today, &found),
+            )
+            .await?;
+            record_llm_cost(ctx, job, &res).await;
+            // Kept only once it can be read, so that another attempt asks again.
+            let drafts = parsed(&res)?;
+            ctx.jobs.save_checkpoint(job.id, "llm", &res).await?;
+            drafts
+        }
+    };
+    let sources = ideas::numbered(&found);
+    let ideas = topic_ideas::finish(drafts.ideas, &sources, &channel.taken);
+    if ideas.is_empty() {
+        return Err(MotiveboxError::Validation(
+            "nothing new came up, try again with a topic or a mood to start from".to_string(),
+        ));
+    }
+    ideas::save(&ctx.pool, job.organization_id, project_id, job.id, &ideas).await?;
+    Ok(StageOutcome::Completed(json!({ "ideas": ideas.len() })))
+}
+
+/// Reads a structured answer. A model that broke the shape may get it right the next time.
+fn parsed<T: serde::de::DeserializeOwned>(res: &StructuredLlmResponse) -> Result<T> {
+    serde_json::from_value(res.json_output.clone()).map_err(|err| {
+        MotiveboxError::provider_transient(
+            &res.provider,
+            format!("the answer could not be read: {err}"),
+        )
+    })
+}
+
+async fn record_llm_cost(ctx: &StageContext<'_>, job: &JobRecord, res: &StructuredLlmResponse) {
+    record_cost_event(
+        ctx,
+        job,
+        CapabilityKind::TextLlm,
+        &res.provider,
+        &res.model,
+        res.input_tokens as i64,
+        res.output_tokens as i64,
+        res.reported_usd_cost,
+    )
+    .await;
 }
 
 async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {

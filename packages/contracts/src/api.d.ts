@@ -942,6 +942,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/ideas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_ideas"];
+        put?: never;
+        /** Looks around the web for topics that fit the project. */
+        post: operations["find_ideas"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/ideas/{idea_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Keeps or dismisses an idea, or opens it again. The next search takes the answers into account. */
+        put: operations["answer_idea"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/ideas/{idea_id}/episode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes an episode that starts with the idea's brief and the sources it came from. */
+        post: operations["make_episode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/identity": {
         parameters: {
             query?: never;
@@ -1611,6 +1662,11 @@ export interface components {
             /** @description The workspace a `member` link leads to. */
             workspace_name?: string | null;
         };
+        /**
+         * @description How likely advertisers are to stay away from the subject.
+         * @enum {string}
+         */
+        AdRisk: "low" | "medium" | "high";
         AddNoteRequest: {
             /** Format: int32 */
             at_ms?: number | null;
@@ -1736,6 +1792,9 @@ export interface components {
             /** Format: int64 */
             render_seconds_left: number;
         };
+        AnswerIdeaRequest: {
+            status: components["schemas"]["IdeaStatus"];
+        };
         AnswerSuggestionsRequest: {
             accept?: components["schemas"]["AcceptedSuggestion"][];
             /** @description Keys of suggestions that do not fit this project. */
@@ -1808,6 +1867,7 @@ export interface components {
             pass?: null | components["schemas"]["PassResponse"];
             /** @description False for local mode and for invited workspaces, which pay nothing. */
             pays_with_credits: boolean;
+            topic_ideas_price: components["schemas"]["Price"];
             /** @description True until the first purchase. */
             trial: boolean;
             usage: components["schemas"]["ResourceUsage"];
@@ -1880,6 +1940,13 @@ export interface components {
             updated_at: string;
             /** Format: int32 */
             version_num: number;
+        };
+        CitedSource: {
+            domain: string;
+            published_at?: string | null;
+            snippet: string;
+            title: string;
+            url: string;
         };
         /** @description What a clip of one length costs. */
         ClipPrice: {
@@ -1956,6 +2023,8 @@ export interface components {
             purchase: components["schemas"]["Purchase"];
         };
         CreateProjectRequest: {
+            /** @description What the channel is about, in the creator's words. */
+            about?: string | null;
             default_aspect_ratio?: null | components["schemas"]["AspectRatio"];
             language?: null | components["schemas"]["Language"];
             name: string;
@@ -2082,6 +2151,12 @@ export interface components {
             resolution: string;
             url: string;
         };
+        /**
+         * @description Why people would watch and share. The first three follow what research on shared articles found
+         *     (Berger and Milkman, 2012): surprise and interest, strong feelings, and practical use.
+         * @enum {string}
+         */
+        FactorKind: "curiosity" | "feeling" | "usefulness" | "demand" | "timing" | "room";
         FailedEmail: {
             /** Format: date-time */
             created_at: string;
@@ -2092,11 +2167,83 @@ export interface components {
             subject: string;
             to_email: string;
         };
+        FindIdeasRequest: {
+            /** @description A topic, a mood or a question to start from. Without it the project decides. */
+            wish?: string | null;
+        };
         HealthResponse: {
             configured_providers: string[];
             mode: string;
             status: string;
         };
+        IdeaBoard: {
+            /** @description Newest search first, and the best of each search first. */
+            ideas: components["schemas"]["IdeaResponse"][];
+            search?: null | components["schemas"]["IdeaSearch"];
+        };
+        /** @description Something a source says, for the script to build on. */
+        IdeaFact: {
+            /** @description Position in the idea's own `sources`, from 0. */
+            source: number;
+            text: string;
+        };
+        IdeaFactor: {
+            kind: components["schemas"]["FactorKind"];
+            /** @description The rating was lowered because no source backs it. */
+            lowered?: boolean;
+            /**
+             * Format: int32
+             * @description From 0 to 4.
+             */
+            rating: number;
+            reason: string;
+        };
+        IdeaResponse: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            idea: components["schemas"]["TopicIdea"];
+            /**
+             * Format: uuid
+             * @description Ideas of one search share it.
+             */
+            job_id?: string | null;
+            status: components["schemas"]["IdeaStatus"];
+            /**
+             * Format: uuid
+             * @description The episode made from it.
+             */
+            video_id?: string | null;
+        };
+        /** @description The newest search for ideas. */
+        IdeaSearch: {
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            /**
+             * Format: int64
+             * @description Searches that are done.
+             */
+            looked: number;
+            /** @description What it looks up. Empty until that is decided. */
+            looks: components["schemas"]["Look"][];
+            /** Format: int32 */
+            progress_pct: number;
+            /** Format: int64 */
+            sources: number;
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+            wish?: string | null;
+        };
+        /** @enum {string} */
+        IdeaStatus: "open" | "kept" | "dismissed";
+        /**
+         * @description How much of an idea rests on sources from different sites.
+         * @enum {string}
+         */
+        IdeaSupport: "none" | "some" | "good";
         IdentityLocks: {
             enforce_palette?: boolean;
             require_character_reference?: boolean;
@@ -2209,7 +2356,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload" | "topic_ideas";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2266,6 +2413,15 @@ export interface components {
             email: string;
             password: string;
         };
+        Look: {
+            kind: components["schemas"]["LookKind"];
+            query: string;
+        };
+        /**
+         * @description Which side of a subject a search looks at.
+         * @enum {string}
+         */
+        LookKind: "asked" | "new" | "covered";
         MemberInvite: {
             email: string;
             /** Format: date-time */
@@ -2629,6 +2785,8 @@ export interface components {
         PassTerm: "month" | "year";
         /** @enum {string} */
         PaymentMethod: "qris" | "bca" | "bni" | "bri" | "permata" | "card";
+        /** @enum {string} */
+        PotentialLevel: "long_shot" | "fair" | "strong" | "very_strong";
         PreviewVoiceRequest: {
             model_id?: string | null;
             pronunciation_rules?: [
@@ -2675,6 +2833,8 @@ export interface components {
             youtube?: null | components["schemas"]["YoutubeUpload"];
         };
         ProjectResponse: {
+            /** @description What the channel is about, in the creator's words. Empty until they say. */
+            about: string;
             /**
              * Format: date-time
              * @description Set for a project that can be opened but not changed.
@@ -2993,6 +3153,35 @@ export interface components {
             /** Format: uuid */
             workspace_id: string;
         };
+        TopicIdea: {
+            ad_note: string;
+            ad_risk: components["schemas"]["AdRisk"];
+            /** @description What makes it different from what is out there. */
+            angle: string;
+            /** @description A few words for the opening card. */
+            cover_line: string;
+            factors: components["schemas"]["IdeaFactor"][];
+            facts: components["schemas"]["IdeaFact"][];
+            /** @description Why it belongs on this channel. */
+            fit: string;
+            /** @description The first sentence of the video. */
+            hook: string;
+            /** Format: int32 */
+            length_sec: number;
+            level: components["schemas"]["PotentialLevel"];
+            /**
+             * Format: int32
+             * @description From 0 to 100, to compare ideas with each other. It does not predict views.
+             */
+            potential: number;
+            /** @description What the episode has to answer, and for whom. */
+            question: string;
+            /** @description What the video could show. */
+            shots: string[];
+            sources: components["schemas"]["CitedSource"][];
+            support: components["schemas"]["IdeaSupport"];
+            title: string;
+        };
         /** @enum {string} */
         TransitionKind: "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
         TranslateVideoRequest: {
@@ -3016,6 +3205,7 @@ export interface components {
             role?: string | null;
         };
         UpdateProjectRequest: {
+            about?: string | null;
             default_aspect_ratio?: null | components["schemas"]["AspectRatio"];
             language?: null | components["schemas"]["Language"];
             name?: string | null;
@@ -5394,6 +5584,154 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_ideas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaBoard"];
+                };
+            };
+        };
+    };
+    find_ideas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindIdeasRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answer_idea: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Idea UUID */
+                idea_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerIdeaRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    make_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Idea UUID */
+                idea_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

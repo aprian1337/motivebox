@@ -3,6 +3,7 @@ mod admin;
 mod admin_money;
 mod billing;
 mod developers;
+mod ideas;
 mod identity;
 mod labs;
 mod learning;
@@ -47,7 +48,7 @@ use motivebox_core::scene_dsl::{
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 use tracing::{error, warn};
@@ -175,6 +176,9 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             identity::list_identity_versions
         ))
         .routes(routes!(identity::get_latest_identity_version))
+        .routes(routes!(ideas::list_ideas, ideas::find_ideas))
+        .routes(routes!(ideas::answer_idea))
+        .routes(routes!(ideas::make_episode))
         .routes(routes!(learning::list_suggestions))
         .routes(routes!(learning::answer_suggestions))
         .routes(routes!(identity::preview_voice))
@@ -348,6 +352,15 @@ async fn create_video(
     State(state): State<AppState>,
     Json(req): Json<CreateVideoRequest>,
 ) -> Result<(StatusCode, Json<VideoResponse>), ApiError> {
+    let mut conn = state.pool.acquire().await.map_err(db_err)?;
+    let video = insert_video(&mut conn, &req).await?;
+    Ok((StatusCode::CREATED, Json(video)))
+}
+
+async fn insert_video(
+    conn: &mut PgConnection,
+    req: &CreateVideoRequest,
+) -> Result<VideoResponse, ApiError> {
     if req.title.trim().is_empty() || req.topic_brief.trim().is_empty() {
         return Err(
             MotiveboxError::Validation("title and topic_brief are required".to_string()).into(),
@@ -365,7 +378,7 @@ async fn create_video(
     .bind(req.identity_version_id)
     .bind(req.project_id)
     .bind(current_org()?)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(db_err)?;
     match valid_identity {
@@ -391,7 +404,7 @@ async fn create_video(
         .unwrap_or(AspectRatio::Vertical9x16)
         .as_str();
 
-    let row = sqlx::query_as::<_, VideoResponse>(
+    sqlx::query_as::<_, VideoResponse>(
         r#"
         INSERT INTO videos (
             id, organization_id, project_id, identity_version_id,
@@ -409,11 +422,9 @@ async fn create_video(
     .bind(req.topic_brief.trim())
     .bind(aspect)
     .bind(duration)
-    .fetch_one(&state.pool)
+    .fetch_one(conn)
     .await
-    .map_err(db_err)?;
-
-    Ok((StatusCode::CREATED, Json(row)))
+    .map_err(db_err)
 }
 
 #[utoipa::path(

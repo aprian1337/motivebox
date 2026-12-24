@@ -15,6 +15,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::db_err;
+use super::ideas::ideas_quote;
 use super::runs::{RunUntil, missing_stages};
 use crate::billing::{Allowance, Charge, Plan, Price, Quote, allowance, voice_tier};
 use crate::productions::{VideoContext, VideoVersionRow, latest_version, load_context};
@@ -161,6 +162,12 @@ pub(super) async fn stage_quote(
             clip_quote(state, plan, seconds)
         }
         JobStage::CharacterSheet => character_quote(state, plan),
+        JobStage::TopicIdeas => {
+            return Err(MotiveboxError::Validation(
+                "topics are found for a project, not for an episode".to_string(),
+            )
+            .into());
+        }
         JobStage::YoutubeUpload => {
             return Err(MotiveboxError::Validation(
                 "use the YouTube upload of the episode".to_string(),
@@ -446,6 +453,7 @@ pub struct BillingResponse {
     pub usage: ResourceUsage,
     pub character_price: Price,
     pub ai_edit_price: Price,
+    pub topic_ideas_price: Price,
 }
 
 #[utoipa::path(
@@ -494,6 +502,7 @@ pub(super) async fn get_billing(
         usage,
         character_price: Price::of(character_quote(&state, &plan).charge, left.as_ref()),
         ai_edit_price: Price::of(ai_edit.charge, left.as_ref()),
+        topic_ideas_price: Price::of(ideas_quote(&state, &plan).charge, left.as_ref()),
     }))
 }
 

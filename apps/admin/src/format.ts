@@ -44,6 +44,7 @@ export function size(bytes: number): string {
 
 export const STAGES: Record<string, string> = {
   research: "Research",
+  topic_ideas: "Topic ideas",
   script: "Script",
   voice: "Voice",
   transcribe: "Own recording",

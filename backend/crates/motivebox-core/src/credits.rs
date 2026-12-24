@@ -15,6 +15,8 @@ pub enum VoiceQualityTier {
 #[serde(rename_all = "snake_case")]
 pub enum BillableOperation {
     TopicResearch,
+    /// Three searches and the ideas made from them, each with its own research.
+    TopicIdeas,
     ScriptAndHooks,
     ScenePlan,
     /// The words of a whole episode in another language.
@@ -73,6 +75,7 @@ pub struct VideoEstimateInput {
 pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
     match op {
         BillableOperation::TopicResearch => 4,
+        BillableOperation::TopicIdeas => 24,
         BillableOperation::ScriptAndHooks => 8,
         BillableOperation::ScenePlan => 8,
         BillableOperation::Translation => 8,

@@ -9,6 +9,7 @@ pub mod providers;
 pub mod retime;
 pub mod scene_dsl;
 pub mod scene_planner;
+pub mod topic_ideas;
 pub mod translation;
 
 pub use co_editor::{

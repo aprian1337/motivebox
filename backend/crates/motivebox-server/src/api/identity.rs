@@ -31,10 +31,23 @@ use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 
 const MAX_PREVIEW_CHARS: usize = 200;
+const MAX_ABOUT_CHARS: usize = 400;
+
+fn checked_about(about: Option<&str>) -> Result<Option<&str>, MotiveboxError> {
+    let about = about.map(str::trim);
+    if about.is_some_and(|text| text.chars().count() > MAX_ABOUT_CHARS) {
+        return Err(MotiveboxError::Validation(format!(
+            "describe the channel in under {MAX_ABOUT_CHARS} characters"
+        )));
+    }
+    Ok(about)
+}
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateProjectRequest {
     pub name: String,
+    /// What the channel is about, in the creator's words.
+    pub about: Option<String>,
     pub language: Option<Language>,
     pub default_aspect_ratio: Option<AspectRatio>,
     /// The look of the first identity version. Omitted, it is the default one.
@@ -46,6 +59,8 @@ pub struct ProjectResponse {
     pub id: Uuid,
     pub organization_id: Uuid,
     pub name: String,
+    /// What the channel is about, in the creator's words. Empty until they say.
+    pub about: String,
     pub language: String,
     pub default_aspect_ratio: String,
     /// Set for a project that can be opened but not changed.
@@ -68,6 +83,7 @@ pub(super) async fn create_project(
     if name.is_empty() {
         return Err(MotiveboxError::Validation("project name cannot be empty".to_string()).into());
     }
+    let about = checked_about(req.about.as_deref())?.unwrap_or("");
     let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
     check_limit(&state, &plan, Resource::Project).await?;
     let language = req.language.unwrap_or(Language::Id).as_str();
@@ -79,8 +95,8 @@ pub(super) async fn create_project(
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let project = sqlx::query_as::<_, ProjectResponse>(
         r#"
-        INSERT INTO projects (id, organization_id, name, language, default_aspect_ratio)
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO projects (id, organization_id, name, language, default_aspect_ratio, about)
+        VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING *
         "#,
     )
@@ -89,6 +105,7 @@ pub(super) async fn create_project(
     .bind(name)
     .bind(language)
     .bind(aspect)
+    .bind(about)
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
@@ -457,6 +474,7 @@ pub struct DrawingJob {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateProjectRequest {
     pub name: Option<String>,
+    pub about: Option<String>,
     pub language: Option<Language>,
     pub default_aspect_ratio: Option<AspectRatio>,
 }
@@ -480,12 +498,14 @@ pub(super) async fn update_project(
     if req.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
         return Err(MotiveboxError::Validation("project name cannot be empty".to_string()).into());
     }
+    let about = checked_about(req.about.as_deref())?;
     let row = sqlx::query_as(
         r#"
         UPDATE projects
         SET name = COALESCE($3, name),
             language = COALESCE($4, language),
             default_aspect_ratio = COALESCE($5, default_aspect_ratio),
+            about = COALESCE($6, about),
             updated_at = NOW()
         WHERE id = $1 AND organization_id = $2
         RETURNING *
@@ -496,6 +516,7 @@ pub(super) async fn update_project(
     .bind(req.name.as_deref().map(str::trim))
     .bind(req.language.map(|l| l.as_str()))
     .bind(req.default_aspect_ratio.map(|a| a.as_str()))
+    .bind(about)
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?

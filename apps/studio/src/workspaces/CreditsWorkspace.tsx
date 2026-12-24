@@ -26,6 +26,7 @@ import type { Studio } from "../lib/useStudio.js";
 
 const ITEMS: Record<string, string> = {
   research: "Research",
+  topic_ideas: "Topic ideas",
   script: "Script",
   voice: "Narration",
   transcribe: "Own recording",

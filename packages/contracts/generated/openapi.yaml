@@ -1692,6 +1692,142 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/ideas:
+    get:
+      operationId: list_ideas
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdeaBoard'
+    post:
+      summary: Looks around the web for topics that fit the project.
+      operationId: find_ideas
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindIdeasRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRecord'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/ideas/{idea_id}:
+    put:
+      summary: Keeps or dismisses an idea, or opens it again. The next search takes the answers into account.
+      operationId: answer_idea
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: idea_id
+        in: path
+        description: Idea UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerIdeaRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdeaResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/ideas/{idea_id}/episode:
+    post:
+      summary: Makes an episode that starts with the idea's brief and the sources it came from.
+      operationId: make_episode
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: idea_id
+        in: path
+        description: Idea UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/identity:
     get:
       operationId: list_identity_versions
@@ -3170,6 +3306,13 @@ components:
           - string
           - 'null'
           description: The workspace a `member` link leads to.
+    AdRisk:
+      type: string
+      description: How likely advertisers are to stay away from the subject.
+      enum:
+      - low
+      - medium
+      - high
     AddNoteRequest:
       type: object
       required:
@@ -3450,6 +3593,13 @@ components:
         render_seconds_left:
           type: integer
           format: int64
+    AnswerIdeaRequest:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          $ref: '#/components/schemas/IdeaStatus'
     AnswerSuggestionsRequest:
       type: object
       properties:
@@ -3601,6 +3751,7 @@ components:
       - usage
       - character_price
       - ai_edit_price
+      - topic_ideas_price
       properties:
         ai_edit_price:
           $ref: '#/components/schemas/Price'
@@ -3622,6 +3773,8 @@ components:
         pays_with_credits:
           type: boolean
           description: False for local mode and for invited workspaces, which pay nothing.
+        topic_ideas_price:
+          $ref: '#/components/schemas/Price'
         trial:
           type: boolean
           description: True until the first purchase.
@@ -3797,6 +3950,26 @@ components:
         version_num:
           type: integer
           format: int32
+    CitedSource:
+      type: object
+      required:
+      - url
+      - title
+      - domain
+      - snippet
+      properties:
+        domain:
+          type: string
+        published_at:
+          type:
+          - string
+          - 'null'
+        snippet:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
     ClipPrice:
       type: object
       description: What a clip of one length costs.
@@ -3972,6 +4145,11 @@ components:
       required:
       - name
       properties:
+        about:
+          type:
+          - string
+          - 'null'
+          description: What the channel is about, in the creator's words.
         default_aspect_ratio:
           oneOf:
           - type: 'null'
@@ -4263,6 +4441,18 @@ components:
           type: string
         url:
           type: string
+    FactorKind:
+      type: string
+      description: |-
+        Why people would watch and share. The first three follow what research on shared articles found
+        (Berger and Milkman, 2012): surprise and interest, strong feelings, and practical use.
+      enum:
+      - curiosity
+      - feeling
+      - usefulness
+      - demand
+      - timing
+      - room
     FailedEmail:
       type: object
       required:
@@ -4288,6 +4478,14 @@ components:
           type: string
         to_email:
           type: string
+    FindIdeasRequest:
+      type: object
+      properties:
+        wish:
+          type:
+          - string
+          - 'null'
+          description: A topic, a mood or a question to start from. Without it the project decides.
     HealthResponse:
       type: object
       required:
@@ -4303,6 +4501,138 @@ components:
           type: string
         status:
           type: string
+    IdeaBoard:
+      type: object
+      required:
+      - ideas
+      properties:
+        ideas:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdeaResponse'
+          description: Newest search first, and the best of each search first.
+        search:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/IdeaSearch'
+    IdeaFact:
+      type: object
+      description: Something a source says, for the script to build on.
+      required:
+      - text
+      - source
+      properties:
+        source:
+          type: integer
+          description: Position in the idea's own `sources`, from 0.
+          minimum: 0
+        text:
+          type: string
+    IdeaFactor:
+      type: object
+      required:
+      - kind
+      - rating
+      - reason
+      properties:
+        kind:
+          $ref: '#/components/schemas/FactorKind'
+        lowered:
+          type: boolean
+          description: The rating was lowered because no source backs it.
+        rating:
+          type: integer
+          format: int32
+          description: From 0 to 4.
+          minimum: 0
+        reason:
+          type: string
+    IdeaResponse:
+      type: object
+      required:
+      - id
+      - status
+      - idea
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        idea:
+          $ref: '#/components/schemas/TopicIdea'
+        job_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Ideas of one search share it.
+        status:
+          $ref: '#/components/schemas/IdeaStatus'
+        video_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The episode made from it.
+    IdeaSearch:
+      type: object
+      description: The newest search for ideas.
+      required:
+      - id
+      - status
+      - progress_pct
+      - looks
+      - looked
+      - sources
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        last_error:
+          type:
+          - string
+          - 'null'
+        looked:
+          type: integer
+          format: int64
+          description: Searches that are done.
+        looks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Look'
+          description: What it looks up. Empty until that is decided.
+        progress_pct:
+          type: integer
+          format: int32
+        sources:
+          type: integer
+          format: int64
+        status:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        wish:
+          type:
+          - string
+          - 'null'
+    IdeaStatus:
+      type: string
+      enum:
+      - open
+      - kept
+      - dismissed
+    IdeaSupport:
+      type: string
+      description: How much of an idea rests on sources from different sites.
+      enum:
+      - none
+      - some
+      - good
     IdentityLocks:
       type: object
       properties:
@@ -4556,6 +4886,7 @@ components:
       - scene_clip
       - render
       - youtube_upload
+      - topic_ideas
     JsonPatchOp:
       type: object
       required:
@@ -4665,6 +4996,23 @@ components:
           type: string
         password:
           type: string
+    Look:
+      type: object
+      required:
+      - kind
+      - query
+      properties:
+        kind:
+          $ref: '#/components/schemas/LookKind'
+        query:
+          type: string
+    LookKind:
+      type: string
+      description: Which side of a subject a search looks at.
+      enum:
+      - asked
+      - new
+      - covered
     MemberInvite:
       type: object
       required:
@@ -5483,6 +5831,13 @@ components:
       - bri
       - permata
       - card
+    PotentialLevel:
+      type: string
+      enum:
+      - long_shot
+      - fair
+      - strong
+      - very_strong
     PreviewVoiceRequest:
       type: object
       required:
@@ -5593,11 +5948,15 @@ components:
       - id
       - organization_id
       - name
+      - about
       - language
       - default_aspect_ratio
       - created_at
       - updated_at
       properties:
+        about:
+          type: string
+          description: What the channel is about, in the creator's words. Empty until they say.
         archived_at:
           type:
           - string
@@ -6358,6 +6717,76 @@ components:
         workspace_id:
           type: string
           format: uuid
+    TopicIdea:
+      type: object
+      required:
+      - title
+      - question
+      - cover_line
+      - hook
+      - angle
+      - fit
+      - potential
+      - level
+      - support
+      - factors
+      - ad_risk
+      - ad_note
+      - length_sec
+      - shots
+      - facts
+      - sources
+      properties:
+        ad_note:
+          type: string
+        ad_risk:
+          $ref: '#/components/schemas/AdRisk'
+        angle:
+          type: string
+          description: What makes it different from what is out there.
+        cover_line:
+          type: string
+          description: A few words for the opening card.
+        factors:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdeaFactor'
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdeaFact'
+        fit:
+          type: string
+          description: Why it belongs on this channel.
+        hook:
+          type: string
+          description: The first sentence of the video.
+        length_sec:
+          type: integer
+          format: int32
+        level:
+          $ref: '#/components/schemas/PotentialLevel'
+        potential:
+          type: integer
+          format: int32
+          description: From 0 to 100, to compare ideas with each other. It does not predict views.
+          minimum: 0
+        question:
+          type: string
+          description: What the episode has to answer, and for whom.
+        shots:
+          type: array
+          items:
+            type: string
+          description: What the video could show.
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/CitedSource'
+        support:
+          $ref: '#/components/schemas/IdeaSupport'
+        title:
+          type: string
     TransitionKind:
       type: string
       enum:
@@ -6416,6 +6845,10 @@ components:
     UpdateProjectRequest:
       type: object
       properties:
+        about:
+          type:
+          - string
+          - 'null'
         default_aspect_ratio:
           oneOf:
           - type: 'null'

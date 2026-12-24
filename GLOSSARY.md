@@ -70,6 +70,12 @@ A strict, versioned, declarative JSON specification describing canvas geometry, 
 ### Studio Pass
 Motivebox's prepaid platform access (Editor, Pro, or Studio Pass) for a month or a year. It never renews by itself, and it unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
 
+### Topic Idea
+An episode that a Project could make next, proposed from web searches: a question, facts with their sources, and a Potential. The creator keeps it, dismisses it, or makes an Episode from it.
+
+### Potential
+A number from 0 to 100 that compares Topic Ideas with each other. The server adds it up from six rated factors, each with its reason. It does not predict views and uses no YouTube data.
+
 ### Translation
 A Video that says another Video in a different language, over the same scenes and drawings. It has its own script, narration and exports.
 
