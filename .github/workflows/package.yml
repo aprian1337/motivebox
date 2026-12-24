@@ -87,6 +87,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - name: A new server lets the deployment in
+        run: |
+          sudo systemctl start ssh
+          sudo bash scripts/prepare-server.sh > prepared.txt
+          grep "reachable\|: ok" prepared.txt
+          sed -n '/^=== SERVER_SSH_KEY/,$p' prepared.txt | tail -n +2 > key && chmod 600 key
+          sed -n '/^=== SERVER_KNOWN_HOSTS/{n;p}' prepared.txt | sed 's/^[^ ]*/127.0.0.1/' > known
+          ssh -i key -o UserKnownHostsFile=known motivebox@127.0.0.1 'docker ps && test -w /opt/motivebox'
+          rm key known prepared.txt
       - name: Install
         run: |
           docker compose -f docker-compose.cloud.yml -f scripts/dev/compose.test.yml config --no-interpolate > merged.yml
