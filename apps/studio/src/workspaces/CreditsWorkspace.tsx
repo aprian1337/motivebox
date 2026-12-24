@@ -34,6 +34,8 @@ const ITEMS: Record<string, string> = {
   translate: "Translation",
   scene_visuals: "Scene drawings",
   scene_clip: "Video clips",
+  footage: "Camera footage",
+  scene_footage: "Camera footage",
   scene_regen: "Scene drawing",
   character_sheet: "Character drawings",
   render: "Export",

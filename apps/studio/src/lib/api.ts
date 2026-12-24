@@ -22,6 +22,10 @@ export type SuggestionAnswers = ApiComponents["schemas"]["AnswerSuggestionsReque
 export type IdeaBoard = ApiComponents["schemas"]["IdeaBoard"];
 export type IdeaResponse = ApiComponents["schemas"]["IdeaResponse"];
 export type TopicIdea = ApiComponents["schemas"]["TopicIdea"];
+export type FootageClip = ApiComponents["schemas"]["FootageClip"];
+export type FootageCredit = ApiComponents["schemas"]["FootageCredit"];
+export type FootageSource = ApiComponents["schemas"]["FootageSource"];
+export type FootageResults = ApiComponents["schemas"]["FootageResults"];
 export type CharacterResponse = ApiComponents["schemas"]["CharacterResponse"];
 export type VideoResponse = ApiComponents["schemas"]["VideoResponse"];
 export type JobRecord = ApiComponents["schemas"]["JobRecord"];
@@ -185,6 +189,11 @@ export const studioApi = {
       method: "DELETE",
     }),
 
+  searchFootage: (videoId: string, q: string, sceneMs: number, page: number) =>
+    requestJson<FootageResults>(
+      `/api/v1/videos/${videoId}/footage?${new URLSearchParams({ q, scene_ms: String(sceneMs), page: String(page) })}`
+    ),
+
   getBilling: () => requestJson<BillingResponse>("/api/v1/billing"),
 
   getPrices: (videoId: string) => requestJson<VideoPrices>(`/api/v1/videos/${videoId}/prices`),
@@ -288,8 +297,7 @@ export const studioApi = {
       body: JSON.stringify(body),
     }),
 
-  listIdeas: (projectId: string) =>
-    requestJson<IdeaBoard>(`/api/v1/projects/${projectId}/ideas`),
+  listIdeas: (projectId: string) => requestJson<IdeaBoard>(`/api/v1/projects/${projectId}/ideas`),
 
   /** Without a wish the project decides what to look for. */
   findIdeas: (projectId: string, wish: string | null) =>

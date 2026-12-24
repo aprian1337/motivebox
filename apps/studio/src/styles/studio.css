@@ -186,6 +186,63 @@
     letter-spacing: -0.02em;
   }
 
+  /* Camera footage */
+  .mb-takes {
+    columns: 2;
+    column-gap: 8px;
+    margin-top: 12px;
+  }
+
+  .mb-takes[data-wide="true"] {
+    columns: 1;
+  }
+
+  .mb-take {
+    position: relative;
+    display: block;
+    width: 100%;
+    margin-bottom: 8px;
+    overflow: hidden;
+    aspect-ratio: 9 / 16;
+    border-radius: 8px;
+    background: var(--mb-muted);
+  }
+
+  .mb-take[data-wide="true"] {
+    aspect-ratio: 16 / 9;
+  }
+
+  .mb-take img,
+  .mb-take video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .mb-take:hover:not(:disabled) {
+    outline: 2px solid var(--mb-accent);
+    outline-offset: 2px;
+  }
+
+  .mb-take:disabled:not([data-picked="true"]) {
+    opacity: 0.5;
+  }
+
+  .mb-take-time {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 1px 7px;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Script documents */
   .mb-step {
     scroll-margin-top: 88px;

@@ -67,8 +67,13 @@ export function splitScene(document: SceneDocumentV1, index: number, offsetMs: n
   const source = document.scenes[index];
   const words = source.narration_segment.split(/\s+/);
   const cutAt = Math.max(1, Math.round((words.length * offsetMs) / source.duration_ms));
+  const clip = source.background_clip;
+  // Footage goes on where the first half stops, as long as there is some left.
+  const start = (clip?.start_ms ?? 0) + offsetMs;
+  const goesOn = clip?.filmed && start + 500 <= clip.duration_ms;
   const second: SceneSpec = {
     ...source,
+    ...(goesOn ? { background_clip: { ...clip, start_ms: Math.round(start) } } : {}),
     scene_id: nextSceneId(document.scenes),
     duration_ms: source.duration_ms - offsetMs,
     narration_segment: words.slice(cutAt).join(" ") || source.narration_segment,
@@ -117,13 +122,14 @@ export function addScene(document: SceneDocumentV1): SceneEdit {
 }
 
 /** Moves the cut between two scenes. The video keeps its length, so it stays in step. */
-export function moveCut(document: SceneDocumentV1, index: number, deltaMs: number): SceneDocumentV1 {
+export function moveCut(
+  document: SceneDocumentV1,
+  index: number,
+  deltaMs: number
+): SceneDocumentV1 {
   const [left, right] = [document.scenes[index], document.scenes[index + 1]];
   const delta = Math.round(
-    Math.max(
-      MIN_SCENE_MS - left.duration_ms,
-      Math.min(right.duration_ms - MIN_SCENE_MS, deltaMs)
-    )
+    Math.max(MIN_SCENE_MS - left.duration_ms, Math.min(right.duration_ms - MIN_SCENE_MS, deltaMs))
   );
   return withScenes(
     document,

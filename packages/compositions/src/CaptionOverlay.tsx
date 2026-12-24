@@ -6,6 +6,7 @@ import {
   isCaptionsHiddenAtMs,
   mixHex,
   resolveActiveCaptionWindow,
+  sceneTokens,
 } from "./motion.js";
 
 export interface CaptionOverlayProps {
@@ -21,12 +22,17 @@ export interface CaptionOverlayProps {
  */
 export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
   captions,
-  styleTokens,
+  styleTokens: episodeTokens,
   scenes,
 }) => {
   const frame = useCurrentFrame();
   const { fps, width } = useVideoConfig();
   const currentMs = (frame / fps) * 1000;
+
+  const styleTokens = sceneTokens(
+    scenes?.find((s) => currentMs >= s.start_ms && currentMs < s.start_ms + s.duration_ms),
+    episodeTokens
+  );
 
   if (scenes && isCaptionsHiddenAtMs(scenes, currentMs)) {
     return null;

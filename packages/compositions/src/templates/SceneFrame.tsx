@@ -9,8 +9,14 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
-import { mixHex, msToFrames, resolveCameraTransform, transitionFrames } from "../motion.js";
+import type { BackgroundClip, SceneSpec, StyleTokens } from "@motivebox/contracts";
+import {
+  mixHex,
+  msToFrames,
+  msToStartFrame,
+  resolveCameraTransform,
+  transitionFrames,
+} from "../motion.js";
 
 export interface SceneFrameProps {
   scene: SceneSpec;
@@ -22,7 +28,7 @@ export interface SceneFrameProps {
 /** A picture, or a clip that plays again when the scene is longer. */
 export interface SceneBackground {
   url: string;
-  clipMs?: number;
+  clip?: BackgroundClip;
 }
 
 export function resolveBackground(
@@ -31,7 +37,7 @@ export function resolveBackground(
 ): SceneBackground | undefined {
   const clip = scene.background_clip;
   const clipUrl = clip ? assetUrls[clip.asset_id] : undefined;
-  if (clip && clipUrl) return { url: clipUrl, clipMs: clip.duration_ms };
+  if (clip && clipUrl) return { url: clipUrl, clip };
   const url = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
   return url ? { url } : undefined;
 }
@@ -69,6 +75,7 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         : scene.transition_out === "soft_wipe_up"
           ? `inset(0 0 ${pct}% 0)`
           : undefined;
+  const clip = background?.clip;
   const camera = resolveCameraTransform(scene.camera_motion, duration > 1 ? frame / duration : 1);
 
   return (
@@ -80,12 +87,20 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         opacity: scene.transition_out === "crossfade" ? 1 - exit : 1,
         clipPath,
         overflow: "hidden",
+        // Holds white type on a bright sky without darkening the whole picture.
+        textShadow: clip?.filmed ? `0 2px 28px ${styleTokens.surface_color}A6` : undefined,
       }}
     >
       <AbsoluteFill style={{ transform: camera }}>
-        {background?.clipMs ? (
-          <Loop durationInFrames={msToFrames(background.clipMs, fps)}>
-            <OffthreadVideo src={background.url} muted pauseWhenBuffering style={COVER} />
+        {background && clip ? (
+          <Loop durationInFrames={msToFrames(clip.duration_ms - (clip.start_ms ?? 0), fps)}>
+            <OffthreadVideo
+              src={background.url}
+              trimBefore={msToStartFrame(clip.start_ms ?? 0, fps)}
+              muted
+              pauseWhenBuffering
+              style={COVER}
+            />
           </Loop>
         ) : background ? (
           <Img src={background.url} style={COVER} />
@@ -94,10 +109,13 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         )}
       </AbsoluteFill>
       {background ? (
-        // Photos and paintings need help holding type; flat backdrops do not.
+        // Photos and paintings need help holding type; flat backdrops do not. Footage is there to be
+        // seen, so its shade is lighter.
         <AbsoluteFill
           style={{
-            background: `linear-gradient(180deg, ${styleTokens.surface_color}D9 0%, ${styleTokens.surface_color}40 40%, ${styleTokens.surface_color}40 60%, ${styleTokens.surface_color}D9 100%)`,
+            background: clip?.filmed
+              ? shade(styleTokens.surface_color, "8C", "40")
+              : shade(styleTokens.surface_color, "D9", "40"),
           }}
         />
       ) : null}
@@ -105,6 +123,9 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
     </AbsoluteFill>
   );
 };
+
+const shade = (color: string, edge: string, middle: string) =>
+  `linear-gradient(180deg, ${color}${edge} 0%, ${color}${middle} 40%, ${color}${middle} 60%, ${color}${edge} 100%)`;
 
 const COVER: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover" };
 

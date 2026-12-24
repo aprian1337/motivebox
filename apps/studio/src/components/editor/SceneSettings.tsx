@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { ArrowsClockwise, FilmStrip } from "@phosphor-icons/react";
+import { ArrowsClockwise, FilmStrip, VideoCamera } from "@phosphor-icons/react";
 import { templateUsesArt } from "@motivebox/compositions";
-import type { Price } from "../../lib/api.js";
+import type { FootageCredit, Price } from "../../lib/api.js";
+import { LIBRARIES } from "../../lib/footage.js";
 import { Cost } from "../billing/Cost.js";
 import type {
   CameraMotion,
@@ -128,6 +129,9 @@ export const SceneSettings: React.FC<{
   clipPrice?: Price;
   clipError: string | null;
   onFilm: () => void;
+  /** Where the footage behind the scene comes from. */
+  credit?: FootageCredit;
+  onFindFootage: () => void;
 }> = ({
   scene,
   number,
@@ -142,7 +146,12 @@ export const SceneSettings: React.FC<{
   clipPrice,
   clipError,
   onFilm,
+  credit,
+  onFindFootage,
 }) => {
+  const clip = scene.background_clip;
+  // The latest start that still fills the scene without a repeat.
+  const lastStart = clip ? Math.max(0, clip.duration_ms - scene.duration_ms) : 0;
   const usesArt = templateUsesArt(scene.template);
   const layer = scene.character_layer;
   const overlay = (patch: Partial<NonNullable<SceneSpec["overlay"]>>) =>
@@ -202,7 +211,55 @@ export const SceneSettings: React.FC<{
         </div>
       ) : null}
 
-      {usesArt ? (
+      <div className="mb-field">
+        <div className="mb-label">
+          <span>Footage</span>
+          {credit ? (
+            <a
+              href={credit.page_url}
+              target="_blank"
+              rel="noreferrer"
+              className="truncate hover:text-ink hover:underline"
+            >
+              {credit.author}, {LIBRARIES[credit.source].name}
+            </a>
+          ) : null}
+        </div>
+        <button type="button" className="mb-btn w-full" onClick={onFindFootage}>
+          <VideoCamera size={16} aria-hidden="true" />
+          {clip?.filmed ? "Choose another clip" : "Use camera footage"}
+        </button>
+        {clip?.filmed && lastStart > 0 ? (
+          <div className="mt-3">
+            <label className="mb-label" htmlFor="clip-start">
+              <span>Starts at</span>
+              <span className="mb-mono">{((clip.start_ms ?? 0) / 1000).toFixed(1)} s</span>
+            </label>
+            <input
+              id="clip-start"
+              type="range"
+              min={0}
+              max={lastStart}
+              step={100}
+              value={Math.min(clip.start_ms ?? 0, lastStart)}
+              onChange={(e) =>
+                onChange({ background_clip: { ...clip, start_ms: Number(e.target.value) } })
+              }
+            />
+          </div>
+        ) : null}
+        {clip?.filmed ? (
+          <button
+            type="button"
+            className="mb-text-btn mt-1"
+            onClick={() => onChange({ background_clip: undefined })}
+          >
+            {scene.motion_elements?.length ? "Use the drawing instead" : "Remove the clip"}
+          </button>
+        ) : null}
+      </div>
+
+      {usesArt && !clip?.filmed ? (
         <div className="mb-field">
           <label className="mb-label" htmlFor="scene-prompt">
             What to show
@@ -237,8 +294,8 @@ export const SceneSettings: React.FC<{
             {filming
               ? "Making the clip..."
               : scene.background_clip
-                ? "New clip"
-                : "Make a video clip"}
+                ? "New AI clip"
+                : "Make a clip with AI"}
             {filming ? null : <Cost price={clipPrice} />}
           </button>
           {filming ? (

@@ -2,6 +2,7 @@ import type {
   CameraMotion,
   SceneDocumentV1,
   SceneSpec,
+  StyleTokens,
   WordCue,
 } from "@motivebox/contracts";
 
@@ -69,7 +70,11 @@ export function mixHex(from: string, to: string, amount: number): string {
   const b = parse(to);
   if (!a || !b) return from;
   return `#${a
-    .map((v, i) => Math.round(v + (b[i] - v) * amount).toString(16).padStart(2, "0"))
+    .map((v, i) =>
+      Math.round(v + (b[i] - v) * amount)
+        .toString(16)
+        .padStart(2, "0")
+    )
     .join("")}`;
 }
 
@@ -260,6 +265,15 @@ export function isCaptionsHiddenAtMs(scenes: readonly SceneSpec[], currentMs: nu
     }
   }
   return false;
+}
+
+/**
+ * The colors of a scene. Type on camera footage is white over a dark shade, because no palette is
+ * readable on every picture. The accent stays, so the scene still belongs to the episode.
+ */
+export function sceneTokens(scene: SceneSpec | undefined, styleTokens: StyleTokens): StyleTokens {
+  if (!scene?.background_clip?.filmed) return styleTokens;
+  return { ...styleTokens, surface_color: "#0B0C0E", text_primary: "#FFFFFF" };
 }
 
 /**

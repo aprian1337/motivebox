@@ -8,6 +8,7 @@ import {
   getReadableInk,
   mixHex,
   parseStatValue,
+  sceneTokens,
   splitComparisonPair,
 } from "../motion.js";
 import { resolveBackground, SceneFrame } from "./SceneFrame.js";
@@ -86,12 +87,12 @@ const Headline: React.FC<{
   );
 };
 
-const Kicker: React.FC<{ text: string; styleTokens: StyleTokens; size: number; color?: string }> = ({
-  text,
-  styleTokens,
-  size,
-  color,
-}) => {
+const Kicker: React.FC<{
+  text: string;
+  styleTokens: StyleTokens;
+  size: number;
+  color?: string;
+}> = ({ text, styleTokens, size, color }) => {
   const frame = useCurrentFrame();
   return (
     <div
@@ -117,9 +118,7 @@ function splitTextAndArt(safe: Box, vertical: boolean, headline: string, maxFont
     ? { width: safe.width, height: safe.height * 0.3 }
     : { width: safe.width * 0.42, height: safe.height * 0.8 };
   const size = fitFontSize(headline || " ", textBox, { min: 56, max: maxFont });
-  const used = headline
-    ? countLines(headline, size, textBox.width) * size * LINE_HEIGHT
-    : 0;
+  const used = headline ? countLines(headline, size, textBox.width) * size * LINE_HEIGHT : 0;
   if (!vertical) {
     const side = safe.height;
     return {
@@ -142,10 +141,14 @@ export const HookTitleCard: React.FC<TemplateSceneProps> = (props) => {
   const { safe, vertical, background, hasArt, headline, badge } = useScene(props);
   const text = headline || scene.narration_segment;
   const split = splitTextAndArt(safe, vertical, text, 132);
-  const soloSize = fitFontSize(text, { width: safe.width, height: safe.height * 0.72 }, {
-    min: 72,
-    max: vertical ? 176 : 188,
-  });
+  const soloSize = fitFontSize(
+    text,
+    { width: safe.width, height: safe.height * 0.72 },
+    {
+      min: 72,
+      max: vertical ? 176 : 188,
+    }
+  );
 
   return (
     <SceneFrame scene={scene} styleTokens={styleTokens} background={background}>
@@ -266,7 +269,10 @@ export const SplitCompare: React.FC<TemplateSceneProps> = (props) => {
   const { fps } = useVideoConfig();
   const { left, right } = splitComparisonPair(scene);
   // Let the first claim be read before the second one covers its half.
-  const delay = Math.min(Math.round(fps * 0.7), Math.round((scene.duration_ms / 1000) * fps * 0.25));
+  const delay = Math.min(
+    Math.round(fps * 0.7),
+    Math.round((scene.duration_ms / 1000) * fps * 0.25)
+  );
   const slide = interpolate(frame, [delay, delay + 14], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -287,7 +293,11 @@ export const SplitCompare: React.FC<TemplateSceneProps> = (props) => {
         ) : null}
         <Headline
           text={body}
-          size={fitFontSize(body, { width: half.width, height: half.height * 0.78 }, { min: 56, max: 136 })}
+          size={fitFontSize(
+            body,
+            { width: half.width, height: half.height * 0.78 },
+            { min: 56, max: 136 }
+          )}
           styleTokens={styleTokens}
           color={color}
           delay={wait}
@@ -317,6 +327,7 @@ export const SplitCompare: React.FC<TemplateSceneProps> = (props) => {
           right: 0,
           bottom: 0,
           backgroundColor: styleTokens.brand_accent,
+          textShadow: "none",
           transform: vertical
             ? `translateY(${((1 - slide) * 100).toFixed(2)}%)`
             : `translateX(${((1 - slide) * 100).toFixed(2)}%)`,
@@ -355,15 +366,23 @@ export const KineticStatCallout: React.FC<TemplateSceneProps> = (props) => {
       : null;
   const caption = scene.overlay?.stat_value?.trim() ? headline : "";
   const column = vertical || !hasArt ? safe.width : safe.width * 0.46;
-  const statSize = fitFontSize(raw, { width: column, height: safe.height * 0.36 }, {
-    min: 96,
-    max: vertical ? 420 : 400,
-    lineHeight: 0.95,
-  });
-  const capSize = fitFontSize(caption || " ", { width: column, height: safe.height * 0.24 }, {
-    min: 48,
-    max: 84,
-  });
+  const statSize = fitFontSize(
+    raw,
+    { width: column, height: safe.height * 0.36 },
+    {
+      min: 96,
+      max: vertical ? 420 : 400,
+      lineHeight: 0.95,
+    }
+  );
+  const capSize = fitFontSize(
+    caption || " ",
+    { width: column, height: safe.height * 0.24 },
+    {
+      min: 48,
+      max: 84,
+    }
+  );
   const textHeight = safe.height * (hasArt && vertical ? 0.46 : 1);
 
   return (
@@ -435,15 +454,22 @@ export const KineticStatCallout: React.FC<TemplateSceneProps> = (props) => {
 };
 
 /** The picture leads and the headline annotates it. Also used for diagrams (`motion_canvas`). */
-const PictureScene: React.FC<TemplateSceneProps & { maxFont: number }> = ({ maxFont, ...props }) => {
+const PictureScene: React.FC<TemplateSceneProps & { maxFont: number }> = ({
+  maxFont,
+  ...props
+}) => {
   const { scene, styleTokens } = props;
   const { safe, vertical, background, hasArt, headline } = useScene(props);
   const text = headline || (hasArt || background ? "" : scene.narration_segment);
   const split = splitTextAndArt(safe, vertical, text, maxFont);
-  const soloSize = fitFontSize(text || " ", { width: safe.width, height: safe.height * 0.7 }, {
-    min: 64,
-    max: 148,
-  });
+  const soloSize = fitFontSize(
+    text || " ",
+    { width: safe.width, height: safe.height * 0.7 },
+    {
+      min: 64,
+      max: 148,
+    }
+  );
   const solo = !hasArt && !background;
 
   return (
@@ -476,14 +502,18 @@ export const OutroCta: React.FC<TemplateSceneProps> = (props) => {
   const { safe, vertical, background, hasArt, headline, badge } = useScene(props);
   const text = headline || scene.narration_segment;
   const ink = getReadableInk(styleTokens.brand_accent);
-  const closing: StyleTokens = {
-    ...styleTokens,
-    preset: "editorial_2d",
-    surface_color: styleTokens.brand_accent,
-    text_primary: ink,
-    brand_accent: ink,
-    highlight_accent: ink,
-  };
+  // Footage fills the frame instead of the accent.
+  const filmed = scene.background_clip?.filmed && background;
+  const closing: StyleTokens = filmed
+    ? styleTokens
+    : {
+        ...styleTokens,
+        preset: "editorial_2d",
+        surface_color: styleTokens.brand_accent,
+        text_primary: ink,
+        brand_accent: ink,
+        highlight_accent: ink,
+      };
   const split = splitTextAndArt(safe, vertical, text, 132);
   const size = hasArt
     ? split.size
@@ -491,10 +521,7 @@ export const OutroCta: React.FC<TemplateSceneProps> = (props) => {
 
   return (
     <SceneFrame scene={scene} styleTokens={closing} background={background}>
-      <At
-        box={hasArt ? split.text : safe}
-        style={hasArt && vertical ? undefined : centerColumn}
-      >
+      <At box={hasArt ? split.text : safe} style={hasArt && vertical ? undefined : centerColumn}>
         <Headline text={text} size={size} styleTokens={closing} />
         {badge && !hasArt ? (
           <div style={{ marginTop: 40 }}>
@@ -517,7 +544,8 @@ const centerColumn: React.CSSProperties = {
   justifyContent: "center",
 };
 
-export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (props) => {
+export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (given) => {
+  const props = { ...given, styleTokens: sceneTokens(given.scene, given.styleTokens) };
   switch (props.scene.template) {
     case "hook_title_card":
       return <HookTitleCard {...props} />;

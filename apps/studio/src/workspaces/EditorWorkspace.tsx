@@ -3,6 +3,7 @@ import { Player, type PlayerRef } from "@remotion/player";
 import {
   ChatText,
   ChatsCircle,
+  FilmStrip,
   MusicNote,
   Palette,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
 import { Cost } from "../components/billing/Cost.js";
 import { AskPanel } from "../components/editor/AskPanel.js";
 import { CaptionsPanel } from "../components/editor/CaptionsPanel.js";
+import { FootagePanel } from "../components/editor/FootagePanel.js";
 import { MusicPanel } from "../components/editor/MusicPanel.js";
 import { ReviewPanel } from "../components/editor/ReviewPanel.js";
 import { SceneSettings, type Host } from "../components/editor/SceneSettings.js";
@@ -34,7 +36,7 @@ import { useMedia } from "../lib/useMedia.js";
 import { useReview } from "../lib/useReview.js";
 import type { Studio } from "../lib/useStudio.js";
 
-type Panel = "script" | "scene" | "style" | "captions" | "music" | "ask" | "review";
+type Panel = "script" | "scene" | "footage" | "style" | "captions" | "music" | "ask" | "review";
 
 const PANELS: Array<{
   id: Panel;
@@ -44,6 +46,7 @@ const PANELS: Array<{
 }> = [
   { id: "script", label: "Script", title: "Script", icon: TextAlignLeft },
   { id: "scene", label: "Scene", title: "Scene", icon: SlidersHorizontal },
+  { id: "footage", label: "Footage", title: "Camera footage", icon: FilmStrip },
   { id: "style", label: "Style", title: "Style", icon: Palette },
   { id: "captions", label: "Captions", title: "Captions", icon: Subtitles },
   { id: "music", label: "Music", title: "Music", icon: MusicNote },
@@ -108,7 +111,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     cast.find((c) => Object.keys(c.sprites).length > 0);
 
   const working = useCallback(
-    (stage: "scene_regen" | "scene_clip", sceneId: string) =>
+    (stage: "scene_regen" | "scene_clip" | "scene_footage", sceneId: string) =>
       studio.activeJobs.some((job) => job.stage === stage && job.sceneId === sceneId),
     [studio.activeJobs]
   );
@@ -244,6 +247,8 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         )?.price
       }
       clipError={studio.failureOf("scene_clip")}
+      credit={production?.footage_credits[scene.background_clip?.asset_id ?? ""]}
+      onFindFootage={() => setPanel("footage")}
       onFilm={() =>
         void studio.run("scene_clip", { scene_id: scene.scene_id, prompt: scene.visual_prompt })
       }
@@ -285,6 +290,25 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         );
       case "scene":
         return settings;
+      case "footage":
+        return (
+          <FootagePanel
+            videoId={videoId}
+            production={production}
+            scene={scene}
+            number={selectedIndex + 1}
+            wide={horizontal}
+            readOnly={studio.readOnly}
+            price={studio.prices?.footage}
+            matching={studio.activeJobs.find((job) => job.stage === "footage")?.progressPct ?? null}
+            fetching={working("scene_footage", scene.scene_id)}
+            problem={studio.failureOf("footage") ?? studio.failureOf("scene_footage")}
+            onMatch={() => void studio.run("footage")}
+            onPick={({ source, source_id }) =>
+              void studio.run("scene_footage", { scene_id: scene.scene_id, source, source_id })
+            }
+          />
+        );
       case "style":
         return (
           <StylePanel

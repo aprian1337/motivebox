@@ -6,6 +6,7 @@ import {
   type YoutubeDetails,
   type YoutubeStatus,
 } from "../lib/api.js";
+import { creditLines } from "../lib/footage.js";
 import type { Studio } from "../lib/useStudio.js";
 
 type Visibility = YoutubeDetails["privacy"] | "scheduled";
@@ -27,7 +28,9 @@ const tomorrowEvening = () => {
 };
 
 /** The opening of the script, then the sources, so viewers can check the claims. */
-function draftDescription({ script_text, research }: ProductionResponse): string {
+function draftDescription(production: ProductionResponse): string {
+  const { script_text, research } = production;
+  const footage = creditLines(production).join("\n");
   const opening = (script_text ?? "")
     .split(/(?<=[.!?])\s+/)
     .slice(0, 2)
@@ -37,7 +40,11 @@ function draftDescription({ script_text, research }: ProductionResponse): string
   )
     .map((source) => `${source.title || source.url}\n${source.url}`)
     .join("\n\n");
-  return plain([opening, sources && `Sources\n\n${sources}`].filter(Boolean).join("\n\n"));
+  return plain(
+    [opening, sources && `Sources\n\n${sources}`, footage && `Footage\n\n${footage}`]
+      .filter(Boolean)
+      .join("\n\n")
+  );
 }
 
 /** The channel this project uploads to, and the page of the next video. */

@@ -79,6 +79,7 @@ Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1
 - **Looks:** always shown in their own colors and font (`LookPicker`).
 - **Scene stills:** `SceneStill` and `SceneThumb` draw real frames, and only near the screen. Only one live `Player` per page. Templates use 2D transforms only: `translate3d`, `translateZ` or `will-change` inside them costs about 75 MB per layer on a phone, and Safari then closes the page. `scripts/dev/check-memory.py` checks this.
 - **Ideas:** a ranked list beside the open idea, from 1200px. Below that they take turns. Each idea shows its number, its level, six ratings as bars and the reason for each one. The cover is a real frame in the project's look. The number never stands without the line that says it does not predict views.
+- **Camera footage:** a panel of its own in the editor, for the open scene. Upright stills in two columns (one for wide episodes) that play under the pointer or the keyboard. The library, the author and the license are always named, with links. Type on footage is white over a light dark shade with a soft shadow, whatever palette the episode has.
 - **Empty states:** `Welcome`, with the host on a film color and one button.
 - **Long work:** the button says what is happening, a meter shows progress, and the rest of the screen stays usable.
 
