@@ -4,12 +4,12 @@ import {
   ApiError,
   studioApi,
   type CharacterResponse,
+  type EpisodeSummary,
   type HealthResponse,
   type IdentityVersionResponse,
   type JobStage,
   type ProductionResponse,
   type ProjectResponse,
-  type VideoResponse,
 } from "./api.js";
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
 import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
@@ -32,6 +32,7 @@ export interface NewProject {
   name: string;
   language: string;
   default_aspect_ratio: "9:16" | "16:9";
+  style: StyleTokens;
 }
 
 export interface NewEpisode {
@@ -46,11 +47,13 @@ const isActive = (status: string) => status === "queued" || status === "running"
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const videoFromUrl = () => new URLSearchParams(window.location.search).get("video");
 
+/** Opening an episode is a page of its own, so the browser's back button returns to the library. */
 function setVideoInUrl(videoId: string | null) {
+  if (videoFromUrl() === videoId) return;
   const url = new URL(window.location.href);
   if (videoId) url.searchParams.set("video", videoId);
   else url.searchParams.delete("video");
-  window.history.replaceState(null, "", url);
+  window.history.pushState(null, "", url);
 }
 
 /**
@@ -63,7 +66,7 @@ export function useStudio(enabled: boolean) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [projects, setProjects] = useState<ProjectResponse[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [videos, setVideos] = useState<VideoResponse[]>([]);
+  const [videos, setVideos] = useState<EpisodeSummary[]>([]);
   const [videoId, setVideoId] = useState<string | null>(null);
   const [identity, setIdentity] = useState<IdentityVersionResponse | null>(null);
   const [characters, setCharacters] = useState<CharacterResponse[]>([]);
@@ -244,7 +247,7 @@ export function useStudio(enabled: boolean) {
   );
 
   const openProject = useCallback(
-    async (id: string, preferredVideo?: string | null) => {
+    async (id: string) => {
       setProjectId(id);
       setIdentity(null);
       setCharacters([]);
@@ -261,12 +264,11 @@ export function useStudio(enabled: boolean) {
         setVideos(nextVideos);
         setIdentity(nextIdentity);
         setCharacters(nextCast);
-        if (preferredVideo === undefined) await openVideo(nextVideos[0]?.id ?? null);
       } catch (err) {
         setError(`Could not open this channel: ${messageOf(err)}`);
       }
     },
-    [openVideo]
+    []
   );
 
   const connect = useCallback(async () => {
@@ -285,13 +287,29 @@ export function useStudio(enabled: boolean) {
     const linked = videoFromUrl();
     const opened = linked ? await openVideo(linked) : null;
     const project = opened?.video.project_id ?? list[0]?.id;
-    if (project) await openProject(project, opened?.video.id);
+    if (project) await openProject(project);
     setConnection("online");
   }, [openProject, openVideo]);
 
   useEffect(() => {
     if (enabled) void connect();
   }, [connect, enabled]);
+
+  /** Back to the library, with titles and covers as they are now. */
+  const closeVideo = useCallback(async () => {
+    await openVideo(null);
+    if (projectId) setVideos(await studioApi.listVideos(projectId).catch(() => videos));
+  }, [openVideo, projectId, videos]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const id = videoFromUrl();
+      if (id === current.current.videoId) return;
+      void (id ? openVideo(id) : closeVideo());
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [closeVideo, openVideo]);
 
   useEffect(() => {
     if (!enabled || connection !== "online") return;
@@ -358,7 +376,7 @@ export function useStudio(enabled: boolean) {
       const project = await studioApi.createProject(body);
       setProjects((prev) => [project, ...prev]);
       await openVideo(null);
-      await openProject(project.id, null);
+      await openProject(project.id);
     },
     [openProject, openVideo]
   );
@@ -383,7 +401,7 @@ export function useStudio(enabled: boolean) {
       if (!id) return;
       try {
         const video = await studioApi.updateVideo(id, body);
-        setVideos((prev) => prev.map((v) => (v.id === id ? video : v)));
+        setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...video } : v)));
         setProduction((prev) => (prev ? { ...prev, video } : prev));
       } catch (err) {
         setError(messageOf(err));
@@ -466,6 +484,7 @@ export function useStudio(enabled: boolean) {
     video: production?.video ?? videos.find((v) => v.id === videoId) ?? null,
     videoId,
     openVideo,
+    closeVideo,
     createEpisode,
     updateEpisode,
     identity,

@@ -1,4 +1,4 @@
-import type { ApiComponents, SceneDocumentV1 } from "@motivebox/contracts";
+import type { ApiComponents, SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 
 export type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
 export type ProjectResponse = ApiComponents["schemas"]["ProjectResponse"];
@@ -15,6 +15,7 @@ export type ProductionResponse = Omit<
   ApiComponents["schemas"]["ProductionResponse"],
   "scene_document"
 > & { scene_document?: SceneDocumentV1 | null };
+export type EpisodeSummary = VideoResponse & { cover_document?: SceneDocumentV1 | null };
 export type StageJobResponse = ApiComponents["schemas"]["StageJobResponse"];
 export type ExportResponse = ApiComponents["schemas"]["ExportResponse"];
 export type JobStage = ApiComponents["schemas"]["JobStage"];
@@ -79,6 +80,7 @@ export const studioApi = {
     name: string;
     language?: string;
     default_aspect_ratio?: "9:16" | "16:9";
+    style?: StyleTokens;
   }) =>
     requestJson<ProjectResponse>("/api/v1/projects", {
       method: "POST",
@@ -129,7 +131,7 @@ export const studioApi = {
     }),
 
   listVideos: (projectId: string) =>
-    requestJson<VideoResponse[]>(`/api/v1/projects/${projectId}/videos`),
+    requestJson<EpisodeSummary[]>(`/api/v1/projects/${projectId}/videos`),
 
   updateVideo: (
     videoId: string,

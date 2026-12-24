@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { useThemePreference } from "./lib/useTheme.js";
+import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { useTheme } from "./lib/useTheme.js";
 import { HomePage } from "./pages/HomePage.js";
-import { StudioApp } from "./StudioApp.js";
+
+const StudioApp = lazy(() => import("./StudioApp.js").then((m) => ({ default: m.StudioApp })));
 
 type AppRoute = "home" | "studio";
 
@@ -11,7 +12,7 @@ function resolveRoute(pathname: string): AppRoute {
 
 export const App: React.FC = () => {
   const [route, setRoute] = useState<AppRoute>(() => resolveRoute(window.location.pathname));
-  const theme = useThemePreference();
+  const theme = useTheme();
 
   const navigate = useCallback((nextPath: "/" | "/studio") => {
     if (window.location.pathname !== nextPath) window.history.pushState(null, "", nextPath);
@@ -31,12 +32,13 @@ export const App: React.FC = () => {
 
   return route === "home" ? (
     <HomePage
-      themePreference={theme.preference}
-      resolvedTheme={theme.resolvedTheme}
-      onCycleTheme={theme.cyclePreference}
+      resolvedTheme={theme.resolved}
+      onToggleTheme={theme.toggle}
       onOpenStudio={() => navigate("/studio")}
     />
   ) : (
-    <StudioApp theme={theme} onOpenHome={() => navigate("/")} />
+    <Suspense fallback={null}>
+      <StudioApp theme={theme} onOpenHome={() => navigate("/")} />
+    </Suspense>
   );
 };

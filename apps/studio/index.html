@@ -1,16 +1,20 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Motivebox Studio: Turn one story into an animated episode with consistent project identity, karaoke captions, and frame-accurate Remotion exports."
+      content="Ask a question and get an animated explainer video with your own host, your voice and sources you can check."
     />
     <title>MOTIVEBOX: Make ideas move.</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
-      document.documentElement.classList.add("js");
+      // Before the first paint, so a dark theme does not flash white.
+      try {
+        if (localStorage.getItem("motivebox_theme_pref") === "dark")
+          document.documentElement.dataset.theme = "dark";
+      } catch {}
     </script>
   </head>
   <body>

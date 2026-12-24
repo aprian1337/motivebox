@@ -2,64 +2,34 @@ import React from "react";
 
 export type SafeZonePlatform = "off" | "tiktok" | "reels" | "shorts";
 
-interface SafeZoneOverlayProps {
-  platform: SafeZonePlatform;
-  isHorizontal: boolean;
-}
-
-const PLATFORM_CONFIG: Record<
-  Exclude<SafeZonePlatform, "off">,
+/** Share of the frame that each app covers with its own buttons and text. */
+const COVERED: Record<Exclude<SafeZonePlatform, "off">, { top: number; bottom: number; right: number }> =
   {
-    label: string;
-    topPct: number;
-    bottomPct: number;
-    rightPct: number;
-  }
-> = {
-  tiktok: { label: "TikTok UI Safe Zone", topPct: 11, bottomPct: 24, rightPct: 15 },
-  reels: { label: "Instagram Reels Safe Zone", topPct: 12, bottomPct: 22, rightPct: 14 },
-  shorts: { label: "YouTube Shorts Safe Zone", topPct: 10, bottomPct: 21, rightPct: 15 },
-};
+    tiktok: { top: 11, bottom: 24, right: 15 },
+    reels: { top: 12, bottom: 22, right: 14 },
+    shorts: { top: 10, bottom: 21, right: 15 },
+  };
 
-/**
- * Non-destructive visual HUD guide rendered only inside the live preview frame.
- * Never rendered inside MotiveboxComposition or baked into exported MP4 files.
- */
-export const SafeZoneOverlay: React.FC<SafeZoneOverlayProps> = ({ platform, isHorizontal }) => {
-  if (platform === "off") return null;
-
-  const cfg = PLATFORM_CONFIG[platform];
-
-  if (isHorizontal) {
-    return (
-      <div className="mb-safe-overlay" aria-hidden="true">
-        <div className="mb-safe-zone-box mb-safe-zone-h-frame">
-          <span className="mb-safe-zone-tag">16:9 Title Safe (5%)</span>
-        </div>
-      </div>
-    );
-  }
-
+/** Shows what an app covers, over the preview only. Exports never contain it. */
+export const SafeZoneOverlay: React.FC<{ platform: SafeZonePlatform; isHorizontal: boolean }> = ({
+  platform,
+  isHorizontal,
+}) => {
+  if (platform === "off" || isHorizontal) return null;
+  const { top, bottom, right } = COVERED[platform];
   return (
-    <div className="mb-safe-overlay" aria-hidden="true">
-      <div className="mb-safe-zone-region mb-safe-zone-top" style={{ height: `${cfg.topPct}%` }}>
-        <span className="mb-safe-zone-tag">{cfg.label}</span>
+    <div aria-hidden="true">
+      <div className="mb-safe" style={{ top: 0, left: 0, right: 0, height: `${top}%` }}>
+        Tabs
       </div>
       <div
-        className="mb-safe-zone-region mb-safe-zone-right"
-        style={{
-          top: `${cfg.topPct}%`,
-          bottom: `${cfg.bottomPct}%`,
-          width: `${cfg.rightPct}%`,
-        }}
+        className="mb-safe"
+        style={{ top: `${top}%`, right: 0, bottom: `${bottom}%`, width: `${right}%` }}
       >
-        <span className="mb-safe-zone-mini">Icons</span>
+        Icons
       </div>
-      <div
-        className="mb-safe-zone-region mb-safe-zone-bottom"
-        style={{ height: `${cfg.bottomPct}%` }}
-      >
-        <span className="mb-safe-zone-mini">Caption &amp; Bio Area</span>
+      <div className="mb-safe" style={{ bottom: 0, left: 0, right: 0, height: `${bottom}%` }}>
+        Name and description
       </div>
     </div>
   );

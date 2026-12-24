@@ -44,11 +44,11 @@ export const CostsWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   const total = costs ? amount(costs.total_usd_cost) : 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 py-8 md:px-8 md:py-10">
-      <h1 className="font-display text-2xl font-semibold tracking-[-0.025em] text-ink">
+    <div className="max-w-[960px]">
+      <h1 className="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-none font-extrabold tracking-[-0.045em]">
         {costs ? `$${total.toFixed(2)} spent` : "Costs"}
       </h1>
-      <p className="mt-1.5 max-w-[60ch] text-[13px] leading-relaxed text-ink-secondary">
+      <p className="mt-5 max-w-[60ch] text-lg leading-relaxed text-ink-secondary">
         {costs
           ? `About ${formatIdr(total * USD_TO_IDR)} across every project, billed by your providers.`
           : "What your AI providers charge for each call."}
@@ -59,11 +59,11 @@ export const CostsWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
           : ""}
       </p>
 
-      <div className="mt-8">
+      <div className="mt-12">
         {!online ? (
-          <p className="text-[13px] text-ink-secondary">The demo makes no paid calls.</p>
+          <p className="text-[15px] text-ink-secondary">The demo makes no paid calls.</p>
         ) : error ? (
-          <div role="alert" className="text-[13px] text-err">
+          <div role="alert" className="text-[15px] text-err">
             <p>Costs could not be loaded: {error}</p>
             <button
               type="button"
@@ -74,15 +74,15 @@ export const CostsWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
             </button>
           </div>
         ) : !costs ? (
-          <p role="status" className="text-[13px] text-ink-secondary">
+          <p role="status" className="text-[15px] text-ink-secondary">
             Loading costs...
           </p>
         ) : costs.breakdown.length === 0 ? (
-          <p className="text-[13px] text-ink-secondary">
+          <p className="text-[15px] text-ink-secondary">
             Nothing spent yet. Paid calls show up here the moment they finish.
           </p>
         ) : (
-          <div className="overflow-x-auto border-y border-line">
+          <div className="overflow-x-auto">
             <table className="mb-table">
               <thead>
                 <tr>

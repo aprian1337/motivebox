@@ -1,160 +1,400 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Player, type PlayerRef } from "@remotion/player";
-import { Desktop, Moon, Pause, Play, Sun } from "@phosphor-icons/react";
-import { MotiveboxComposition, calculateDurationInFrames } from "@motivebox/compositions";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Moon, Pause, Play, Plus, Sun } from "@phosphor-icons/react";
 import { BrandMark } from "../components/BrandMark.js";
-import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { Modal } from "../components/Modal.js";
-import { StaticSceneCard } from "../components/StaticSceneCard.js";
-import { FAQ, LEGAL, PASSES, STEPS, TEMPLATES } from "../content/homeContent.js";
-import { DEFAULT_BGM_ASSET_URLS } from "../lib/audioCatalog.js";
+import { Raka } from "../components/Raka.js";
+import { SceneStill } from "../components/SceneStill.js";
+import {
+  CLIPS,
+  FAQ,
+  LEGAL,
+  OPENINGS,
+  PLANS,
+  SOURCES,
+  STEPS,
+  TOPICS,
+} from "../content/homeContent.js";
+import { LOOKS } from "../lib/looks.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
-import type { ResolvedTheme, ThemePreference } from "../lib/useTheme.js";
-
-const DEMO = STARTER_SCENE_DOCUMENT;
-const DEMO_FRAMES = calculateDurationInFrames(DEMO);
-const DEMO_ASSETS = { ...DEFAULT_BGM_ASSET_URLS, ...STARTER_ASSET_URLS };
+import { useMedia } from "../lib/useMedia.js";
+import type { ResolvedTheme } from "../lib/useTheme.js";
+import "../styles/home.css";
 
 const NAV = [
   { label: "How it works", href: "#how" },
+  { label: "Looks", href: "#looks" },
   { label: "Pricing", href: "#pricing" },
-  { label: "Questions", href: "#questions" },
 ];
 
-const WIDTH = "mx-auto w-full max-w-[1240px] px-5 sm:px-8";
-const HEADING =
-  "font-display text-3xl leading-[1.08] font-semibold tracking-[-0.03em] text-ink sm:text-[44px]";
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const panel = (color: string) => ({ "--panel": color }) as React.CSSProperties;
 
-const DemoPlayer: React.FC = () => {
-  const player = useRef<PlayerRef>(null);
-  const [playing, setPlaying] = useState(false);
-  const [frame, setFrame] = useState(60);
+const Letters: React.FC<{ text: string; from: number }> = ({ text, from }) => (
+  <span aria-hidden="true">
+    {[...text].map((letter, i) => (
+      <span
+        key={i}
+        className="hero-letter"
+        style={{ "--i": from + i } as React.CSSProperties}
+      >
+        {letter}
+      </span>
+    ))}
+  </span>
+);
+
+/** The host says one line per topic. Captions light up word by word, as they do in an export. */
+const HeroStage: React.FC = () => {
+  const [topic, setTopic] = useState(0);
+  const [word, setWord] = useState(0);
+  const [auto, setAuto] = useState(() => !reducedMotion());
+  const { color, line, expression } = TOPICS[topic];
+  const words = line.split(" ");
 
   useEffect(() => {
-    const current = player.current;
-    if (!current) return;
-    const onFrame = (e: { detail: { frame: number } }) => setFrame(e.detail.frame);
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
-    current.addEventListener("frameupdate", onFrame);
-    current.addEventListener("play", onPlay);
-    current.addEventListener("pause", onPause);
-    return () => {
-      current.removeEventListener("frameupdate", onFrame);
-      current.removeEventListener("play", onPlay);
-      current.removeEventListener("pause", onPause);
-    };
-  }, []);
+    if (!auto && word >= words.length) return;
+    const last = word >= words.length;
+    const timer = window.setTimeout(
+      () => {
+        if (last) {
+          setTopic((t) => (t + 1) % TOPICS.length);
+          setWord(0);
+        } else {
+          setWord(word + 1);
+        }
+      },
+      last ? 1500 : 330
+    );
+    return () => window.clearTimeout(timer);
+  }, [auto, word, words.length]);
 
-  const ms = (frame / DEMO.canvas.fps) * 1000;
   return (
-    <div className="mx-auto w-full max-w-[330px]">
-      <div className="overflow-hidden rounded-sm border border-line bg-stage">
-        <ErrorBoundary fallbackTitle="The demo could not be shown.">
-          <Player
-            ref={player}
-            component={MotiveboxComposition}
-            inputProps={{ document: DEMO, assetUrls: DEMO_ASSETS, includeAudioPreview: true }}
-            initialFrame={60}
-            durationInFrames={DEMO_FRAMES}
-            compositionWidth={DEMO.canvas.width}
-            compositionHeight={DEMO.canvas.height}
-            fps={DEMO.canvas.fps}
-            loop
-            controls={false}
-            acknowledgeRemotionLicense
-            style={{ width: "100%", aspectRatio: "9 / 16", display: "block" }}
-          />
-        </ErrorBoundary>
+    <div>
+      <div className="hero-stage" style={panel(color)}>
+        <div className="hero-panel" />
+        <div className="hero-raka-clip">
+          <div className="hero-raka">
+            <Raka expression={expression} />
+          </div>
+        </div>
+        <p className="hero-caption" aria-label={line}>
+          {words.map((text, i) => (
+            <span key={`${topic}-${i}`} aria-hidden="true" data-on={i === word}>
+              {text}
+            </span>
+          ))}
+        </p>
       </div>
-      <div className="mt-2.5 flex items-center gap-2.5">
+      <div className="mt-3 flex items-center justify-between">
+        <div role="group" aria-label="Topics" className="hero-topics">
+          {TOPICS.map((item, i) => (
+            <button
+              key={item.name}
+              type="button"
+              aria-label={item.name}
+              aria-pressed={i === topic}
+              style={{ "--dot": item.color } as React.CSSProperties}
+              onClick={() => {
+                setTopic(i);
+                setWord(0);
+              }}
+            />
+          ))}
+        </div>
         <button
           type="button"
-          className="mb-btn mb-btn-icon mb-demo-play"
-          aria-label={playing ? "Pause demo" : "Play demo"}
-          onClick={(e) => player.current?.toggle(e)}
+          className="grid h-11 w-11 place-items-center"
+          aria-label={auto ? "Pause topics" : "Play topics"}
+          onClick={() => setAuto((on) => !on)}
         >
-          {playing ? (
-            <Pause size={16} weight="fill" aria-hidden="true" />
-          ) : (
-            <Play size={16} weight="fill" aria-hidden="true" />
-          )}
+          {auto ? <Pause size={20} weight="fill" /> : <Play size={20} weight="fill" />}
         </button>
-        <div role="group" aria-label="Demo scenes" className="flex flex-1 gap-1">
-          {DEMO.scenes.map((scene, idx) => {
-            const progress = Math.min(1, Math.max(0, (ms - scene.start_ms) / scene.duration_ms));
-            return (
-              <button
-                key={scene.scene_id}
-                type="button"
-                className="mb-demo-scene"
-                style={{ flexGrow: scene.duration_ms }}
-                aria-label={`Go to scene ${idx + 1}`}
-                onClick={() =>
-                  player.current?.seekTo(
-                    Math.round(((scene.start_ms + 900) / 1000) * DEMO.canvas.fps)
-                  )
-                }
-              >
-                <span style={{ transform: `scaleX(${progress})` }} />
-              </button>
-            );
-          })}
-        </div>
       </div>
     </div>
   );
 };
 
+/** Plays only while on screen, and shows its poster when motion is reduced. */
+const Clip: React.FC<{ id: string; className?: string; style?: React.CSSProperties }> = ({
+  id,
+  className,
+  style,
+}) => {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = video.current;
+    if (!el || reducedMotion()) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void el.play().catch(() => undefined);
+      else el.pause();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <video
+      ref={video}
+      className={className}
+      style={style}
+      src={`/showcase/${id}.mp4`}
+      poster={`/showcase/${id}.webp`}
+      muted
+      loop
+      playsInline
+      preload="none"
+    />
+  );
+};
+
+const Wall: React.FC = () => {
+  const [paused, setPaused] = useState(false);
+  return (
+    <section aria-label="Clips made with Motivebox" className="wall" data-paused={paused}>
+      <div className="wall-track" aria-hidden="true">
+        {[...CLIPS, ...CLIPS].map((clip, i) => (
+          <div
+            key={`${clip.id}-${i}`}
+            className="wall-clip"
+            style={{ aspectRatio: clip.wide ? "16 / 9" : "9 / 16" }}
+          >
+            <Clip id={clip.id} />
+          </div>
+        ))}
+      </div>
+      <div className="wall-pause flex flex-wrap items-center justify-center gap-x-5 px-5 text-center">
+        <p className="text-base text-ink-secondary">
+          Every clip here came out of Motivebox. No editing after export.
+        </p>
+        <button type="button" className="home-link" onClick={() => setPaused((p) => !p)}>
+          {paused ? "Play them" : "Pause them"}
+        </button>
+      </div>
+    </section>
+  );
+};
+
+const at = (i: number) => ({ "--i": i }) as React.CSSProperties;
+
+const OpeningPicker: React.FC<{ active: boolean }> = ({ active }) => {
+  const [picked, setPicked] = useState(0);
+  useEffect(() => {
+    if (!active || reducedMotion()) return;
+    const timer = window.setInterval(() => setPicked((p) => (p + 1) % OPENINGS.length), 1700);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return (
+    <div className="paper">
+      <p className="paper-row text-sm font-semibold text-night/65" style={at(0)}>
+        Opening line
+      </p>
+      {OPENINGS.map((line, i) => (
+        <p
+          key={line}
+          className="paper-row mt-3 rounded-md px-5 py-4 font-display text-[21px] leading-tight font-bold tracking-[-0.02em]"
+          style={{
+            ...at(i + 1),
+            background: picked === i ? "#19171C" : "#F2F1F3",
+            color: picked === i ? "#FFFFFF" : "#19171C",
+          }}
+        >
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+};
+
+const STEP_VIEWS: Array<(active: boolean) => React.ReactNode> = [
+  () => (
+    <div className="paper">
+      <p className="font-display text-[26px] leading-[1.1] font-extrabold tracking-[-0.03em]">
+        Why do muscles hurt two days later?
+      </p>
+      <ul className="mt-5">
+        {SOURCES.map((source, i) => (
+          <li key={source.title} className="border-t border-night/15 py-4" style={at(i)}>
+            <span className="text-[15px] leading-snug font-semibold">{source.title}</span>
+            <span className="mt-1 block text-sm text-night/65">{source.from}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ),
+  (active) => <OpeningPicker active={active} />,
+  () => (
+    <div className="flex h-full w-full items-center justify-center gap-3">
+      {["interest", "heart", "host"].map((id, i) => (
+        <div
+          key={id}
+          className="paper-row aspect-[9/16] flex-1 overflow-hidden rounded-md"
+          style={at(i)}
+        >
+          <Clip id={id} className="h-full w-full object-cover" />
+        </div>
+      ))}
+    </div>
+  ),
+  () => (
+    <div className="flex h-full flex-col items-center justify-center gap-5">
+      <div className="aspect-[9/16] min-h-0 flex-1 overflow-hidden rounded-lg">
+        <Clip id="earth" className="h-full w-full object-cover" />
+      </div>
+      <p
+        className="paper-row rounded-full bg-night px-6 py-3 text-base font-semibold text-white"
+        style={at(1)}
+      >
+        europe-at-night.mp4
+      </p>
+    </div>
+  ),
+];
+
+const Walkthrough: React.FC = () => {
+  const [active, setActive] = useState(0);
+  const pinned = useMedia("(min-width: 900px)");
+  const list = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    if (!list.current) return;
+    const items = [...list.current.children];
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.find((e) => e.isIntersecting);
+        if (entry) setActive(items.indexOf(entry.target));
+      },
+      { rootMargin: "-50% 0px -50% 0px" }
+    );
+    items.forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <section id="how" className="home-wrap pt-8 pb-24">
+      <h2 className="max-w-[12ch]">A question goes in. A video comes out.</h2>
+      <div className="steps mt-12 lg:mt-0">
+        <ol ref={list} className="grid gap-16 lg:gap-0">
+          {STEPS.map((step, i) => (
+            <li key={step.title} className="step" data-active={i === active}>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+              {!pinned ? (
+                <div className="step-inline" style={panel(step.color)} aria-hidden="true">
+                  <div className="step-view" data-active>
+                    {STEP_VIEWS[i](i === active)}
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+        {pinned ? (
+          <div>
+            <div className="steps-pin" style={panel(STEPS[active].color)} aria-hidden="true">
+              {STEP_VIEWS.map((view, i) => (
+                <div key={i} className="step-view" data-active={i === active}>
+                  {view(i === active)}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+};
+
+const Looks: React.FC = () => {
+  const [picked, setPicked] = useState(1);
+  const document = useMemo(
+    () => ({
+      ...STARTER_SCENE_DOCUMENT,
+      style_tokens: LOOKS[picked].tokens,
+    }),
+    [picked]
+  );
+  return (
+    <section id="looks" className="home-wrap looks">
+      <div>
+        <h2>One look. Every episode.</h2>
+        <p className="mt-6 max-w-[42ch] text-lg leading-relaxed text-ink-secondary">
+          Set the colors, type, host and voice once. Try it: these are live frames, not pictures.
+        </p>
+        <div role="group" aria-label="Look" className="mt-8 -ml-4 grid gap-1">
+          {LOOKS.map((look, i) => (
+            <button
+              key={look.name}
+              type="button"
+              className="look-option"
+              aria-pressed={i === picked}
+              onClick={() => setPicked(i)}
+            >
+              <i aria-hidden="true">
+                {[look.tokens.surface_color, look.tokens.brand_accent, look.tokens.text_primary].map(
+                  (color) => (
+                    <b key={color} style={{ background: color }} />
+                  )
+                )}
+              </i>
+              {look.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="look-frames" aria-hidden="true">
+        {[2000, 7800, 10700].map((ms) => (
+          <div key={ms}>
+            <SceneStill document={document} assetUrls={STARTER_ASSET_URLS} atMs={ms} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+};
+
 export interface HomePageProps {
-  themePreference: ThemePreference;
   resolvedTheme: ResolvedTheme;
-  onCycleTheme: () => void;
+  onToggleTheme: () => void;
   onOpenStudio: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
-  themePreference,
   resolvedTheme,
-  onCycleTheme,
+  onToggleTheme,
   onOpenStudio,
 }) => {
   const [legal, setLegal] = useState<keyof typeof LEGAL | null>(null);
-  const ThemeIcon = themePreference === "system" ? Desktop : resolvedTheme === "dark" ? Moon : Sun;
 
   return (
-    <div className="mb-home min-h-screen bg-canvas text-ink">
-      <a href="#main" className="mb-skip-link">
+    <div className="home">
+      <a href="#main" className="home-skip">
         Skip to content
       </a>
 
-      <header className="border-b border-line">
-        <div className={`${WIDTH} flex h-16 items-center justify-between gap-4`}>
-          <div className="flex items-center gap-10">
-            <span className="inline-flex items-center gap-2.5">
-              <BrandMark size={20} />
-              <span className="font-display text-sm font-semibold tracking-[0.06em]">
-                MOTIVEBOX
-              </span>
+      <header className="home-nav">
+        <div className="home-wrap">
+          <a href="#main" className="inline-flex w-fit items-center gap-2.5" aria-label="Motivebox">
+            <BrandMark size={24} />
+            <span className="font-display text-xl font-extrabold tracking-[-0.03em]">
+              motivebox
             </span>
-            <nav aria-label="Page" className="hidden gap-7 md:flex">
-              {NAV.map((link) => (
-                <a key={link.href} href={link.href} className="mb-home-link">
-                  {link.label}
-                </a>
-              ))}
-            </nav>
-          </div>
-          <div className="flex items-center gap-2">
+          </a>
+          <nav aria-label="Page">
+            {NAV.map((link) => (
+              <a key={link.href} href={link.href} className="home-link">
+                {link.label}
+              </a>
+            ))}
+          </nav>
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
-              className="mb-btn mb-btn-icon"
-              aria-label={`Change theme, now ${themePreference}`}
-              onClick={onCycleTheme}
+              className="grid h-11 w-11 place-items-center rounded-full hover:bg-muted"
+              aria-label={resolvedTheme === "dark" ? "Use light theme" : "Use dark theme"}
+              onClick={onToggleTheme}
             >
-              <ThemeIcon size={15} aria-hidden="true" />
+              {resolvedTheme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
             </button>
-            <button type="button" className="mb-btn mb-btn-lg" onClick={onOpenStudio}>
+            <button type="button" className="home-cta home-cta-small" onClick={onOpenStudio}>
               Open Studio
             </button>
           </div>
@@ -162,142 +402,125 @@ export const HomePage: React.FC<HomePageProps> = ({
       </header>
 
       <main id="main">
-        <section
-          className={`${WIDTH} grid items-center gap-12 py-12 sm:py-16 lg:grid-cols-[1fr_330px] lg:gap-20 lg:py-20`}
-        >
+        <section className="home-wrap hero">
           <div>
-            <h1 className="font-display text-[clamp(3.5rem,10vw,8.5rem)] leading-[0.9] font-semibold tracking-[-0.05em]">
-              Make
+            <h1 aria-label="Make ideas move">
+              <Letters text="Make" from={0} />
               <br />
-              ideas
+              <Letters text="ideas" from={4} />
               <br />
-              <span className="mb-move inline-block text-accent">move.</span>
+              <span className="hero-move inline-block">
+                <Letters text="move" from={9} />
+              </span>
             </h1>
-            <p className="mt-8 max-w-[46ch] text-base leading-relaxed text-ink-secondary sm:text-lg">
-              Turn a question into an animated explainer with your own host, your own voice and
-              sources you can check. You approve the script, edit any scene, and export the MP4.
+            <p className="mt-9 max-w-[33ch] text-xl leading-[1.45] text-ink-secondary">
+              Ask a question. Get an animated explainer with your own host, your voice and sources
+              you can check.
             </p>
-            <button
-              type="button"
-              className="mb-btn mb-btn-primary mb-home-cta mt-8"
-              onClick={onOpenStudio}
-            >
-              Try the Studio demo
+            <button type="button" className="home-cta mt-9" onClick={onOpenStudio}>
+              Try the demo
+              <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
           </div>
-          <DemoPlayer />
+          <HeroStage />
         </section>
 
-        <section id="how" className="border-t border-line">
-          <div className={`${WIDTH} py-16 sm:py-24`}>
-            <h2 className={`${HEADING} max-w-[16ch]`}>You stay the editor</h2>
-            <img
-              src={resolvedTheme === "dark" ? "/studio-dark.webp" : "/studio-light.webp"}
-              width={2880}
-              height={1800}
-              alt="The Studio canvas with the scene list, video preview, timeline and scene settings"
-              className="mt-10 h-auto w-full rounded-sm border border-line-strong"
-            />
-            <ol className="mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
-              {STEPS.map((step) => (
-                <li key={step.title}>
-                  <h3 className="font-display text-lg leading-snug font-semibold tracking-[-0.015em]">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{step.body}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
+        <Wall />
+        <Walkthrough />
 
-        <section className="border-t border-line">
-          <div className={`${WIDTH} py-16 sm:py-24`}>
-            <h2 className={`${HEADING} max-w-[20ch]`}>Layouts that hold a story together</h2>
-            <p className="mt-4 max-w-[56ch] text-base leading-relaxed text-ink-secondary">
-              These are frames from the demo episode, drawn by the same code that renders the
-              export.
+        <section className="band">
+          <div className="home-wrap">
+            <h2 className="max-w-[13ch]">The words are the timeline</h2>
+            <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-white/75">
+              Click a word to jump there. Change a scene beside the preview. Undo anything, even
+              what the AI did.
             </p>
-            <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4">
-              {TEMPLATES.map((template) => (
-                <figure key={template.variant}>
-                  <StaticSceneCard variant={template.variant} />
-                  <figcaption className="mt-3">
-                    <span className="text-sm font-semibold">{template.title}</span>
-                    <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-secondary">
-                      {template.body}
-                    </span>
-                  </figcaption>
-                </figure>
-              ))}
+            <div className="band-shot">
+              <img
+                src="/studio.webp"
+                width={2880}
+                height={1680}
+                loading="lazy"
+                className="block h-auto w-full"
+                alt="The editor with the script on the left, the video in the middle, scene settings on the right and a timeline of scene pictures below"
+              />
             </div>
           </div>
         </section>
 
-        <section id="pricing" className="border-t border-line">
-          <div className={`${WIDTH} grid gap-10 py-16 sm:py-24 lg:grid-cols-[1fr_1.6fr] lg:gap-16`}>
-            <div>
-              <h2 className={HEADING}>Run it yourself for free</h2>
-              <p className="mt-4 max-w-[44ch] text-base leading-relaxed text-ink-secondary">
-                On your own machine you only pay your AI providers. The hosted version is not open
-                yet. These are the monthly prices we plan to open with, and you will also be able to
-                buy credits with QRIS instead of subscribing.
-              </p>
-            </div>
-            <div className="divide-y divide-line border-y border-line">
-              {PASSES.map((pass) => (
-                <div
-                  key={pass.name}
-                  className="grid gap-x-6 gap-y-3 py-6 sm:grid-cols-[150px_1fr] sm:items-baseline"
-                >
-                  <div>
-                    <h3 className="text-sm font-semibold">{pass.name} Pass</h3>
-                    <p className="mt-1 font-display text-3xl font-semibold tracking-[-0.03em]">
-                      {pass.price}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{pass.audience}</p>
-                    <ul className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                      {pass.points.map((point) => (
-                        <li key={point}>{point}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              ))}
-            </div>
+        <Looks />
+
+        <section id="pricing" className="home-wrap pb-28">
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
+            <h2 className="max-w-[10ch]">Free on your own machine</h2>
+            <p className="max-w-[48ch] text-lg leading-relaxed text-ink-secondary">
+              Run Motivebox yourself and you only pay your AI providers. A hosted version is coming.
+              These are the monthly prices we plan to open with, and you will also be able to buy
+              credits with QRIS instead.
+            </p>
+          </div>
+          <div className="mt-12 grid gap-4 md:grid-cols-3">
+            {PLANS.map((plan) => (
+              <div key={plan.name} className="plan">
+                <h3 className="text-xl">{plan.name}</h3>
+                <p className="mt-6 font-display text-6xl leading-none font-extrabold tracking-[-0.05em]">
+                  {plan.price}
+                </p>
+                <p className="mt-6 text-base font-semibold">{plan.audience}</p>
+                <ul className="mt-2 text-base leading-relaxed text-ink-secondary">
+                  {plan.points.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         </section>
 
-        <section id="questions" className="border-t border-line">
-          <div className={`${WIDTH} grid gap-10 py-16 sm:py-24 lg:grid-cols-[1fr_1.6fr] lg:gap-16`}>
-            <h2 className={HEADING}>Questions</h2>
-            <div className="divide-y divide-line border-y border-line">
-              {FAQ.map((item) => (
-                <details key={item.question} className="mb-faq">
-                  <summary>{item.question}</summary>
-                  <p>{item.answer}</p>
-                </details>
-              ))}
+        <section className="home-wrap faq grid gap-8 pb-28 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
+          <h2>Good questions</h2>
+          <div>
+            {FAQ.map((item) => (
+              <details key={item.question}>
+                <summary>
+                  {item.question}
+                  <Plus size={22} weight="bold" aria-hidden="true" />
+                </summary>
+                <p>{item.answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <section className="home-wrap pb-8">
+          <div className="closing">
+            <div className="relative z-10 p-8 sm:p-14">
+              <h2 className="max-w-[9ch]">Got something to explain?</h2>
+              <button
+                type="button"
+                className="home-cta mt-9 !bg-night !text-white"
+                onClick={onOpenStudio}
+              >
+                Try the demo
+                <ArrowRight size={20} weight="bold" aria-hidden="true" />
+              </button>
             </div>
+            <Raka expression="curious" />
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className={`${WIDTH} flex flex-wrap items-center justify-between gap-4 py-8`}>
-          <span className="inline-flex items-center gap-2.5 text-[13px] text-ink-secondary">
-            <BrandMark size={16} /> Motivebox
-          </span>
-          <div className="flex gap-6">
-            <button type="button" className="mb-home-link" onClick={() => setLegal("privacy")}>
-              Privacy
-            </button>
-            <button type="button" className="mb-home-link" onClick={() => setLegal("terms")}>
-              Terms
-            </button>
-          </div>
+      <footer className="home-wrap flex flex-wrap items-center justify-between gap-4 pt-6 pb-10">
+        <span className="inline-flex items-center gap-2.5 font-display text-lg font-extrabold tracking-[-0.03em]">
+          <BrandMark size={20} /> motivebox
+        </span>
+        <div className="flex gap-8">
+          <button type="button" className="home-link" onClick={() => setLegal("privacy")}>
+            Privacy
+          </button>
+          <button type="button" className="home-link" onClick={() => setLegal("terms")}>
+            Terms
+          </button>
         </div>
       </footer>
 
@@ -306,7 +529,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         onOpenChange={(open) => !open && setLegal(null)}
         title={legal ? LEGAL[legal].title : ""}
       >
-        <p className="text-sm leading-relaxed text-ink-secondary">
+        <p className="text-base leading-relaxed text-ink-secondary">
           {legal ? LEGAL[legal].body : ""}
         </p>
       </Modal>

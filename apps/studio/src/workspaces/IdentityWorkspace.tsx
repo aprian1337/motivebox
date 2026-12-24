@@ -1,29 +1,16 @@
-import React, { useRef, useState } from "react";
-import { Thumbnail } from "@remotion/player";
+import React, { useMemo, useRef, useState } from "react";
 import { Plus, UploadSimple } from "@phosphor-icons/react";
-import { MotiveboxComposition, calculateDurationInFrames } from "@motivebox/compositions";
-import type { StyleTokens, VisualStylePreset } from "@motivebox/contracts";
+import type { StyleTokens } from "@motivebox/contracts";
 import { Modal } from "../components/Modal.js";
-import { StyleFields } from "../components/StyleInspectorTab.js";
+import { SceneStill } from "../components/SceneStill.js";
+import { StyleFields } from "../components/editor/StylePanel.js";
 import { studioApi, type CharacterResponse, type IdentityVersionResponse } from "../lib/api.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { Studio } from "../lib/useStudio.js";
 
-const PRESETS: Array<{
-  id: VisualStylePreset;
-  name: string;
-  surface: string;
-  accent: string;
-  highlight: string;
-  text: string;
-}> = [
-  { id: "editorial_2d", name: "Editorial", surface: "#0C0E12", accent: "#3DA9F4", highlight: "#3DC2E6", text: "#EEF2F6" },
-  { id: "clean_motion_graphics", name: "Clean", surface: "#F5F7FA", accent: "#0B6BB0", highlight: "#0A7592", text: "#10161F" },
-  { id: "paper_cutout", name: "Paper", surface: "#F3EBDD", accent: "#B4461F", highlight: "#2F6B4F", text: "#241D16" },
-  { id: "cinematic_illustration", name: "Cinematic", surface: "#14110F", accent: "#E8A33D", highlight: "#D9694A", text: "#F5EFE6" },
-];
-
 const EXPRESSIONS = ["neutral", "curious", "explaining", "surprised"];
+/** Film colors behind the cast, one per expression. */
+const BACKDROPS = ["#B593FF", "#4CC38A", "#FCC24C", "#FF6DA6"];
 
 interface Draft {
   style: StyleTokens;
@@ -68,21 +55,13 @@ function parsePronunciation(text: string): string[][] {
 
 /** Real frames from the demo episode, drawn with the look being edited. */
 const LookPreview: React.FC<{ style: StyleTokens }> = ({ style }) => {
-  const document = { ...STARTER_SCENE_DOCUMENT, style_tokens: style };
+  const document = useMemo(() => ({ ...STARTER_SCENE_DOCUMENT, style_tokens: style }), [style]);
   return (
-    <div className="grid grid-cols-3 gap-2" aria-hidden="true">
-      {[60, 235, 320].map((frame) => (
-        <Thumbnail
-          key={frame}
-          component={MotiveboxComposition}
-          inputProps={{ document, assetUrls: STARTER_ASSET_URLS, includeAudioPreview: false }}
-          frameToDisplay={frame}
-          durationInFrames={calculateDurationInFrames(document)}
-          fps={document.canvas.fps}
-          compositionWidth={document.canvas.width}
-          compositionHeight={document.canvas.height}
-          style={{ width: "100%", borderRadius: 2 }}
-        />
+    <div className="grid grid-cols-3 items-start gap-3" aria-hidden="true">
+      {[2000, 7800, 10_700].map((ms) => (
+        <div key={ms} className="overflow-hidden rounded-md">
+          <SceneStill document={document} assetUrls={STARTER_ASSET_URLS} atMs={ms} />
+        </div>
       ))}
     </div>
   );
@@ -114,15 +93,15 @@ const CastMember: React.FC<{ studio: Studio; character: CharacterResponse }> = (
   };
 
   return (
-    <li className="py-5 first:pt-0">
+    <li className="py-6 first:pt-0">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-semibold text-ink">{character.name}</h3>
-        <span className="text-xs text-ink-muted">
+        <h3 className="font-display text-xl font-extrabold tracking-[-0.02em]">{character.name}</h3>
+        <span className="text-sm text-ink-secondary">
           {character.role === "host" ? "Host" : "Supporting cast"}
         </span>
       </div>
       {description ? (
-        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{description}</p>
+        <p className="mt-1 text-[15px] leading-relaxed text-ink-secondary">{description}</p>
       ) : null}
       <input
         ref={input}
@@ -135,14 +114,15 @@ const CastMember: React.FC<{ studio: Studio; character: CharacterResponse }> = (
           if (file) void upload(file);
         }}
       />
-      <div className="mt-3 grid grid-cols-4 gap-2">
-        {EXPRESSIONS.map((expression) => {
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {EXPRESSIONS.map((expression, i) => {
           const url = character.sprite_urls[expression];
           return (
             <button
               key={expression}
               type="button"
               className="mb-sprite"
+              style={{ "--sprite": url ? BACKDROPS[i] : undefined } as React.CSSProperties}
               disabled={busy !== null}
               aria-label={`${url ? "Replace" : "Upload"} the ${expression} drawing of ${character.name}`}
               onClick={() => {
@@ -150,11 +130,11 @@ const CastMember: React.FC<{ studio: Studio; character: CharacterResponse }> = (
                 input.current?.click();
               }}
             >
-              <span className="mb-sprite-art">
+              <span>
                 {url ? (
                   <img src={url} alt="" loading="lazy" />
                 ) : (
-                  <UploadSimple size={16} aria-hidden="true" />
+                  <UploadSimple size={22} aria-hidden="true" />
                 )}
               </span>
               <span>{busy === expression ? "Uploading..." : expression}</span>
@@ -163,7 +143,7 @@ const CastMember: React.FC<{ studio: Studio; character: CharacterResponse }> = (
         })}
       </div>
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-err">
+        <p role="alert" className="mt-2 text-sm text-err">
           {error}
         </p>
       ) : null}
@@ -199,7 +179,7 @@ const NewCharacterForm: React.FC<{ studio: Studio; onDone: () => void }> = ({ st
 
   return (
     <form onSubmit={(e) => void submit(e)}>
-      <div className="mb-field-group">
+      <div className="mb-field">
         <label className="mb-label" htmlFor="character-name">
           Name
         </label>
@@ -212,7 +192,7 @@ const NewCharacterForm: React.FC<{ studio: Studio; onDone: () => void }> = ({ st
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      <div className="mb-field-group">
+      <div className="mb-field">
         <label className="mb-label" htmlFor="character-traits">
           What never changes about them
         </label>
@@ -224,8 +204,8 @@ const NewCharacterForm: React.FC<{ studio: Studio; onDone: () => void }> = ({ st
           onChange={(e) => setTraits(e.target.value)}
         />
       </div>
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
-        <p role="alert" className="text-xs text-err">
+      <div className="mt-5 flex items-center justify-between gap-3">
+        <p role="alert" className="text-sm text-err">
           {error}
         </p>
         <button
@@ -245,14 +225,10 @@ const Section: React.FC<{ title: string; hint: string; children: React.ReactNode
   hint,
   children,
 }) => (
-  <section className="mb-story-section" aria-label={title}>
-    <div>
-      <h2 className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink">
-        {title}
-      </h2>
-      <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{hint}</p>
-    </div>
-    <div className="min-w-0">{children}</div>
+  <section aria-label={title} className="mb-step">
+    <h2>{title}</h2>
+    <p className="mt-2 mb-6 max-w-[60ch] text-[15px] text-ink-secondary">{hint}</p>
+    {children}
   </section>
 );
 
@@ -289,42 +265,13 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 pb-24 md:px-8">
+    <div className="max-w-[860px]">
+      <h1 className="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-none font-extrabold tracking-[-0.045em]">
+        Identity
+      </h1>
       <Section title="Look" hint="Colors and fonts every new episode starts with.">
-        <LookPreview style={draft.style} />
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className="mb-choice justify-between"
-              data-selected={
-                draft.style.surface_color === preset.surface &&
-                draft.style.brand_accent === preset.accent
-              }
-              onClick={() =>
-                patch({
-                  style: {
-                    ...draft.style,
-                    preset: preset.id,
-                    surface_color: preset.surface,
-                    brand_accent: preset.accent,
-                    highlight_accent: preset.highlight,
-                    text_primary: preset.text,
-                  },
-                })
-              }
-            >
-              <span>{preset.name}</span>
-              <span className="flex border border-line-strong" aria-hidden="true">
-                {[preset.surface, preset.accent, preset.text].map((color) => (
-                  <span key={color} className="h-4 w-2.5" style={{ background: color }} />
-                ))}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="mt-5 max-w-[420px]">
+        <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
+          <LookPreview style={draft.style} />
           <StyleFields
             styleTokens={draft.style}
             onChangeStyle={(style) => patch({ style: { ...draft.style, ...style } })}
@@ -337,10 +284,14 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         hint="Transparent PNG or WebP, one drawing per expression. They are reused in every episode, so they cost nothing to show again."
       >
         {demo ? (
-          <div className="grid grid-cols-4 gap-2">
-            {EXPRESSIONS.map((expression) => (
-              <div key={expression} className="mb-sprite">
-                <span className="mb-sprite-art">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {EXPRESSIONS.map((expression, i) => (
+              <div
+                key={expression}
+                className="mb-sprite"
+                style={{ "--sprite": BACKDROPS[i] } as React.CSSProperties}
+              >
+                <span>
                   <img src={`/cast/raka-${expression}.svg`} alt="" />
                 </span>
                 <span>{expression}</span>
@@ -356,12 +307,12 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
                 ))}
               </ul>
             ) : (
-              <p className="mb-4 text-[13px] text-ink-secondary">
+              <p className="mb-4 text-[15px] text-ink-secondary">
                 Nobody yet. Episodes work without a host too.
               </p>
             )}
             <button type="button" className="mb-btn" onClick={() => setAdding(true)}>
-              <Plus size={13} aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               <span>Add character</span>
             </button>
           </>
@@ -370,7 +321,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
 
       <Section title="Voice" hint="Leave a field empty to use the server's default.">
         <div className="grid gap-x-3 sm:grid-cols-2">
-          <div className="mb-field-group sm:col-span-2">
+          <div className="mb-field sm:col-span-2">
             <label className="mb-label" htmlFor="voice-provider">
               Provider
             </label>
@@ -385,7 +336,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
               <option value="elevenlabs_direct">ElevenLabs</option>
             </select>
           </div>
-          <div className="mb-field-group">
+          <div className="mb-field">
             <label className="mb-label" htmlFor="voice-id">
               Voice ID
             </label>
@@ -397,7 +348,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
               onChange={(e) => patch({ voiceId: e.target.value })}
             />
           </div>
-          <div className="mb-field-group">
+          <div className="mb-field">
             <label className="mb-label" htmlFor="voice-model">
               Model
             </label>
@@ -410,7 +361,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
             />
           </div>
         </div>
-        <div className="mb-field-group">
+        <div className="mb-field">
           <label className="mb-label" htmlFor="voice-pronunciation">
             Pronunciation, one per line
           </label>
@@ -435,16 +386,16 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
 
       {dirty && !demo ? (
         <div className="mb-save-bar">
-          <p role={error ? "alert" : undefined} className={error ? "text-err" : ""}>
+          <p role={error ? "alert" : undefined} className="min-w-0 flex-1 basis-60">
             {error ?? "Finished episodes keep the version they were made with."}
           </p>
           <div className="flex shrink-0 gap-2">
-            <button type="button" className="mb-btn" onClick={() => setDraft(saved)}>
+            <button type="button" className="mb-btn !bg-transparent !text-white" onClick={() => setDraft(saved)}>
               Discard
             </button>
             <button
               type="button"
-              className="mb-btn mb-btn-primary"
+              className="mb-btn !bg-white !text-night"
               disabled={busy}
               onClick={() => void save()}
             >
@@ -465,7 +416,7 @@ export const IdentityWorkspace: React.FC<{ studio: Studio }> = ({ studio }) =>
   studio.demo || studio.identity ? (
     <IdentityEditor key={studio.project?.id ?? "demo"} studio={studio} />
   ) : (
-    <div role="status" className="px-5 py-20 text-sm text-ink-secondary">
+    <div role="status" className="text-ink-secondary">
       Opening identity...
     </div>
   );

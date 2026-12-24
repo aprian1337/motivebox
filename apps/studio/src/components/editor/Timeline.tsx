@@ -1,0 +1,389 @@
+import React, { useDeferredValue, useEffect, useRef, useState } from "react";
+import type { PlayerRef } from "@remotion/player";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Copy,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  Pause,
+  Play,
+  Plus,
+  Scissors,
+  Trash,
+} from "@phosphor-icons/react";
+import type { SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
+import { formatTimecode } from "../../lib/api.js";
+import {
+  MAX_SCENES,
+  MIN_SCENE_MS,
+  addScene,
+  deleteScene,
+  duplicateScene,
+  fitToNarration,
+  moveCut,
+  moveScene,
+  narrationDrift,
+  splitOffset,
+  splitScene,
+  totalMs,
+  type SceneEdit,
+} from "../../lib/sceneEdits.js";
+import { usePlayerFrame, usePlaying } from "../../lib/usePlayer.js";
+import { useWaveform } from "../../lib/useWaveform.js";
+import { SceneThumb } from "./SceneThumb.js";
+
+const ZOOM_STEPS = [0, 40, 70, 110, 170];
+const DEFAULT_ZOOM = 3;
+const RULER_INTERVALS = [1, 2, 5, 10, 20, 30];
+
+const Clock: React.FC<{ player: PlayerRef | null; fps: number; total: number }> = ({
+  player,
+  fps,
+  total,
+}) => (
+  <span className="mb-mono text-[13px] whitespace-nowrap text-ink-secondary">
+    <span className="text-ink">
+      {formatTimecode((usePlayerFrame(player) / fps) * 1000).slice(0, -1)}
+    </span>{" "}
+    / {formatTimecode(total).slice(0, -3)}
+  </span>
+);
+
+/** The playhead. While the video plays it also keeps itself in view. */
+const Needle: React.FC<{
+  player: PlayerRef | null;
+  fps: number;
+  scale: number;
+  playing: boolean;
+  scroller: React.RefObject<HTMLDivElement | null>;
+}> = ({ player, fps, scale, playing, scroller }) => {
+  const x = (usePlayerFrame(player) / fps) * scale;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !playing) return;
+    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 80) {
+      el.scrollTo({ left: x - 60, behavior: "smooth" });
+    }
+  }, [playing, scroller, x]);
+  return <div className="tl-needle" style={{ transform: `translateX(${x}px)` }} />;
+};
+
+export interface TimelineProps {
+  document: SceneDocumentV1;
+  assetUrls: Record<string, string>;
+  player: PlayerRef | null;
+  selectedIndex: number;
+  narration: { asset_id: string; url: string; duration_ms: number } | null;
+  /** While a proposed edit is previewed, the timeline only plays. */
+  locked: boolean;
+  onSelect: (scene: SceneSpec) => void;
+  onEdit: (edit: SceneEdit) => void;
+  onChange: (document: SceneDocumentV1) => void;
+  onSeek: (ms: number) => void;
+}
+
+export const Timeline: React.FC<TimelineProps> = ({
+  document: savedDocument,
+  assetUrls,
+  player,
+  selectedIndex,
+  narration,
+  locked,
+  onSelect,
+  onEdit,
+  onChange,
+  onSeek,
+}) => {
+  const [drag, setDrag] = useState<{ index: number; fromX: number; deltaMs: number } | null>(null);
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  const [width, setWidth] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
+  const playing = usePlaying(player);
+  const peaks = useWaveform(narration?.asset_id, narration?.url);
+
+  const document = drag ? moveCut(savedDocument, drag.index, drag.deltaMs) : savedDocument;
+  const pictured = useDeferredValue(document);
+  const { scenes, canvas, captions, style_tokens: style } = document;
+  const total = totalMs(document);
+  const drift = narrationDrift(document, narration?.duration_ms);
+  const selected = scenes[selectedIndex];
+  const full = scenes.length >= MAX_SCENES;
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth - 40));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Pixels per second: at least enough to fill the row.
+  const fit = width / (total / 1000);
+  const scale = Math.max(fit, ZOOM_STEPS[zoom]);
+  const px = (ms: number) => (ms / 1000) * scale;
+  const interval = RULER_INTERVALS.find((s) => s * scale >= 80) ?? 60;
+  const thumbWidth = (72 * canvas.width) / canvas.height;
+
+  const scrub = (e: React.PointerEvent) => {
+    const left = ruler.current?.getBoundingClientRect().left ?? 0;
+    onSeek(((e.clientX - left) / scale) * 1000);
+  };
+  const playheadMs = () => ((player?.getCurrentFrame() ?? 0) / canvas.fps) * 1000;
+
+  const tools = [
+    { label: "Add scene", icon: Plus, off: full, run: () => onEdit(addScene(document)) },
+    {
+      label: "Split scene at the playhead",
+      icon: Scissors,
+      off: full || selected.duration_ms < 2 * MIN_SCENE_MS,
+      run: () =>
+        onEdit(splitScene(document, selectedIndex, splitOffset(selected, playheadMs()))),
+    },
+    {
+      label: "Duplicate scene",
+      icon: Copy,
+      off: full,
+      run: () => onEdit(duplicateScene(document, selectedIndex)),
+    },
+    {
+      label: "Move scene earlier",
+      icon: ArrowLeft,
+      off: selectedIndex === 0,
+      run: () => onEdit(moveScene(document, selectedIndex, -1)),
+    },
+    {
+      label: "Move scene later",
+      icon: ArrowRight,
+      off: selectedIndex === scenes.length - 1,
+      run: () => onEdit(moveScene(document, selectedIndex, 1)),
+    },
+    {
+      label: "Delete scene",
+      icon: Trash,
+      off: scenes.length === 1,
+      run: () => onEdit(deleteScene(document, selectedIndex)),
+    },
+  ];
+
+  return (
+    <section className="tl" aria-label="Timeline">
+      <div className="tl-bar">
+        <div role="toolbar" aria-label="Selected scene" className="flex min-w-0 overflow-x-auto">
+          {tools.map(({ label, icon: Icon, off, run }) => (
+            <button
+              key={label}
+              type="button"
+              className="mb-icon-btn"
+              aria-label={label}
+              title={label}
+              disabled={off || locked}
+              onClick={run}
+            >
+              <Icon size={18} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="tl-play"
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={() => player?.toggle()}
+          >
+            {playing ? <Pause size={18} weight="fill" /> : <Play size={18} weight="fill" />}
+          </button>
+          <Clock player={player} fps={canvas.fps} total={total} />
+        </div>
+
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            className="mb-icon-btn"
+            aria-label="Zoom out"
+            disabled={ZOOM_STEPS[zoom] <= fit}
+            onClick={() => setZoom((z) => Math.max(0, z - 1))}
+          >
+            <MagnifyingGlassMinus size={18} />
+          </button>
+          <button
+            type="button"
+            className="mb-icon-btn"
+            aria-label="Zoom in"
+            disabled={zoom === ZOOM_STEPS.length - 1}
+            onClick={() =>
+              setZoom((z) => {
+                const next = ZOOM_STEPS.findIndex((step, i) => i > z && step > fit);
+                return next === -1 ? ZOOM_STEPS.length - 1 : next;
+              })
+            }
+          >
+            <MagnifyingGlassPlus size={18} />
+          </button>
+        </div>
+      </div>
+
+      {drift !== 0 ? (
+        <div className="flex flex-wrap items-center gap-x-3 px-5 pb-2 text-sm text-warn">
+          <span>
+            The scenes run {(Math.abs(drift) / 1000).toFixed(1)}s {drift > 0 ? "longer" : "shorter"}{" "}
+            than the narration.
+          </span>
+          <button
+            type="button"
+            className="mb-text-btn"
+            disabled={locked}
+            onClick={() => onChange(fitToNarration(document, drift))}
+          >
+            Match them
+          </button>
+        </div>
+      ) : null}
+
+      <div ref={scroller} className="tl-scroll">
+        <div className="tl-track" style={{ width: px(total) }}>
+          <div
+            ref={ruler}
+            role="slider"
+            tabIndex={0}
+            aria-label="Playhead"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total)}
+            aria-valuenow={Math.round(playheadMs())}
+            aria-valuetext={formatTimecode(playheadMs())}
+            className="tl-ruler"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              scrub(e);
+            }}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) scrub(e);
+            }}
+            onKeyDown={(e) => {
+              const step = { ArrowRight: 500, ArrowLeft: -500 }[e.key];
+              if (!step) return;
+              e.preventDefault();
+              onSeek(playheadMs() + step);
+            }}
+          >
+            {Array.from({ length: Math.ceil(total / 1000 / interval) }, (_, i) => (
+              <span key={i} style={{ left: px(i * interval * 1000) }}>
+                {i * interval}s
+              </span>
+            ))}
+          </div>
+
+          <div className="tl-scenes">
+            {scenes.map((scene, i) => (
+              <button
+                key={scene.scene_id}
+                type="button"
+                className="tl-scene"
+                data-selected={i === selectedIndex}
+                aria-pressed={i === selectedIndex}
+                style={{
+                  left: px(scene.start_ms) + 1,
+                  width: Math.max(6, px(scene.duration_ms) - 2),
+                  background: style.surface_color,
+                  color: style.text_primary,
+                }}
+                onClick={() => onSelect(scene)}
+              >
+                <span style={{ width: thumbWidth }}>
+                  <SceneThumb
+                    document={pictured}
+                    scene={pictured.scenes.find((s) => s.scene_id === scene.scene_id) ?? scene}
+                    assetUrls={assetUrls}
+                  />
+                </span>
+                <span className="line-clamp-2 min-w-0 pr-3">
+                  <span className="sr-only">Scene {i + 1}: </span>
+                  {scene.overlay?.headline || scene.narration_segment}
+                </span>
+              </button>
+            ))}
+            {locked
+              ? null
+              : scenes.slice(1).map((scene, i) => (
+                  <div
+                    key={scene.scene_id}
+                    role="slider"
+                    tabIndex={0}
+                    aria-label={`Cut between scenes ${i + 1} and ${i + 2}`}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.round(total)}
+                    aria-valuenow={Math.round(scene.start_ms)}
+                    aria-valuetext={formatTimecode(scene.start_ms)}
+                    title="Drag to move the cut"
+                    className="tl-handle"
+                    data-dragging={drag?.index === i}
+                    style={{ left: px(scene.start_ms) }}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setDrag({ index: i, fromX: e.clientX, deltaMs: 0 });
+                    }}
+                    onPointerMove={(e) => {
+                      if (!drag) return;
+                      setDrag({ ...drag, deltaMs: ((e.clientX - drag.fromX) / scale) * 1000 });
+                    }}
+                    onPointerUp={() => {
+                      if (drag?.deltaMs) onChange(document);
+                      setDrag(null);
+                    }}
+                    onPointerCancel={() => setDrag(null)}
+                    onKeyDown={(e) => {
+                      const step = { ArrowRight: 100, ArrowLeft: -100 }[e.key];
+                      if (!step) return;
+                      e.preventDefault();
+                      onChange(moveCut(document, i, step));
+                    }}
+                  />
+                ))}
+          </div>
+
+          <div className="tl-voice" aria-hidden="true">
+            {peaks && narration ? (
+              <svg
+                width={px(narration.duration_ms)}
+                viewBox={`0 -12 ${peaks.length} 24`}
+                preserveAspectRatio="none"
+              >
+                <path
+                  d={peaks
+                    .map((peak, i) => {
+                      const h = Math.max(1, peak * 11.5).toFixed(1);
+                      return `M${i + 0.5} -${h}V${h}`;
+                    })
+                    .join("")}
+                  stroke="currentColor"
+                  strokeWidth={0.55}
+                />
+              </svg>
+            ) : null}
+            {captions.words.map((cue, i) => {
+              const room = (captions.words[i + 1]?.start_ms ?? total) - cue.start_ms;
+              return px(room) >= 18 ? (
+                <span
+                  key={`${cue.start_ms}-${i}`}
+                  style={{ left: px(cue.start_ms) + 3, width: px(room) - 3 }}
+                >
+                  {cue.word}
+                </span>
+              ) : null;
+            })}
+          </div>
+
+          <Needle
+            player={player}
+            fps={canvas.fps}
+            scale={scale}
+            playing={playing}
+            scroller={scroller}
+          />
+        </div>
+      </div>
+    </section>
+  );
+};

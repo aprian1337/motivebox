@@ -1,127 +1,44 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
+  ArrowLeft,
   FilmStrip,
-  List,
+  Moon,
   Palette,
   Plus,
   Receipt,
-  Waveform,
+  Sun,
 } from "@phosphor-icons/react";
 import { BrandMark } from "./components/BrandMark.js";
-import { Modal } from "./components/Modal.js";
+import { ExportMenu } from "./components/ExportMenu.js";
 import { NewEpisodeDialog, NewProjectDialog } from "./components/StudioDialogs.js";
-import { ThemeSwitch } from "./components/ThemeSwitch.js";
 import { STAGE_LABELS } from "./lib/stages.js";
-import type { useThemePreference } from "./lib/useTheme.js";
+import type { ResolvedTheme } from "./lib/useTheme.js";
 import { useStudio, type Studio } from "./lib/useStudio.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
+import { EditorWorkspace } from "./workspaces/EditorWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
-import { StoryVoiceWorkspace } from "./workspaces/StoryVoiceWorkspace.js";
-import { TimelineStudio } from "./workspaces/TimelineStudio.js";
+import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
+import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
 
-type StudioTab = "story" | "canvas" | "identity" | "costs";
+type Page = "episodes" | "identity" | "costs";
 
-const NAV: Array<{ id: StudioTab; label: string; icon: typeof FilmStrip }> = [
-  { id: "story", label: "Story", icon: Waveform },
-  { id: "canvas", label: "Canvas", icon: FilmStrip },
+const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
+  { id: "episodes", label: "Episodes", icon: FilmStrip },
   { id: "identity", label: "Identity", icon: Palette },
   { id: "costs", label: "Costs", icon: Receipt },
 ];
 
-interface LibraryProps {
-  studio: Studio;
-  onNewProject: () => void;
-  onNewEpisode: () => void;
-  onOpenEpisode: (videoId: string) => void;
-}
-
-/** Project picker and its episodes, in the rail on wide screens and in a dialog on small ones. */
-const Library: React.FC<LibraryProps> = ({ studio, onNewProject, onNewEpisode, onOpenEpisode }) => {
-  if (studio.demo) {
-    return (
-      <p className="text-xs leading-relaxed text-ink-secondary">
-        This is the demo episode. Projects and episodes appear here once Studio is connected to a
-        server.
-      </p>
-    );
-  }
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1.5">
-        <select
-          aria-label="Project"
-          className="mb-select min-w-0 flex-1 font-medium"
-          value={studio.project?.id ?? ""}
-          disabled={studio.projects.length === 0}
-          onChange={(e) => void studio.openProject(e.target.value)}
-        >
-          {studio.projects.length === 0 ? <option value="">No projects yet</option> : null}
-          {studio.projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="mb-btn mb-btn-icon shrink-0"
-          aria-label="New project"
-          title="New project"
-          onClick={onNewProject}
-        >
-          <Plus size={14} aria-hidden="true" />
-        </button>
-      </div>
-
-      {studio.project ? (
-        <>
-          <div className="mt-5 flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-ink-secondary">Episodes</h2>
-            <button type="button" className="mb-text-btn" onClick={onNewEpisode}>
-              New episode
-            </button>
-          </div>
-          {studio.videos.length === 0 ? (
-            <p className="mt-2 text-xs text-ink-muted">Nothing here yet.</p>
-          ) : (
-            <ul className="mt-1.5 min-h-0 flex-1 overflow-y-auto">
-              {studio.videos.map((video) => (
-                <li key={video.id}>
-                  <button
-                    type="button"
-                    aria-current={video.id === studio.videoId ? "true" : undefined}
-                    className="mb-nav-item"
-                    onClick={() => onOpenEpisode(video.id)}
-                  >
-                    <span className="truncate">{video.title}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : null}
-    </div>
-  );
-};
-
 /** One quiet line about background work: a running stage wins over the save state. */
-const ActivityStatus: React.FC<{ studio: Studio }> = ({ studio }) => {
-  const job = studio.activeJobs[0];
+const Activity: React.FC<{ studio: Studio }> = ({ studio }) => {
+  // The export button shows its own progress.
+  const jobs = studio.activeJobs.filter((job) => job.stage !== "render");
   let content: React.ReactNode = null;
-  if (job) {
-    const more = studio.activeJobs.length - 1;
-    content = (
-      <>
-        <span className="truncate">
-          {STAGE_LABELS[job.stage]?.running ?? "Working"}
-          {more > 0 ? ` and ${more} more` : ""}
-        </span>
-        <span className="mb-mono shrink-0 text-ink">{job.progressPct}%</span>
-      </>
-    );
+  if (jobs[0]) {
+    content = `${STAGE_LABELS[jobs[0].stage]?.running ?? "Working"}${
+      jobs.length > 1 ? ` and ${jobs.length - 1} more` : ""
+    }`;
   } else if (studio.saveState === "error") {
     content = (
       <button type="button" className="mb-text-btn" onClick={studio.retrySave}>
@@ -129,31 +46,32 @@ const ActivityStatus: React.FC<{ studio: Studio }> = ({ studio }) => {
       </button>
     );
   } else if (studio.videoId) {
-    content = <span>{studio.saveState === "saving" ? "Saving..." : "Saved"}</span>;
+    content = studio.saveState === "saving" ? "Saving..." : "Saved";
   } else if (studio.demo) {
-    content = <span>Demo, not saved</span>;
+    content = "Demo";
   }
   return (
-    <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-ink-secondary">
+    <span role="status" className="truncate text-sm text-ink-secondary">
       {content}
-    </div>
+    </span>
   );
 };
 
 const EpisodeTitle: React.FC<{ studio: Studio }> = ({ studio }) => {
-  const [draft, setDraft] = useState(studio.video?.title ?? "");
-  useEffect(() => setDraft(studio.video?.title ?? ""), [studio.video?.id, studio.video?.title]);
+  const stored = studio.video?.title ?? "";
+  const [draft, setDraft] = useState(stored);
+  useEffect(() => setDraft(stored), [stored]);
   if (!studio.video) {
     return (
-      <span className="truncate text-sm font-semibold text-ink">
-        {studio.demo ? "Why are you sore two days later?" : (studio.project?.name ?? "Studio")}
-      </span>
+      <h1 className="truncate text-[15px] font-bold">
+        {studio.demo ? "Why are you sore two days later?" : ""}
+      </h1>
     );
   }
   return (
     <input
       aria-label="Episode title"
-      className="mb-title-input"
+      className="h-9 w-full min-w-0 truncate rounded-sm px-2 text-[15px] font-bold hover:bg-muted focus:bg-muted lg:w-[300px]"
       value={draft}
       maxLength={160}
       onChange={(e) => setDraft(e.target.value)}
@@ -162,53 +80,25 @@ const EpisodeTitle: React.FC<{ studio: Studio }> = ({ studio }) => {
       }}
       onBlur={() => {
         const title = draft.trim();
-        if (!title) setDraft(studio.video?.title ?? "");
-        else if (title !== studio.video?.title) void studio.updateEpisode({ title });
+        if (!title) setDraft(stored);
+        else if (title !== stored) void studio.updateEpisode({ title });
       }}
     />
   );
 };
 
-const EmptyState: React.FC<{ title: string; body: string; action?: React.ReactNode }> = ({
-  title,
-  body,
-  action,
-}) => (
-  <div className="flex flex-1 items-start justify-center px-5 py-20 md:py-32">
-    <div className="w-full max-w-[420px]">
-      <h1 className="font-display text-2xl leading-tight font-semibold tracking-[-0.025em] text-ink">
-        {title}
-      </h1>
-      <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">{body}</p>
-      {action ? <div className="mt-6">{action}</div> : null}
-    </div>
-  </div>
-);
-
-export const StudioApp: React.FC<{
-  theme: ReturnType<typeof useThemePreference>;
-  onOpenHome: () => void;
-}> = ({ theme, onOpenHome }) => {
-  const studio = useStudio(true);
-  const [tab, setTab] = useState<StudioTab | null>(null);
-  const [dialog, setDialog] = useState<"project" | "episode" | "library" | null>(null);
-  const { history } = studio;
-
-  // Open where the next piece of work is, once per episode.
-  const landedOn = useRef<string | null>(null);
-  const landing = studio.demo ? "demo" : (studio.production?.video.id ?? null);
-  useEffect(() => {
-    if (!landing || landedOn.current === landing) return;
-    landedOn.current = landing;
-    setTab(studio.hasScenes ? "canvas" : "story");
-  }, [landing, studio.hasScenes]);
-  const activeTab: StudioTab = tab ?? "story";
+/** One episode, full screen: write it, then edit it. */
+const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ studio, onClose }) => {
+  const { history, hasScenes } = studio;
+  // Open where the next piece of work is.
+  const [mode, setMode] = useState<"write" | "edit">(hasScenes ? "edit" : "write");
+  const editing = mode === "edit" && hasScenes;
 
   useEffect(() => {
+    if (!editing) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || activeTab === "identity") return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if ((e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
       const key = e.key.toLowerCase();
       if (key === "z" && !e.shiftKey) history.undo();
       else if (key === "y" || key === "z") history.redo();
@@ -217,230 +107,89 @@ export const StudioApp: React.FC<{
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeTab, history]);
-
-  const openEpisode = (videoId: string) => {
-    setDialog(null);
-    void studio.openVideo(videoId);
-  };
-
-  const library = (
-    <Library
-      studio={studio}
-      onNewProject={() => setDialog("project")}
-      onNewEpisode={() => setDialog("episode")}
-      onOpenEpisode={openEpisode}
-    />
-  );
-
-  const brand = (
-    <a
-      href="/"
-      onClick={(e) => {
-        e.preventDefault();
-        onOpenHome();
-      }}
-      className="inline-flex items-center gap-2 text-ink no-underline"
-    >
-      <BrandMark size={18} />
-      <span className="font-display text-xs font-semibold tracking-[0.06em]">MOTIVEBOX</span>
-    </a>
-  );
-
-  let content: React.ReactNode;
-  if (studio.connection === "connecting") {
-    content = (
-      <div role="status" className="px-5 py-20 text-sm text-ink-secondary">
-        Opening Studio...
-      </div>
-    );
-  } else if (activeTab === "costs") {
-    content = <CostsWorkspace studio={studio} />;
-  } else if (studio.online && !studio.project) {
-    content = (
-      <EmptyState
-        title="Start with a channel"
-        body="A project holds your channel's look, host and voice. Every episode you make inside it stays consistent."
-        action={
-          <button
-            type="button"
-            className="mb-btn mb-btn-primary mb-btn-lg"
-            onClick={() => setDialog("project")}
-          >
-            Create project
-          </button>
-        }
-      />
-    );
-  } else if (activeTab === "identity") {
-    content = <IdentityWorkspace studio={studio} />;
-  } else if (studio.online && !studio.videoId) {
-    content = (
-      <EmptyState
-        title="What is the first episode about?"
-        body="Give Motivebox a question worth explaining. You approve the script before anything is recorded."
-        action={
-          <button
-            type="button"
-            className="mb-btn mb-btn-primary mb-btn-lg"
-            onClick={() => setDialog("episode")}
-          >
-            New episode
-          </button>
-        }
-      />
-    );
-  } else if (studio.online && !studio.production) {
-    content = studio.error ? (
-      <EmptyState
-        title="This episode did not open"
-        body={studio.error}
-        action={
-          <button
-            type="button"
-            className="mb-btn"
-            onClick={() => void studio.openVideo(studio.videoId)}
-          >
-            Try again
-          </button>
-        }
-      />
-    ) : (
-      <div role="status" className="px-5 py-20 text-sm text-ink-secondary">
-        Opening episode...
-      </div>
-    );
-  } else if (activeTab === "canvas") {
-    content = studio.hasScenes ? (
-      <TimelineStudio key={studio.videoId ?? "demo"} studio={studio} />
-    ) : (
-      <EmptyState
-        title="No scenes yet"
-        body="Scenes are planned from the recorded narration, so the script and the voice come first."
-        action={
-          <button type="button" className="mb-btn" onClick={() => setTab("story")}>
-            Go to Story
-          </button>
-        }
-      />
-    );
-  } else {
-    content = (
-      <StoryVoiceWorkspace
-        key={studio.videoId ?? "demo"}
-        studio={studio}
-        onOpenCanvas={() => setTab("canvas")}
-      />
-    );
-  }
-
-  const showHistory = activeTab === "canvas" && studio.hasScenes;
+  }, [editing, history]);
 
   return (
-    <div className="flex min-h-screen bg-canvas text-ink">
-      <aside
-        aria-label="Studio navigation"
-        className="sticky top-0 hidden h-screen w-[216px] shrink-0 flex-col border-r border-line bg-surface lg:flex"
-      >
-        <div className="flex h-12 shrink-0 items-center border-b border-line px-4">{brand}</div>
-        <nav aria-label="Workspaces" className="shrink-0 px-2 pt-3">
-          {NAV.map(({ id, label, icon: Icon }) => (
+    <div className={`flex min-h-dvh flex-col ${editing ? "min-[960px]:h-dvh" : ""}`}>
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas">
+        <div
+          className={`grid items-center gap-x-3 px-2 py-2 md:px-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${
+            editing ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[minmax(0,1fr)_auto]"
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
             <button
-              key={id}
               type="button"
-              aria-current={activeTab === id ? "page" : undefined}
-              className="mb-nav-item"
-              onClick={() => setTab(id)}
+              className="mb-icon-btn"
+              aria-label="Back to episodes"
+              onClick={onClose}
             >
-              <Icon size={16} aria-hidden="true" />
-              <span>{label}</span>
+              <ArrowLeft size={20} aria-hidden="true" />
             </button>
-          ))}
-        </nav>
-        <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-line px-3 pt-4">
-          {library}
-        </div>
-        <div className="shrink-0 p-3">
-          <ThemeSwitch value={theme.preference} onChange={theme.setPreference} />
-        </div>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 border-b border-line bg-surface">
-          <div className="flex h-12 items-center gap-3 px-3 md:px-4">
-            <div className="shrink-0 lg:hidden">
-              <button
-                type="button"
-                className="mb-btn mb-btn-icon"
-                aria-label="Projects and episodes"
-                onClick={() => setDialog("library")}
-              >
-                <List size={16} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="flex min-w-0 flex-1 items-center">
+            <div className={`min-w-0 flex-1 lg:flex-initial ${editing ? "max-md:hidden" : "flex"}`}>
               <EpisodeTitle studio={studio} />
             </div>
-            <ActivityStatus studio={studio} />
-            {showHistory ? (
-              <div role="group" aria-label="Edit history" className="flex shrink-0 gap-1">
+            <span className="hidden min-w-0 lg:inline-flex">
+              <Activity studio={studio} />
+            </span>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Mode"
+            className={`mb-segmented ${
+              editing
+                ? "max-md:w-fit max-md:[&_button]:!px-3"
+                : "max-md:order-last max-md:col-span-2 max-md:mt-2"
+            }`}
+          >
+            <button type="button" aria-pressed={!editing} onClick={() => setMode("write")}>
+              Write
+            </button>
+            <button
+              type="button"
+              aria-pressed={editing}
+              disabled={!hasScenes}
+              title={hasScenes ? undefined : "Plan the scenes first"}
+              className="disabled:opacity-45"
+              onClick={() => setMode("edit")}
+            >
+              Edit
+            </button>
+          </div>
+
+          <div className="flex items-center justify-end gap-1">
+            {editing ? (
+              <>
                 <button
                   type="button"
-                  className="mb-btn mb-btn-icon"
+                  className="mb-icon-btn"
                   aria-label="Undo"
                   title="Undo (Ctrl or Cmd + Z)"
                   disabled={!history.canUndo}
                   onClick={history.undo}
                 >
-                  <ArrowCounterClockwise size={14} aria-hidden="true" />
+                  <ArrowCounterClockwise size={18} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  className="mb-btn mb-btn-icon"
+                  className="mb-icon-btn md:mr-2"
                   aria-label="Redo"
                   title="Redo (Ctrl or Cmd + Shift + Z)"
                   disabled={!history.canRedo}
                   onClick={history.redo}
                 >
-                  <ArrowClockwise size={14} aria-hidden="true" />
+                  <ArrowClockwise size={18} aria-hidden="true" />
                 </button>
-              </div>
+              </>
             ) : null}
+            {hasScenes ? <ExportMenu studio={studio} /> : null}
           </div>
-          <nav
-            aria-label="Workspaces"
-            className="grid grid-cols-4 border-t border-line lg:hidden"
-          >
-            {NAV.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={activeTab === id ? "page" : undefined}
-                className="mb-inspector-tab min-h-[44px]"
-                aria-selected={activeTab === id}
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-        </header>
-
-        {studio.demo ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line bg-elevated px-4 py-2 text-xs text-ink-secondary">
-            <p>
-              You are looking at a demo. Edit anything you like, but creating and exporting need a
-              Motivebox server.
-            </p>
-            <button type="button" className="mb-text-btn" onClick={() => void studio.connect()}>
-              Connect again
-            </button>
-          </div>
-        ) : null}
-        {studio.error && studio.production ? (
+        </div>
+        {studio.error ? (
           <div
             role="alert"
-            className="flex items-center justify-between gap-4 border-b border-line bg-elevated px-4 py-2 text-xs text-err"
+            className="flex items-center justify-between gap-4 border-t border-line px-4 py-2 text-sm text-err"
           >
             <p>{studio.error}</p>
             <button type="button" className="mb-text-btn" onClick={studio.dismissError}>
@@ -448,23 +197,181 @@ export const StudioApp: React.FC<{
             </button>
           </div>
         ) : null}
+      </header>
+      <main className="flex min-h-0 flex-1 flex-col">
+        {editing ? (
+          <EditorWorkspace studio={studio} />
+        ) : (
+          <WriteWorkspace studio={studio} onOpenEditor={() => setMode("edit")} />
+        )}
+      </main>
+    </div>
+  );
+};
 
-        <main className="flex min-h-0 flex-1 flex-col">{content}</main>
+export const StudioApp: React.FC<{
+  theme: { resolved: ResolvedTheme; toggle: () => void };
+  onOpenHome: () => void;
+}> = ({ theme, onOpenHome }) => {
+  const studio = useStudio(true);
+  const [page, setPage] = useState<Page>("episodes");
+  const [dialog, setDialog] = useState<"project" | "episode" | null>(null);
+  // The demo has a single episode, so visitors land inside it.
+  const [demoOpen, setDemoOpen] = useState(true);
+
+  if (studio.connection === "connecting") {
+    return (
+      <div role="status" className="grid min-h-dvh place-items-center text-ink-secondary">
+        <span className="animate-pulse">
+          <BrandMark size={40} />
+          <span className="sr-only">Opening Studio...</span>
+        </span>
       </div>
+    );
+  }
 
-      <Modal
-        open={dialog === "library"}
-        onOpenChange={(open) => setDialog(open ? "library" : null)}
-        title="Projects and episodes"
-      >
-        {library}
-        <div className="mt-6 flex items-center justify-between gap-4 border-t border-line pt-4">
-          {brand}
-          <div className="w-[132px]">
-            <ThemeSwitch value={theme.preference} onChange={theme.setPreference} />
+  if (studio.demo ? demoOpen : studio.videoId) {
+    const close = () => (studio.demo ? setDemoOpen(false) : void studio.closeVideo());
+    if (studio.demo || studio.production) {
+      return (
+        <EpisodeScreen
+          key={studio.production?.video.id ?? "demo"}
+          studio={studio}
+          onClose={close}
+        />
+      );
+    }
+    return (
+      <div className="grid min-h-dvh place-content-center gap-4 px-5 text-center">
+        <p role={studio.error ? "alert" : "status"} className="max-w-[44ch] text-ink-secondary">
+          {studio.error ?? "Opening episode..."}
+        </p>
+        {studio.error ? (
+          <div className="flex justify-center gap-2">
+            <button type="button" className="mb-btn" onClick={close}>
+              Back to episodes
+            </button>
+            <button
+              type="button"
+              className="mb-btn mb-btn-primary"
+              onClick={() => void studio.openVideo(studio.videoId)}
+            >
+              Try again
+            </button>
           </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  const themeButton = (
+    <button
+      type="button"
+      className="mb-icon-btn"
+      aria-label={theme.resolved === "dark" ? "Use light theme" : "Use dark theme"}
+      onClick={theme.toggle}
+    >
+      {theme.resolved === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+    </button>
+  );
+
+  return (
+    <div className="flex min-h-dvh flex-col lg:flex-row">
+      <aside className="flex shrink-0 flex-col gap-3 border-line px-4 pt-4 max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-[248px] lg:gap-6 lg:border-r lg:p-5">
+        <div className="flex items-center justify-between">
+          <a
+            href="/"
+            className="inline-flex min-h-11 items-center gap-2.5"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenHome();
+            }}
+          >
+            <BrandMark size={20} />
+            <span className="font-display text-lg font-extrabold tracking-[-0.03em]">
+              motivebox
+            </span>
+          </a>
+          {themeButton}
         </div>
-      </Modal>
+
+        {studio.projects.length > 0 ? (
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label="Project"
+              className="mb-select min-w-0 flex-1 font-semibold"
+              value={studio.project?.id ?? ""}
+              onChange={(e) => void studio.openProject(e.target.value)}
+            >
+              {studio.projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="mb-icon-btn"
+              aria-label="New project"
+              title="New project"
+              onClick={() => setDialog("project")}
+            >
+              <Plus size={18} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        <nav aria-label="Studio" className="flex gap-1 max-lg:-mx-2 max-lg:pb-2 lg:flex-col">
+          {PAGES.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={page === id ? "page" : undefined}
+              className="mb-nav-item max-lg:justify-center"
+              onClick={() => setPage(id)}
+            >
+              <Icon
+                size={20}
+                weight={page === id ? "fill" : "regular"}
+                className="max-sm:hidden"
+                aria-hidden="true"
+              />
+              {label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <main className="min-w-0 flex-1 px-4 py-8 md:px-10 lg:py-10">
+        <div className="mx-auto max-w-[1280px]">
+          {studio.demo ? (
+            <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
+              This is a demo, nothing is saved. Run Motivebox on your own machine to make episodes.
+              <button type="button" className="mb-text-btn" onClick={() => void studio.connect()}>
+                Connect again
+              </button>
+            </p>
+          ) : null}
+          {studio.error ? (
+            <p role="alert" className="mb-8 text-[15px] text-err">
+              {studio.error}
+            </p>
+          ) : null}
+          {page === "costs" ? (
+            <CostsWorkspace studio={studio} />
+          ) : page === "identity" && (studio.demo || studio.project) ? (
+            <IdentityWorkspace studio={studio} />
+          ) : (
+            <LibraryWorkspace
+              studio={studio}
+              onNewProject={() => setDialog("project")}
+              onNewEpisode={() => setDialog("episode")}
+              onOpenEpisode={(id) => (id ? void studio.openVideo(id) : setDemoOpen(true))}
+            />
+          )}
+        </div>
+      </main>
+
       <NewProjectDialog
         open={dialog === "project"}
         onOpenChange={(open) => setDialog(open ? "project" : null)}

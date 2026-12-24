@@ -25,19 +25,19 @@ export const Modal: React.FC<ModalProps> = ({
         {...(description ? {} : { "aria-describedby": undefined })}
       >
         <div className="flex items-start justify-between gap-4">
-          <Dialog.Title className="font-display text-lg leading-tight font-semibold tracking-[-0.02em] text-ink">
+          <Dialog.Title className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
             {title}
           </Dialog.Title>
-          <Dialog.Close className="mb-btn mb-btn-icon -mt-1 -mr-1 shrink-0" aria-label="Close">
-            <X size={14} aria-hidden="true" />
+          <Dialog.Close className="mb-icon-btn -mr-2" aria-label="Close">
+            <X size={18} aria-hidden="true" />
           </Dialog.Close>
         </div>
         {description ? (
-          <Dialog.Description className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
+          <Dialog.Description className="mt-2 text-[15px] leading-relaxed text-ink-secondary">
             {description}
           </Dialog.Description>
         ) : null}
-        <div className="mt-5">{children}</div>
+        <div className="mt-6">{children}</div>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>

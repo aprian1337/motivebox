@@ -1,75 +1,110 @@
+import type { RakaExpression } from "../components/Raka.js";
+
+/** What the host says in the hero, one topic per film color. */
+export const TOPICS: Array<{ color: string; name: string; line: string; expression: RakaExpression }> = [
+  { color: "#FCC24C", name: "Muscles", line: "Why do muscles hurt two days later?", expression: "explaining" },
+  { color: "#FF6DA6", name: "Heart", line: "Your heart beats 100,000 times a day", expression: "surprised" },
+  { color: "#4CC38A", name: "Bacteria", line: "Wait, half of you is bacteria?", expression: "curious" },
+  { color: "#B593FF", name: "Interest", line: "How does interest sneak up on you?", expression: "neutral" },
+];
+
+export const CLIPS: Array<{ id: string; wide?: boolean }> = [
+  { id: "heart" },
+  { id: "earth" },
+  { id: "coffee", wide: true },
+  { id: "host" },
+  { id: "interest" },
+  { id: "galaxy" },
+  { id: "sleep", wide: true },
+  { id: "bacteria" },
+];
+
 export const STEPS = [
   {
-    title: "Start with a question",
-    body: "Motivebox looks for sources, summarizes them and lists the links. You read them before a word is written.",
+    title: "It reads first",
+    body: "Give it a question. Motivebox finds sources, sums them up and hands you the links, so you can check a claim before it becomes a line.",
+    color: "#4CC38A",
   },
   {
-    title: "Approve the script",
-    body: "Pick one of three opening lines, then edit the script until it sounds like you. Nothing is recorded before that.",
+    title: "You pick the words",
+    body: "Choose one of three openings and edit the script until it sounds like you. Nothing is recorded until you say so.",
+    color: "#FCC24C",
   },
   {
-    title: "Get scenes cut to the voice",
-    body: "The narration sets the timing. Every scene uses your channel's colors, fonts and host, with captions on every word.",
+    title: "Scenes land on the beat",
+    body: "The recorded voice sets the timing. Every scene cuts to it, and every word gets its caption.",
+    color: "#B593FF",
   },
   {
-    title: "Fix one scene, export",
-    body: "Change a headline, move a caption or redraw a single scene. The other scenes stay as they are. Then export the MP4.",
+    title: "Fix one thing, export",
+    body: "Redraw a single scene, move one caption, change a color. The rest stays put. Then download the MP4.",
+    color: "#FF6DA6",
   },
 ] as const;
 
-export const TEMPLATES = [
-  { variant: "hook", title: "Opening title", body: "One line, large enough to stop a thumb." },
-  { variant: "compare", title: "Compare two", body: "The myth and the fact, side by side." },
-  { variant: "character", title: "Host explains", body: "Your recurring character with four expressions." },
-  { variant: "stat", title: "Big number", body: "The figure people should remember." },
+export const SOURCES = [
+  {
+    title: "Delayed onset muscle soreness: treatment strategies and performance factors",
+    from: "Sports Medicine, 2003",
+  },
+  {
+    title: "Treatment and prevention of delayed onset muscle soreness",
+    from: "Journal of Strength and Conditioning Research, 2003",
+  },
 ] as const;
 
-export const PASSES = [
+export const OPENINGS = [
+  "It was never lactic acid.",
+  "The second day is the worst for a reason.",
+  "Why does leg day punish you on Thursday?",
+] as const;
+
+export const PLANS = [
   {
     name: "Editor",
     price: "Rp99k",
-    audience: "One person, one to three channels",
-    points: ["3 projects", "15 GB storage", "30 render minutes a month"],
+    audience: "One person, a few channels",
+    points: ["3 projects", "15 GB storage", "30 export minutes a month"],
   },
   {
     name: "Pro",
     price: "Rp199k",
     audience: "Several series every week",
-    points: ["10 projects", "50 GB storage", "90 render minutes a month"],
+    points: ["10 projects", "50 GB storage", "90 export minutes a month"],
   },
   {
     name: "Studio",
     price: "Rp399k",
-    audience: "Small teams",
-    points: ["Unlimited projects, 5 seats", "150 GB storage", "240 render minutes a month"],
+    audience: "A small team",
+    points: ["Unlimited projects, 5 seats", "150 GB storage", "240 export minutes a month"],
   },
 ] as const;
 
 export const FAQ = [
   {
-    question: "Can I change a video after it is generated?",
+    question: "Can I change a video after it is made?",
     answer:
-      "Yes. Layouts, headlines, caption words, timing, colors, fonts and music all stay editable. Only a new drawing or a new recording makes a paid call.",
+      "Yes. Layouts, headlines, caption words, timing, colors, fonts and music stay editable. Only a new drawing or a new recording makes a paid call.",
   },
   {
-    question: "Which AI providers does it use?",
+    question: "Which AI does it use?",
     answer:
-      "Your own account at OpenRouter covers research, writing, drawing and voice. You can also use ElevenLabs directly for the voice. The Costs page lists every call.",
+      "Your own OpenRouter account covers research, writing, drawing and voice. You can also use ElevenLabs directly for the voice. The Costs page lists every call.",
   },
   {
     question: "How does a channel stay consistent?",
     answer:
-      "A project stores the look, the cast, the voice and the tone as numbered versions. New episodes start from the latest one. Older episodes keep theirs.",
+      "A project stores the look, the cast, the voice and the tone as numbered versions. New episodes start from the latest one, and older episodes keep theirs.",
   },
   {
     question: "Can I run it on my own computer?",
     answer:
-      "Yes. The server, database, renderer and Studio start with Docker Compose. Your files stay on your machine, except for what is sent to the AI providers you configure.",
+      "Yes. Docker Compose starts the server, database, renderer and Studio. Your files stay on your machine, except for what is sent to the AI providers you configure.",
   },
   {
-    question: "Which formats can I export?",
+    question: "What can I export?",
     answer:
-      "1080p MP4 at 30 frames per second, vertical 9:16 or wide 16:9, leveled to -14 LUFS for YouTube, TikTok and Reels.",
+      "1080p MP4 at 30 frames per second, vertical or wide, at the loudness YouTube, TikTok and Reels expect.",
   },
 ] as const;
 

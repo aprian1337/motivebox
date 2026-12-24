@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import type { NewEpisode, NewProject } from "../lib/useStudio.js";
+import { LOOKS } from "../lib/looks.js";
+import { LookPicker } from "./LookPicker.js";
 import { Modal } from "./Modal.js";
 
 type AspectRatio = "9:16" | "16:9";
@@ -15,8 +17,8 @@ export const AspectField: React.FC<{
   value: AspectRatio;
   onChange: (value: AspectRatio) => void;
 }> = ({ value, onChange }) => (
-  <fieldset className="mb-field-group">
-    <legend className="mb-label mb-1.5">Format</legend>
+  <fieldset className="mb-field">
+    <legend className="mb-label">Format</legend>
     <div className="grid grid-cols-2 gap-2">
       {ASPECTS.map((aspect) => (
         <label key={aspect.value} className="mb-choice" data-selected={value === aspect.value}>
@@ -29,8 +31,8 @@ export const AspectField: React.FC<{
           />
           <span
             aria-hidden="true"
-            className="border border-current"
-            style={aspect.value === "9:16" ? { width: 9, height: 16 } : { width: 18, height: 10 }}
+            className="rounded-[3px] border-2 border-current"
+            style={aspect.value === "9:16" ? { width: 13, height: 22 } : { width: 24, height: 14 }}
           />
           <span>{aspect.label}</span>
         </label>
@@ -65,8 +67,8 @@ const FormFooter: React.FC<{
   disabled: boolean;
   label: string;
 }> = ({ busy, error, disabled, label }) => (
-  <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
-    <p role="alert" className="text-xs text-err">
+  <div className="mt-5 flex items-center justify-between gap-3">
+    <p role="alert" className="text-sm text-err">
       {error}
     </p>
     <button type="submit" className="mb-btn mb-btn-primary mb-btn-lg" disabled={busy || disabled}>
@@ -82,13 +84,14 @@ const NewProjectForm: React.FC<{
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("id");
   const [aspect, setAspect] = useState<AspectRatio>("9:16");
+  const [style, setStyle] = useState(LOOKS[1].tokens);
   const form = useSubmit(
-    () => onCreate({ name: name.trim(), language, default_aspect_ratio: aspect }),
+    () => onCreate({ name: name.trim(), language, default_aspect_ratio: aspect, style }),
     onDone
   );
   return (
     <form onSubmit={form.onSubmit}>
-      <div className="mb-field-group">
+      <div className="mb-field">
         <label className="mb-label" htmlFor="project-name">
           Channel name
         </label>
@@ -102,7 +105,7 @@ const NewProjectForm: React.FC<{
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      <div className="mb-field-group">
+      <div className="mb-field">
         <label className="mb-label" htmlFor="project-language">
           Spoken language
         </label>
@@ -117,6 +120,8 @@ const NewProjectForm: React.FC<{
         </select>
       </div>
       <AspectField value={aspect} onChange={setAspect} />
+      <p className="mb-label">Look, which you can change later</p>
+      <LookPicker value={style} onChange={setStyle} />
       <FormFooter {...form} disabled={!name.trim()} label="Create project" />
     </form>
   );
@@ -143,7 +148,7 @@ const NewEpisodeForm: React.FC<{
   );
   return (
     <form onSubmit={form.onSubmit}>
-      <div className="mb-field-group">
+      <div className="mb-field">
         <label className="mb-label" htmlFor="episode-title">
           Title
         </label>
@@ -157,7 +162,7 @@ const NewEpisodeForm: React.FC<{
           onChange={(e) => setTitle(e.target.value)}
         />
       </div>
-      <div className="mb-field-group">
+      <div className="mb-field">
         <label className="mb-label" htmlFor="episode-topic">
           What should it explain?
         </label>
@@ -169,7 +174,7 @@ const NewEpisodeForm: React.FC<{
           onChange={(e) => setTopic(e.target.value)}
         />
       </div>
-      <div className="mb-field-group">
+      <div className="mb-field">
         <label className="mb-label" htmlFor="episode-duration">
           Target length
         </label>

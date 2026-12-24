@@ -1,329 +1,222 @@
 import React, { useState } from "react";
-import { ArrowsLeftRight, TextAa } from "@phosphor-icons/react";
-import type { CaptionPosition, CaptionStyle, CaptionTrack, WordCue } from "@motivebox/contracts";
+import type { PlayerRef } from "@remotion/player";
+import type {
+  CaptionPosition,
+  CaptionStyle,
+  CaptionTrack,
+  SceneDocumentV1,
+  WordCue,
+} from "@motivebox/contracts";
+import { Words, usePlayingWord } from "./ScriptPanel.js";
 
-export interface CaptionsInspectorTabProps {
-  captions: CaptionTrack;
-  currentMs: number;
-  onChangeCaptions: (next: CaptionTrack) => void;
-  onSeekToMs: (ms: number) => void;
-}
-
-const POSITION_OPTIONS: Array<{ value: CaptionPosition; label: string }> = [
-  { value: "bottom", label: "Bottom" },
-  { value: "center", label: "Center" },
-  { value: "top", label: "Top" },
+const STYLES: Array<{ value: CaptionStyle; label: string }> = [
+  { value: "word_highlight_pill", label: "Highlighted word" },
+  { value: "clean_subtitle_bar", label: "Subtitle bar" },
+  { value: "kinetic_pop", label: "Word pop" },
 ];
 
-export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
-  captions,
-  currentMs,
-  onChangeCaptions,
-  onSeekToMs,
-}) => {
-  const [selectedWordIdx, setSelectedWordIdx] = useState<number>(0);
-  const [findText, setFindText] = useState("");
-  const [replaceText, setReplaceText] = useState("");
-  const [replaceNotice, setReplaceNotice] = useState<string | null>(null);
+const POSITIONS: Array<{ value: CaptionPosition; label: string }> = [
+  { value: "top", label: "Top" },
+  { value: "center", label: "Center" },
+  { value: "bottom", label: "Bottom" },
+];
 
-  const safeSelectedIdx = Math.min(selectedWordIdx, Math.max(0, captions.words.length - 1));
-  const selectedCue: WordCue | undefined = captions.words[safeSelectedIdx];
+const Slider: React.FC<{
+  id: string;
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (value: number) => void;
+}> = ({ id, label, unit, value, onChange, ...range }) => (
+  <div className="mb-field">
+    <label className="mb-label" htmlFor={id}>
+      <span>{label}</span>
+      <span className="mb-mono">
+        {value}
+        {unit}
+      </span>
+    </label>
+    <input
+      id={id}
+      type="range"
+      value={value}
+      {...range}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+  </div>
+);
 
-  const position: CaptionPosition = (captions.position as CaptionPosition | undefined) ?? "bottom";
-  const maxWordsPerChunk = captions.max_words_per_chunk ?? 4;
-  const fontScalePct = captions.font_scale_pct ?? 100;
+export const CaptionsPanel: React.FC<{
+  document: SceneDocumentV1;
+  player: PlayerRef | null;
+  onChange: (captions: CaptionTrack) => void;
+  onSeek: (ms: number) => void;
+}> = ({ document, player, onChange, onSeek }) => {
+  const { captions } = document;
+  const [picked, setPicked] = useState<number | null>(null);
+  const [find, setFind] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const playingWord = usePlayingWord(document, player);
 
-  const updateCue = (idx: number, patch: Partial<WordCue>) => {
-    const words = captions.words.map((w, i) => (i === idx ? { ...w, ...patch } : w));
-    onChangeCaptions({ ...captions, words });
+  const set = (patch: Partial<CaptionTrack>) => onChange({ ...captions, ...patch });
+  const position = (captions.position as CaptionPosition | undefined) ?? "bottom";
+  const cue = picked === null ? undefined : captions.words[picked];
+
+  const updateCue = (patch: Partial<WordCue>) =>
+    set({ words: captions.words.map((w, i) => (i === picked ? { ...w, ...patch } : w)) });
+
+  const nudge = (deltaMs: number) => {
+    if (!cue) return;
+    const start_ms = Math.max(0, cue.start_ms + deltaMs);
+    updateCue({ start_ms, end_ms: Math.max(start_ms + 50, cue.end_ms + deltaMs) });
+    onSeek(start_ms);
   };
 
-  const nudgeSelectedTiming = (deltaMs: number) => {
-    if (!selectedCue) return;
-    const nextStart = Math.max(0, selectedCue.start_ms + deltaMs);
-    const nextEnd = Math.max(nextStart + 50, selectedCue.end_ms + deltaMs);
-    updateCue(safeSelectedIdx, { start_ms: nextStart, end_ms: nextEnd });
-  };
-
-  const handleBulkReplace = (e: React.FormEvent) => {
+  const replaceAll = (e: React.FormEvent) => {
     e.preventDefault();
-    const query = findText.trim();
+    const query = find.trim();
     if (!query) return;
-
-    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const regex = new RegExp(escaped, "gi");
-    let matchCount = 0;
-
-    const words = captions.words.map((cue) => {
-      if (cue.word.toLowerCase().includes(query.toLowerCase())) {
-        matchCount += 1;
-        return { ...cue, word: cue.word.replace(regex, replaceText) };
-      }
-      return cue;
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    let count = 0;
+    const words = captions.words.map((w) => {
+      const word = w.word.replace(pattern, () => replacement);
+      if (word === w.word) return w;
+      count += 1;
+      return { ...w, word };
     });
-
-    if (matchCount > 0) {
-      onChangeCaptions({ ...captions, words });
-      setReplaceNotice(`Changed ${matchCount} ${matchCount > 1 ? "words" : "word"}.`);
-    } else {
-      setReplaceNotice("No matches.");
-    }
+    if (count > 0) set({ words });
+    setNotice(count === 0 ? "No matches." : `Changed ${count} ${count === 1 ? "word" : "words"}.`);
   };
 
   return (
     <div>
-      <div className="mb-field-group">
-        <label className="mb-label" htmlFor="caption-style">
-          <span>Style</span>
-        </label>
-        <select
-          id="caption-style"
-          className="mb-select"
-          value={captions.style}
-          onChange={(e) =>
-            onChangeCaptions({ ...captions, style: e.target.value as CaptionStyle })
-          }
-        >
-          <option value="word_highlight_pill">Highlighted word</option>
-          <option value="clean_subtitle_bar">Subtitle bar</option>
-          <option value="kinetic_pop">Word pop</option>
-        </select>
-      </div>
-
-      <div className="mb-field-group">
-        <div className="mb-label">
-          <span>Position</span>
-        </div>
-        <div className="mb-segmented mb-segmented-full" role="group" aria-label="Caption placement">
-          {POSITION_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className="mb-segmented-btn"
-              aria-pressed={position === opt.value}
-              onClick={() => onChangeCaptions({ ...captions, position: opt.value })}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="mb-two-up">
-        <div className="mb-field-group">
-          <label className="mb-label" htmlFor="caption-words-per-line">
-            <span>Words per line</span>
-          </label>
-          <select
-            id="caption-words-per-line"
-            className="mb-select"
-            value={maxWordsPerChunk}
-            onChange={(e) =>
-              onChangeCaptions({
-                ...captions,
-                max_words_per_chunk: Number.parseInt(e.target.value, 10),
-              })
-            }
-          >
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === 1 ? "word" : "words"}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="mb-field-group">
-          <label className="mb-label" htmlFor="caption-font-scale">
-            <span>Size</span>
-            <span className="mb-mono">{fontScalePct}%</span>
-          </label>
-          <div className="mb-range-wrap">
+      <div className="mb-field grid gap-1" role="radiogroup" aria-label="Caption style">
+        {STYLES.map((style) => (
+          <label key={style.value} className="mb-check">
             <input
-              id="caption-font-scale"
-              type="range"
-              className="mb-range"
-              min={80}
-              max={130}
-              step={5}
-              value={fontScalePct}
-              onChange={(e) =>
-                onChangeCaptions({
-                  ...captions,
-                  font_scale_pct: Number.parseInt(e.target.value, 10),
-                })
-              }
+              type="radio"
+              name="caption-style"
+              checked={captions.style === style.value}
+              onChange={() => set({ style: style.value })}
             />
-          </div>
-        </div>
-      </div>
-
-      {position === "bottom" ? (
-        <div className="mb-field-group">
-          <label className="mb-label" htmlFor="caption-safe-bottom">
-            <span>Distance from bottom</span>
-            <span className="mb-mono">{captions.safe_bottom_px}px</span>
+            {style.label}
           </label>
-          <input
-            id="caption-safe-bottom"
-            type="range"
-            className="mb-range"
-            min={140}
-            max={440}
-            step={10}
-            value={captions.safe_bottom_px}
-            onChange={(e) =>
-              onChangeCaptions({
-                ...captions,
-                safe_bottom_px: Number.parseInt(e.target.value, 10),
-              })
-            }
-          />
-        </div>
-      ) : null}
-
-      <form className="mb-field-group border-t border-line pt-3" onSubmit={handleBulkReplace}>
-        <div className="mb-label">
-          <span>Find and replace</span>
-          {replaceNotice ? <span className="mb-replace-note">{replaceNotice}</span> : null}
-        </div>
-        <div className="mb-replace-row">
-          <input
-            type="text"
-            aria-label="Find caption text"
-            className="mb-input"
-            placeholder="Find..."
-            value={findText}
-            onChange={(e) => setFindText(e.target.value)}
-          />
-          <input
-            type="text"
-            aria-label="Replace caption text"
-            className="mb-input"
-            placeholder="Replace..."
-            value={replaceText}
-            onChange={(e) => setReplaceText(e.target.value)}
-          />
+        ))}
+      </div>
+      <div className="mb-field mb-segmented" role="group" aria-label="Caption position">
+        {POSITIONS.map((option) => (
           <button
-            type="submit"
-            className="mb-btn mb-btn-icon"
-            title="Replace all"
-            aria-label="Replace all"
-            disabled={!findText.trim()}
+            key={option.value}
+            type="button"
+            className="!px-2"
+            aria-pressed={position === option.value}
+            onClick={() => set({ position: option.value })}
           >
-            <ArrowsLeftRight size={14} aria-hidden="true" />
+            {option.label}
           </button>
-        </div>
-      </form>
-
-      <div className="mb-field-group border-t border-line pt-3">
-        <div className="mb-label">
-          <span>Words</span>
-          <span className="mb-mono">Select one to fix it</span>
-        </div>
-        <div className="mb-transcript-box" role="listbox" aria-label="Caption words">
-          {captions.words.map((cue, idx) => {
-            const isSelected = idx === safeSelectedIdx;
-            const isPlayingWord = currentMs >= cue.start_ms && currentMs <= cue.end_ms;
-            return (
-              <button
-                key={`${cue.start_ms}-${idx}`}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                className="mb-word-chip"
-                data-selected={isSelected}
-                data-playing={isPlayingWord}
-                data-emphasis={Boolean(cue.emphasis)}
-                onClick={() => {
-                  setSelectedWordIdx(idx);
-                  onSeekToMs(cue.start_ms + 30);
-                }}
-              >
-                {cue.word}
-              </button>
-            );
-          })}
-        </div>
+        ))}
       </div>
+      <Slider
+        id="caption-size"
+        label="Size"
+        unit="%"
+        min={80}
+        max={130}
+        step={5}
+        value={captions.font_scale_pct ?? 100}
+        onChange={(font_scale_pct) => set({ font_scale_pct })}
+      />
+      <Slider
+        id="caption-words"
+        label="Words at a time"
+        unit=""
+        min={1}
+        max={6}
+        step={1}
+        value={captions.max_words_per_chunk ?? 4}
+        onChange={(max_words_per_chunk) => set({ max_words_per_chunk })}
+      />
+      {position === "bottom" ? (
+        <Slider
+          id="caption-bottom"
+          label="Distance from the bottom"
+          unit="px"
+          min={140}
+          max={440}
+          step={10}
+          value={captions.safe_bottom_px}
+          onChange={(safe_bottom_px) => set({ safe_bottom_px })}
+        />
+      ) : null}
 
-      {selectedCue ? (
-        <div className="mb-word-editor">
-          <div className="mb-label">
-            <span>Selected word</span>
-            <span className="mb-mono">
-              {selectedCue.start_ms} to {selectedCue.end_ms} ms
-            </span>
-          </div>
-
-          <div className="mb-word-editor-row">
-            <input
-              type="text"
-              aria-label="Edit selected word"
-              className="mb-input"
-              value={selectedCue.word}
-              onChange={(e) => updateCue(safeSelectedIdx, { word: e.target.value })}
-            />
-            <button
-              type="button"
-              className="mb-btn"
-              data-active={Boolean(selectedCue.emphasis)}
-              aria-pressed={Boolean(selectedCue.emphasis)}
-              onClick={() => updateCue(safeSelectedIdx, { emphasis: !selectedCue.emphasis })}
-            >
-              <TextAa size={14} aria-hidden="true" />
-              <span>Emphasize</span>
-            </button>
-          </div>
-
-          <div className="mb-timing-row">
-            <div className="mb-input-unit">
+      <h3 className="mt-7 mb-1 text-[15px] font-bold">Fix a word</h3>
+      <Words
+        words={captions.words.map((w, index) => ({ cue: w, index }))}
+        playingIndex={playingWord}
+        selectedIndex={picked ?? undefined}
+        onPick={(w, index) => {
+          setPicked(index);
+          onSeek(w.start_ms + 30);
+        }}
+      />
+      {cue ? (
+        <div className="mt-3">
+          <input
+            aria-label="Selected word"
+            className="mb-input"
+            value={cue.word}
+            onChange={(e) => updateCue({ word: e.target.value })}
+          />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <label className="mb-check">
               <input
-                type="number"
-                aria-label="Selected word start ms"
-                className="mb-input mb-mono"
-                value={selectedCue.start_ms}
-                onChange={(e) => {
-                  const val = Number.parseInt(e.target.value, 10) || 0;
-                  updateCue(safeSelectedIdx, { start_ms: Math.max(0, val) });
-                }}
+                type="checkbox"
+                checked={Boolean(cue.emphasis)}
+                onChange={(e) => updateCue({ emphasis: e.target.checked })}
               />
-              <span className="mb-input-suffix">in</span>
+              Emphasize
+            </label>
+            <div className="flex gap-1.5">
+              <button type="button" className="mb-btn !px-3" onClick={() => nudge(-50)}>
+                Earlier
+              </button>
+              <button type="button" className="mb-btn !px-3" onClick={() => nudge(50)}>
+                Later
+              </button>
             </div>
-            <div className="mb-input-unit">
-              <input
-                type="number"
-                aria-label="Selected word end ms"
-                className="mb-input mb-mono"
-                value={selectedCue.end_ms}
-                onChange={(e) => {
-                  const val = Number.parseInt(e.target.value, 10) || 0;
-                  updateCue(safeSelectedIdx, {
-                    end_ms: Math.max(selectedCue.start_ms, val),
-                  });
-                }}
-              />
-              <span className="mb-input-suffix">out</span>
-            </div>
-            <button
-              type="button"
-              className="mb-btn mb-btn-sm mb-mono"
-              onClick={() => nudgeSelectedTiming(-50)}
-              title="Shift word timing -50ms"
-            >
-              -50
-            </button>
-            <button
-              type="button"
-              className="mb-btn mb-btn-sm mb-mono"
-              onClick={() => nudgeSelectedTiming(50)}
-              title="Shift word timing +50ms"
-            >
-              +50
-            </button>
           </div>
         </div>
       ) : null}
+
+      <form className="mt-7" onSubmit={replaceAll}>
+        <h3 className="mb-2 text-[15px] font-bold">Replace everywhere</h3>
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            aria-label="Find"
+            className="mb-input"
+            placeholder="Find"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+          />
+          <input
+            aria-label="Replace with"
+            className="mb-input"
+            placeholder="Replace with"
+            value={replacement}
+            onChange={(e) => setReplacement(e.target.value)}
+          />
+        </div>
+        <button type="submit" className="mb-btn mt-2 w-full" disabled={!find.trim()}>
+          Replace all
+        </button>
+        <p role="status" className="mt-2 text-sm text-ink-secondary">
+          {notice}
+        </p>
+      </form>
     </div>
   );
 };

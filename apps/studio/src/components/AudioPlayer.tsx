@@ -27,19 +27,18 @@ export const AudioPlayer: React.FC<{ src: string; durationMs: number }> = ({ src
       />
       <button
         type="button"
-        className="mb-btn mb-btn-icon"
+        className="tl-play shrink-0"
         aria-label={playing ? "Pause narration" : "Play narration"}
         onClick={toggle}
       >
         {playing ? (
-          <Pause size={14} weight="fill" aria-hidden="true" />
+          <Pause size={18} weight="fill" aria-hidden="true" />
         ) : (
-          <Play size={14} weight="fill" aria-hidden="true" />
+          <Play size={18} weight="fill" aria-hidden="true" />
         )}
       </button>
       <input
         type="range"
-        className="mb-range"
         aria-label="Narration position"
         min={0}
         max={durationMs}
@@ -52,7 +51,7 @@ export const AudioPlayer: React.FC<{ src: string; durationMs: number }> = ({ src
           if (audio.current) audio.current.currentTime = next / 1000;
         }}
       />
-      <span className="mb-mono text-xs text-ink-secondary">
+      <span className="mb-mono text-[13px] whitespace-nowrap text-ink-secondary">
         {formatTimecode(positionMs)} / {formatTimecode(durationMs)}
       </span>
     </div>

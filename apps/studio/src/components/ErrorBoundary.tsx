@@ -33,12 +33,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       return (
         <div
           role="alert"
-          className="flex min-h-[200px] flex-col items-center justify-center rounded-md border border-line bg-surface p-6 text-center text-ink"
+          className="flex min-h-[200px] flex-col items-center justify-center p-6 text-center text-ink"
         >
-          <p className="text-sm font-semibold">
+          <p className="text-lg font-bold">
             {this.props.fallbackTitle ?? "Something went wrong while rendering this view."}
           </p>
-          <p className="mt-1.5 max-w-md text-xs text-ink-secondary">{this.state.message}</p>
+          <p className="mt-1.5 max-w-md text-sm text-ink-secondary">{this.state.message}</p>
           <button
             type="button"
             onClick={() => this.setState({ hasError: false, message: "" })}

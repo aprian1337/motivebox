@@ -1,0 +1,307 @@
+import React, { useEffect, useState } from "react";
+import { ArrowsClockwise } from "@phosphor-icons/react";
+import { templateUsesArt } from "@motivebox/compositions";
+import type {
+  CameraMotion,
+  CharacterPosition,
+  SceneSpec,
+  SceneTemplate,
+  TransitionKind,
+} from "@motivebox/contracts";
+
+const TEMPLATES: Record<SceneTemplate, string> = {
+  hook_title_card: "Opening title",
+  character_explain: "Host explains",
+  split_compare: "Compare two",
+  kinetic_stat_callout: "Big number",
+  illustrated_pan: "Illustration",
+  outro_cta: "Closing card",
+  motion_canvas: "Full animation",
+};
+
+const CAMERAS: Record<CameraMotion, string> = {
+  static: "Static",
+  slow_push_in: "Slow push in",
+  slow_pull_out: "Slow pull out",
+  pan_left: "Pan left",
+  pan_right: "Pan right",
+};
+
+const TRANSITIONS: Record<TransitionKind, string> = {
+  cut: "Cut",
+  crossfade: "Crossfade",
+  soft_wipe_left: "Wipe left",
+  soft_wipe_up: "Wipe up",
+};
+
+const POSITIONS: Record<CharacterPosition, string> = {
+  bottom_center: "Bottom center",
+  bottom_left: "Bottom left",
+  bottom_right: "Bottom right",
+  center_stage: "Center stage",
+};
+
+export interface Host {
+  id: string;
+  name: string;
+  /** Asset id per expression. */
+  sprites: Record<string, string>;
+}
+
+/** Accepts any typing and applies a valid length on Enter or when the field loses focus. */
+const LengthInput: React.FC<{ valueMs: number; onCommit: (ms: number) => void }> = ({
+  valueMs,
+  onCommit,
+}) => {
+  const shown = String(Number((valueMs / 1000).toFixed(2)));
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = () => {
+    const seconds = Number(draft.replace(",", "."));
+    if (!draft.trim() || !Number.isFinite(seconds)) {
+      setDraft(shown);
+      return;
+    }
+    const ms = Math.round(Math.min(30, Math.max(0.5, seconds)) * 1000);
+    setDraft(String(ms / 1000));
+    if (draft !== shown) onCommit(ms);
+  };
+  return (
+    <input
+      id="scene-length"
+      type="text"
+      inputMode="decimal"
+      className="mb-input"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+      }}
+    />
+  );
+};
+
+interface PickProps<T extends string> {
+  id: string;
+  label: string;
+  value: T;
+  options: Record<T, string>;
+  onChange: (value: T) => void;
+}
+
+function Pick<T extends string>({ id, label, value, options, onChange }: PickProps<T>) {
+  return (
+    <div className="mb-field min-w-0">
+      <label className="mb-label" htmlFor={id}>
+        {label}
+      </label>
+      <select
+        id={id}
+        className="mb-select"
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
+        {(Object.entries(options) as Array<[T, string]>).map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export const SceneSettings: React.FC<{
+  scene: SceneSpec;
+  number: number;
+  host: Host | undefined;
+  drawing: boolean;
+  canDraw: boolean;
+  drawError: string | null;
+  onChange: (patch: Partial<SceneSpec>) => void;
+  onDraw: () => void;
+}> = ({ scene, number, host, drawing, canDraw, drawError, onChange, onDraw }) => {
+  const usesArt = templateUsesArt(scene.template);
+  const layer = scene.character_layer;
+  const overlay = (patch: Partial<NonNullable<SceneSpec["overlay"]>>) =>
+    onChange({ overlay: { ...scene.overlay, ...patch } });
+
+  const showHost = (show: boolean) => {
+    if (!show || !host) {
+      onChange({ character_layer: null });
+      return;
+    }
+    const expression = "explaining" in host.sprites ? "explaining" : Object.keys(host.sprites)[0];
+    onChange({
+      character_layer: {
+        character_id: host.id,
+        sprite_asset_id: host.sprites[expression],
+        expression,
+        position: "bottom_center",
+      },
+    });
+  };
+
+  return (
+    <div>
+      <h2 className="ed-title">Scene {number}</h2>
+
+      <Pick
+        id="scene-template"
+        label="Layout"
+        value={scene.template}
+        options={TEMPLATES}
+        onChange={(template) => onChange({ template })}
+      />
+      <div className="mb-field">
+        <label className="mb-label" htmlFor="scene-headline">
+          Headline
+        </label>
+        <textarea
+          id="scene-headline"
+          className="mb-textarea !min-h-16"
+          rows={2}
+          value={scene.overlay?.headline ?? ""}
+          onChange={(e) => overlay({ headline: e.target.value.replace(/\n/g, " ") || null })}
+        />
+      </div>
+      {scene.template === "kinetic_stat_callout" || scene.overlay?.stat_value ? (
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="scene-stat">
+            Number
+          </label>
+          <input
+            id="scene-stat"
+            className="mb-input"
+            placeholder="48 hours"
+            value={scene.overlay?.stat_value ?? ""}
+            onChange={(e) => overlay({ stat_value: e.target.value || null })}
+          />
+        </div>
+      ) : null}
+
+      {usesArt ? (
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="scene-prompt">
+            What to draw
+          </label>
+          <textarea
+            id="scene-prompt"
+            className="mb-textarea"
+            value={scene.visual_prompt}
+            onChange={(e) => onChange({ visual_prompt: e.target.value })}
+          />
+          <button
+            type="button"
+            className="mb-btn mt-2 w-full"
+            disabled={!canDraw || !scene.visual_prompt.trim() || drawing}
+            onClick={onDraw}
+          >
+            <ArrowsClockwise
+              size={16}
+              className={drawing ? "animate-spin" : ""}
+              aria-hidden="true"
+            />
+            {drawing ? "Drawing..." : scene.motion_elements?.length ? "Draw again" : "Draw it"}
+          </button>
+          {drawError ? (
+            <p role="alert" className="mt-2 text-sm text-err">
+              {drawError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {host || layer ? (
+        <div className="mb-field">
+          <label className="mb-check">
+            <input
+              type="checkbox"
+              checked={Boolean(layer)}
+              onChange={(e) => showHost(e.target.checked)}
+            />
+            Show {host?.name ?? "the host"}
+          </label>
+          {layer && host ? (
+            <div className="mt-2 grid grid-cols-2 gap-3 [&>*]:!mb-0">
+              <Pick
+                id="host-expression"
+                label="Expression"
+                value={layer.expression}
+                options={Object.fromEntries(
+                  Object.keys(host.sprites).map((name) => [
+                    name,
+                    name.charAt(0).toUpperCase() + name.slice(1),
+                  ])
+                )}
+                onChange={(expression) =>
+                  onChange({
+                    character_layer: {
+                      ...layer,
+                      expression,
+                      sprite_asset_id: host.sprites[expression] ?? layer.sprite_asset_id,
+                    },
+                  })
+                }
+              />
+              <Pick
+                id="host-position"
+                label="Position"
+                value={layer.position}
+                options={POSITIONS}
+                onChange={(position) => onChange({ character_layer: { ...layer, position } })}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-x-3">
+        <Pick
+          id="scene-camera"
+          label="Camera"
+          value={scene.camera_motion}
+          options={CAMERAS}
+          onChange={(camera_motion) => onChange({ camera_motion })}
+        />
+        <Pick
+          id="scene-transition"
+          label="Goes out with"
+          value={scene.transition_out}
+          options={TRANSITIONS}
+          onChange={(transition_out) => onChange({ transition_out })}
+        />
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="scene-length">
+            Length in seconds
+          </label>
+          <LengthInput
+            key={scene.scene_id}
+            valueMs={scene.duration_ms}
+            onCommit={(duration_ms) => onChange({ duration_ms })}
+          />
+        </div>
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="scene-badge">
+            Small label
+          </label>
+          <input
+            id="scene-badge"
+            className="mb-input"
+            value={scene.overlay?.badge ?? ""}
+            onChange={(e) => overlay({ badge: e.target.value || null })}
+          />
+        </div>
+      </div>
+      <label className="mb-check">
+        <input
+          type="checkbox"
+          checked={Boolean(scene.hide_captions)}
+          onChange={(e) => onChange({ hide_captions: e.target.checked })}
+        />
+        Hide captions here
+      </label>
+    </div>
+  );
+};

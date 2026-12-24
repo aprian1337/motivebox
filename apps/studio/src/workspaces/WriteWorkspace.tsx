@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Check } from "@phosphor-icons/react";
 import { AudioPlayer } from "../components/AudioPlayer.js";
+import { SceneThumb } from "../components/editor/SceneThumb.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
-import { formatTimecode, type JobStage } from "../lib/api.js";
+import type { JobStage } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
 
 interface ResearchSource {
@@ -29,36 +31,44 @@ export function replaceOpening(script: string, hook: string, hooks: string[]): s
   return `${hook} ${body.slice(current.length).trimStart()}`.trim();
 }
 
-const Section: React.FC<{
+type StepId = "brief" | "sources" | "script" | "narration" | "scenes";
+
+const Step: React.FC<{
+  id: StepId;
   title: string;
-  hint?: React.ReactNode;
+  hint: string;
   action?: React.ReactNode;
+  progress?: number;
   error?: string | null;
   children: React.ReactNode;
-}> = ({ title, hint, action, error, children }) => (
-  <section className="mb-story-section" aria-label={title}>
-    <div>
-      <h2 className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink">
-        {title}
-      </h2>
-      {hint ? <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{hint}</p> : null}
-    </div>
-    <div className="min-w-0">
-      {children}
-      {error ? (
-        <p role="alert" className="mt-3 text-xs leading-relaxed text-err">
-          {error}
-        </p>
-      ) : null}
-      {action ? <div className="mt-4 flex flex-wrap items-center gap-3">{action}</div> : null}
-    </div>
+}> = ({ id, title, hint, action, progress, error, children }) => (
+  <section id={id} aria-label={title} className="mb-step">
+    <h2>{title}</h2>
+    <p className="mt-2 mb-6 max-w-[60ch] text-[15px] text-ink-secondary">{hint}</p>
+    {children}
+    {progress !== undefined ? (
+      <div
+        role="progressbar"
+        aria-label={title}
+        aria-valuenow={progress}
+        className="mb-meter mt-6"
+      >
+        <i style={{ width: `${Math.max(4, progress)}%` }} />
+      </div>
+    ) : null}
+    {error ? (
+      <p role="alert" className="mt-4 text-[15px] text-err">
+        {error}
+      </p>
+    ) : null}
+    {action ? <div className="mt-6 flex flex-wrap items-center gap-3">{action}</div> : null}
   </section>
 );
 
-export const StoryVoiceWorkspace: React.FC<{
+export const WriteWorkspace: React.FC<{
   studio: Studio;
-  onOpenCanvas: () => void;
-}> = ({ studio, onOpenCanvas }) => {
+  onOpenEditor: () => void;
+}> = ({ studio, onOpenEditor }) => {
   const { production, demo } = studio;
   const script = demo ? DEMO_SCRIPT : studio.script;
   const storedTopic = production?.video.topic_brief ?? "";
@@ -111,198 +121,252 @@ export const StoryVoiceWorkspace: React.FC<{
         disabled={demo || !enabled || Boolean(job)}
         onClick={() => void saveTopic().then(() => studio.run(stage))}
       >
-        {job ? `${label}, ${job.progressPct}%` : label}
+        {job ? "Working on it..." : label}
       </button>
     );
   };
 
+  const steps: Array<{ id: StepId; label: string; done: boolean }> = [
+    { id: "brief", label: "Brief", done: Boolean(topic.trim()) },
+    ...(demo ? [] : [{ id: "sources" as const, label: "Sources", done: Boolean(research) }]),
+    { id: "script", label: "Script", done: Boolean(script.trim()) },
+    { id: "narration", label: "Narration", done: Boolean(narration?.matches_script) },
+    { id: "scenes", label: "Scenes", done: studio.hasScenes && !scenesStale },
+  ];
+
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 pb-24 md:px-8">
-      <Section
-        title="Brief"
-        hint="What the episode has to explain."
-        action={
-          !demo ? stageButton("research", research ? "Find sources again" : "Find sources") : null
-        }
-        error={studio.failureOf("research")}
-      >
-        <textarea
-          aria-label="Brief"
-          className="mb-textarea"
-          value={topic}
-          readOnly={demo}
-          onChange={(e) => setTopic(e.target.value)}
-          onBlur={() => void saveTopic()}
-        />
-        {!demo && production ? (
-          <p className="mt-2 text-xs text-ink-muted">
-            {production.video.target_duration_sec} seconds, {production.video.aspect_ratio}
-          </p>
-        ) : null}
-      </Section>
-
-      {research ? (
-        <Section title="Sources" hint="Read these before you trust a claim. The script uses them.">
-          {research.summary ? (
-            <p className="max-w-[68ch] text-[13px] leading-relaxed whitespace-pre-line text-ink">
-              {research.summary}
-            </p>
-          ) : null}
-          {sources.length > 0 ? (
-            <ul className="mt-4 divide-y divide-line border-y border-line">
-              {sources.map((source) => (
-                <li key={source.url} className="py-2.5">
-                  <a
-                    href={source.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent"
-                  >
-                    {source.title || domainOf(source.url)}
-                  </a>
-                  <p className="mt-0.5 text-xs text-ink-muted">{domainOf(source.url)}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-3 text-xs text-warn">
-              No sources came back. Check the claims yourself, or make the brief more specific.
-            </p>
-          )}
-        </Section>
-      ) : null}
-
-      <Section
-        title="Script"
-        hint={
-          script.trim()
-            ? `${words} words, about ${Math.round(spokenMs / 1000)} seconds spoken.`
-            : "Written from the brief and its sources. You can also write your own."
-        }
-        action={
-          <>
-            {stageButton("script", script.trim() ? "Write it again" : "Write script")}
-            {script.trim() && !demo ? (
-              <span className="text-xs text-ink-muted">Writing again replaces this script.</span>
-            ) : null}
-          </>
-        }
-        error={studio.failureOf("script")}
-      >
-        {hooks.length > 0 ? (
-          <fieldset className="mb-4">
-            <legend className="mb-label mb-1.5">Opening line</legend>
-            <div className="divide-y divide-line border-y border-line">
-              {hooks.map((hook) => (
-                <label
-                  key={hook}
-                  className="mb-hook-row"
-                  data-selected={script.trimStart().startsWith(hook)}
+    <div className="mx-auto grid w-full max-w-[1080px] flex-1 px-4 md:px-8 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-16">
+      <nav aria-label="Steps" className="hidden pt-12 lg:block">
+        <ol className="sticky top-28 grid gap-1">
+          {steps.map((step) => (
+            <li key={step.id}>
+              <a href={`#${step.id}`} className="flex min-h-11 items-center gap-3 font-semibold">
+                <span
+                  className={`grid h-6 w-6 place-items-center rounded-full ${
+                    step.done ? "bg-ink text-canvas" : "border-2 border-line-strong"
+                  }`}
                 >
-                  <input
-                    type="radio"
-                    name="opening-hook"
-                    checked={script.trimStart().startsWith(hook)}
-                    onChange={() => studio.setScript(replaceOpening(script, hook, hooks))}
-                  />
-                  <span>{hook}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ) : null}
-        <textarea
-          aria-label="Script"
-          className="mb-textarea mb-script"
-          value={script}
-          readOnly={demo}
-          placeholder="Write exactly what should be said."
-          onChange={(e) => studio.setScript(e.target.value)}
-        />
-      </Section>
+                  {step.done ? <Check size={13} weight="bold" aria-label="Done" /> : null}
+                </span>
+                <span className={step.done ? "" : "text-ink-secondary"}>{step.label}</span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
 
-      <Section
-        title="Narration"
-        hint="Recorded with the project's voice. Captions follow every word."
-        action={stageButton(
-          "voice",
-          narration ? "Record again" : "Record narration",
-          Boolean(script.trim())
-        )}
-        error={studio.failureOf("voice")}
-      >
-        {narration ? (
-          <>
-            <AudioPlayer
-              key={narration.asset_id}
-              src={narration.url}
-              durationMs={narration.duration_ms}
-            />
-            {!narration.matches_script ? (
-              <p className="mt-2 text-xs text-warn">
-                The script changed after this was recorded. Record it again before exporting.
+      <div className="min-w-0 max-w-[720px] pb-24">
+        <Step
+          id="brief"
+          title="Brief"
+          hint={
+            production
+              ? `What the episode has to explain, in ${production.video.target_duration_sec} seconds.`
+              : "What the episode has to explain."
+          }
+          progress={running("research")?.progressPct}
+          error={studio.failureOf("research")}
+          action={
+            demo ? null : stageButton("research", research ? "Find sources again" : "Find sources")
+          }
+        >
+          <textarea
+            aria-label="Brief"
+            className="mb-textarea mb-script !min-h-16"
+            value={topic}
+            readOnly={demo}
+            onChange={(e) => setTopic(e.target.value)}
+            onBlur={() => void saveTopic()}
+          />
+        </Step>
+
+        {research ? (
+          <Step
+            id="sources"
+            title="Sources"
+            hint="Check these before you trust a claim. The script is written from them."
+          >
+            {research.summary ? (
+              <p className="max-w-[66ch] text-[17px] leading-relaxed whitespace-pre-line">
+                {research.summary}
               </p>
             ) : null}
-          </>
-        ) : (
-          <p className="text-[13px] text-ink-secondary">
-            {demo ? "The demo has captions but no recorded voice." : "Nothing recorded yet."}
-          </p>
-        )}
-      </Section>
-
-      <Section
-        title="Scenes"
-        hint="Cut to the narration, using the project's look and host."
-        action={
-          <>
-            {!demo
-              ? stageButton(
-                  "scene_plan",
-                  studio.hasScenes ? "Plan scenes again" : "Plan scenes",
-                  Boolean(narration)
-                )
-              : null}
-            {studio.hasScenes ? (
-              <button
-                type="button"
-                className={`mb-btn mb-btn-lg ${next === null ? "mb-btn-primary" : ""}`}
-                onClick={onOpenCanvas}
-              >
-                Open canvas
-              </button>
-            ) : null}
-            {studio.hasScenes && !demo ? (
-              <span className="text-xs text-ink-muted">
-                Planning again replaces these scenes. Undo on the canvas brings them back.
-              </span>
-            ) : null}
-          </>
-        }
-        error={studio.failureOf("scene_plan")}
-      >
-        {scenesStale ? (
-          <p className="mb-3 text-xs text-warn">
-            These scenes were cut to an older recording. Plan them again to match the new one.
-          </p>
+            {sources.length > 0 ? (
+              <ul className="mt-6 grid gap-2">
+                {sources.map((source) => (
+                  <li key={source.url}>
+                    <a
+                      href={source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block rounded-md bg-muted px-5 py-4 transition-colors hover:bg-line"
+                    >
+                      <span className="block font-semibold">
+                        {source.title || domainOf(source.url)}
+                      </span>
+                      <span className="text-sm text-ink-secondary">{domainOf(source.url)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 text-[15px] text-warn">
+                No sources came back. Check the claims yourself, or make the brief more specific.
+              </p>
+            )}
+          </Step>
         ) : null}
-        {scenes.length > 0 ? (
-          <ol className="divide-y divide-line border-y border-line">
-            {scenes.map((scene) => (
-              <li key={scene.scene_id} className="grid grid-cols-[72px_1fr] gap-3 py-2.5">
-                <span className="mb-mono pt-px text-xs text-ink-muted">
-                  {formatTimecode(scene.start_ms)}
+
+        <Step
+          id="script"
+          title="Script"
+          hint={
+            script.trim()
+              ? `${words} words, about ${Math.round(spokenMs / 1000)} seconds spoken.`
+              : "Written from the brief and its sources, or by you."
+          }
+          progress={running("script")?.progressPct}
+          error={studio.failureOf("script")}
+          action={
+            demo ? null : (
+              <>
+                {stageButton("script", script.trim() ? "Write it again" : "Write script")}
+                {script.trim() ? (
+                  <span className="text-sm text-ink-secondary">This replaces the script above.</span>
+                ) : null}
+              </>
+            )
+          }
+        >
+          {hooks.length > 0 ? (
+            <fieldset className="mb-8">
+              <legend className="mb-3 text-[15px] font-bold">Opening line</legend>
+              <div className="grid gap-2">
+                {hooks.map((hook) => (
+                  <label
+                    key={hook}
+                    className="mb-hook"
+                    data-selected={script.trimStart().startsWith(hook)}
+                  >
+                    <input
+                      type="radio"
+                      name="opening-hook"
+                      checked={script.trimStart().startsWith(hook)}
+                      onChange={() => studio.setScript(replaceOpening(script, hook, hooks))}
+                    />
+                    <span>{hook}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          <textarea
+            aria-label="Script"
+            className={`mb-textarea mb-script ${script.trim() ? "" : "!min-h-16"}`}
+            value={script}
+            readOnly={demo}
+            placeholder="Write exactly what should be said."
+            onChange={(e) => studio.setScript(e.target.value)}
+          />
+        </Step>
+
+        <Step
+          id="narration"
+          title="Narration"
+          hint="Recorded in the project's voice. Every word gets its caption."
+          progress={running("voice")?.progressPct}
+          error={studio.failureOf("voice")}
+          action={
+            demo
+              ? null
+              : stageButton(
+                  "voice",
+                  narration ? "Record again" : "Record narration",
+                  Boolean(script.trim())
+                )
+          }
+        >
+          {narration ? (
+            <>
+              <AudioPlayer
+                key={narration.asset_id}
+                src={narration.url}
+                durationMs={narration.duration_ms}
+              />
+              {!narration.matches_script ? (
+                <p className="mt-4 text-[15px] text-warn">
+                  The script changed after this was recorded. Record it again before exporting.
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-[15px] text-ink-secondary">
+              {demo ? "The demo has captions but no recorded voice." : "Nothing recorded yet."}
+            </p>
+          )}
+        </Step>
+
+        <Step
+          id="scenes"
+          title="Scenes"
+          hint="Cut to the narration, in the project's look and with its host."
+          progress={running("scene_plan")?.progressPct}
+          error={studio.failureOf("scene_plan")}
+          action={
+            <>
+              {studio.hasScenes ? (
+                <button
+                  type="button"
+                  className={`mb-btn mb-btn-lg ${next === null ? "mb-btn-primary" : ""}`}
+                  onClick={onOpenEditor}
+                >
+                  Open the editor
+                </button>
+              ) : null}
+              {demo
+                ? null
+                : stageButton(
+                    "scene_plan",
+                    studio.hasScenes ? "Plan scenes again" : "Plan scenes",
+                    Boolean(narration)
+                  )}
+              {studio.hasScenes && !demo ? (
+                <span className="text-sm text-ink-secondary">
+                  Undo in the editor brings these scenes back.
                 </span>
-                <span className="text-[13px] leading-relaxed text-ink">
-                  {scene.narration_segment}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-[13px] text-ink-secondary">No scenes yet.</p>
-        )}
-      </Section>
+              ) : null}
+            </>
+          }
+        >
+          {scenesStale ? (
+            <p className="mb-5 text-[15px] text-warn">
+              These scenes were cut to an older recording. Plan them again to match the new one.
+            </p>
+          ) : null}
+          {scenes.length > 0 ? (
+            <ol className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-3">
+              {scenes.map((scene) => (
+                <li key={scene.scene_id} className="w-[132px] shrink-0">
+                  <div className="overflow-hidden rounded-md">
+                    <SceneThumb
+                      document={studio.history.document}
+                      scene={scene}
+                      assetUrls={studio.assetUrls}
+                    />
+                  </div>
+                  <p className="mt-2 line-clamp-3 text-sm text-ink-secondary">
+                    {scene.narration_segment}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-[15px] text-ink-secondary">
+              They are planned once the narration is recorded.
+            </p>
+          )}
+        </Step>
+      </div>
     </div>
   );
 };

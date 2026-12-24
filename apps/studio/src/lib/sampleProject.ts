@@ -1,4 +1,5 @@
 import type { MotionElement, SceneDocumentV1 } from "@motivebox/contracts";
+import { LOOKS } from "./looks.js";
 
 const DUMBBELL: MotionElement[] = [
   { id: "floor", kind: "line", x: 80, y: 760, x2: 920, y2: 760, stroke: "muted", stroke_width: 8, enter: "draw_stroke", duration_ms: 600 },
@@ -21,15 +22,7 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
   video_id: "01950100-0000-7000-8000-000000000001",
   identity_version_id: "01950100-0000-7000-8000-000000000002",
   canvas: { width: 1080, height: 1920, fps: 30 },
-  style_tokens: {
-    preset: "editorial_2d",
-    surface_color: "#0C0E12",
-    brand_accent: "#3DA9F4",
-    highlight_accent: "#3DC2E6",
-    text_primary: "#EEF2F6",
-    font_display: "'Instrument Sans Variable', 'Instrument Sans', sans-serif",
-    font_body: "'Geist Variable', 'Geist', sans-serif",
-  },
+  style_tokens: LOOKS[1].tokens,
   audio: {
     narration_asset_id: "01950100-0000-7000-8000-000000000010",
     bgm_asset_id: "01950100-0000-7000-8000-000000000011",

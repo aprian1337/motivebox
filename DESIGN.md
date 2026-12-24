@@ -1,78 +1,92 @@
-# MOTIVEBOX Design System v8.0: "Editing Bay"
+# Motivebox design system v9: "In motion"
 
-Tagline: **Make ideas move.** Direction: Experimental Creative Minimalism, editorial creative technology meeting a premium creative workstation.
+Tagline: **Make ideas move.** The interface is quiet and white. The color and movement come from the videos people make and from Raka, the starter host.
 
-## 1. Direction selection
+Tokens live in `apps/studio/src/styles/app.css`. Home page styles are in `home.css`, Studio styles in `studio.css`. When this file and the code disagree, fix one of them in the same change.
 
-| | A. Contact Sheet (paper, serif-led) | B. Editing Bay (graphite, timeline motifs) | C. Swiss Poster (mono-heavy) |
-|---|---|---|---|
-| Distinctiveness | High, but serif italics are a cliche | High, matches the product | Medium, reads as developer tool |
-| Product identity | Weak for video | Strong: frames, sequence, timecode | Moderate |
-| Studio usability | Light-only bias | Canvas dominant, long-session comfort | Dense, tiring |
-| Scalability | Hard in dark | Both themes natural | Limited |
+## 1. References
 
-**Chosen: B, Editing Bay.** Frames, sequence and timecode are real product concepts, so the motifs are purposeful and not decoration.
+The design follows existing products on purpose. Copy how they solve a layout or an interaction, never their logos, artwork or text.
+
+| Reference | What we took |
+| --- | --- |
+| [Jitter](https://jitter.video) | White canvas, near-black ink, weight 800 headlines with tight tracking, black pill buttons, moving rows of colorful previews, feature section that stays pinned while the picture changes, motion of 120, 240 and 520 ms |
+| [Rive](https://rive.app) | Huge display type on the left with a large live character on the right who breaks out of the frame, letters that gain weight one by one, arrow that slides 4px on hover, saturated colors only inside animated content, dark band between light ones |
+| [Descript](https://www.descript.com) | Script beside the canvas, clicking a word moves the playhead, scene settings on the right, timeline with waveform and words along the bottom, split at the playhead, Ctrl or Cmd + K, export at the top right, library with a left sidebar |
+| [CapCut](https://www.capcut.com) and CE.SDK | Icon and label dock on the far left, scene tools in the timeline bar, play button in the middle, bottom bar on phones |
+
+The research used published design breakdowns and product documentation. Check the live product before copying something new from it.
 
 ## 2. Principles
-1. Neutrals carry the interface. Cyan is a signal: primary action, live state, selection, the word "move."
-2. The canvas is the hero. Chrome recedes, hairlines replace boxes.
-3. Type does the art direction. Large, tight, confident headings against small mono metadata.
-4. Motifs are functional: frame numbers (F 024), timecode (TC), ruler ticks, ghost-frame trail.
-5. No glow, no blobs, no decorative 3D.
 
-## 3. Color tokens (CSS variables in `apps/studio/src/styles/app.css`)
-| Token | Dark (graphite) | Light (paper) |
-|---|---|---|
-| canvas | `#0e0f11` | `#f4f2ee` |
-| surface | `#151619` | `#fbfaf8` |
-| elevated | `#1c1e22` | `#ebe9e4` |
-| inset | `#0a0b0c` | `#eceae5` |
-| stage (video backdrop, both themes) | `#0b0c0e` | `#0e0f11` |
-| ink | `#ecedef` | `#121316` |
-| ink-secondary | `#a1a5ab` | `#51555c` |
-| ink-muted (WCAG AA >= 5.1:1) | `#8a9099` | `#5c6068` |
-| line | white 9% | ink 12% |
-| line-strong | white 20% | ink 30% |
-| accent (signal / display / 2px bars) | Cyan `#22d3ee` | Ocean `#0891b2` |
-| accent-text (normal-size accent copy, >= 5.1:1) | `#67e0f2` | `#0b6983` |
-| primary CTA | cyan fill, near-black ink | near-black fill, paper ink |
-| success / warning / danger | `#34d399` / `#fbbf24` / `#f87171` | `#059669` / `#b45309` / `#dc2626` |
+1. **Show the film.** Pictures of videos are real output from the templates in `packages/compositions`, never mockups. Re-render the home page clips with `scripts/dev/render-showcase.mjs`.
+2. **Color belongs to the film.** Controls are ink on white. One blue marks selection, focus and the playhead.
+3. **One filled pill per screen.** It is the next thing to do. Everything else is a gray pill, an icon or text.
+4. **Motion explains.** It shows what changed or what the product does. Nothing loops in Studio except work in progress.
+5. **Direct manipulation first.** Drag the cut, click the word, press the scene. A form field is the second way.
 
-Gradients: only the featured pricing plan (deep teal, `#0e7490` to `#0a4656`). Glass: nav bar, hero play control, command menu only.
+## 3. Color
 
-## 4. Typography
-- Display: Instrument Sans Variable, weight 600, tracking -0.03 to -0.055em, leading 0.9 to 1.05. Hero `clamp(3.6rem, 10.5vw, 9.5rem)`.
-- Body/UI: Geist Variable, 14 to 16px, leading 1.6.
-- Metadata: Geist Mono, 11 to 12px, for frame numbers, timecode, ids.
-- Max 2 weights per view (500, 600). No all-caps paragraphs; caps only for short badges.
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `canvas` | `#ffffff` | `#131216` | Page |
+| `surface` | `#ffffff` | `#1c1b20` | Dialogs, active segment |
+| `muted` | `#f2f1f3` | `#28262d` | Fields, quiet buttons, stage behind the video |
+| `ink` | `#19171c` | `#f6f5f8` | Text, primary pill |
+| `ink-secondary` | `#55535a` | `#bebbc6` | Supporting text |
+| `ink-muted` | `#6e6c74` | `#9a97a3` | Placeholders, ruler |
+| `line` | `#e5e4e7` | `#322f38` | Dividers |
+| `accent` | `#2f6fff` | `#6d9bff` | Selection, focus, playhead word |
+| `accent-text` | `#1d57d8` | `#9dbcff` | Text buttons |
+| `ok`, `warn`, `err` | `#14794c`, `#8f5a00`, `#c22f2f` | `#63d6a0`, `#fcc24c`, `#ff8f8f` | Status text |
+| `night` | `#19171c` | `#19171c` | Ink on film colors, floating bars |
 
-## 5. Spacing, radius, layout
-- 4px base grid. Sections use 80 to 112px vertical rhythm. Page max width 1360px.
-- Radius: 2px buttons and frames, 4 to 6px inputs and panels. No pill buttons, no radius above 8px.
-- Compositions must differ per section: headline-over-sequence hero, staggered timeline, uneven contact sheet, accordion plus preview, pricing table, FAQ, full-bleed closing.
+Film colors, the same in both themes: yellow `#fcc24c`, pink `#ff6da6`, green `#4cc38a`, violet `#b593ff`, blue `#3a7bff`. They fill panels behind the host, blank covers and home page scenes, always with `night` text on top. They never color a control.
 
-## 6. Surfaces, borders, elevation
-Hairline 1px borders instead of cards. One shadow token for the live preview frame only. Never nest bordered boxes.
+Light is the default. A visitor's switch is remembered. No gradients, no glass, no glow. The only shadow is under dialogs and the export popover.
+
+## 4. Type
+
+- **Display:** Hanken Grotesk Variable, 800, tracking -0.03 to -0.05em, line height 0.88 to 1.1. Hero up to 200px, section headings 40 to 72px, panel titles 20px.
+- **Interface and body:** Geist Variable, 14 to 20px. 400 for text, 600 for controls, 700 for names.
+- **Numbers that move:** Geist Mono Variable. Timecode, percentages, hex values, model ids.
+- Videos have their own font pairings, chosen in Style.
+
+## 5. Shape and layout
+
+- Radius: 8 for fields and icon buttons, 14 for cards and picked rows, 24 for dialogs, covers and clips, 32 for large panels, full for pills. Marks smaller than 20px may use 4.
+- Page width 1280px with 32px gutters, 20px on phones.
+- Editor columns: dock 76, panel 316, stage, settings 300. The timeline spans the bottom. Below 960px the dock becomes a bottom bar and one panel shows under the timeline.
+- Checked widths: 390, 768, 1024, 1440. No sideways page scroll at any of them.
+
+## 6. Motion
+
+| Duration | Use |
+| --- | --- |
+| 120 ms | Hover and press |
+| 240 ms | Panels, menus, active states |
+| 320 to 520 ms | Dialogs, color changes, pinned pictures |
+| 900 ms | Hero letters, once |
+
+Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1.56, 0.64, 1)`. Raka blinks and follows the pointer. Clips play only on screen, and every loop on the home page can be paused. With reduced motion, everything shows its finished state.
 
 ## 7. Components
-- **Primary button**: solid `.mb-cta-primary`, 2px radius, 46px min height on marketing, 36px in Studio.
-- **Secondary**: underlined text link with `decoration-line-strong`, hover decoration accent.
-- **Inputs**: inset fill, 1px line, focus ring 2px accent.
-- **Nav**: 64px glass bar, wordmark left, 4 links, theme toggle, Studio, Start creating.
-- **Studio**: 204px rail (active = elevated fill + 2px accent inset bar), scene list, dominant canvas on `stage` color, 296px properties panel, transport + sequence strip below canvas.
-- **Dialogs and command menu**: Radix, glass panel allowed, same radius rules.
 
-## 8. Motion
-Reveal on scroll: 24px rise, 650ms ease-out, staggered 60ms. Hero preview is the only live Remotion Player (max 1 per page). `prefers-reduced-motion` disables reveals.
+- **Buttons:** `.mb-btn` gray pill, `.mb-btn-primary` ink pill, `.mb-icon-btn`, `.mb-text-btn`. 40px high in Studio, 48 for the main step, 44 minimum on phones.
+- **Fields:** filled with `muted`, a line on hover, a 2px accent ring on focus. The label sits above.
+- **Looks:** always shown in their own colors and font (`LookPicker`).
+- **Scene stills:** `SceneStill` and `SceneThumb` draw real frames. Only one live `Player` per page.
+- **Empty states:** `Welcome`, with the host on a film color and one button.
+- **Long work:** the button says what is happening, a meter shows progress, and the rest of the screen stays usable.
 
-## 9. Responsive
-Breakpoints 390 / 768 / 1024 / 1440. Mobile: stacked hero, drawer nav, 44px targets, Studio tab nav. Zero horizontal overflow is a release gate.
+## 8. Words
+
+Say what happens, in short sentences and everyday words. Name buttons after their result ("Record narration", "Match them"). Errors say what went wrong and what to do. English only, no em dashes, no all caps, no "Get started" or "Learn more". Never claim something the product does not do yet.
+
+## 9. Brand mark
+
+The ribbon M in cyan to blue (`BrandMark`, `assets/brand/`) with "motivebox" in lowercase Hanken Grotesk 800 beside it. It is the only gradient.
 
 ## 10. Accessibility
-Body contrast at least 4.5:1 in both themes, visible focus ring, skip link, aria labels on icon buttons, keyboard-operable accordions and dialogs.
 
-## 11. Do and Don't
-- Do use `F 024` and `TC 00:00:15` style metadata. Don't invent stats.
-- Do let one cyan element per viewport carry emphasis. Don't tint every icon cyan.
-- Do use hairline rules between content. Don't wrap each item in a rounded card.
-- Do keep copy in English with no em dashes. Don't use "Get Started" or "Learn more".
+WCAG AA contrast in both themes, visible focus everywhere, every pointer action also on the keyboard (arrow keys move the playhead and the cuts), 44px targets on phones, live regions for saving and progress.

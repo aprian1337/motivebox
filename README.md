@@ -17,7 +17,7 @@ Motivebox is a creative production platform that helps creators and small studio
 - **[MOTIVEBOX.md](./MOTIVEBOX.md)** — Master product, business, commercial model (PAYG QRIS Credits + Studio Pass BYOK), credit economics, Admin vision, and 6-phase roadmap.
 - **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)** — Definitive Rust (`axum` / `tokio` / `sqlx`) modular monolith + Node.js Remotion Renderer, dual-mode Local/Cloud seam, cross-language contracts, and provider-agnostic AI architecture.
 - **[docs/PHASE_0_SPEC.md](./docs/PHASE_0_SPEC.md)** — 3-week Phase 0 validation plan, 9-table schema, `SceneDocumentV1` spec, Docker Compose topology, and 8 Go/No-Go acceptance criteria.
-- **[DESIGN.md](./DESIGN.md)** — Motivebox Brand Identity & Design System (WCAG-verified color tokens, typography, soft-oval shape language, component specifications) + vector assets in [assets/brand/](./assets/brand/).
+- **[DESIGN.md](./DESIGN.md)** — Design system: references, color and type tokens, motion, components + vector assets in [assets/brand/](./assets/brand/).
 
 ## Local-First Quick Start (Phase 0)
 

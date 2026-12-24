@@ -1,61 +1,33 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
 const STORAGE_KEY = "motivebox_theme_pref";
 
-function readInitialPreference(): ThemePreference {
+function storedTheme(): ResolvedTheme {
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === "light" || saved === "dark" || saved === "system") {
-      return saved;
-    }
+    return window.localStorage.getItem(STORAGE_KEY) === "dark" ? "dark" : "light";
   } catch {
-    // Ignore storage access restrictions
+    return "light";
   }
-  return "dark";
 }
 
-function getSystemTheme(): ResolvedTheme {
-  if (typeof window === "undefined") return "dark";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-export function useThemePreference(): {
-  preference: ThemePreference;
-  resolvedTheme: ResolvedTheme;
-  setPreference: (next: ThemePreference) => void;
-  cyclePreference: () => void;
-} {
-  const [preference, setPreferenceState] = useState<ThemePreference>(readInitialPreference);
-  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
+/** Light unless the person switched. The choice is remembered on this device. */
+export function useTheme(): { resolved: ResolvedTheme; toggle: () => void } {
+  const [resolved, setResolved] = useState(storedTheme);
 
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (e: MediaQueryListEvent) => setSystemTheme(e.matches ? "dark" : "light");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  const resolvedTheme: ResolvedTheme = preference === "system" ? systemTheme : preference;
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", resolvedTheme);
+    document.documentElement.setAttribute("data-theme", resolved);
     try {
-      window.localStorage.setItem(STORAGE_KEY, preference);
+      window.localStorage.setItem(STORAGE_KEY, resolved);
     } catch {
-      // Ignore storage access restrictions
+      // Private windows can refuse storage; the theme then lasts for this visit.
     }
-  }, [preference, resolvedTheme]);
+  }, [resolved]);
 
-  const setPreference = (next: ThemePreference) => setPreferenceState(next);
-
-  const cyclePreference = () => {
-    setPreferenceState((curr) =>
-      curr === "dark" ? "light" : curr === "light" ? "system" : "dark"
-    );
-  };
-
-  return { preference, resolvedTheme, setPreference, cyclePreference };
+  const toggle = useCallback(
+    () => setResolved((theme) => (theme === "dark" ? "light" : "dark")),
+    []
+  );
+  return { resolved, toggle };
 }

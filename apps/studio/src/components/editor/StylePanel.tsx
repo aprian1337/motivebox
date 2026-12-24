@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { FONT_PAIRINGS, calculateWcagContrast } from "@motivebox/compositions";
 import type { StyleTokens } from "@motivebox/contracts";
+import { LookPicker } from "../LookPicker.js";
 
-export interface StyleInspectorTabProps {
+export interface StylePanelProps {
   styleTokens: StyleTokens;
   /** The project's saved look, or null when there is none to compare with. */
   identityStyle: StyleTokens | null;
@@ -67,44 +68,34 @@ export const StyleFields: React.FC<{
 
   return (
     <div>
-      <div className="mb-field-group">
-        <div className="mb-color-grid">
-          {COLOR_FIELDS.map((field) => {
-            const val = styleTokens[field.key];
-            return (
-              <div key={field.key} className="mb-color-row">
-                <label className="mb-color-label" htmlFor={`style-${field.key}`}>
-                  {field.label}
-                </label>
-                <div className="mb-color-controls">
-                  <input
-                    id={`style-${field.key}-picker`}
-                    type="color"
-                    aria-label={`${field.label} color swatch`}
-                    className="mb-color-swatch"
-                    value={/^#[0-9A-Fa-f]{6}$/.test(val) ? val : "#0C0E12"}
-                    onChange={(e) => onChangeStyle({ [field.key]: e.target.value.toUpperCase() })}
-                  />
-                  <HexInput
-                    id={`style-${field.key}`}
-                    value={val}
-                    onCommit={(hex) => onChangeStyle({ [field.key]: hex })}
-                  />
-                </div>
-              </div>
-            );
-          })}
+      <LookPicker value={styleTokens} onChange={onChangeStyle} />
+      {COLOR_FIELDS.map(({ key, label }) => (
+        <div key={key} className="mb-2 grid grid-cols-[1fr_40px_104px] items-center gap-2">
+          <label htmlFor={`style-${key}`} className="text-sm">
+            {label}
+          </label>
+          <input
+            type="color"
+            aria-label={`${label} color picker`}
+            className="mb-swatch"
+            value={styleTokens[key]}
+            onChange={(e) => onChangeStyle({ [key]: e.target.value.toUpperCase() })}
+          />
+          <HexInput
+            id={`style-${key}`}
+            value={styleTokens[key]}
+            onCommit={(hex) => onChangeStyle({ [key]: hex })}
+          />
         </div>
-        {contrast < 4.5 ? (
-          <p role="alert" className="mt-1 text-xs text-warn">
-            Text is hard to read on this background ({contrast.toFixed(1)}:1, aim for 4.5:1).
-          </p>
-        ) : null}
-      </div>
-
-      <div className="mb-field-group border-t border-line pt-3">
+      ))}
+      {contrast < 4.5 ? (
+        <p role="alert" className="mt-1 text-sm text-warn">
+          Text is hard to read on this background ({contrast.toFixed(1)}:1, aim for 4.5:1).
+        </p>
+      ) : null}
+      <div className="mb-field mt-5">
         <label className="mb-label" htmlFor="style-font-pairing">
-          <span>Fonts</span>
+          Fonts
         </label>
         <select
           id="style-font-pairing"
@@ -112,12 +103,7 @@ export const StyleFields: React.FC<{
           value={activePairing}
           onChange={(e) => {
             const found = FONT_PAIRINGS.find((p) => p.id === e.target.value);
-            if (found) {
-              onChangeStyle({
-                font_display: found.display,
-                font_body: found.body,
-              });
-            }
+            if (found) onChangeStyle({ font_display: found.display, font_body: found.body });
           }}
         >
           {activePairing ? null : <option value="">Custom</option>}
@@ -132,7 +118,7 @@ export const StyleFields: React.FC<{
   );
 };
 
-export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
+export const StylePanel: React.FC<StylePanelProps> = ({
   styleTokens,
   identityStyle,
   onChangeStyle,
@@ -159,14 +145,14 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
     <div>
       <StyleFields styleTokens={styleTokens} onChangeStyle={onChangeStyle} />
       {differs ? (
-        <div className="border-t border-line pt-3">
-          <p className="text-xs leading-relaxed text-ink-secondary">
+        <div className="border-t border-line pt-4">
+          <p className="text-sm leading-relaxed text-ink-secondary">
             This episode looks different from the rest of the project.
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <button
               type="button"
-              className="mb-btn mb-btn-sm"
+              className="mb-btn"
               onClick={() => onChangeStyle(identityStyle)}
             >
               Use project look
@@ -174,7 +160,7 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
             {onSaveToIdentity ? (
               <button
                 type="button"
-                className="mb-btn mb-btn-sm"
+                className="mb-btn"
                 disabled={saving}
                 onClick={() => void save()}
               >
@@ -183,7 +169,7 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
             ) : null}
           </div>
           {error ? (
-            <p role="alert" className="mt-2 text-xs text-err">
+            <p role="alert" className="mt-2 text-sm text-err">
               {error}
             </p>
           ) : null}
