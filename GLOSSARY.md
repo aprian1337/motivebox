@@ -16,6 +16,12 @@ A versioned character specification inside a Project Identity defining visual tr
 ### Credit
 Motivebox's prepaid consumption unit (base retail anchor: 1 Credit = Rp 200) consumed by Managed AI operations and PAYG final cloud renders.
 
+### Credit Hold
+Credits set aside in the wallet when a Job starts, at the price the creator saw. They are used when the Job finishes and returned in full when it fails or is canceled.
+
+### Credit Pack
+A one-time purchase of Credits by QRIS or bank transfer (Starter, Creator, Pro or Studio Pack).
+
 ### Job
 An asynchronous, durable unit of pipeline work (research, scripting, voice synthesis, visual generation, or video rendering) tracked with retries, idempotency, progress, and crash recovery.
 
@@ -38,7 +44,7 @@ A finished exported video file (such as a 1080p MP4) produced from a specific Vi
 A strict, versioned, declarative JSON specification describing canvas geometry, locked style tokens, audio tracks, word-level captions, and ordered scenes using allowlisted motion-graphics templates. Never contains executable source code.
 
 ### Studio Pass
-Motivebox's recurring platform subscription track (Editor, Pro, or Studio/Agency Pass) that unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
+Motivebox's prepaid platform access (Editor, Pro, or Studio Pass) for a month or a year. It never renews by itself, and it unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
 
 ### Video
 An individual production inside a Project, linked to an immutable Project Identity version and tracking its current production stage.

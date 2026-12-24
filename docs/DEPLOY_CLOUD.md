@@ -43,7 +43,32 @@ docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec motivebox-
 Open the link, choose a password, and scan the code with an authenticator app. The link works once. Invite
 creators from the Invitations page and send each of them their link.
 
-## 5. Backups
+## 5. Sign-up, email and payments
+
+With the settings so far only people you invite can come in, and their AI use is on you. To sell credits
+and Studio Passes, add these two services and then set `MOTIVEBOX_SIGNUP=open`.
+
+**Resend** sends confirmation links, receipts and reminders. Verify a domain there, then fill in
+`RESEND_API_KEY` and `EMAIL_FROM`. Sign-up stays closed without it.
+
+**Midtrans** takes QRIS and bank transfers:
+
+1. Create an account and copy the *sandbox* server key into `MIDTRANS_SERVER_KEY`.
+2. In the Midtrans dashboard, under Settings, Payment, set the notification URL to
+   `https://studio.example.com/api/v1/webhooks/midtrans`.
+3. Start the server again, buy a pack in Studio and pay it with the Midtrans payment simulator. The
+   credits must arrive, and the payment must show as paid on the console's Payments page.
+4. When Midtrans has approved your business, replace the key with the production one and set
+   `MIDTRANS_PRODUCTION=true`. Set the notification URL in the production dashboard too.
+
+The server also asks Midtrans about every open payment by itself, so a lost notification only delays the
+credits. A payment that does not match its order is never paid out: it waits under "Needs a look" in the
+console. Refunds are made in the Midtrans dashboard, then recorded in the console.
+
+The Services page of the console shows what is set up and what is missing. The Money page shows the
+margin per month, plan and pack. Look at it before you change a price.
+
+## 6. Backups
 
 ```bash
 bash scripts/backup-local.sh --database-only
@@ -63,5 +88,7 @@ Jobs that were running continue from their last saved step.
 
 ## Try it first on your computer
 
-`pnpm dev:cloud` runs the same mode with stand-ins for R2 and the AI provider. `PG_ADMIN_URL=... pnpm
-test:cloud` checks that workspaces cannot reach each other.
+`pnpm dev:cloud` runs the same mode with stand-ins for R2, the AI provider, Midtrans and
+Resend. `PG_ADMIN_URL=... pnpm
+test:cloud` checks that workspaces cannot reach each other, and `PG_ADMIN_URL=... pnpm test:commerce` checks
+that every credit and payment adds up.
