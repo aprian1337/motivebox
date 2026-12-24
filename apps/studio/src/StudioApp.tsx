@@ -280,7 +280,7 @@ export const StudioApp: React.FC<{
 
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
-      <aside className="flex shrink-0 flex-col gap-3 border-line px-4 pt-4 max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-[248px] lg:gap-6 lg:border-r lg:p-5">
+      <aside className="flex shrink-0 flex-col gap-3 border-line px-4 pt-4 max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-[264px] lg:gap-6 lg:border-r lg:p-5">
         <div className="flex items-center justify-between">
           <a
             href="/"
@@ -293,6 +293,9 @@ export const StudioApp: React.FC<{
             <BrandMark size={17} motion="hover" />
             <span className="font-display text-lg font-extrabold tracking-[-0.03em]">
               motivebox
+            </span>
+            <span className="border-l border-line-strong pl-2.5 font-display text-lg leading-tight font-medium tracking-[-0.02em] text-ink-muted">
+              Studio
             </span>
           </a>
           {themeButton}

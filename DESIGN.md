@@ -89,6 +89,7 @@ An m drawn by a box that hops twice and lands a little tilted (`BrandMark`, `ass
 
 - **Color:** ink m with a `#2f6fff` box on light, `#f6f5f8` m with a `#fcc24c` box on dark (`--mb-mark-box`). The app icon is the ink m and blue box on film yellow. One color only: use the mono symbols.
 - **Size:** beside the wordmark the mark is 0.95 times the font size. The favicon uses an upright box, because the tilt blurs at 16px.
+- **Studio:** the same lockup, then a 1px `line-strong` divider and "Studio" in weight 500, `ink-muted`. Used inside Studio; the home page says only "motivebox". Later products follow the same pattern and never get their own mark.
 - **Motion:** the box hops once when the page opens and again on hover. It loops only while Studio is opening. The keyframes in `mark.css` are sampled from the path of the m, so change both together.
 - **Never:** a gradient, an outline, another tilt, or the box in a different place.
 
