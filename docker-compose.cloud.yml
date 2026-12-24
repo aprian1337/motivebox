@@ -2,11 +2,17 @@
 #   docker compose --env-file .env.cloud -f docker-compose.cloud.yml up -d --build
 name: motivebox-cloud
 
+# Logs never fill the disk.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 services:
   postgres:
     image: postgres:18-alpine
     container_name: motivebox-postgres
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: motivebox
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env.cloud}
@@ -24,6 +30,7 @@ services:
   valkey:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    logging: *logging
     command: ["valkey-server", "--save", "", "--maxmemory", "64mb"]
     networks: [data]
 
@@ -33,6 +40,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
+    logging: *logging
     # A server that stops finishes the jobs it is working on.
     stop_grace_period: 2m
     deploy:
@@ -84,6 +92,7 @@ services:
       context: .
       dockerfile: workers/renderer/Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       PORT: "4001"
       # Chromium does not start without a place for its own files, and only /tmp can be written.
@@ -95,6 +104,9 @@ services:
       RENDER_TABS: ${RENDER_TABS:-}
       RENDER_CACHE_MB: ${RENDER_CACHE_MB:-}
     mem_limit: ${RENDERER_MEMORY:-4g}
+    # When memory runs out, an export is stopped and tried again, not another program on this server.
+    oom_score_adj: 800
+    cpu_shares: 512
     memswap_limit: ${RENDERER_MEMORY_AND_SWAP:-4g}
     read_only: true
     tmpfs:
@@ -108,12 +120,14 @@ services:
       context: .
       dockerfile: deploy/web.Dockerfile
     restart: unless-stopped
+    logging: *logging
     depends_on: [motivebox-server]
     environment:
       APP_ADDRESS: ${APP_DOMAIN}
       ADMIN_ADDRESS: ${ADMIN_DOMAIN}
       API_HOST: motivebox-server
       API_PORT: "8080"
+      CLIENT_IP: "{remote_host}"
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"

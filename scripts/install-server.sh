@@ -54,14 +54,22 @@ make VAULT_KEY 32 base64
 
 # An export needs about 3 GB when it draws with several tabs. A small server draws with one, and swaps.
 if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 6000 ] || [ "${SMALL_SERVER:-}" = yes ]; then
-  save RENDERER_MEMORY 1200m
+  save RENDERER_MEMORY 900m
   save RENDERER_MEMORY_AND_SWAP 4g
   save RENDER_TABS 1
   save RENDER_CACHE_MB 128
   save MOTIVEBOX_WORKER_CONCURRENCY 2
 fi
 
-compose() { docker compose --env-file "$ENV_FILE" -f docker-compose.cloud.yml "$@"; }
+[ -z "${TUNNEL_TOKEN:-}" ] || save TUNNEL_TOKEN "$TUNNEL_TOKEN"
+
+free_mb="$(df -Pm /var/lib | awk 'NR == 2 {print $4}')"
+if [ "$free_mb" -lt 3000 ]; then
+  echo "Only $free_mb MB of disk are free, and 3000 are needed. Nothing was changed." >&2
+  exit 1
+fi
+
+source scripts/lib/compose.sh
 if [ -n "${MOTIVEBOX_VERSION:-}" ]; then
   # Images that GitHub Actions built and tested.
   save MOTIVEBOX_IMAGES "$MOTIVEBOX_IMAGES"

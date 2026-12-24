@@ -3,5 +3,6 @@
 #   bash scripts/operator-link.sh you@example.com "Your name"
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T motivebox-server \
+source scripts/lib/compose.sh
+compose exec -T motivebox-server \
   motivebox-server admin-link --email "${1:?an email address}" --name "${2:-Operator}"

@@ -4,6 +4,8 @@
 		dynamic a {$API_HOST} {$API_PORT} {
 			refresh 5s
 		}
+		# The address of the visitor. Whatever they claim themselves is replaced.
+		header_up X-Forwarded-For {$CLIENT_IP}
 		lb_try_duration 10s
 		fail_duration 10s
 	}

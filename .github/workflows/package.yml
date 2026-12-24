@@ -7,7 +7,7 @@ on:
     branches: [main, "claude/**"]
     paths:
       - ".github/workflows/package.yml"
-      - "docker-compose.cloud.yml"
+      - "docker-compose.*.yml"
       - ".env.cloud.example"
       - "deploy/**"
       - "scripts/*.sh"
@@ -115,6 +115,7 @@ jobs:
           nproc; free -m
           docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T -e VIDEO_SECONDS=60 motivebox-renderer \
             node - < scripts/dev/render-in-container.cjs
+          docker images; docker system df
           docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
       - name: Installing again keeps the secrets, and the backup works
         run: |
@@ -123,6 +124,14 @@ jobs:
           test "$before" = "$(sha256sum .env.cloud)"
           bash scripts/backup-local.sh --database-only
           test -s backups/*/motivebox.sql
+      - name: Behind a tunnel nothing is open, and visitors keep their address
+        run: |
+          TUNNEL_TOKEN=none bash scripts/install-server.sh
+          source scripts/lib/compose.sh
+          test -z "$(compose port web 443 2>/dev/null | grep -v ':0$')"
+          get() { docker run --rm --network motivebox-cloud_web curlimages/curl -fsS --retry 10 --retry-all-errors --connect-to "::web:80" "$@"; }
+          get http://studio.localhost/health
+          get http://ops.localhost/ | grep -q '<div id="root">'
       - name: What went wrong
         if: failure()
         run: docker compose --env-file .env.cloud -f docker-compose.cloud.yml logs --tail 80
@@ -142,6 +151,7 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
       REGISTRY_TOKEN: ${{ github.token }}
       REGISTRY_USER: ${{ github.actor }}
     steps:
@@ -157,13 +167,13 @@ jobs:
           echo "$SERVER_SSH_KEY" > ~/.ssh/id_ed25519
           echo "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
           server="motivebox@$(cut -d' ' -f1 <<< "$SERVER_KNOWN_HOSTS" | head -1)"
-          tar cz docker-compose.cloud.yml .env.cloud.example scripts/*.sh scripts/lib |
+          tar cz docker-compose.cloud.yml docker-compose.tunnel.yml .env.cloud.example scripts/*.sh scripts/lib |
             ssh "$server" 'tar xz -C /opt/motivebox'
           # The settings travel inside the connection, never as arguments that others can see.
           {
             echo 'set -euo pipefail; cd /opt/motivebox; export DOCKER_CONFIG="$(mktemp -d)"; trap "rm -rf $DOCKER_CONFIG" EXIT'
             for name in REGISTRY_TOKEN REGISTRY_USER MOTIVEBOX_IMAGES MOTIVEBOX_VERSION APP_DOMAIN ADMIN_DOMAIN \
-              R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY; do
+              R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY TUNNEL_TOKEN; do
               printf 'export %s=%q\n' "$name" "${!name}"
             done
             echo 'docker login ghcr.io -u "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" >/dev/null 2>&1'

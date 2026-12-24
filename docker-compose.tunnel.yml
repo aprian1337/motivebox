@@ -1,0 +1,22 @@
+# For a server whose ports 80 and 443 are taken, or closed: Cloudflare Tunnel brings the visitors in.
+# The install script adds this file when TUNNEL_TOKEN is set. See docs/DEPLOY_CLOUD.md.
+services:
+  web:
+    ports: !reset []
+    environment:
+      # Cloudflare has the certificates. Nobody but the tunnel can reach this container.
+      APP_ADDRESS: http://${APP_DOMAIN}
+      ADMIN_ADDRESS: http://${ADMIN_DOMAIN}
+      CLIENT_IP: "{http.request.header.Cf-Connecting-Ip}"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on: [web]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    mem_limit: 128m
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+    networks: [web]
