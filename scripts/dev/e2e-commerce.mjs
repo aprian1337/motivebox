@@ -84,6 +84,11 @@ try {
   const edit = { current_document: production.scene_document, instruction: "Make the first headline shorter" };
   await maya.call("POST", `/videos/${m.video.id}/co-editor/propose`, edit);
   assert.equal((await wallet(maya)).balance, 44);
+  const nia = await signUp("nia@example.com", "10.0.2.5");
+  const n = await newEpisode(nia, "Nia's channel");
+  assert.equal((await nia.call("GET", "/billing")).topic_ideas_price.credits, 24);
+  assert.equal((await finish(nia, await nia.call("POST", `/projects/${n.project.id}/ideas`, {}))).status, "succeeded");
+  assert.deepEqual(await wallet(nia).then((w) => [w.balance, w.reserved]), [51, 0]);
   step("every step costs its price and a refused one gives it back");
 
   // The trial export.

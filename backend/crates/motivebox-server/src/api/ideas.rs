@@ -84,6 +84,16 @@ pub(super) async fn list_ideas(
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<IdeaBoard>, ApiError> {
     let org = current_org()?;
+    let known: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM projects WHERE id = $1 AND organization_id = $2")
+            .bind(project_id)
+            .bind(org)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(db_err)?;
+    if known.is_none() {
+        return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
+    }
     let ideas = sqlx::query_as(
         r#"
         SELECT id, job_id, status, video_id, idea_json, created_at FROM topic_ideas

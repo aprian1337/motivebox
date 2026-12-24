@@ -169,6 +169,11 @@ try {
   assert.notEqual((await alice.call("PUT", `${reviewOf}/link`)).link.url, shared.url, "a closed address never opens again");
   step("a client without an account watched, left notes and approved, until the link was closed");
 
+  // Topic ideas are on Alice's key too, and stay hers.
+  assert.equal((await finish(alice, await alice.call("POST", `/projects/${a.project.id}/ideas`, {}))).status, "succeeded");
+  const { ideas } = await alice.call("GET", `/projects/${a.project.id}/ideas`);
+  assert.ok(ideas.length > 0);
+
   // Every route with somebody else's ids.
   const b = await newEpisode(budi, "Budi's channel");
   const production = await alice.call("GET", `/videos/${a.video.id}/production`);
@@ -180,6 +185,7 @@ try {
     organization_id: alice.org,
     user_id: alice.session.user.id,
     note_id: now[0].id,
+    idea_id: ideas[0].id,
     key_id: (await alice.call("POST", "/api-keys", { name: "Hers" }, 201)).id,
     endpoint_id: (await alice.call("POST", "/webhook-endpoints", { url: "https://example.com/hers" }, 201)).endpoint.id,
     order_id: "01900000-0000-7000-8000-00000000000a",
@@ -214,6 +220,7 @@ try {
     "POST /api/v1/videos/{video_id}/translations": { language: "es" },
     "POST /api/v1/videos/{video_id}/review/notes": { body: "hello" },
     "PUT /api/v1/videos/{video_id}/review/notes/{note_id}": { resolved: true },
+    "PUT /api/v1/projects/{project_id}/ideas/{idea_id}": { status: "dismissed" },
     "PATCH /api/v1/members/{user_id}": { role: "viewer" },
     "PUT /api/v1/projects/{project_id}/archive": { archived: true },
     "PUT /api/v1/videos/{video_id}/identity": { identity_version_id: b.identity.id },
