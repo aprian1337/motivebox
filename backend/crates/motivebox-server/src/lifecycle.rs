@@ -80,6 +80,7 @@ impl Lifecycle {
         report("credit reminders", self.remind_about_credits().await);
         report("passes", self.follow_passes().await);
         report("retention", self.keep_retention().await);
+        report("lost uploads", self.forget_lost_uploads().await);
         report("old webhooks", webhooks::forget_old(&self.pool).await);
         let app = &self.config.public_base_url;
         report(
@@ -309,6 +310,23 @@ impl Lifecycle {
                 .await?;
             }
         }
+        Ok(())
+    }
+
+    /// Clips whose conversion failed or never ran. Nobody can see or use them.
+    async fn forget_lost_uploads(&self) -> Result<()> {
+        let files: Vec<String> = sqlx::query_scalar(
+            r#"
+            DELETE FROM assets WHERE kind = 'scene_clip' AND metadata_json ? 'own'
+              AND metadata_json->'own'->>'duration_ms' IS NULL
+              AND created_at < NOW() - INTERVAL '1 day'
+            RETURNING storage_key
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        remove_files(&self.storage, files).await;
         Ok(())
     }
 

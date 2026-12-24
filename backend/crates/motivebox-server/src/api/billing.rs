@@ -176,6 +176,12 @@ pub(super) async fn stage_quote(
             }
             quote
         }
+        JobStage::OwnClip => {
+            return Err(MotiveboxError::Validation(
+                "upload the clip to the media of the episode".to_string(),
+            )
+            .into());
+        }
         JobStage::CharacterSheet => character_quote(state, plan),
         JobStage::TopicIdeas => {
             return Err(MotiveboxError::Validation(

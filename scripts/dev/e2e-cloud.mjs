@@ -8,7 +8,8 @@
 // It makes and drops a database and a database user of its own.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { services, ADMIN, APP, Browser, base, calls, db, finish, join, keepNoLogs, newEpisode, objects, ownerDb, root, runStage, setUpOperator, sql, startCloud, step, stopCloud, until } from "./lib/cloud.mjs";
 
@@ -174,6 +175,20 @@ try {
   const { ideas } = await alice.call("GET", `/projects/${a.project.id}/ideas`);
   assert.ok(ideas.length > 0);
 
+  // Alice's own clip, large enough to reach R2 in several parts. Only the playable copy stays.
+  const heavy = path.join(mkdtempSync(path.join(tmpdir(), "motivebox-cloud-clip-")), "heavy.mp4");
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "nullsrc=s=640x360:r=25:d=2,geq=random(1)*255:128:128", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "4", heavy]);
+  const movie = readFileSync(heavy);
+  rmSync(path.dirname(heavy), { recursive: true });
+  assert.ok(movie.length > 11 * 1024 * 1024, `${movie.length} bytes do not need parts`);
+  const added = await alice.upload(`/api/v1/videos/${a.video.id}/media?name=heavy.mp4`, movie);
+  assert.equal(added.status, 201);
+  assert.equal((await finish(alice, (await added.json()).job)).status, "succeeded");
+  const [heavyClip] = await alice.call("GET", `/projects/${a.project.id}/media`);
+  assert.deepEqual([heavyClip.name, heavyClip.duration_ms], ["heavy.mp4", 2000]);
+  assert.deepEqual((await objects()).filter((key) => key.includes(heavyClip.id)), [`${alice.org}/clips/${heavyClip.id}.mp4`]);
+  step("an own clip went to storage in parts and came back playable");
+
   // Every route with somebody else's ids.
   const b = await newEpisode(budi, "Budi's channel");
   const production = await alice.call("GET", `/videos/${a.video.id}/production`);
@@ -186,6 +201,7 @@ try {
     user_id: alice.session.user.id,
     note_id: now[0].id,
     idea_id: ideas[0].id,
+    asset_id: heavyClip.id,
     key_id: (await alice.call("POST", "/api-keys", { name: "Hers" }, 201)).id,
     endpoint_id: (await alice.call("POST", "/webhook-endpoints", { url: "https://example.com/hers" }, 201)).endpoint.id,
     order_id: "01900000-0000-7000-8000-00000000000a",
@@ -229,7 +245,7 @@ try {
   };
   let tried = 0;
   for (const [method, route] of routes.filter(([, r]) => !open(r) && !r.includes("/admin/") && /\{(?!provider|experiment)/.test(r))) {
-    const target = `/api/v1${fill(route, theirs)}${route.endsWith("/footage") ? "?q=waves" : ""}`;
+    const target = `/api/v1${fill(route, theirs)}${route.endsWith("/footage") ? "?q=waves" : route.endsWith("/media") ? "?name=x" : ""}`;
     const resp = route.endsWith("/sprites/{expression}")
       ? await budi.upload(target, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"))
       : await budi.raw(method, target, method === "GET" ? undefined : (bodies[`${method} ${route}`] ?? {}));

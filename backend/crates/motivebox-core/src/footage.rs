@@ -128,6 +128,11 @@ pub struct FootageCredit {
     pub licence_url: String,
 }
 
+/// How many shots the automatic search gives a scene, about one for every four seconds.
+pub fn shots_for(scene_ms: u32) -> usize {
+    (scene_ms / 3_500).clamp(1, 3) as usize
+}
+
 /// Puts the clips that need no loop, no hard crop and no upscaling first. The library's own order,
 /// which follows the search words, decides between equals.
 pub fn rank(mut clips: Vec<FootageClip>, wide: bool, scene_ms: u32) -> Vec<FootageClip> {

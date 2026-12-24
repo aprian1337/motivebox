@@ -228,6 +228,7 @@ impl ScenePlan {
                 visual_prompt: plan.visual_prompt,
                 background_asset_id: None,
                 background_clip: None,
+                more_shots: vec![],
                 character_layer,
                 overlay: Some(SceneOverlay {
                     headline: non_empty(plan.headline),

@@ -45,7 +45,8 @@ use crate::jobs::{
 use crate::learning;
 use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
-    load_host, replace_document, script_hash, set_scene_clip, set_scene_motion, validate_document,
+    load_host, remove_files, replace_document, script_hash, set_scene_clip, set_scene_motion,
+    validate_document,
 };
 use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
@@ -306,6 +307,7 @@ async fn execute_stage(
         JobStage::SceneClip => run_clip_stage(ctx, job).await,
         JobStage::SceneFootage => run_scene_footage_stage(ctx, job).await,
         JobStage::Footage => run_footage_stage(ctx, job).await,
+        JobStage::OwnClip => run_own_clip_stage(ctx, job).await,
         JobStage::Render => run_render_dispatch_stage(ctx, job).await,
         JobStage::YoutubeUpload => run_youtube_stage(ctx, job, lease_status).await,
         JobStage::TopicIdeas => run_ideas_stage(ctx, job).await,
@@ -349,6 +351,8 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         // A clip from a library that has its own rules.
         | JobStage::SceneFootage
         | JobStage::Footage
+        // No text and no provider.
+        | JobStage::OwnClip
         | JobStage::Render
         | JobStage::YoutubeUpload => None,
     };
@@ -2144,8 +2148,17 @@ async fn run_clip_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stage
         duration_ms: seconds * 1000,
         start_ms: 0,
         filmed: false,
+        still: false,
     };
-    let used = set_scene_clip(&ctx.pool, job.organization_id, video_id, &scene_id, &clip).await?;
+    let used = set_scene_clip(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        &scene_id,
+        0,
+        &clip,
+    )
+    .await?;
     Ok(StageOutcome::Completed(json!({
         "scene_id": scene_id,
         "background_clip": clip,
@@ -2164,6 +2177,7 @@ async fn place_footage(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     scene_id: &str,
+    shot: usize,
     found: &FootageClip,
 ) -> Result<bool> {
     let video_id = require_video(job)?;
@@ -2203,8 +2217,17 @@ async fn place_footage(
         duration_ms,
         start_ms: 0,
         filmed: true,
+        still: false,
     };
-    set_scene_clip(&ctx.pool, job.organization_id, video_id, scene_id, &clip).await
+    set_scene_clip(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        scene_id,
+        shot,
+        &clip,
+    )
+    .await
 }
 
 /// One clip a person picked for one scene.
@@ -2214,16 +2237,146 @@ async fn run_scene_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Res
         scene_id: String,
         source: FootageSource,
         source_id: String,
+        /// Which shot of the scene it becomes. The first one when left out.
+        #[serde(default)]
+        shot: usize,
     }
     let picked: Picked = serde_json::from_value(job.payload_json.clone())
         .map_err(|_| MotiveboxError::Validation("choose a clip and a scene".to_string()))?;
     let found = footage_library(ctx)?
         .clip(picked.source, &picked.source_id)
         .await?;
-    let used = place_footage(ctx, job, &picked.scene_id, &found).await?;
+    let used = place_footage(ctx, job, &picked.scene_id, picked.shot, &found).await?;
     Ok(StageOutcome::Completed(
         json!({ "scene_id": picked.scene_id, "used": used }),
     ))
+}
+
+/// Lets the renderer turn an uploaded clip into one that every browser and export plays, puts it in
+/// place of the upload, and behind a scene when one was named.
+async fn run_own_clip_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    #[derive(Deserialize)]
+    struct Uploaded {
+        asset_id: Uuid,
+        scene_id: Option<String>,
+        #[serde(default)]
+        shot: usize,
+    }
+    let uploaded: Uploaded = serde_json::from_value(job.payload_json.clone())
+        .map_err(|_| MotiveboxError::Validation("upload a clip".to_string()))?;
+    let video_id = require_video(job)?;
+    let org = job.organization_id;
+    let internal =
+        |err: sqlx::Error| MotiveboxError::Internal(format!("failed to save the clip: {err}"));
+    let (storage_key, mime_type, ready_ms): (String, String, Option<i32>) = sqlx::query_as(
+        r#"
+        SELECT storage_key, mime_type, (metadata_json->'own'->>'duration_ms')::INT FROM assets
+        WHERE id = $1 AND organization_id = $2 AND metadata_json ? 'own'
+        "#,
+    )
+    .bind(uploaded.asset_id)
+    .bind(org)
+    .fetch_optional(&ctx.pool)
+    .await
+    .map_err(internal)?
+    .ok_or_else(|| MotiveboxError::Validation("the upload was removed".to_string()))?;
+
+    // An attempt that stopped halfway may have finished the clip already.
+    let duration_ms = match ready_ms {
+        Some(ms) => ms as u32,
+        None => {
+            let source = ctx
+                .storage
+                .signed_media_url("GET", org, uploaded.asset_id, 3600);
+            let Some(bytes) = convert_clip(ctx, &source, &mime_type).await? else {
+                return Ok(StageOutcome::TryLater { seconds: 5 });
+            };
+            let duration_ms = crate::footage::mp4_length_ms(&bytes)
+                .filter(|ms| *ms >= 500)
+                .ok_or_else(|| {
+                    MotiveboxError::Validation("this clip is shorter than half a second".into())
+                })?
+                .min(footage::MAX_CLIP_MS);
+            let key = format!("{org}/clips/{}.mp4", uploaded.asset_id);
+            let stored = ctx.storage.put_bytes(&key, bytes).await?;
+            sqlx::query(
+                r#"
+                UPDATE assets SET storage_key = $2, mime_type = 'video/mp4', sha256 = $3, bytes = $4,
+                    metadata_json = jsonb_set(metadata_json, '{own,duration_ms}', to_jsonb($5::INT))
+                WHERE id = $1
+                "#,
+            )
+            .bind(uploaded.asset_id)
+            .bind(&stored.storage_key)
+            .bind(&stored.sha256)
+            .bind(stored.bytes as i64)
+            .bind(duration_ms as i32)
+            .execute(&ctx.pool)
+            .await
+            .map_err(internal)?;
+            remove_files(&ctx.storage, vec![storage_key]).await;
+            duration_ms
+        }
+    };
+    let used = match &uploaded.scene_id {
+        Some(scene_id) => {
+            let clip = BackgroundClip {
+                asset_id: uploaded.asset_id,
+                duration_ms,
+                start_ms: 0,
+                filmed: true,
+                still: false,
+            };
+            set_scene_clip(&ctx.pool, org, video_id, scene_id, uploaded.shot, &clip).await?
+        }
+        None => false,
+    };
+    Ok(StageOutcome::Completed(
+        json!({ "asset_id": uploaded.asset_id, "scene_id": uploaded.scene_id, "used": used }),
+    ))
+}
+
+/// None while the renderer is busy with something else.
+async fn convert_clip(
+    ctx: &StageContext<'_>,
+    source_url: &str,
+    mime_type: &str,
+) -> Result<Option<Vec<u8>>> {
+    let body = serde_json::to_vec(&json!({
+        "source_url": source_url,
+        "container": if mime_type == "video/webm" { "matroska" } else { "mov" },
+    }))
+    .map_err(|err| MotiveboxError::Internal(format!("clip request: {err}")))?;
+    let lost = |err: reqwest::Error| {
+        MotiveboxError::provider_transient("renderer", err.without_url().to_string())
+    };
+    let resp = ctx
+        .http
+        .post(format!(
+            "{}/clip",
+            ctx.config.renderer_base_url.trim_end_matches('/')
+        ))
+        .header("content-type", "application/json")
+        .header(
+            "x-motivebox-signature",
+            ctx.renderer_signer.sign_webhook_header(&body),
+        )
+        .timeout(Duration::from_secs(10 * 60))
+        .body(body)
+        .send()
+        .await
+        .map_err(lost)?;
+    match resp.status() {
+        status if status.is_success() => Ok(Some(resp.bytes().await.map_err(lost)?.to_vec())),
+        reqwest::StatusCode::TOO_MANY_REQUESTS => Ok(None),
+        reqwest::StatusCode::UNPROCESSABLE_ENTITY => Err(MotiveboxError::Validation(
+            "this clip cannot be read, save it as an MP4 and upload it again".to_string(),
+        )),
+        status => Err(MotiveboxError::provider_transient(
+            "renderer",
+            format!("converting a clip answered HTTP {status}"),
+        )),
+    }
 }
 
 /// How many finds the model looks at for one scene.
@@ -2312,13 +2465,15 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
                 break;
             }
         }
-        let used = match choose_footage(ctx, job, scene, &choices).await? {
-            Some(clip) => {
-                taken.insert(name(clip));
-                place_footage(ctx, job, &wish.scene_id, clip).await?
-            }
-            None => false,
-        };
+        let mut used = false;
+        for (shot, clip) in choose_footage(ctx, job, scene, &choices)
+            .await?
+            .into_iter()
+            .enumerate()
+        {
+            taken.insert(name(clip));
+            used |= place_footage(ctx, job, &wish.scene_id, shot, clip).await?;
+        }
         ctx.jobs.save_checkpoint(job.id, &step, &used).await?;
         placed += usize::from(used);
     }
@@ -2372,19 +2527,21 @@ fn footage_plan_request(model: &str, title: &str, doc: &SceneDocumentV1) -> Stru
     }
 }
 
-/// Looks at a still of every find. None means that nothing fits.
+/// Looks at a still of every find. Empty means that nothing fits. A long scene gets several shots,
+/// because a picture that stays for ten seconds loses people.
 async fn choose_footage<'a>(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     scene: &SceneSpec,
     choices: &'a [FootageClip],
-) -> Result<Option<&'a FootageClip>> {
+) -> Result<Vec<&'a FootageClip>> {
     if choices.is_empty() {
-        return Ok(None);
+        return Ok(vec![]);
     }
+    let most = footage::shots_for(scene.duration_ms);
     #[derive(Deserialize)]
     struct Choice {
-        number: Option<usize>,
+        numbers: Vec<usize>,
     }
     let routing = &ctx.config.providers.routing.co_editor;
     let list: String = choices
@@ -2396,18 +2553,24 @@ async fn choose_footage<'a>(
         model: routing.model.clone(),
         system_prompt:
             "You pick the clip that shows what the narrator is saying. The pictures are \
-             stills of the numbered clips, in the same order. Choose the one whose subject matches \
-             the narration, that has one clear subject and room for a headline. Avoid visible \
-             brands, text, watermarks and staged office smiles. Answer null when none of them \
-             would make sense to a viewer. A drawing is better than a wrong picture."
+             stills of the numbered clips, in the same order. Choose clips whose subject matches \
+             the narration, that have one clear subject and room for a headline. Avoid visible \
+             brands, text, watermarks and staged office smiles. When more than one is asked for, \
+             put them in the order that follows the narration, and choose shots that differ in \
+             subject or distance but could come from one film. Fewer good ones beat a full list. \
+             Answer with an empty list when none of them would make sense to a viewer. A drawing \
+             is better than a wrong picture."
                 .to_string(),
-        user_prompt: format!("Narration: {}\nClips:\n{list}", scene.narration_segment),
+        user_prompt: format!(
+            "Narration: {}\nChoose up to {most}.\nClips:\n{list}",
+            scene.narration_segment
+        ),
         json_schema_name: "FootageChoiceV1".to_string(),
         json_schema: json!({
             "type": "object",
             "additionalProperties": false,
-            "required": ["number"],
-            "properties": { "number": { "type": ["integer", "null"] } }
+            "required": ["numbers"],
+            "properties": { "numbers": { "type": "array", "items": { "type": "integer" } } }
         }),
         temperature: Some(0.0),
         images: choices.iter().map(|c| c.poster_url.clone()).collect(),
@@ -2431,10 +2594,13 @@ async fn choose_footage<'a>(
     };
     record_llm_cost(ctx, job, &res).await;
     let choice: Choice = parsed(&res)?;
-    Ok(choice
-        .number
-        .and_then(|n| n.checked_sub(1))
-        .and_then(|i| choices.get(i)))
+    let mut picked: Vec<usize> = Vec::new();
+    for i in choice.numbers.iter().filter_map(|n| n.checked_sub(1)) {
+        if i < choices.len() && !picked.contains(&i) && picked.len() < most {
+            picked.push(i);
+        }
+    }
+    Ok(picked.into_iter().map(|i| &choices[i]).collect())
 }
 
 async fn run_render_dispatch_stage(

@@ -291,6 +291,14 @@ impl Plan {
         }
     }
 
+    /// Work of our own servers that costs nobody anything.
+    pub fn free(&self) -> Quote {
+        Quote {
+            billing_mode: self.mode(false),
+            charge: Charge::Free,
+        }
+    }
+
     /// The price of rendering an episode on our servers.
     pub fn quote_export(&self, duration_ms: u32) -> Quote {
         Quote {

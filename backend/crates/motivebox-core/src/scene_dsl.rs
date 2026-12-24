@@ -114,6 +114,8 @@ pub struct CaptionTrack {
 }
 
 pub const MAX_MOTION_ELEMENTS_PER_SCENE: usize = 24;
+/// Shots a scene can have after its first one.
+pub const MAX_MORE_SHOTS: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -243,7 +245,8 @@ pub struct SceneOverlay {
     pub badge: Option<String>,
 }
 
-/// A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.
+/// A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is
+/// shorter than its time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BackgroundClip {
@@ -256,6 +259,9 @@ pub struct BackgroundClip {
     /// Filmed with a camera. Type on it is white over a dark shade, whatever colors the episode has.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub filmed: bool,
+    /// A photo. It has no length of its own, so `duration_ms` and `start_ms` mean nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub still: bool,
 }
 
 fn is_zero(ms: &u32) -> bool {
@@ -302,6 +308,9 @@ pub struct SceneSpec {
     /// Takes the place of the drawing while it is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_clip: Option<BackgroundClip>,
+    /// Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more_shots: Vec<BackgroundClip>,
     pub character_layer: Option<CharacterLayer>,
     pub overlay: Option<SceneOverlay>,
     pub camera_motion: CameraMotion,
@@ -311,6 +320,13 @@ pub struct SceneSpec {
     #[serde(default)]
     #[schemars(length(max = 24))]
     pub motion_elements: Vec<MotionElement>,
+}
+
+impl SceneSpec {
+    /// Everything that plays behind the scene, in order.
+    pub fn shots(&self) -> impl Iterator<Item = &BackgroundClip> {
+        self.background_clip.iter().chain(&self.more_shots)
+    }
 }
 
 /// External context supplied by the caller/repository to validate ownership and audio alignment.
@@ -371,6 +387,9 @@ pub enum SceneValidationError {
 
     #[error("scene '{scene_id}' starts its clip after the clip ends")]
     InvalidClipStart { scene_id: String },
+
+    #[error("scene '{scene_id}' has more than {} shots", MAX_MORE_SHOTS + 1)]
+    TooManyShots { scene_id: String },
 
     #[error("invalid canvas dimensions {width}x{height} @ {fps}fps")]
     InvalidCanvas { width: u32, height: u32, fps: u16 },
@@ -482,6 +501,12 @@ impl SceneDocumentV1 {
                     clip.asset_id,
                 ));
             }
+            for (i, shot) in scene.more_shots.iter().enumerate() {
+                refs.push((
+                    format!("scenes.{}.more_shots.{i}.asset_id", scene.scene_id),
+                    shot.asset_id,
+                ));
+            }
             if let Some(ch) = &scene.character_layer {
                 refs.push((
                     format!("scenes.{}.character_layer.sprite_asset_id", scene.scene_id),
@@ -574,7 +599,12 @@ impl SceneDocumentV1 {
                     ),
                 });
             }
-            if scene.background_clip.as_ref().is_some_and(|c| !c.check()) {
+            if scene.more_shots.len() > MAX_MORE_SHOTS {
+                errors.push(SceneValidationError::TooManyShots {
+                    scene_id: scene.scene_id.clone(),
+                });
+            }
+            if scene.shots().any(|c| !c.check()) {
                 errors.push(SceneValidationError::InvalidClipStart {
                     scene_id: scene.scene_id.clone(),
                 });
@@ -709,6 +739,7 @@ mod tests {
                     visual_prompt: "Warm editorial gym interior".to_string(),
                     background_asset_id: Some(bg_id),
                     background_clip: None,
+                    more_shots: vec![],
                     character_layer: Some(CharacterLayer {
                         character_id: Uuid::now_v7(),
                         sprite_asset_id: sprite_id,
@@ -756,6 +787,7 @@ mod tests {
                     visual_prompt: "Clean studio outro".to_string(),
                     background_asset_id: Some(bg_id),
                     background_clip: None,
+                    more_shots: vec![],
                     character_layer: None,
                     overlay: None,
                     camera_motion: CameraMotion::Static,

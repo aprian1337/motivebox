@@ -27,14 +27,15 @@ pub mod youtube;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::http::StatusCode;
+use axum::extract::Request;
+use axum::http::{Method, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use sqlx::PgPool;
 use tokio::sync::{broadcast, watch};
 use tower_http::limit::RequestBodyLimitLayer;
-use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::config::AppConfig;
@@ -81,10 +82,17 @@ pub fn build_router(state: AppState) -> Router {
         // No CORS layer on purpose: Studio and Admin reach this server through their own origins,
         // and the local API is unauthenticated, so other websites must not spend API credits.
         .layer(RequestBodyLimitLayer::new(256 * 1024 * 1024)) // allow up to 256MB rendered MP4 upload
-        .layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            Duration::from_secs(60),
-        ))
+        .layer(axum::middleware::from_fn(limit_time))
+}
+
+/// A clip from a phone can take minutes to arrive. Everything else is quick or runs as a job.
+async fn limit_time(request: Request, next: Next) -> Response {
+    let upload = request.method() == Method::PUT && request.uri().path().ends_with("/media");
+    let limit = Duration::from_secs(if upload { 15 * 60 } else { 60 });
+    match tokio::time::timeout(limit, next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+    }
 }
 
 /// Returns the live OpenAPI 3.1 document generated directly from Axum handlers and Rust DTOs.

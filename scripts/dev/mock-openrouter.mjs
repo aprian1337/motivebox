@@ -153,7 +153,7 @@ function structured(name, user) {
       ],
     };
   }
-  if (name === "FootageChoiceV1") return { number: 1 };
+  if (name === "FootageChoiceV1") return { numbers: [2, 1, 2, 40] };
   if (name === "TopicIdeasV1") return topicIdeas(user);
   if (name === "ScenePlanV1") return scenePlan(user);
   if (name === "EpisodeWordsV1") return translation(JSON.parse(user));

@@ -5,6 +5,7 @@ import {
   Img,
   Loop,
   OffthreadVideo,
+  Sequence,
   interpolate,
   useCurrentFrame,
   useVideoConfig,
@@ -15,6 +16,8 @@ import {
   msToFrames,
   msToStartFrame,
   resolveCameraTransform,
+  shotsOf,
+  shotStart,
   transitionFrames,
 } from "../motion.js";
 
@@ -25,21 +28,29 @@ export interface SceneFrameProps {
   children: React.ReactNode;
 }
 
-/** A picture, or a clip that plays again when the scene is longer. */
-export interface SceneBackground {
+/** A drawn picture, a photo, or a clip that plays again when its time is longer. */
+interface Shot {
   url: string;
   clip?: BackgroundClip;
+}
+
+export interface SceneBackground {
+  shots: Shot[];
+  /** Taken with a camera, so the picture should stay visible under the type. */
+  filmed: boolean;
 }
 
 export function resolveBackground(
   scene: SceneSpec,
   assetUrls: Record<string, string>
 ): SceneBackground | undefined {
-  const clip = scene.background_clip;
-  const clipUrl = clip ? assetUrls[clip.asset_id] : undefined;
-  if (clip && clipUrl) return { url: clipUrl, clip };
+  const shots = shotsOf(scene).flatMap((clip) => {
+    const url = assetUrls[clip.asset_id];
+    return url ? [{ url, clip }] : [];
+  });
+  if (shots.length > 0) return { shots, filmed: Boolean(scene.background_clip?.filmed) };
   const url = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
-  return url ? { url } : undefined;
+  return url ? { shots: [{ url }], filmed: false } : undefined;
 }
 
 /**
@@ -75,8 +86,6 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         : scene.transition_out === "soft_wipe_up"
           ? `inset(0 0 ${pct}% 0)`
           : undefined;
-  const clip = background?.clip;
-  const camera = resolveCameraTransform(scene.camera_motion, duration > 1 ? frame / duration : 1);
 
   return (
     <AbsoluteFill
@@ -88,32 +97,39 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         clipPath,
         overflow: "hidden",
         // Holds white type on a bright sky without darkening the whole picture.
-        textShadow: clip?.filmed ? `0 2px 28px ${styleTokens.surface_color}A6` : undefined,
+        textShadow: background?.filmed ? `0 2px 28px ${styleTokens.surface_color}A6` : undefined,
       }}
     >
-      <AbsoluteFill style={{ transform: camera }}>
-        {background && clip ? (
-          <Loop durationInFrames={msToFrames(clip.duration_ms - (clip.start_ms ?? 0), fps)}>
-            <OffthreadVideo
-              src={background.url}
-              trimBefore={msToStartFrame(clip.start_ms ?? 0, fps)}
-              muted
-              pauseWhenBuffering
-              style={COVER}
-            />
-          </Loop>
-        ) : background ? (
-          <Img src={background.url} style={COVER} />
-        ) : (
+      {background ? (
+        background.shots.map((shot, i, { length }) => {
+          const from = shotStart(duration, length, i);
+          const frames = shotStart(duration, length, i + 1) - from;
+          return (
+            // The last shot stays for the transition.
+            <Sequence
+              key={i}
+              from={from}
+              durationInFrames={i < length - 1 ? Math.max(1, frames) : undefined}
+              // Loads the next clip in time, so a cut never shows an empty frame.
+              premountFor={fps}
+            >
+              <Camera motion={scene.camera_motion} frames={frames}>
+                <ShotPicture shot={shot} />
+              </Camera>
+            </Sequence>
+          );
+        })
+      ) : (
+        <Camera motion={scene.camera_motion} frames={duration}>
           <Backdrop styleTokens={styleTokens} seed={scene.scene_id} />
-        )}
-      </AbsoluteFill>
+        </Camera>
+      )}
       {background ? (
         // Photos and paintings need help holding type; flat backdrops do not. Footage is there to be
         // seen, so its shade is lighter.
         <AbsoluteFill
           style={{
-            background: clip?.filmed
+            background: background.filmed
               ? shade(styleTokens.surface_color, "8C", "40")
               : shade(styleTokens.surface_color, "D9", "40"),
           }}
@@ -121,6 +137,34 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
       ) : null}
       {children}
     </AbsoluteFill>
+  );
+};
+
+/** Every shot has a camera move of its own, so a cut never lands halfway through one. */
+const Camera: React.FC<{
+  motion: SceneSpec["camera_motion"];
+  frames: number;
+  children: React.ReactNode;
+}> = ({ motion, frames, children }) => {
+  const frame = useCurrentFrame();
+  const transform = resolveCameraTransform(motion, frames > 1 ? frame / frames : 1);
+  return <AbsoluteFill style={{ transform }}>{children}</AbsoluteFill>;
+};
+
+const ShotPicture: React.FC<{ shot: Shot }> = ({ shot: { url, clip } }) => {
+  const { fps } = useVideoConfig();
+  if (!clip || clip.still) return <Img src={url} style={COVER} />;
+  const start = clip.start_ms ?? 0;
+  return (
+    <Loop durationInFrames={msToFrames(clip.duration_ms - start, fps)}>
+      <OffthreadVideo
+        src={url}
+        trimBefore={msToStartFrame(start, fps)}
+        muted
+        pauseWhenBuffering
+        style={COVER}
+      />
+    </Loop>
   );
 };
 

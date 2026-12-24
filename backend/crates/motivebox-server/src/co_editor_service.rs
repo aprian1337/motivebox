@@ -239,6 +239,7 @@ mod tests {
                     visual_prompt: "Studio gym".to_string(),
                     background_asset_id: None,
                     background_clip: None,
+                    more_shots: vec![],
                     character_layer: None,
                     overlay: Some(SceneOverlay {
                         headline: Some("Kenapa Otot Pegal?".to_string()),

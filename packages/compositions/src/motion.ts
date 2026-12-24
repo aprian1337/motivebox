@@ -1,4 +1,5 @@
 import type {
+  BackgroundClip,
   CameraMotion,
   SceneDocumentV1,
   SceneSpec,
@@ -266,6 +267,15 @@ export function isCaptionsHiddenAtMs(scenes: readonly SceneSpec[], currentMs: nu
   }
   return false;
 }
+
+/** Everything that plays behind a scene, in order. */
+export function shotsOf(scene: SceneSpec): BackgroundClip[] {
+  return scene.background_clip ? [scene.background_clip, ...(scene.more_shots ?? [])] : [];
+}
+
+/** Where shot `index` of `count` starts when they share `total` evenly, in the unit of `total`. */
+export const shotStart = (total: number, count: number, index: number): number =>
+  Math.round((total * index) / count);
 
 /**
  * The colors of a scene. Type on camera footage is white over a dark shade, because no palette is

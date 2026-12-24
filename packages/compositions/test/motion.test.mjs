@@ -11,6 +11,8 @@ import {
   parseStatValue,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
+  shotStart,
+  shotsOf,
   splitComparisonPair,
 } from "../dist/motion.js";
 import { fitFontSize } from "../dist/layout.js";
@@ -198,4 +200,12 @@ test("fitFontSize shrinks long text to its box and respects the minimum", () => 
 test("mixHex blends colours and leaves invalid input alone", () => {
   assert.equal(mixHex("#000000", "#ffffff", 0.5), "#808080");
   assert.equal(mixHex("red", "#ffffff", 0.5), "red");
+});
+
+test("shots share a scene evenly and leave no gap", () => {
+  const clip = (id) => ({ asset_id: id, duration_ms: 5000 });
+  assert.deepEqual(shotsOf({ more_shots: [clip("b")] }), [], "further shots need a first one");
+  const shots = shotsOf({ background_clip: clip("a"), more_shots: [clip("b"), clip("c")] });
+  assert.deepEqual(shots.map((s) => s.asset_id), ["a", "b", "c"]);
+  assert.deepEqual([0, 1, 2, 3].map((i) => shotStart(100, 3, i)), [0, 33, 67, 100]);
 });

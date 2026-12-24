@@ -1901,6 +1901,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/media:
+    get:
+      summary: The clips and photos that were uploaded for a project, newest first.
+      operationId: list_media
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwnMedia'
+  /api/v1/projects/{project_id}/media/{asset_id}:
+    delete:
+      summary: Removes an uploaded clip or photo that no episode shows.
+      operationId: delete_media
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: asset_id
+        in: path
+        description: Asset UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/suggestions:
     get:
       operationId: list_suggestions
@@ -2533,6 +2588,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VideoResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/media:
+    put:
+      summary: Adds a clip or a photo to the media of the episode's project.
+      operationId: add_media
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: name
+        in: query
+        description: The file name, to find it again.
+        required: true
+        schema:
+          type: string
+      - name: scene_id
+        in: query
+        description: Puts a clip behind this scene once it is ready. Without it, the clip waits in the media list.
+        required: false
+        schema:
+          type: string
+      - name: shot
+        in: query
+        description: Which shot of the scene it becomes, from 0.
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      requestBody:
+        description: MP4, MOV or WebM up to 95 MB, of which the first minute is kept, or a JPEG, PNG or WebP up to 20 MB
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedMedia'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '404':
           description: ''
           content:
@@ -3384,6 +3501,18 @@ components:
           format: int32
         body:
           type: string
+    AddedMedia:
+      type: object
+      description: A photo can be used at once. A clip is made playable first.
+      properties:
+        job:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/JobRecord'
+        media:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/OwnMedia'
     AdjustCreditsRequest:
       type: object
       required:
@@ -3788,7 +3917,9 @@ components:
           - 'null'
     BackgroundClip:
       type: object
-      description: A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.
+      description: |-
+        A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is
+        shorter than its time.
       required:
       - asset_id
       - duration_ms
@@ -3808,6 +3939,9 @@ components:
           format: int32
           description: Where in the clip the scene starts.
           minimum: 0
+        still:
+          type: boolean
+          description: A photo. It has no length of its own, so `duration_ms` and `start_ms` mean nothing.
       additionalProperties: false
     BillingResponse:
       type: object
@@ -5044,6 +5178,7 @@ components:
       - scene_clip
       - scene_footage
       - footage
+      - own_clip
       - render
       - youtube_upload
       - topic_ideas
@@ -5858,6 +5993,37 @@ components:
           format: int64
         usd_cost_today:
           type: string
+    OwnMedia:
+      type: object
+      required:
+      - id
+      - name
+      - still
+      - duration_ms
+      - bytes
+      - created_at
+      - url
+      properties:
+        bytes:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        duration_ms:
+          type: integer
+          format: int32
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        still:
+          type: boolean
+          description: A photo, not a clip.
+        url:
+          type: string
+          description: Short-lived address to show it.
     PackOffer:
       type: object
       required:
@@ -6525,6 +6691,11 @@ components:
           minimum: 0
         hide_captions:
           type: boolean
+        more_shots:
+          type: array
+          items:
+            $ref: '#/components/schemas/BackgroundClip'
+          description: Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.
         motion_elements:
           type: array
           items:

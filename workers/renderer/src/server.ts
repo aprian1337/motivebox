@@ -1,9 +1,12 @@
+import { createReadStream } from "node:fs";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { validateSceneDocumentV1, type SceneDocumentV1 } from "@motivebox/contracts";
+import { convertClip, UnreadableClip, type ClipRequest } from "./clip.js";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "./audio-master.js";
 import { signWebhookHeader, verifyWebhookHeader } from "./hmac.js";
 import { detectBrowserExecutable, renderSilentVideo } from "./remotion-render.js";
@@ -54,7 +57,7 @@ export function createRendererServer(config: RendererServerConfig) {
         return;
       }
 
-      if (req.method === "POST" && req.url === "/render") {
+      if (req.method === "POST" && (req.url === "/render" || req.url === "/clip")) {
         const rawBody = await readRequestBody(req, MAX_BODY_BYTES);
         const signature = req.headers["x-motivebox-signature"];
         const sigHeader = Array.isArray(signature) ? signature[0] : signature;
@@ -69,6 +72,16 @@ export function createRendererServer(config: RendererServerConfig) {
             code: "busy",
             message: "renderer at max concurrency; retry shortly",
           });
+          return;
+        }
+
+        if (req.url === "/clip") {
+          activeRenders += 1;
+          try {
+            await answerClip(rawBody, res);
+          } finally {
+            activeRenders = Math.max(0, activeRenders - 1);
+          }
           return;
         }
 
@@ -115,6 +128,26 @@ export function createRendererServer(config: RendererServerConfig) {
   });
 
   return server;
+}
+
+/** Answers with the converted file. Stops working when the server hangs up. */
+async function answerClip(rawBody: Buffer, res: ServerResponse): Promise<void> {
+  const gone = new AbortController();
+  res.on("close", () => gone.abort());
+  const workDir = await mkdtemp(path.join(os.tmpdir(), "motivebox-clip-"));
+  try {
+    const request = JSON.parse(rawBody.toString("utf8")) as ClipRequest;
+    const clip = await convertClip(request, workDir, gone.signal);
+    const { size } = await stat(clip);
+    res.writeHead(200, { "content-type": "video/mp4", "content-length": size });
+    await pipeline(createReadStream(clip), res);
+  } catch (err) {
+    if (gone.signal.aborted) return;
+    if (!(err instanceof UnreadableClip)) throw err;
+    sendJson(res, 422, { code: "unreadable_clip", message: err.message });
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
 }
 
 async function executeRenderPipeline(

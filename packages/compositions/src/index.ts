@@ -34,6 +34,8 @@ export {
   parseStatValue,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
+  shotsOf,
+  shotStart,
   splitComparisonPair,
   transitionFrames,
   type ActiveCaptionWindow,

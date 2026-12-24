@@ -59,6 +59,7 @@ utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true
 symphonia.workspace = true
+imagesize = "0.15.0"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1025,6 +1025,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The clips and photos that were uploaded for a project, newest first. */
+        get: operations["list_media"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/media/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes an uploaded clip or photo that no episode shows. */
+        delete: operations["delete_media"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/suggestions": {
         parameters: {
             query?: never;
@@ -1298,6 +1332,23 @@ export interface paths {
         get?: never;
         /** Moves an episode to another identity version of its project and gives its scenes that look. */
         put: operations["set_video_identity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Adds a clip or a photo to the media of the episode's project. */
+        put: operations["add_media"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1689,6 +1740,11 @@ export interface components {
             at_ms?: number | null;
             body: string;
         };
+        /** @description A photo can be used at once. A clip is made playable first. */
+        AddedMedia: {
+            job?: null | components["schemas"]["JobRecord"];
+            media?: null | components["schemas"]["OwnMedia"];
+        };
         AdjustCreditsRequest: {
             /**
              * Format: int64
@@ -1869,7 +1925,10 @@ export interface components {
             organization_id?: string | null;
             target?: string | null;
         };
-        /** @description A silent video clip that fills the frame behind a scene. It plays again when the scene is longer. */
+        /**
+         * @description A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is
+         *     shorter than its time.
+         */
         BackgroundClip: {
             /** Format: uuid */
             asset_id: string;
@@ -1882,6 +1941,8 @@ export interface components {
              * @description Where in the clip the scene starts.
              */
             start_ms?: number;
+            /** @description A photo. It has no length of its own, so `duration_ms` and `start_ms` mean nothing. */
+            still?: boolean;
         };
         BillingResponse: {
             ai_edit_price: components["schemas"]["Price"];
@@ -2417,7 +2478,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "scene_footage" | "footage" | "render" | "youtube_upload" | "topic_ideas";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2786,6 +2847,21 @@ export interface components {
             suspended_organizations: number;
             usd_cost_today: string;
         };
+        OwnMedia: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            duration_ms: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description A photo, not a clip. */
+            still: boolean;
+            /** @description Short-lived address to show it. */
+            url: string;
+        };
         PackOffer: {
             /**
              * Format: int64
@@ -3075,6 +3151,8 @@ export interface components {
             /** Format: int32 */
             duration_ms: number;
             hide_captions?: boolean;
+            /** @description Up to 4 shots after `background_clip`. All of them share the time of the scene evenly. */
+            more_shots?: components["schemas"]["BackgroundClip"][];
             motion_elements?: components["schemas"]["MotionElement"][];
             narration_segment: string;
             overlay?: null | components["schemas"]["SceneOverlay"];
@@ -5896,6 +5974,66 @@ export interface operations {
             };
         };
     };
+    list_media: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnMedia"][];
+                };
+            };
+        };
+    };
+    delete_media: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Asset UUID */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_suggestions: {
         parameters: {
             query?: never;
@@ -6650,6 +6788,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_media: {
+        parameters: {
+            query: {
+                /** @description The file name, to find it again. */
+                name: string;
+                /** @description Puts a clip behind this scene once it is ready. Without it, the clip waits in the media list. */
+                scene_id?: string;
+                /** @description Which shot of the scene it becomes, from 0. */
+                shot?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description MP4, MOV or WebM up to 95 MB, of which the first minute is kept, or a JPEG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedMedia"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

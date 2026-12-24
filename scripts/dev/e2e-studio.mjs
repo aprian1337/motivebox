@@ -2,6 +2,10 @@
 // Checks the everyday Studio work around an episode: identity, cast, voice, publishing, deleting.
 // Runs against `pnpm dev:mock`. The video itself is covered by e2e.mjs.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const base = process.env.MOTIVEBOX_URL ?? "http://127.0.0.1:8080";
 
@@ -183,8 +187,51 @@ const withClips = filmed.scene_document.scenes.filter((s) => s.background_clip);
 assert.ok(withClips.length >= 2 && withClips.length < filmed.scene_document.scenes.length, "a mix of footage and drawings");
 assert.equal(filmed.scene_document.scenes.find((s) => s.scene_id === first.scene_id).background_clip.asset_id, background.asset_id, "a clip chosen by hand stays");
 const pages = Object.values(filmed.footage_credits).map((c) => c.page_url);
-assert.equal(new Set(pages).size, withClips.length, "no clip comes twice");
-step(`footage found, one clip placed by hand and ${withClips.length - 1} by themselves, each with its licence`);
+const shots = withClips.flatMap((s) => [s.background_clip, ...(s.more_shots ?? [])]);
+assert.equal(new Set(pages).size, shots.length, "no clip comes twice");
+const count = (s) => 1 + (s.more_shots?.length ?? 0);
+assert.ok(withClips.slice(1).every((s) => count(s) === (s.duration_ms >= 7000 ? 2 : 1)), "a long scene gets a second shot");
+step(`footage found, one clip placed by hand and ${shots.length - 1} by themselves, each with its licence`);
+
+// Own clips and photos. The clip is made here, the way a phone saves it: HEVC with sound.
+const scratch = await mkdtemp(path.join(tmpdir(), "motivebox-media-"));
+const file = path.join(scratch, "phone.mov");
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=30:d=3", "-f", "lavfi", "-i", "sine=d=3", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none", file]);
+const picture = path.join(scratch, "photo.jpg");
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:d=1", "-frames:v", "1", picture]);
+const [movie, jpeg] = [await readFile(file), await readFile(picture)];
+await rm(scratch, { recursive: true });
+const addMedia = async (body, query, expected = 201) => {
+  const resp = await fetch(`${base}${on}/media?${new URLSearchParams(query)}`, { method: "PUT", body });
+  const text = await resp.text();
+  assert.equal(resp.status, expected, text);
+  return JSON.parse(text);
+};
+const library = `/api/v1/projects/${filmed.video.project_id}/media`;
+await addMedia("<svg onload='alert(1)'/>", { name: "x.svg" }, 400);
+await addMedia(jpeg.subarray(0, 40), { name: "broken.jpg" }, 400);
+await finish((await addMedia(Buffer.concat([movie.subarray(0, 40), Buffer.alloc(5000)]), { name: "broken.mov" })).job).then(() => assert.fail("a broken clip was accepted"), (err) => assert.match(err.message, /cannot be read/));
+assert.deepEqual(await call("GET", library), [], "what cannot be played is not offered");
+const { media: photo } = await addMedia(jpeg, { name: "beach.jpg" });
+assert.deepEqual([photo.name, photo.still], ["beach.jpg", true]);
+const { job: preparing } = await addMedia(movie, { name: "phone.mov", scene_id: first.scene_id, shot: 1 });
+await finish(preparing);
+const [phone] = await call("GET", library);
+assert.deepEqual([phone.name, phone.still, Math.abs(phone.duration_ms - 3000) < 200], ["phone.mov", false, true]);
+assert.equal((await fetch(base + phone.url)).headers.get("content-type"), "video/mp4");
+filmed = await call("GET", `${on}/production`);
+const own1 = filmed.scene_document.scenes.find((s) => s.scene_id === first.scene_id);
+assert.deepEqual([own1.background_clip.asset_id, own1.more_shots.map((s) => s.asset_id)], [background.asset_id, [phone.id]], "the clip became the second shot");
+own1.more_shots.push({ asset_id: photo.id, duration_ms: photo.duration_ms, filmed: true, still: true });
+await call("PUT", `${on}/scene-document`, { base_revision: filmed.scene_revision, scene_document: filmed.scene_document });
+await call("DELETE", `${library}/${photo.id}`, undefined, 409);
+own1.more_shots.push(own1.more_shots[0], own1.more_shots[0], own1.more_shots[0]);
+await call("PUT", `${on}/scene-document`, { base_revision: filmed.scene_revision + 1, scene_document: filmed.scene_document }, 400);
+const { media: spare } = await addMedia(jpeg, { name: "spare.jpg" });
+await call("DELETE", `${library}/${spare.id}`, undefined, 204);
+await call("DELETE", `${library}/${background.asset_id}`, undefined, 404);
+assert.deepEqual((await call("GET", library)).map((m) => m.name), ["phone.mov", "beach.jpg"]);
+step("a phone clip and a photo were uploaded, became shots of a scene and cannot be deleted while it shows them");
 
 const own = await call("POST", "/api/v1/videos", {
   project_id: other.id, identity_version_id: (await call("GET", `/api/v1/projects/${other.id}/identity/latest`)).id, title: "My voice", topic_brief: "Sore legs",

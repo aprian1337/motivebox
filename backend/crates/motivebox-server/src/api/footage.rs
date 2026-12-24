@@ -82,7 +82,7 @@ pub(super) async fn credits_of(
     let clips: Vec<Uuid> = doc
         .scenes
         .iter()
-        .filter_map(|s| s.background_clip.as_ref())
+        .flat_map(|s| s.shots())
         .filter(|c| c.filmed)
         .map(|c| c.asset_id)
         .collect();

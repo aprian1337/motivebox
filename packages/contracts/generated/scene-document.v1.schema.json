@@ -79,7 +79,7 @@
       "additionalProperties": false
     },
     "BackgroundClip": {
-      "description": "A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.",
+      "description": "A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is shorter than its time.",
       "type": "object",
       "required": [
         "asset_id",
@@ -105,6 +105,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0.0
+        },
+        "still": {
+          "description": "A photo. It has no length of its own, so `duration_ms` and `start_ms` mean nothing.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -515,6 +519,13 @@
         "hide_captions": {
           "default": false,
           "type": "boolean"
+        },
+        "more_shots": {
+          "description": "Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BackgroundClip"
+          }
         },
         "motion_elements": {
           "default": [],

@@ -166,6 +166,8 @@ pub enum JobStage {
     SceneFootage,
     /// Looks for camera footage for every scene of an episode that it suits.
     Footage,
+    /// Makes a clip the creator uploaded playable everywhere.
+    OwnClip,
     Render,
     YoutubeUpload,
     /// Looks for topics a project could make next. Belongs to no episode.
@@ -187,6 +189,7 @@ impl JobStage {
             Self::SceneClip => "scene_clip",
             Self::SceneFootage => "scene_footage",
             Self::Footage => "footage",
+            Self::OwnClip => "own_clip",
             Self::Render => "render",
             Self::YoutubeUpload => "youtube_upload",
             Self::TopicIdeas => "topic_ideas",

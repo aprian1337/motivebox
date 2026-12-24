@@ -8,6 +8,7 @@ mod ideas;
 mod identity;
 mod labs;
 mod learning;
+mod media;
 mod members;
 mod orders;
 mod production;
@@ -234,6 +235,9 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             routes!(recordings::upload_narration)
                 .layer(DefaultBodyLimit::max(recordings::MAX_BYTES + 1024)),
         )
+        .routes(routes!(media::add_media).layer(DefaultBodyLimit::disable()))
+        .routes(routes!(media::list_media))
+        .routes(routes!(media::delete_media))
         .routes(routes!(propose_co_editor_edit))
         .routes(routes!(get_job))
         .routes(routes!(cancel_job))

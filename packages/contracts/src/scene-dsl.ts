@@ -68,6 +68,10 @@ export interface SceneSpec {
   duration_ms: number;
   hide_captions?: boolean;
   /**
+   * Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.
+   */
+  more_shots?: BackgroundClip[];
+  /**
    * @maxItems 24
    */
   motion_elements?: MotionElement[];
@@ -80,7 +84,7 @@ export interface SceneSpec {
   visual_prompt: string;
 }
 /**
- * A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.
+ * A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is shorter than its time.
  */
 export interface BackgroundClip {
   asset_id: string;
@@ -93,6 +97,10 @@ export interface BackgroundClip {
    * Where in the clip the scene starts.
    */
   start_ms?: number;
+  /**
+   * A photo. It has no length of its own, so `duration_ms` and `start_ms` mean nothing.
+   */
+  still?: boolean;
 }
 export interface CharacterLayer {
   character_id: string;

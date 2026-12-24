@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -220,4 +221,67 @@ test("Deliveries wait out a restarting server but accept a refusal", async () =>
 
   const down = async () => new Response(null, { status: 502 });
   await assert.rejects(deliver("callback", down, [1]), /HTTP 502/);
+});
+
+test("An uploaded phone clip becomes a silent, upright H.264 file, and other files are refused", async () => {
+  const secret = "test-renderer-secret-32-chars-min";
+  const dir = await mkdtemp(path.join(os.tmpdir(), "motivebox-clip-test-"));
+  const ffmpeg = (...args) => execFileAsync("ffmpeg", ["-y", "-loglevel", "error", ...args]);
+  // Lying on its side with a note to turn it, in HDR and with sound, as phones save it.
+  await ffmpeg(
+    ...["-f", "lavfi", "-i", "testsrc2=s=2560x1440:r=60:d=2", "-f", "lavfi", "-i", "sine=d=2"],
+    ...["-vf", "format=yuv420p10le", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none"],
+    ...["-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-colorspace", "bt2020nc"],
+    path.join(dir, "flat.mov")
+  );
+  await ffmpeg("-display_rotation", "90", "-i", path.join(dir, "flat.mov"), "-c", "copy", path.join(dir, "phone.mov"));
+  const files = {
+    "/phone": await readFile(path.join(dir, "phone.mov")),
+    "/list": Buffer.from(`#EXTM3U\n#EXTINF:1,\nfile://${dir}/flat.mov\n`),
+  };
+  const source = http.createServer((req, res) => res.end(files[req.url]));
+  const server = createRendererServer({
+    port: 0,
+    maxConcurrentRenders: 1,
+    hmacSecret: secret,
+    audioAssetsDir: AUDIO_ASSETS_DIR,
+  });
+  for (const s of [source, server]) await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+  const convert = (file, key = secret) => {
+    const body = Buffer.from(
+      JSON.stringify({ source_url: `http://127.0.0.1:${source.address().port}${file}`, container: "mov" })
+    );
+    return fetch(`http://127.0.0.1:${server.address().port}/clip`, {
+      method: "POST",
+      headers: { "x-motivebox-signature": signWebhookHeader(body, key) },
+      body,
+    });
+  };
+  try {
+    assert.equal((await convert("/phone", "another-secret-of-32-characters-")).status, 401);
+    const [first, second] = [convert("/phone"), new Promise((r) => setTimeout(r, 200)).then(() => convert("/phone"))];
+    assert.equal((await second).status, 429, "one at a time");
+    const made = await first;
+    assert.equal(made.status, 200);
+    const out = path.join(dir, "out.mp4");
+    await writeFile(out, Buffer.from(await made.arrayBuffer()));
+    const { stdout } = await execFileAsync("ffprobe", [
+      ...["-v", "error", "-of", "json", "-show_entries"],
+      "stream=codec_type,codec_name,width,height,r_frame_rate,pix_fmt,color_transfer:format=duration",
+      out,
+    ]);
+    const { streams, format } = JSON.parse(stdout);
+    assert.equal(streams.length, 1, "no sound");
+    assert.deepEqual(
+      [streams[0].codec_name, streams[0].width, streams[0].height, streams[0].r_frame_rate, streams[0].pix_fmt],
+      ["h264", 1080, 1920, "30/1", "yuv420p"]
+    );
+    assert.equal(streams[0].color_transfer, "bt709");
+    assert.ok(Math.abs(Number(format.duration) - 2) < 0.2);
+    assert.equal((await convert("/list")).status, 422);
+  } finally {
+    source.close();
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use chrono::Utc;
-use futures_util::stream::{Stream, TryStreamExt};
+use futures_util::stream::{Stream, StreamExt, TryStreamExt};
 use motivebox_core::error::{MotiveboxError, Result};
 use object_store::aws::AmazonS3Builder;
 use object_store::local::LocalFileSystem;
 use object_store::path::Path as ObjectPath;
-use object_store::{GetOptions, GetRange, ObjectStore, PutPayload};
+use object_store::{GetOptions, GetRange, ObjectStore, PutPayload, WriteMultipart};
 use secrecy::ExposeSecret;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -126,6 +126,60 @@ impl MediaStorage {
         Ok(StoredObject {
             storage_key: storage_key.to_string(),
             sha256,
+            bytes,
+        })
+    }
+
+    /// Stores what arrives piece by piece, without holding all of it. Refuses more than `max` bytes.
+    pub async fn put_stream(
+        &self,
+        storage_key: &str,
+        mut data: impl Stream<Item = std::result::Result<Bytes, axum::Error>> + Unpin,
+        max: usize,
+    ) -> Result<StoredObject> {
+        let path = ObjectPath::parse(storage_key).map_err(|err| {
+            MotiveboxError::Storage(format!("invalid storage key '{storage_key}': {err}"))
+        })?;
+        let failed = |err| MotiveboxError::Storage(format!("put '{storage_key}' failed: {err}"));
+        let upload = self.store.put_multipart(&path).await.map_err(failed)?;
+        let mut writer = WriteMultipart::new(upload);
+        let mut hash = Sha256::new();
+        let mut bytes = 0;
+        let problem = loop {
+            match data.next().await {
+                None => break None,
+                Some(Ok(chunk)) => {
+                    bytes += chunk.len();
+                    if bytes > max {
+                        break Some(MotiveboxError::Validation(format!(
+                            "the file is larger than {} MB",
+                            max / 1024 / 1024
+                        )));
+                    }
+                    hash.update(&chunk);
+                    // No more than a few parts wait in memory when storage is slower than the sender.
+                    if let Err(err) = writer.wait_for_capacity(2).await {
+                        break Some(failed(err));
+                    }
+                    writer.put(chunk);
+                }
+                Some(Err(err)) => {
+                    break Some(MotiveboxError::Validation(format!(
+                        "the upload stopped halfway: {err}"
+                    )));
+                }
+            }
+        };
+        if let Some(problem) = problem {
+            if let Err(err) = writer.abort().await {
+                tracing::warn!(storage_key, error = %err, "could not clean up an upload");
+            }
+            return Err(problem);
+        }
+        writer.finish().await.map_err(failed)?;
+        Ok(StoredObject {
+            storage_key: storage_key.to_string(),
+            sha256: hex::encode(hash.finalize()),
             bytes,
         })
     }
@@ -252,7 +306,6 @@ fn map_store_error(storage_key: &str, err: object_store::Error) -> MotiveboxErro
 
 #[cfg(test)]
 mod tests {
-    use futures_util::StreamExt;
     use secrecy::SecretString;
     use tempfile::TempDir;
 

@@ -6,8 +6,8 @@ use motivebox_core::domain::{Language, ProviderVoiceRef};
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::learning;
 use motivebox_core::scene_dsl::{
-    BackgroundClip, MotionElement, SceneDocumentV1, SceneValidationContext, StyleTokens,
-    VisualStylePreset,
+    BackgroundClip, MAX_MORE_SHOTS, MotionElement, SceneDocumentV1, SceneValidationContext,
+    StyleTokens, VisualStylePreset,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, HostCast};
 use serde_json::json;
@@ -330,24 +330,18 @@ pub async fn set_scene_motion(
     scene_id: &str,
     elements: &[MotionElement],
 ) -> Result<bool> {
-    set_scene_field(
-        pool,
-        org,
-        video_id,
-        scene_id,
-        "motion_elements",
-        json!(elements),
-    )
+    change_scene(pool, org, video_id, scene_id, |scene| {
+        scene["motion_elements"] = json!(elements);
+    })
     .await
 }
 
-async fn set_scene_field(
+async fn change_scene(
     pool: &PgPool,
     org: Uuid,
     video_id: Uuid,
     scene_id: &str,
-    field: &str,
-    value: serde_json::Value,
+    change: impl FnOnce(&mut serde_json::Value),
 ) -> Result<bool> {
     let mut tx = pool.begin().await.map_err(internal)?;
     let row: Option<(Uuid, Option<serde_json::Value>)> = sqlx::query_as(
@@ -377,7 +371,7 @@ async fn set_scene_field(
     let Some(scene) = scene else {
         return Ok(false);
     };
-    scene[field] = value;
+    change(scene);
     sqlx::query(
         "UPDATE video_versions SET scene_dsl_json = $2, scene_dsl_revision = scene_dsl_revision + 1 WHERE id = $1",
     )
@@ -390,22 +384,33 @@ async fn set_scene_field(
     Ok(true)
 }
 
-/// Puts a finished clip behind a scene. Same rules as [`set_scene_motion`].
+/// Puts a finished clip behind a scene, as the shot with this number or as a new last one. Same
+/// rules as [`set_scene_motion`].
 pub async fn set_scene_clip(
     pool: &PgPool,
     org: Uuid,
     video_id: Uuid,
     scene_id: &str,
+    shot: usize,
     clip: &BackgroundClip,
 ) -> Result<bool> {
-    set_scene_field(
-        pool,
-        org,
-        video_id,
-        scene_id,
-        "background_clip",
-        json!(clip),
-    )
+    change_scene(pool, org, video_id, scene_id, |scene| {
+        let first = shot == 0 || scene["background_clip"].is_null();
+        if first {
+            scene["background_clip"] = json!(clip);
+            return;
+        }
+        if !scene["more_shots"].is_array() {
+            scene["more_shots"] = json!([]);
+        }
+        if let Some(shots) = scene["more_shots"].as_array_mut() {
+            let at = (shot - 1).min(MAX_MORE_SHOTS - 1);
+            match shots.get_mut(at) {
+                Some(old) => *old = json!(clip),
+                None => shots.push(json!(clip)),
+            }
+        }
+    })
     .await
 }
 
