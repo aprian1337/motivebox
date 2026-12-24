@@ -163,6 +163,29 @@ assert.equal(dubbed.scene_document.scenes[0].background_clip.asset_id, backgroun
 assert.equal(dubbed.video.current_stage, "timeline_ready");
 step("translated over the same scenes, which followed the new narration");
 
+const looked = await call("GET", `${on}/footage?q=waves&scene_ms=4000`);
+assert.deepEqual(looked.sources, ["pexels", "pixabay"]);
+assert.ok(looked.clips[0].height > looked.clips[0].width && looked.clips[0].duration_ms >= 4000, "a clip that fits comes first");
+assert.equal(looked.clips[0].files, undefined, "download addresses stay on the server");
+await call("GET", `${on}/footage?q=%20`, undefined, 400);
+const place = (body, expected) => call("POST", `${on}/stages/scene_footage`, { payload_json: { scene_id: first.scene_id, ...body } }, expected);
+const chosen = looked.clips[0];
+await finish(await place({ source: chosen.source, source_id: chosen.source_id }));
+await finish(await place({ source: "pexels", source_id: "../../etc" })).then(() => assert.fail("a made-up id was accepted"), (err) => assert.match(err.message, /no longer available/));
+let filmed = await call("GET", `${on}/production`);
+let background = filmed.scene_document.scenes.find((s) => s.scene_id === first.scene_id).background_clip;
+assert.deepEqual([background.filmed, background.duration_ms <= chosen.duration_ms], [true, true]);
+assert.equal(filmed.footage_credits[background.asset_id].page_url, chosen.page_url);
+assert.equal((await fetch(base + filmed.asset_urls[background.asset_id])).headers.get("content-type"), "video/mp4");
+await finish(await call("POST", `${on}/stages/footage`, {}));
+filmed = await call("GET", `${on}/production`);
+const withClips = filmed.scene_document.scenes.filter((s) => s.background_clip);
+assert.ok(withClips.length >= 2 && withClips.length < filmed.scene_document.scenes.length, "a mix of footage and drawings");
+assert.equal(filmed.scene_document.scenes.find((s) => s.scene_id === first.scene_id).background_clip.asset_id, background.asset_id, "a clip chosen by hand stays");
+const pages = Object.values(filmed.footage_credits).map((c) => c.page_url);
+assert.equal(new Set(pages).size, withClips.length, "no clip comes twice");
+step(`footage found, one clip placed by hand and ${withClips.length - 1} by themselves, each with its licence`);
+
 const own = await call("POST", "/api/v1/videos", {
   project_id: other.id, identity_version_id: (await call("GET", `/api/v1/projects/${other.id}/identity/latest`)).id, title: "My voice", topic_brief: "Sore legs",
 }, 201);

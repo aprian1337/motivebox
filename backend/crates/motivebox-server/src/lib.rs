@@ -7,6 +7,7 @@ pub mod co_editor_service;
 pub mod config;
 pub mod dodo;
 pub mod email;
+pub mod footage;
 pub mod ideas;
 pub mod jobs;
 pub mod learning;
@@ -37,6 +38,7 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::config::AppConfig;
+use crate::footage::Footage;
 use crate::jobs::{JobProgressEvent, JobQueue};
 use crate::payments::Gateways;
 use crate::providers::ProviderAccess;
@@ -57,6 +59,8 @@ pub struct AppState {
     pub gateways: Gateways,
     /// Present when uploads to YouTube are set up.
     pub youtube: Option<YouTube>,
+    /// Present when a stock library has a key.
+    pub footage: Option<Footage>,
     pub media_signer: HmacSigner,
     pub renderer_signer: HmacSigner,
     pub job_events_tx: broadcast::Sender<JobProgressEvent>,

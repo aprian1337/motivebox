@@ -1,0 +1,103 @@
+// Stand-ins for the Pexels and Pixabay video libraries. The clips are drawn by FFmpeg when they are first
+// asked for. Put MP4 files in MOCK_FOOTAGE_DIR to browse those instead.
+import { execFile } from "node:child_process";
+import { createReadStream, existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const dir = mkdtempSync(path.join(os.tmpdir(), "motivebox-footage-"));
+const own = process.env.MOCK_FOOTAGE_DIR;
+const files = own ? readdirSync(own).filter((name) => name.endsWith(".mp4")).sort() : [];
+const COLORS = ["0x0b3954:0xbfd7ea", "0x3a0ca3:0xf72585", "0x1b4332:0x95d5b2", "0x7f4f24:0xe6ccb2", "0x03071e:0xffba08", "0x22223b:0xc9ada7"];
+const making = new Map();
+
+/** The path of a clip or its still, made once. */
+function file(name) {
+  const at = path.join(dir, name);
+  if (!making.has(name)) {
+    making.set(name, (async () => {
+      const [, shape, n, kind] = /^(tall|wide)-(\d+)\.(mp4|jpg)$/.exec(name);
+      const source = files.length ? path.join(own, files[n % files.length]) : null;
+      if (kind === "jpg") {
+        await run("ffmpeg", ["-v", "error", "-y", "-ss", "1", "-i", await file(`${shape}-${n}.mp4`), "-frames:v", "1", "-vf", "scale=360:-2", at]);
+      } else if (source) {
+        return source;
+      } else {
+        const size = shape === "tall" ? "1080x1920" : "1920x1080";
+        const [c0, c1] = COLORS[n % COLORS.length].split(":");
+        await run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `gradients=s=${size}:c0=${c0}:c1=${c1}:d=${3 + (n % 6)}:speed=0.02:r=30`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", at]);
+      }
+      return at;
+    })());
+  }
+  return making.get(name);
+}
+
+const TITLES = ["waves at dusk", "city street at night", "hands holding a cup", "forest from above", "runner in the rain", "clock on a wall"];
+const found = (query, offset) => (/nothing/.test(query) ? [] : TITLES.map((_, i) => i + offset));
+
+/** Answers for both libraries. Returns false for anything else. */
+export async function answerFootage(req, res, url) {
+  const json = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+  const here = `http://${req.headers.host}/_footage`;
+  const [, first] = url.pathname.split("/");
+  if (first === "_footage") {
+    const name = path.basename(url.pathname);
+    // Pexels has sent downloads through another address before.
+    if (name.startsWith("moved-")) return res.writeHead(302, { location: `/_footage/${name.slice(6)}` }).end();
+    if (!/^(tall|wide)-\d+\.(mp4|jpg)$/.test(name)) return json(404, {});
+    const at = await file(name);
+    const { size } = statSync(at);
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
+    const start = range ? Number(range[1]) : 0;
+    const end = range?.[2] ? Number(range[2]) : size - 1;
+    res.writeHead(range ? 206 : 200, {
+      "content-type": name.endsWith("jpg") ? "image/jpeg" : "video/mp4",
+      "content-length": end - start + 1,
+      "accept-ranges": "bytes",
+      ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+    });
+    return existsSync(at) && createReadStream(at, { start, end }).pipe(res);
+  }
+  if (first === "pexels") {
+    if (!req.headers.authorization) return json(401, { error: "no key" });
+    const video = (id) => {
+      const tall = id < 200;
+      const [width, height] = tall ? [1080, 1920] : [1920, 1080];
+      const name = `${tall ? "tall" : "wide"}-${id % 100}`;
+      return {
+        id, width, height, duration: 3 + (id % 6), full_res: null, tags: [],
+        url: `https://www.pexels.com/video/${TITLES[id % 6].replaceAll(" ", "-")}-${id}/`,
+        image: `${here}/${name}.jpg`,
+        user: { id: 1, name: ["Ana Reyes", "Tomas Lind", "Mei Sato"][id % 3], url: "https://www.pexels.com/@stand-in" },
+        video_files: [{ id: 1, quality: "hd", file_type: "video/mp4", width, height, fps: 30, link: `${here}/moved-${name}.mp4` }],
+        video_pictures: [],
+      };
+    };
+    if (url.pathname === "/pexels/v1/videos/search") {
+      const offset = url.searchParams.get("orientation") === "landscape" ? 200 : 100;
+      const page = Number(url.searchParams.get("page") ?? 1);
+      return json(200, { page, per_page: 24, videos: found(url.searchParams.get("query"), offset + (page - 1) * 6).map(video) });
+    }
+    const id = Number(url.pathname.split("/").at(-1));
+    return id >= 100 && id < 300 ? json(200, video(id)) : json(404, { error: "Not Found" });
+  }
+  if (first === "pixabay") {
+    if (!url.searchParams.get("key")) return res.writeHead(400).end("[ERROR 400] Invalid or missing API key");
+    const id = url.searchParams.get("id");
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const ids = id ? [Number(id)] : found(url.searchParams.get("q"), 500 + (page - 1) * 6);
+    const hits = ids.map((n) => {
+      const size = (width, height) => ({ url: `${here}/wide-${n % 100}.mp4`, width, height, size: 1, thumbnail: `${here}/wide-${n % 100}.jpg` });
+      return {
+        id: n, pageURL: `https://pixabay.com/videos/id-${n}/`, type: "film", tags: TITLES[n % 6].split(" ").join(", "), duration: 3 + (n % 6),
+        videos: { large: { url: "", width: 0, height: 0, size: 0, thumbnail: "" }, medium: size(1920, 1080), small: size(1280, 720), tiny: size(960, 540) },
+        user_id: 7, user: "standin",
+      };
+    });
+    return json(200, { total: hits.length, totalHits: hits.length, hits });
+  }
+  return false;
+}

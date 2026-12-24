@@ -37,6 +37,8 @@ if (mock) {
   env.OPENROUTER_BASE_URL = `http://127.0.0.1:${MOCK_PORT}`;
   env.GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_SECRET = "mock";
   env.GOOGLE_BASE_URL = `http://127.0.0.1:${SERVICES_PORT}`;
+  env.PEXELS_API_KEY = env.PIXABAY_API_KEY = "mock";
+  env.FOOTAGE_BASE_URL = `http://127.0.0.1:${SERVICES_PORT}`;
   env.MOTIVEBOX_PUBLIC_BASE_URL = "http://localhost:5173";
   env.MOTIVEBOX_INTERNAL_BASE_URL ||= "http://127.0.0.1:8080";
 } else if (!env.OPENROUTER_API_KEY) {

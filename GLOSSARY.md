@@ -70,6 +70,12 @@ A strict, versioned, declarative JSON specification describing canvas geometry, 
 ### Studio Pass
 Motivebox's prepaid platform access (Editor, Pro, or Studio Pass) for a month or a year. It never renews by itself, and it unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
 
+### Camera Footage
+A clip filmed by somebody else, from the free libraries Pexels and Pixabay, behind a scene. The server keeps a copy with its Footage Credit. Different from a Scene Clip, which AI makes.
+
+### Footage Credit
+Who filmed a clip, its page, its library and its license. Kept with the file and offered for the video description.
+
 ### Topic Idea
 An episode that a Project could make next, proposed from web searches: a question, facts with their sources, and a Potential. The creator keeps it, dismisses it, or makes an Episode from it.
 

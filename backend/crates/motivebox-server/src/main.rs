@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use motivebox_server::api::runs::follow_runs;
 use motivebox_server::config::{AppConfig, DeploymentMode};
 use motivebox_server::email::Mailer;
+use motivebox_server::footage::Footage;
 use motivebox_server::jobs::JobQueue;
 use motivebox_server::lifecycle::Lifecycle;
 use motivebox_server::payments::Gateways;
@@ -138,6 +139,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
     let providers = ProviderAccess::new(config.clone(), pool.clone(), vault.clone())
         .context("failed to initialize AI provider registry")?;
     let youtube = YouTube::from_config(&config).context("failed to initialize YouTube")?;
+    let footage = Footage::from_config(&config).context("failed to initialize camera footage")?;
     let gateways = Gateways::from_config(&config).context("failed to initialize payments")?;
     let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
     let progress = Progress::new(pool.clone(), config.valkey_url.as_ref())
@@ -168,6 +170,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 http,
                 vault: vault.clone(),
                 youtube: youtube.clone(),
+                footage: footage.clone(),
             };
             let lifecycle = Lifecycle {
                 config: config.clone(),
@@ -203,6 +206,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
             vault,
             gateways,
             youtube,
+            footage,
             media_signer,
             renderer_signer,
             job_events_tx,

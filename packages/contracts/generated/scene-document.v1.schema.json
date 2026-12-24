@@ -95,6 +95,16 @@
           "format": "uint32",
           "maximum": 60000.0,
           "minimum": 500.0
+        },
+        "filmed": {
+          "description": "Filmed with a camera. Type on it is white over a dark shade, whatever colors the episode has.",
+          "type": "boolean"
+        },
+        "start_ms": {
+          "description": "Where in the clip the scene starts.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
         }
       },
       "additionalProperties": false

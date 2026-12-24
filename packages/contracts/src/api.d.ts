@@ -1271,6 +1271,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/footage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finds camera footage in the shape of the episode. */
+        get: operations["search_footage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/identity": {
         parameters: {
             query?: never;
@@ -1858,6 +1875,13 @@ export interface components {
             asset_id: string;
             /** Format: int32 */
             duration_ms: number;
+            /** @description Filmed with a camera. Type on it is white over a dark shade, whatever colors the episode has. */
+            filmed?: boolean;
+            /**
+             * Format: int32
+             * @description Where in the clip the scene starts.
+             */
+            start_ms?: number;
         };
         BillingResponse: {
             ai_edit_price: components["schemas"]["Price"];
@@ -2171,6 +2195,43 @@ export interface components {
             /** @description A topic, a mood or a question to start from. Without it the project decides. */
             wish?: string | null;
         };
+        /** @description A clip in a stock library. */
+        FootageClip: {
+            author: string;
+            author_url: string;
+            /** Format: int32 */
+            duration_ms: number;
+            /** Format: int32 */
+            height: number;
+            page_url: string;
+            /** @description A still of the clip. */
+            poster_url: string;
+            /** @description A small file to watch it before choosing. */
+            preview_url: string;
+            source: components["schemas"]["FootageSource"];
+            /** @description The id within the library. */
+            source_id: string;
+            /** @description What the library says it shows. */
+            title: string;
+            /** Format: int32 */
+            width: number;
+        };
+        /** @description Where a clip in an episode came from. Kept with the file as proof of its licence. */
+        FootageCredit: {
+            author: string;
+            author_url: string;
+            licence_url: string;
+            page_url: string;
+            source: components["schemas"]["FootageSource"];
+            source_id: string;
+        };
+        FootageResults: {
+            clips: components["schemas"]["FootageClip"][];
+            /** @description The libraries that were asked. */
+            sources: components["schemas"]["FootageSource"][];
+        };
+        /** @enum {string} */
+        FootageSource: "pexels" | "pixabay";
         HealthResponse: {
             configured_providers: string[];
             mode: string;
@@ -2356,7 +2417,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload" | "topic_ideas";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "scene_footage" | "footage" | "render" | "youtube_upload" | "topic_ideas";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2816,6 +2877,12 @@ export interface components {
                 [key: string]: string;
             };
             exports: components["schemas"]["ExportResponse"][];
+            /** @description Where the filmed clips in the scenes came from, by asset. */
+            footage_credits: {
+                [key: string]: components["schemas"]["FootageCredit"];
+            };
+            /** @description Stock libraries this server can search. Empty when camera footage is not set up. */
+            footage_sources: components["schemas"]["FootageSource"][];
             hook_options: string[];
             /** @description The newest job of each stage. */
             jobs: components["schemas"]["StageJobResponse"][];
@@ -3253,6 +3320,8 @@ export interface components {
         VideoPrices: {
             ai_edit: components["schemas"]["Price"];
             export?: null | components["schemas"]["Price"];
+            /** @description Camera footage for a whole episode. Picking a clip by hand is free. */
+            footage: components["schemas"]["Price"];
             /** @description Every started minute of a recording of one's own. */
             recording_minute: components["schemas"]["Price"];
             research: components["schemas"]["Price"];
@@ -6497,6 +6566,59 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search_footage: {
+        parameters: {
+            query: {
+                /** @description What the clip shows. English finds the most. */
+                q: string;
+                /** @description The length to cover. Clips that would have to repeat come later. */
+                scene_ms?: number;
+                /** @description From 1 to 10. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageResults"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

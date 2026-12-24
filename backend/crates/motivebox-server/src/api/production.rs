@@ -10,6 +10,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use motivebox_core::domain::{AssetKind, WordCue};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::footage::{FootageCredit, FootageSource};
 use motivebox_core::scene_dsl::{SceneDocumentV1, StyleTokens};
 use motivebox_core::scene_planner::CHARACTER_EXPRESSIONS;
 use rust_decimal::Decimal;
@@ -20,6 +21,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::billing::{Resource, check_limit};
+use super::footage::credits_of;
 use super::identity::CharacterResponse;
 use super::youtube::YoutubeUpload;
 use super::{VideoResponse, db_err};
@@ -48,6 +50,10 @@ pub struct ProductionResponse {
     pub scene_revision: i32,
     /// Short-lived playable URL for every asset the scenes and the project cast reference.
     pub asset_urls: BTreeMap<Uuid, String>,
+    /// Stock libraries this server can search. Empty when camera footage is not set up.
+    pub footage_sources: Vec<FootageSource>,
+    /// Where the filmed clips in the scenes came from, by asset.
+    pub footage_credits: BTreeMap<Uuid, FootageCredit>,
     /// The newest job of each stage.
     pub jobs: Vec<StageJobResponse>,
     pub exports: Vec<ExportResponse>,
@@ -438,6 +444,12 @@ pub(super) async fn get_production(
         scene_document: None,
         scene_revision: 0,
         asset_urls: BTreeMap::new(),
+        footage_sources: state
+            .footage
+            .as_ref()
+            .map(|f| f.sources())
+            .unwrap_or_default(),
+        footage_credits: BTreeMap::new(),
         jobs,
         exports,
         youtube: super::youtube::latest_upload(&state, video_id).await?,
@@ -472,6 +484,7 @@ pub(super) async fn get_production(
                 MotiveboxError::Internal(format!("stored scene document is unreadable: {err}"))
             })?;
             asset_ids.extend(doc.referenced_assets().into_iter().map(|(_, id)| id));
+            response.footage_credits = credits_of(&state.pool, org, &doc).await?;
             response.scene_document = Some(doc);
         }
     }

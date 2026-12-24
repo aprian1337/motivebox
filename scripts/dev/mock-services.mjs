@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Stand-ins for Midtrans and Dodo (payments), Resend (email) and YouTube, so that buying, signing up and
+// Stand-ins for Midtrans and Dodo (payments), Resend (email), YouTube, Pexels and Pixabay, so that buying, signing up and
 // uploading can be tried on this computer. Open http://127.0.0.1:4030 to read the emails and to pay or expire an order.
 //
 //   PORT=4030 WEBHOOK_URL=http://127.0.0.1:8080/api/v1/webhooks/midtrans node scripts/dev/mock-services.mjs
 import { createHmac, createHash, randomUUID } from "node:crypto";
 import http from "node:http";
+import { answerFootage } from "./lib/mock-footage.mjs";
 
 const port = Number(process.env.PORT ?? 4030);
 const serverKey = process.env.MIDTRANS_SERVER_KEY ?? "SB-Mid-server-mock";
@@ -209,6 +210,7 @@ http
     const url = new URL(req.url, "http://mock");
     if (answerGoogle(req, res, url, body) !== false) return;
     if ((await answerDodo(req, res, url, body)) !== false) return;
+    if ((await answerFootage(req, res, url)) !== false) return;
     const raw = body.toString("utf8");
     const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     const [, first, second, third] = url.pathname.split("/");

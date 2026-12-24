@@ -84,6 +84,11 @@ pub struct AppConfig {
     pub google_client_secret: Option<SecretString>,
     /// Overrides Google's addresses, e.g. for `scripts/dev/mock-services.mjs`.
     pub google_base_url: Option<String>,
+    /// Free stock libraries for camera footage. Each works on its own.
+    pub pexels_api_key: Option<SecretString>,
+    pub pixabay_api_key: Option<SecretString>,
+    /// Overrides both addresses, e.g. for `scripts/dev/mock-services.mjs`.
+    pub footage_base_url: Option<String>,
     /// Lets a debug build in cloud mode talk to a provider stand-in on this machine.
     allow_private_providers: bool,
     /// Carries live progress between several servers. Without it PostgreSQL does.
@@ -196,6 +201,9 @@ impl AppConfig {
             google_client_id: non_empty_env("GOOGLE_CLIENT_ID"),
             google_client_secret: non_empty_env("GOOGLE_CLIENT_SECRET").map(SecretString::from),
             google_base_url: non_empty_env("GOOGLE_BASE_URL"),
+            pexels_api_key: non_empty_env("PEXELS_API_KEY").map(SecretString::from),
+            pixabay_api_key: non_empty_env("PIXABAY_API_KEY").map(SecretString::from),
+            footage_base_url: non_empty_env("FOOTAGE_BASE_URL"),
             allow_private_providers: cfg!(debug_assertions)
                 && non_empty_env("MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS").is_some(),
             worker_concurrency: non_empty_env("MOTIVEBOX_WORKER_CONCURRENCY")

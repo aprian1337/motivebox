@@ -143,6 +143,17 @@ function structured(name, user) {
       covered: "popular explainer videos about the human body",
     };
   }
+  if (name === "FootagePlanV1") {
+    // Two of three scenes suit footage. The last wish names a scene that does not exist.
+    const scenes = JSON.parse(user.slice(user.indexOf("[")));
+    return {
+      scenes: [
+        ...scenes.filter((_, i) => i % 3 !== 2).map((s) => ({ scene_id: s.scene_id, queries: ["waves at dusk", "sea"] })),
+        { scene_id: "sc_99", queries: ["nothing"] },
+      ],
+    };
+  }
+  if (name === "FootageChoiceV1") return { number: 1 };
   if (name === "TopicIdeasV1") return topicIdeas(user);
   if (name === "ScenePlanV1") return scenePlan(user);
   if (name === "EpisodeWordsV1") return translation(JSON.parse(user));

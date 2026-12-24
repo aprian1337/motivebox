@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,6 +10,7 @@ use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
 };
 use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::footage::{self, FootageClip, FootagePlan, FootageSource, FootageWish};
 use motivebox_core::providers::{
     ImageGenRequest, SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse,
     SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest, VideoGenState,
@@ -16,6 +18,7 @@ use motivebox_core::providers::{
 use motivebox_core::retime::{fit_to_recording, spelled_as_written};
 use motivebox_core::scene_dsl::{
     BackgroundClip, CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
+    SceneSpec,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, ScenePlan, ScenePlanContext};
 use motivebox_core::topic_ideas::{self, IdeaDraft};
@@ -33,6 +36,7 @@ use uuid::Uuid;
 
 use crate::bundled_assets::DEFAULT_BGM_ASSET_ID;
 use crate::config::AppConfig;
+use crate::footage::Footage;
 use crate::ideas::{self, Look, LookPlan};
 use crate::jobs::{
     DEFAULT_LEASE_SECONDS, HEARTBEAT_INTERVAL_SECONDS, JobQueue, JobRecord, LeaseStatus,
@@ -67,6 +71,7 @@ pub struct WorkerContext {
     pub http: Client,
     pub vault: Option<Vault>,
     pub youtube: Option<YouTube>,
+    pub footage: Option<Footage>,
 }
 
 /// One job's view of the worker: the shared parts, and the providers its organization may use.
@@ -299,6 +304,8 @@ async fn execute_stage(
         JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
         JobStage::SceneVisuals | JobStage::SceneRegen => run_image_stage(ctx, job).await,
         JobStage::SceneClip => run_clip_stage(ctx, job).await,
+        JobStage::SceneFootage => run_scene_footage_stage(ctx, job).await,
+        JobStage::Footage => run_footage_stage(ctx, job).await,
         JobStage::Render => run_render_dispatch_stage(ctx, job).await,
         JobStage::YoutubeUpload => run_youtube_stage(ctx, job, lease_status).await,
         JobStage::TopicIdeas => run_ideas_stage(ctx, job).await,
@@ -339,6 +346,9 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         // Made from a script that was judged before.
         JobStage::ScenePlan
         | JobStage::Translate
+        // A clip from a library that has its own rules.
+        | JobStage::SceneFootage
+        | JobStage::Footage
         | JobStage::Render
         | JobStage::YoutubeUpload => None,
     };
@@ -2132,6 +2142,8 @@ async fn run_clip_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stage
     let clip = BackgroundClip {
         asset_id,
         duration_ms: seconds * 1000,
+        start_ms: 0,
+        filmed: false,
     };
     let used = set_scene_clip(&ctx.pool, job.organization_id, video_id, &scene_id, &clip).await?;
     Ok(StageOutcome::Completed(json!({
@@ -2139,6 +2151,290 @@ async fn run_clip_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stage
         "background_clip": clip,
         "used": used
     })))
+}
+
+fn footage_library<'a>(ctx: &'a StageContext<'_>) -> Result<&'a Footage> {
+    ctx.footage.as_ref().ok_or_else(|| {
+        MotiveboxError::Validation("camera footage is not set up on this server".to_string())
+    })
+}
+
+/// Saves a clip with its origin and licence, and puts it behind a scene.
+async fn place_footage(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    scene_id: &str,
+    found: &FootageClip,
+) -> Result<bool> {
+    let video_id = require_video(job)?;
+    let bytes = footage_library(ctx)?.download(found).await?;
+    // The library rounds to whole seconds, and past its end a clip would stand still.
+    let duration_ms = crate::footage::mp4_length_ms(&bytes)
+        .map_or(found.duration_ms, |ms| ms.min(found.duration_ms + 1000))
+        .clamp(500, footage::MAX_CLIP_MS);
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let asset_id = Uuid::now_v7();
+    let stored = ctx
+        .storage
+        .put_bytes(
+            &format!("{}/clips/{asset_id}.mp4", job.organization_id),
+            bytes,
+        )
+        .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
+        VALUES ($1, $2, $3, $4, $5, 'video/mp4', $6, $7, $8)
+        "#,
+    )
+    .bind(asset_id)
+    .bind(job.organization_id)
+    .bind(video.project_id)
+    .bind(AssetKind::SceneClip.as_str())
+    .bind(&stored.storage_key)
+    .bind(&stored.sha256)
+    .bind(stored.bytes as i64)
+    .bind(json!({ "video_id": video_id, "scene_id": scene_id, "footage": found.credit() }))
+    .execute(&ctx.pool)
+    .await
+    .map_err(|e| MotiveboxError::Internal(format!("failed to save the clip: {e}")))?;
+    let clip = BackgroundClip {
+        asset_id,
+        duration_ms,
+        start_ms: 0,
+        filmed: true,
+    };
+    set_scene_clip(&ctx.pool, job.organization_id, video_id, scene_id, &clip).await
+}
+
+/// One clip a person picked for one scene.
+async fn run_scene_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    #[derive(Deserialize)]
+    struct Picked {
+        scene_id: String,
+        source: FootageSource,
+        source_id: String,
+    }
+    let picked: Picked = serde_json::from_value(job.payload_json.clone())
+        .map_err(|_| MotiveboxError::Validation("choose a clip and a scene".to_string()))?;
+    let found = footage_library(ctx)?
+        .clip(picked.source, &picked.source_id)
+        .await?;
+    let used = place_footage(ctx, job, &picked.scene_id, &found).await?;
+    Ok(StageOutcome::Completed(
+        json!({ "scene_id": picked.scene_id, "used": used }),
+    ))
+}
+
+/// How many finds the model looks at for one scene.
+const FOOTAGE_CHOICES: usize = 6;
+
+/// Decides which scenes camera footage suits, looks for it, looks at the finds and places the best.
+/// A scene where nothing fits keeps its drawing.
+async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    let library = footage_library(ctx)?;
+    let video_id = require_video(job)?;
+    let document = || async {
+        latest_version(&ctx.pool, job.organization_id, video_id)
+            .await?
+            .and_then(|v| v.scene_dsl_json)
+            .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
+            .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))
+    };
+    let doc = document().await?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let wide = doc.canvas.width > doc.canvas.height;
+    let routing = &ctx.config.providers.routing.co_editor;
+
+    let wishes: Vec<FootageWish> = match ctx.jobs.load_checkpoint(job.id, "wishes").await? {
+        Some(wishes) => wishes,
+        None => {
+            let res = complete_llm_with_fallback(
+                ctx,
+                &routing.provider,
+                routing.fallback_provider.as_deref(),
+                routing.fallback_model.as_deref(),
+                footage_plan_request(&routing.model, &video.title, &doc),
+            )
+            .await?;
+            record_llm_cost(ctx, job, &res).await;
+            let wishes = parsed::<FootagePlan>(&res)?.for_document(&doc);
+            ctx.jobs.save_checkpoint(job.id, "wishes", &wishes).await?;
+            wishes
+        }
+    };
+
+    // The same clip twice in one episode looks like a mistake.
+    let mut taken: HashSet<String> = sqlx::query_scalar(
+        "SELECT metadata_json->'footage'->>'source' || ':' || (metadata_json->'footage'->>'source_id') \
+         FROM assets WHERE organization_id = $1 AND metadata_json->>'video_id' = $2 AND metadata_json ? 'footage'",
+    )
+    .bind(job.organization_id)
+    .bind(video_id.to_string())
+    .fetch_all(&ctx.pool)
+    .await
+    .map_err(|e| MotiveboxError::Internal(format!("failed to load used footage: {e}")))?
+    .into_iter()
+    .collect();
+    let name = |clip: &FootageClip| format!("{}:{}", clip.source.as_str(), clip.source_id);
+
+    let mut placed = 0;
+    for (i, wish) in wishes.iter().enumerate() {
+        ctx.jobs
+            .mark_progress(
+                job.id,
+                job.attempt,
+                (15 + 80 * i / wishes.len()) as i16,
+                None,
+                None,
+            )
+            .await?;
+        let step = format!("scene_{}", wish.scene_id);
+        if let Some(used) = ctx.jobs.load_checkpoint::<bool>(job.id, &step).await? {
+            placed += usize::from(used);
+            continue;
+        }
+        let Some(scene) = doc.scenes.iter().find(|s| s.scene_id == wish.scene_id) else {
+            continue;
+        };
+        let mut choices: Vec<FootageClip> = Vec::new();
+        for query in &wish.queries {
+            let found = library.search(query, wide, 1).await?;
+            for clip in footage::rank(found, wide, scene.duration_ms) {
+                if choices.len() < FOOTAGE_CHOICES
+                    && !taken.contains(&name(&clip))
+                    && !choices.iter().any(|c| name(c) == name(&clip))
+                {
+                    choices.push(clip);
+                }
+            }
+            if choices.len() >= FOOTAGE_CHOICES {
+                break;
+            }
+        }
+        let used = match choose_footage(ctx, job, scene, &choices).await? {
+            Some(clip) => {
+                taken.insert(name(clip));
+                place_footage(ctx, job, &wish.scene_id, clip).await?
+            }
+            None => false,
+        };
+        ctx.jobs.save_checkpoint(job.id, &step, &used).await?;
+        placed += usize::from(used);
+    }
+    if placed == 0 {
+        return Err(MotiveboxError::Validation(
+            "no footage fits these scenes, search for a scene by hand".to_string(),
+        ));
+    }
+    Ok(StageOutcome::Completed(
+        json!({ "placed": placed, "scenes": doc.scenes.len() }),
+    ))
+}
+
+fn footage_plan_request(model: &str, title: &str, doc: &SceneDocumentV1) -> StructuredLlmRequest {
+    let scenes: Vec<serde_json::Value> = doc
+        .scenes
+        .iter()
+        .filter(|s| footage::wants_footage(s))
+        .map(|s| {
+            json!({
+                "scene_id": s.scene_id,
+                "seconds": f64::from(s.duration_ms) / 1000.0,
+                "narration": s.narration_segment,
+                "drawing": s.visual_prompt,
+                "has_host": s.character_layer.is_some(),
+            })
+        })
+        .collect();
+    StructuredLlmRequest {
+        model: model.to_string(),
+        system_prompt: "You direct a short documentary that mixes camera footage with drawings. \
+             Choose the scenes that become camera footage from a free stock library, and write what \
+             to search for. Rules:\n\
+             - Footage suits things a camera can film: people doing something, places, nature, \
+             objects, weather, cities, hands at work. Leave out scenes about data, comparisons, \
+             inner workings, history without pictures, or anything that needs a diagram.\n\
+             - Usually half to two thirds of the scenes suit footage. Keep a mix, and leave scenes \
+             with a host alone unless the footage says much more.\n\
+             - queries: two English searches of 2 to 5 words. The first names the exact subject, \
+             action and light, such as 'surgeon washing hands close up'. The second is simpler, \
+             such as 'washing hands'. Name what the lens sees, never an idea such as 'success'.\n\
+             - Never search for a named person, a brand, a film or a news event. Stock footage of \
+             somebody else would mislead.\n\
+             - Neighbouring scenes need different subjects or distances, so the cut is visible."
+            .to_string(),
+        user_prompt: format!("Title: {title}\nScenes:\n{}", json!(scenes)),
+        json_schema_name: "FootagePlanV1".to_string(),
+        json_schema: FootagePlan::llm_schema(),
+        temperature: Some(0.4),
+        images: vec![],
+    }
+}
+
+/// Looks at a still of every find. None means that nothing fits.
+async fn choose_footage<'a>(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    scene: &SceneSpec,
+    choices: &'a [FootageClip],
+) -> Result<Option<&'a FootageClip>> {
+    if choices.is_empty() {
+        return Ok(None);
+    }
+    #[derive(Deserialize)]
+    struct Choice {
+        number: Option<usize>,
+    }
+    let routing = &ctx.config.providers.routing.co_editor;
+    let list: String = choices
+        .iter()
+        .enumerate()
+        .map(|(i, c)| format!("{}: {}, {} seconds\n", i + 1, c.title, c.duration_ms / 1000))
+        .collect();
+    let mut request = StructuredLlmRequest {
+        model: routing.model.clone(),
+        system_prompt:
+            "You pick the clip that shows what the narrator is saying. The pictures are \
+             stills of the numbered clips, in the same order. Choose the one whose subject matches \
+             the narration, that has one clear subject and room for a headline. Avoid visible \
+             brands, text, watermarks and staged office smiles. Answer null when none of them \
+             would make sense to a viewer. A drawing is better than a wrong picture."
+                .to_string(),
+        user_prompt: format!("Narration: {}\nClips:\n{list}", scene.narration_segment),
+        json_schema_name: "FootageChoiceV1".to_string(),
+        json_schema: json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["number"],
+            "properties": { "number": { "type": ["integer", "null"] } }
+        }),
+        temperature: Some(0.0),
+        images: choices.iter().map(|c| c.poster_url.clone()).collect(),
+    };
+    let provider = ctx.providers.text_llm(&routing.provider)?;
+    let res = match provider.complete_structured(request.clone()).await {
+        Ok(res) => res,
+        Err(err) => {
+            // The model may not reach the pictures. The titles still say what each clip shows.
+            warn!(job_id = %job.id, error = %err, "choosing footage by title");
+            request.images.clear();
+            complete_llm_with_fallback(
+                ctx,
+                &routing.provider,
+                routing.fallback_provider.as_deref(),
+                routing.fallback_model.as_deref(),
+                request,
+            )
+            .await?
+        }
+    };
+    record_llm_cost(ctx, job, &res).await;
+    let choice: Choice = parsed(&res)?;
+    Ok(choice
+        .number
+        .and_then(|n| n.checked_sub(1))
+        .and_then(|i| choices.get(i)))
 }
 
 async fn run_render_dispatch_stage(

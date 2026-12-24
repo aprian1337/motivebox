@@ -162,6 +162,10 @@ pub enum JobStage {
     SceneRegen,
     /// A short video behind one scene.
     SceneClip,
+    /// Puts one chosen clip from a stock library behind a scene.
+    SceneFootage,
+    /// Looks for camera footage for every scene of an episode that it suits.
+    Footage,
     Render,
     YoutubeUpload,
     /// Looks for topics a project could make next. Belongs to no episode.
@@ -181,6 +185,8 @@ impl JobStage {
             Self::SceneVisuals => "scene_visuals",
             Self::SceneRegen => "scene_regen",
             Self::SceneClip => "scene_clip",
+            Self::SceneFootage => "scene_footage",
+            Self::Footage => "footage",
             Self::Render => "render",
             Self::YoutubeUpload => "youtube_upload",
             Self::TopicIdeas => "topic_ideas",

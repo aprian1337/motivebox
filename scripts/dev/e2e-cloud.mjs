@@ -229,7 +229,7 @@ try {
   };
   let tried = 0;
   for (const [method, route] of routes.filter(([, r]) => !open(r) && !r.includes("/admin/") && /\{(?!provider|experiment)/.test(r))) {
-    const target = `/api/v1${fill(route, theirs)}`;
+    const target = `/api/v1${fill(route, theirs)}${route.endsWith("/footage") ? "?q=waves" : ""}`;
     const resp = route.endsWith("/sprites/{expression}")
       ? await budi.upload(target, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"))
       : await budi.raw(method, target, method === "GET" ? undefined : (bodies[`${method} ${route}`] ?? {}));

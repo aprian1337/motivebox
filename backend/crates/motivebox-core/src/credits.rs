@@ -35,6 +35,8 @@ pub enum BillableOperation {
     SceneClip {
         seconds: u32,
     },
+    /// Camera footage for a whole episode: what to look for, and a look at the finds for each scene.
+    FootageMatch,
     CharacterTurnaroundSheet,
     ImageVisionCheck,
     SttAlignment {
@@ -97,6 +99,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         },
         BillableOperation::SceneImage => 8,
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
+        BillableOperation::FootageMatch => 12,
         BillableOperation::CharacterTurnaroundSheet => 20,
         BillableOperation::ImageVisionCheck => 1,
         BillableOperation::SttAlignment { duration_sec } => {

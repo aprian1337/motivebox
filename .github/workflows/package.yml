@@ -155,6 +155,9 @@ jobs:
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
+      # Optional, for camera footage.
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       REGISTRY_TOKEN: ${{ github.token }}
       REGISTRY_USER: ${{ github.actor }}
     steps:
@@ -180,7 +183,8 @@ jobs:
           {
             echo 'set -euo pipefail; cd /opt/motivebox; export DOCKER_CONFIG="$(mktemp -d)"; trap "rm -rf $DOCKER_CONFIG" EXIT'
             for name in REGISTRY_TOKEN REGISTRY_USER MOTIVEBOX_IMAGES MOTIVEBOX_VERSION APP_DOMAIN ADMIN_DOMAIN \
-              R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY TUNNEL_TOKEN; do
+              R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY TUNNEL_TOKEN \
+              PEXELS_API_KEY PIXABAY_API_KEY; do
               printf 'export %s=%q\n' "$name" "${!name}"
             done
             echo 'docker login ghcr.io -u "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" >/dev/null 2>&1'

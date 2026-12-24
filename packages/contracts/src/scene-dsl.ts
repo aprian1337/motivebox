@@ -85,6 +85,14 @@ export interface SceneSpec {
 export interface BackgroundClip {
   asset_id: string;
   duration_ms: number;
+  /**
+   * Filmed with a camera. Type on it is white over a dark shade, whatever colors the episode has.
+   */
+  filmed?: boolean;
+  /**
+   * Where in the clip the scene starts.
+   */
+  start_ms?: number;
 }
 export interface CharacterLayer {
   character_id: string;

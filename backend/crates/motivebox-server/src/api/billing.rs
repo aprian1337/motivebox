@@ -161,6 +161,21 @@ pub(super) async fn stage_quote(
             payload["aspect_ratio"] = json!(if wide { "16:9" } else { "9:16" });
             clip_quote(state, plan, seconds)
         }
+        JobStage::SceneFootage | JobStage::Footage => {
+            if state.footage.is_none() {
+                return Err(MotiveboxError::Validation(
+                    "camera footage is not set up on this server".to_string(),
+                )
+                .into());
+            }
+            check_limit(state, plan, Resource::File).await?;
+            let mut quote = footage_quote(state, plan);
+            // The libraries are free. Only the choosing costs something.
+            if stage == JobStage::SceneFootage {
+                quote.charge = Charge::Free;
+            }
+            quote
+        }
         JobStage::CharacterSheet => character_quote(state, plan),
         JobStage::TopicIdeas => {
             return Err(MotiveboxError::Validation(
@@ -197,6 +212,13 @@ fn clip_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
     plan.quote(
         KeyProvider::of_adapter(&state.config.providers.routing.video.provider),
         BillableOperation::SceneClip { seconds },
+    )
+}
+
+fn footage_quote(state: &AppState, plan: &Plan) -> Quote {
+    plan.quote(
+        KeyProvider::of_adapter(&state.config.providers.routing.co_editor.provider),
+        BillableOperation::FootageMatch,
     )
 }
 
@@ -328,6 +350,8 @@ pub struct VideoPrices {
     pub scene_visual: Price,
     /// One per length, shortest first. A scene gets the shortest that covers it, or else the longest.
     pub scene_clips: Vec<ClipPrice>,
+    /// Camera footage for a whole episode. Picking a clip by hand is free.
+    pub footage: Price,
     pub ai_edit: Price,
     /// Unknown until the scenes are planned.
     pub export: Option<Price>,
@@ -397,6 +421,7 @@ pub(super) async fn get_video_prices(
                 price: price(clip_quote(&state, &plan, seconds)),
             })
             .collect(),
+        footage: price(footage_quote(&state, &plan)),
         ai_edit: llm(
             &routing.co_editor.provider,
             BillableOperation::AiCoEditorPatch,

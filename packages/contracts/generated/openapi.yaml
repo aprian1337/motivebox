@@ -2449,6 +2449,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/footage:
+    get:
+      summary: Finds camera footage in the shape of the episode.
+      operationId: search_footage
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        description: What the clip shows. English finds the most.
+        required: true
+        schema:
+          type: string
+      - name: scene_ms
+        in: query
+        description: The length to cover. Clips that would have to repeat come later.
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      - name: page
+        in: query
+        description: From 1 to 10.
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FootageResults'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '502':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/identity:
     put:
       summary: Moves an episode to another identity version of its project and gives its scenes that look.
@@ -3741,6 +3800,14 @@ components:
           type: integer
           format: int32
           minimum: 0
+        filmed:
+          type: boolean
+          description: Filmed with a camera. Type on it is white over a dark shade, whatever colors the episode has.
+        start_ms:
+          type: integer
+          format: int32
+          description: Where in the clip the scene starts.
+          minimum: 0
       additionalProperties: false
     BillingResponse:
       type: object
@@ -4486,6 +4553,97 @@ components:
           - string
           - 'null'
           description: A topic, a mood or a question to start from. Without it the project decides.
+    FootageClip:
+      type: object
+      description: A clip in a stock library.
+      required:
+      - source
+      - source_id
+      - title
+      - page_url
+      - author
+      - author_url
+      - width
+      - height
+      - duration_ms
+      - poster_url
+      - preview_url
+      properties:
+        author:
+          type: string
+        author_url:
+          type: string
+        duration_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        height:
+          type: integer
+          format: int32
+          minimum: 0
+        page_url:
+          type: string
+        poster_url:
+          type: string
+          description: A still of the clip.
+        preview_url:
+          type: string
+          description: A small file to watch it before choosing.
+        source:
+          $ref: '#/components/schemas/FootageSource'
+        source_id:
+          type: string
+          description: The id within the library.
+        title:
+          type: string
+          description: What the library says it shows.
+        width:
+          type: integer
+          format: int32
+          minimum: 0
+    FootageCredit:
+      type: object
+      description: Where a clip in an episode came from. Kept with the file as proof of its licence.
+      required:
+      - source
+      - source_id
+      - page_url
+      - author
+      - author_url
+      - licence_url
+      properties:
+        author:
+          type: string
+        author_url:
+          type: string
+        licence_url:
+          type: string
+        page_url:
+          type: string
+        source:
+          $ref: '#/components/schemas/FootageSource'
+        source_id:
+          type: string
+    FootageResults:
+      type: object
+      required:
+      - sources
+      - clips
+      properties:
+        clips:
+          type: array
+          items:
+            $ref: '#/components/schemas/FootageClip'
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/FootageSource'
+          description: The libraries that were asked.
+    FootageSource:
+      type: string
+      enum:
+      - pexels
+      - pixabay
     HealthResponse:
       type: object
       required:
@@ -4884,6 +5042,8 @@ components:
       - scene_visuals
       - scene_regen
       - scene_clip
+      - scene_footage
+      - footage
       - render
       - youtube_upload
       - topic_ideas
@@ -5891,6 +6051,8 @@ components:
       - hook_options
       - scene_revision
       - asset_urls
+      - footage_sources
+      - footage_credits
       - jobs
       - exports
       - total_usd_cost
@@ -5907,6 +6069,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExportResponse'
+        footage_credits:
+          type: object
+          description: Where the filmed clips in the scenes came from, by asset.
+          additionalProperties:
+            $ref: '#/components/schemas/FootageCredit'
+          propertyNames:
+            type: string
+            format: uuid
+        footage_sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/FootageSource'
+          description: Stock libraries this server can search. Empty when camera footage is not set up.
         hook_options:
           type: array
           items:
@@ -6965,6 +7140,7 @@ components:
       - translate
       - scene_visual
       - scene_clips
+      - footage
       - ai_edit
       - whole_episode
       - trial_export
@@ -6976,6 +7152,9 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Price'
             description: Unknown until the scenes are planned.
+        footage:
+          $ref: '#/components/schemas/Price'
+          description: Camera footage for a whole episode. Picking a clip by hand is free.
         recording_minute:
           $ref: '#/components/schemas/Price'
           description: Every started minute of a recording of one's own.

@@ -250,6 +250,23 @@ pub struct BackgroundClip {
     pub asset_id: Uuid,
     #[schemars(range(min = 500, max = 60000))]
     pub duration_ms: u32,
+    /// Where in the clip the scene starts.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start_ms: u32,
+    /// Filmed with a camera. Type on it is white over a dark shade, whatever colors the episode has.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub filmed: bool,
+}
+
+fn is_zero(ms: &u32) -> bool {
+    *ms == 0
+}
+
+impl BackgroundClip {
+    /// A clip needs something left to show after its start.
+    fn check(&self) -> bool {
+        self.start_ms == 0 || self.start_ms.saturating_add(500) <= self.duration_ms
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -351,6 +368,9 @@ pub enum SceneValidationError {
         "referenced asset {asset_id} in '{field}' does not exist or is not owned by this organization"
     )]
     UnownedOrMissingAsset { field: String, asset_id: Uuid },
+
+    #[error("scene '{scene_id}' starts its clip after the clip ends")]
+    InvalidClipStart { scene_id: String },
 
     #[error("invalid canvas dimensions {width}x{height} @ {fps}fps")]
     InvalidCanvas { width: u32, height: u32, fps: u16 },
@@ -552,6 +572,11 @@ impl SceneDocumentV1 {
                         scene.motion_elements.len(),
                         MAX_MOTION_ELEMENTS_PER_SCENE
                     ),
+                });
+            }
+            if scene.background_clip.as_ref().is_some_and(|c| !c.check()) {
+                errors.push(SceneValidationError::InvalidClipStart {
+                    scene_id: scene.scene_id.clone(),
                 });
             }
             for el in &scene.motion_elements {

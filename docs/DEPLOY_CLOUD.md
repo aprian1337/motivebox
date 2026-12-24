@@ -118,7 +118,20 @@ Optional. Each project connects its own channel. Without this the button does no
 
 Google allows 100 uploads per day for one Google Cloud project, all workspaces together.
 
-## 7. Backups
+## 7. Camera footage
+
+Optional. Without a key the editor says that footage is not set up. One key is enough, both find more.
+
+1. Create a free account at https://www.pexels.com/api/ and copy the key into `PEXELS_API_KEY`.
+2. Create a free account at https://pixabay.com/api/docs/ and copy the key shown there into
+   `PIXABAY_API_KEY`.
+3. Start the server again. With GitHub Actions, add both as secrets of the same names instead, and run the
+   workflow "Package and deploy".
+
+Pexels allows 200 requests an hour and 20,000 a month, Pixabay 100 a minute, all workspaces together. Ask
+Pexels for more before you invite many people. Results are kept for 24 hours, as Pixabay asks.
+
+## 8. Backups
 
 The install script saves the database every day in `backups` and keeps two weeks. Copy that folder to another
 place. To save it now, run `bash scripts/backup-local.sh --database-only`. Files in R2 are not part of it. To

@@ -61,7 +61,9 @@ if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 6000 ] || [ 
   save MOTIVEBOX_WORKER_CONCURRENCY 2
 fi
 
-[ -z "${TUNNEL_TOKEN:-}" ] || save TUNNEL_TOKEN "$TUNNEL_TOKEN"
+for name in TUNNEL_TOKEN PEXELS_API_KEY PIXABAY_API_KEY; do
+  [ -z "${!name:-}" ] || save "$name" "${!name}"
+done
 
 # The first installation downloads everything. An update brings only the layers that changed.
 need_mb=3000

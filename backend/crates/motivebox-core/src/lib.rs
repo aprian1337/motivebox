@@ -4,6 +4,7 @@ pub mod commerce;
 pub mod credits;
 pub mod domain;
 pub mod error;
+pub mod footage;
 pub mod learning;
 pub mod providers;
 pub mod retime;
