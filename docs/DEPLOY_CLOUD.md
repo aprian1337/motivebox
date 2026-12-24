@@ -31,17 +31,22 @@ the bucket, so the timeline can draw the voice:
 `main` puts the same images on your server. The server never builds anything.
 
 1. On the new server, as root, paste the contents of `scripts/prepare-server.sh`. It installs Docker, adds swap,
-   makes a user `motivebox` for the deployments, and prints two secrets.
+   makes a user `motivebox` for the deployments, and prints two secrets. Use a plain terminal: assistants built
+   into some terminals hide private keys.
 2. On GitHub, under Settings, Secrets and variables, Actions, add:
    `SERVER_KNOWN_HOSTS`, `SERVER_SSH_KEY` (both printed by the script), `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY` and `OPENROUTER_API_KEY`.
-3. Set your domains and R2 bucket in the `deploy` job of the workflow. Open the ports 22, 80 and 443 in the firewall
-   of your provider.
+   `R2_SECRET_ACCESS_KEY`, `OPENROUTER_API_KEY` and `TUNNEL_TOKEN`. The last one is on the page of your tunnel in
+   the Cloudflare dashboard: the long text after `--token` in the install command.
+3. Set your domains and R2 bucket in the `deploy` job of the workflow. Only port 22 must be open.
 4. Run the workflow "Package and deploy" on `main`. From then on every push does it.
 
 The server makes the other secrets itself and keeps them in `/opt/motivebox/.env.cloud`. Other settings, such as
 Resend and payments, go into that file too. Keep a copy of `VAULT_KEY` somewhere safe and apart from the database
 backups. Without it nobody can open the provider keys that creators saved.
+
+Visitors arrive through a Cloudflare Tunnel (`docker-compose.tunnel.yml`), so other programs can keep the ports 80 and
+443. The tunnel sends both domains to `http://web:80`. Without `TUNNEL_TOKEN` the web container takes the ports
+80 and 443 itself and gets its own certificates; then point both domains at the server.
 
 Without GitHub Actions, copy the repository to the server and run `bash scripts/install-server.sh` there. It asks for
 the settings and builds the images itself, which needs about 8 GB of memory.

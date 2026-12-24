@@ -165,6 +165,10 @@ jobs:
             echo "::notice::No server yet. Add the secrets listed in docs/DEPLOY_CLOUD.md."
             exit 0
           fi
+          for name in SERVER_KNOWN_HOSTS R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY TUNNEL_TOKEN; do
+            [ -n "${!name}" ] || { echo "::error::The secret $name is missing. See docs/DEPLOY_CLOUD.md."; missing=yes; }
+          done
+          [ -z "${missing:-}" ]
           umask 077
           mkdir -p ~/.ssh
           echo "$SERVER_SSH_KEY" > ~/.ssh/id_ed25519

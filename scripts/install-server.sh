@@ -63,9 +63,12 @@ fi
 
 [ -z "${TUNNEL_TOKEN:-}" ] || save TUNNEL_TOKEN "$TUNNEL_TOKEN"
 
+# The first installation downloads everything. An update brings only the layers that changed.
+need_mb=3000
+[ -z "$(saved INSTALLED)" ] || need_mb=1200
 free_mb="$(df -Pm /var/lib | awk 'NR == 2 {print $4}')"
-if [ "$free_mb" -lt 3000 ]; then
-  echo "Only $free_mb MB of disk are free, and 3000 are needed. Nothing was changed." >&2
+if [ "$free_mb" -lt "$need_mb" ]; then
+  echo "Only $free_mb MB of disk are free, and $need_mb are needed. The programs were left as they were." >&2
   exit 1
 fi
 
