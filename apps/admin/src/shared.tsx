@@ -166,4 +166,5 @@ export const FormError: React.FC<{ error: string | null }> = ({ error }) =>
 export const AI_ACCESS: Record<string, string> = {
   byok: "Their own keys",
   managed: "Our accounts",
+  credits: "Pays with credits",
 };

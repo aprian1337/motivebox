@@ -434,7 +434,10 @@ const Screens: React.FC<
           </div>
         ) : null}
 
-        <nav aria-label="Studio" className="flex gap-1 [scrollbar-width:none] max-lg:-mx-2 max-lg:overflow-x-auto max-lg:pb-2 lg:flex-col">
+        <nav
+          aria-label="Studio"
+          className="flex gap-1 [scrollbar-width:none] max-lg:-mx-2 max-lg:overflow-x-auto max-lg:pb-2 lg:flex-col"
+        >
           {pages.map(({ id, label, icon: Icon }) => (
             <button
               key={id}

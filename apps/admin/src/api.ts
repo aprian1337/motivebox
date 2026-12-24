@@ -6,6 +6,8 @@ export type Overview = Schemas["OverviewResponse"];
 export type OrganizationRow = Schemas["OrganizationRow"];
 export type OrganizationDetail = Schemas["OrganizationDetail"];
 export type OrganizationChange = Schemas["OrganizationChange"];
+export type OrganizationBilling = Schemas["OrganizationBilling"];
+export type AdminPayment = Schemas["AdminPayment"];
 export type InviteRow = Schemas["InviteRow"];
 export type IssuedLink = Schemas["IssuedLink"];
 export type JobRow = Schemas["AdminJobRow"];
@@ -53,6 +55,19 @@ export const adminApi = {
   organization: (id: string) => send<OrganizationDetail>("GET", `/organizations/${id}`),
   changeOrganization: (id: string, change: OrganizationChange) =>
     send<OrganizationDetail>("PATCH", `/organizations/${id}`, change),
+  organizationBilling: (id: string) =>
+    send<OrganizationBilling>("GET", `/organizations/${id}/billing`),
+  adjustCredits: (id: string, body: Schemas["AdjustCreditsRequest"]) =>
+    send<OrganizationBilling>("POST", `/organizations/${id}/credits`, body),
+  setPass: (id: string, body: Schemas["SetPassRequest"]) =>
+    send<OrganizationBilling>("PUT", `/organizations/${id}/pass`, body),
+  payments: (status: string, page: number) =>
+    send<AdminPayment[]>("GET", `/payments${query({ status, page })}`),
+  checkPayment: (id: string) => send<AdminPayment>("POST", `/payments/${id}/check`),
+  resolvePayment: (id: string, body: Schemas["ResolvePaymentRequest"]) =>
+    send<AdminPayment>("POST", `/payments/${id}/resolve`, body),
+  money: () => send<Schemas["MoneyResponse"]>("GET", "/money"),
+  services: () => send<Schemas["ServicesResponse"]>("GET", "/services"),
   resetPassword: (userId: string) => send<IssuedLink>("POST", `/users/${userId}/password-reset`),
 
   invites: () => send<InviteRow[]>("GET", "/invites"),

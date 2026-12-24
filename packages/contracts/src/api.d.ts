@@ -182,6 +182,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/money": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["money"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/operators": {
         parameters: {
             query?: never;
@@ -246,6 +262,55 @@ export interface paths {
         patch: operations["update_organization"];
         trace?: never;
     };
+    "/api/v1/admin/organizations/{organization_id}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_organization_billing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/organizations/{organization_id}/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adjust_credits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/organizations/{organization_id}/pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Gives a pass, moves its end, or ends it now. */
+        put: operations["set_pass"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/overview": {
         parameters: {
             query?: never;
@@ -254,6 +319,71 @@ export interface paths {
             cookie?: never;
         };
         get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_payments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/{payment_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks Midtrans now, for a customer who says that they have paid. */
+        post: operations["check_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/{payment_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolve_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["services"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1090,6 +1220,19 @@ export interface components {
             /** @description The workspace a `member` link leads to. */
             workspace_name?: string | null;
         };
+        AdjustCreditsRequest: {
+            /**
+             * Format: int64
+             * @description Negative takes credits away.
+             */
+            credits: number;
+            reason: string;
+            /**
+             * Format: uuid
+             * @description Chosen by the page, so that pressing twice adjusts once.
+             */
+            request_id: string;
+        };
         AdminJobRow: {
             /** Format: int32 */
             attempt: number;
@@ -1113,9 +1256,54 @@ export interface components {
             video_id?: string | null;
             video_title?: string | null;
         };
+        AdminLedgerEntry: {
+            actor?: string | null;
+            /** Format: int64 */
+            balance_after: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            credits: number;
+            /** Format: int64 */
+            id: number;
+            item: string;
+            kind: string;
+            note?: string | null;
+        };
         AdminLoginRequest: {
             email: string;
             password: string;
+        };
+        AdminPass: {
+            /** Format: date-time */
+            ends_at: string;
+            plan: components["schemas"]["PassPlan"];
+            /** Format: date-time */
+            started_at: string;
+            state: components["schemas"]["PassState"];
+        };
+        AdminPayment: {
+            /** Format: int64 */
+            amount_idr: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            credits: number;
+            /** Format: uuid */
+            id: string;
+            item: string;
+            kind: string;
+            method: string;
+            /** Format: uuid */
+            organization_id: string;
+            organization_name: string;
+            /** Format: date-time */
+            paid_at?: string | null;
+            refund_note?: string | null;
+            /** @description Why an operator has to look at it. */
+            review_note?: string | null;
+            status: string;
+            term?: string | null;
         };
         AdminSessionResponse: {
             email?: string | null;
@@ -1126,6 +1314,16 @@ export interface components {
         AdminSetupRequest: {
             password: string;
             token: string;
+        };
+        AdminWallet: {
+            /** Format: int64 */
+            balance: number;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: date-time */
+            first_paid_at?: string | null;
+            /** Format: int64 */
+            reserved: number;
         };
         /** @description What is left this month in an active pass. */
         Allowance: {
@@ -1415,6 +1613,16 @@ export interface components {
             resolution: string;
             url: string;
         };
+        FailedEmail: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            last_error?: string | null;
+            subject: string;
+            to_email: string;
+        };
         HealthResponse: {
             configured_providers: string[];
             mode: string;
@@ -1584,6 +1792,87 @@ export interface components {
             invites: components["schemas"]["MemberInvite"][];
             members: components["schemas"]["WorkspaceMember"][];
         };
+        ModelCost: {
+            /** Format: int64 */
+            calls: number;
+            capability: string;
+            /** Format: date-time */
+            last_used_at: string;
+            model: string;
+            provider: string;
+            usd_cost: string;
+            usd_per_call: string;
+        };
+        MoneyMonth: {
+            /** Format: int64 */
+            ai_cost_idr: number;
+            /** @description What providers billed Motivebox, trials and invited workspaces included. */
+            ai_cost_usd: string;
+            /**
+             * Format: int64
+             * @description Estimated from Midtrans' price list.
+             */
+            fees_idr: number;
+            /**
+             * Format: date-time
+             * @description First day of the month in Jakarta.
+             */
+            month: string;
+            /** Format: int64 */
+            payments: number;
+            /** Format: int64 */
+            revenue_idr: number;
+        };
+        MoneyPack: {
+            /** Format: int64 */
+            credits: number;
+            /**
+             * Format: double
+             * @description Share of the price left after the fee and the AI, if every credit is used at today's cost.
+             */
+            margin_percent?: number | null;
+            name: string;
+            /** Format: int64 */
+            price_idr: number;
+            /** Format: int64 */
+            sold: number;
+        };
+        MoneyResponse: {
+            /**
+             * Format: double
+             * @description What one used credit cost in the last 30 days. Nothing before enough was used.
+             */
+            credit_cost_idr?: number | null;
+            /** Format: int64 */
+            idr_per_usd: number;
+            /** @description The last 6 months, oldest first. */
+            months: components["schemas"]["MoneyMonth"][];
+            /**
+             * Format: int64
+             * @description Credits that were paid for and not used yet.
+             */
+            outstanding_credits: number;
+            packs: components["schemas"]["MoneyPack"][];
+            /** Format: int64 */
+            paying_workspaces: number;
+            /** @description The last 30 days. */
+            tiers: components["schemas"]["MoneyTier"][];
+            /** @description AI cost of an episode that was exported in the last 30 days. */
+            usd_per_episode?: string | null;
+        };
+        MoneyTier: {
+            /** Format: int64 */
+            ai_cost_idr: number;
+            ai_cost_usd: string;
+            /** Format: int64 */
+            fees_idr: number;
+            /** Format: int64 */
+            revenue_idr: number;
+            /** @description `editor`, `pro`, `studio`, `credits` (paid, no pass), `trial` or `invited`. */
+            tier: string;
+            /** Format: int64 */
+            workspaces: number;
+        };
         /**
          * @description Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically
          *     by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.
@@ -1675,6 +1964,13 @@ export interface components {
             /** @description Virtual account number, for a bank transfer. */
             va_number?: string | null;
         };
+        OrganizationBilling: {
+            /** @description The latest 50, newest first. */
+            entries: components["schemas"]["AdminLedgerEntry"][];
+            pass?: null | components["schemas"]["AdminPass"];
+            payments: components["schemas"]["AdminPayment"][];
+            wallet: components["schemas"]["AdminWallet"];
+        };
         OrganizationChange: {
             /** @enum {string} */
             change: "suspend";
@@ -1726,6 +2022,8 @@ export interface components {
              */
             active_organizations: number;
             /** Format: int64 */
+            failed_emails: number;
+            /** Format: int64 */
             failed_jobs: number;
             /** Format: int64 */
             failed_renders: number;
@@ -1734,6 +2032,11 @@ export interface components {
             oldest_queued_seconds?: number | null;
             /** Format: int64 */
             organizations: number;
+            /**
+             * Format: int64
+             * @description Payments and emails that wait for a person.
+             */
+            payments_to_review: number;
             /** Format: int64 */
             previously_active_organizations: number;
             /** Format: int64 */
@@ -1750,6 +2053,8 @@ export interface components {
              * @description Of the workspaces active the week before, how many came back this week.
              */
             returning_organizations: number;
+            /** Format: int64 */
+            revenue_idr_month: number;
             /** Format: int64 */
             running_jobs: number;
             /** Format: int64 */
@@ -1914,6 +2219,15 @@ export interface components {
             /** Format: int64 */
             retried_jobs: number;
         };
+        ResolvePaymentRequest: {
+            /** @description What was found and done. */
+            note: string;
+            /**
+             * @description The money went back through the Midtrans dashboard. Credits of a pack are taken back as
+             *     far as they are still there; a pass is changed separately.
+             */
+            refunded: boolean;
+        };
         ResourceUsage: {
             /** Format: int64 */
             characters: number;
@@ -1976,6 +2290,21 @@ export interface components {
         };
         /** @enum {string} */
         SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
+        ServicesResponse: {
+            email: boolean;
+            /** Format: int64 */
+            emails_waiting: number;
+            failed_emails: components["schemas"]["FailedEmail"][];
+            /** @description What the models cost over the last 30 days, all workspaces. */
+            models: components["schemas"]["ModelCost"][];
+            open_signup: boolean;
+            payments: boolean;
+            /** @description Payments run against Midtrans' sandbox. */
+            payments_sandbox: boolean;
+            providers: string[];
+            /** @description The last 24 hours. */
+            stages: components["schemas"]["StageHealth"][];
+        };
         SessionResponse: {
             /** @description `local` needs no sign-in and has no user. */
             mode: string;
@@ -1986,6 +2315,12 @@ export interface components {
             workspace?: null | components["schemas"]["WorkspaceResponse"];
             /** @description Every workspace this person belongs to. */
             workspaces: components["schemas"]["WorkspaceResponse"][];
+        };
+        SetPassRequest: {
+            /** Format: date-time */
+            ends_at: string;
+            plan: components["schemas"]["PassPlan"];
+            reason: string;
         };
         SetPublicationRequest: {
             published: boolean;
@@ -2007,6 +2342,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        StageHealth: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            finished: number;
+            last_error?: string | null;
+            /** Format: double */
+            median_seconds?: number | null;
+            stage: string;
         };
         StageJobResponse: {
             /** Format: uuid */
@@ -2521,6 +2866,33 @@ export interface operations {
             };
         };
     };
+    money: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_operators: {
         parameters: {
             query?: never;
@@ -2730,6 +3102,104 @@ export interface operations {
             };
         };
     };
+    get_organization_billing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace */
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationBilling"];
+                };
+            };
+        };
+    };
+    adjust_credits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace */
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustCreditsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationBilling"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_pass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace */
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPassRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationBilling"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     overview: {
         parameters: {
             query?: never;
@@ -2745,6 +3215,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewResponse"];
+                };
+            };
+        };
+    };
+    list_payments: {
+        parameters: {
+            query?: {
+                /** @description A status, `review` for what needs an operator, or nothing for all of them. */
+                status?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPayment"][];
+                };
+            };
+        };
+    };
+    check_payment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment */
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPayment"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resolve_payment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment */
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolvePaymentRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPayment"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    services: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesResponse"];
                 };
             };
         };

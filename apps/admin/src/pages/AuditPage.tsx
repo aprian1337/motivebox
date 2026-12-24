@@ -3,10 +3,15 @@ import { adminApi, type AuditRow } from "../api.js";
 import { ACTIONS, when } from "../format.js";
 import { ListState, PageTitle, Pager, useLoad } from "../shared.js";
 
+const shown = (value: unknown): string =>
+  value && typeof value === "object"
+    ? Object.values(value).map(shown).join(" until ")
+    : String(value);
+
 const detail = (row: AuditRow) =>
   Object.entries((row.detail_json ?? {}) as Record<string, unknown>)
     .filter(([, value]) => value !== null && value !== undefined)
-    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${String(value)}`)
+    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${shown(value)}`)
     .join(", ");
 
 export const AuditTable: React.FC<{ rows: AuditRow[] }> = ({ rows }) => (

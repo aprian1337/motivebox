@@ -14,6 +14,7 @@ import {
   useLoad,
   useSubmit,
 } from "../shared.js";
+import { BillingSection } from "./BillingSection.js";
 import { AuditTable } from "./AuditPage.js";
 import { JobTable } from "./JobsPage.js";
 
@@ -56,7 +57,8 @@ const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
   const operates = role === "super_admin" || role === "ops";
   const supports = operates || role === "support";
 
-  const change = async (next: OrganizationChange) => setData(await adminApi.changeOrganization(id, next));
+  const change = async (next: OrganizationChange) =>
+    setData(await adminApi.changeOrganization(id, next));
   const attempt = async (work: () => Promise<void>) => {
     setProblem(null);
     try {
@@ -90,9 +92,11 @@ const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
       <PageTitle title={org.name}>
         {operates ? (
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="mb-btn" onClick={() => setAccess(org.ai_access)}>
-              Change AI access
-            </button>
+            {org.ai_access === "credits" ? null : (
+              <button type="button" className="mb-btn" onClick={() => setAccess(org.ai_access)}>
+                Change AI access
+              </button>
+            )}
             {suspended ? (
               <button
                 type="button"
@@ -143,6 +147,8 @@ const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
         </div>
       </dl>
 
+      <BillingSection id={id} role={role} />
+
       <section className="mb-14">
         <h2 className={heading}>People</h2>
         {members.length ? (
@@ -156,14 +162,18 @@ const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
                       <span className="block text-sm text-ink-secondary">{member.email}</span>
                     </td>
                     <td className="capitalize">{member.role}</td>
-                    <td className="text-ink-secondary">Signed in {ago(member.last_login_at).toLowerCase()}</td>
+                    <td className="text-ink-secondary">
+                      Signed in {ago(member.last_login_at).toLowerCase()}
+                    </td>
                     <td className="text-right">
                       {supports ? (
                         <button
                           type="button"
                           className="mb-text-btn"
                           onClick={() =>
-                            void attempt(async () => setLink(await adminApi.resetPassword(member.user_id)))
+                            void attempt(async () =>
+                              setLink(await adminApi.resetPassword(member.user_id))
+                            )
                           }
                         >
                           New password link
@@ -273,7 +283,9 @@ export const WorkspacesPage: React.FC<{
       <ListState
         loading={!data}
         error={error}
-        empty={data?.length === 0 && (search ? `Nothing matches "${search}".` : "No workspaces yet.")}
+        empty={
+          data?.length === 0 && (search ? `Nothing matches "${search}".` : "No workspaces yet.")
+        }
         onRetry={reload}
       />
       {data?.length ? (
@@ -305,7 +317,9 @@ export const WorkspacesPage: React.FC<{
                       {org.name}
                     </button>
                     <span className="block text-sm text-ink-secondary">
-                      {org.status === "suspended" ? <span className="text-err">Suspended, </span> : null}
+                      {org.status === "suspended" ? (
+                        <span className="text-err">Suspended, </span>
+                      ) : null}
                       {org.owner_email ?? "no owner"}
                     </span>
                   </td>

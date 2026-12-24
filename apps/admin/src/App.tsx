@@ -4,14 +4,22 @@ import {
   EnvelopeSimple,
   IdentificationBadge,
   ListChecks,
+  MapTrifold,
   Moon,
+  PlugsConnected,
   Pulse,
+  QrCode,
   Scroll,
   SignOut,
   Sun,
+  Wallet,
 } from "@phosphor-icons/react";
 import { Lockup, useTheme } from "@motivebox/ui";
 import { adminApi, onSignedOut, type AdminSession } from "./api.js";
+import { MoneyPage } from "./pages/MoneyPage.js";
+import { PaymentsPage } from "./pages/PaymentsPage.js";
+import { RoadmapPage } from "./pages/RoadmapPage.js";
+import { ServicesPage } from "./pages/ServicesPage.js";
 import { AuditPage } from "./pages/AuditPage.js";
 import { InvitesPage } from "./pages/InvitesPage.js";
 import { JobsPage } from "./pages/JobsPage.js";
@@ -25,8 +33,12 @@ const PAGES = [
   { id: "workspaces", label: "Workspaces", icon: Buildings },
   { id: "invitations", label: "Invitations", icon: EnvelopeSimple },
   { id: "jobs", label: "Jobs", icon: ListChecks },
+  { id: "payments", label: "Payments", icon: QrCode },
+  { id: "money", label: "Money", icon: Wallet },
+  { id: "services", label: "Services", icon: PlugsConnected },
   { id: "audit", label: "Audit log", icon: Scroll },
   { id: "operators", label: "Operators", icon: IdentificationBadge },
+  { id: "roadmap", label: "Roadmap", icon: MapTrifold },
 ];
 const SIGNED_OUT: AdminSession = { step: "signed_out", email: null, role: null };
 
@@ -92,7 +104,10 @@ export const App: React.FC = () => {
 
   const role = session.role ?? "";
   const operates = role === "super_admin" || role === "ops";
-  const pages = PAGES.filter((p) => p.id !== "operators" || role === "super_admin");
+  const seesMoney = operates || role === "finance";
+  const pages = PAGES.filter(
+    ({ id }) => (id !== "operators" || role === "super_admin") && (id !== "money" || seesMoney)
+  );
 
   const actions = (
     <div className="flex">
@@ -133,6 +148,9 @@ export const App: React.FC = () => {
               href={`/${id}`}
               aria-current={page === id ? "page" : undefined}
               className="mb-nav-item whitespace-nowrap max-lg:w-auto"
+              ref={(el) => {
+                if (page === id) el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey) return;
                 e.preventDefault();
@@ -168,12 +186,25 @@ export const App: React.FC = () => {
             <InvitesPage canChange={operates || role === "support"} />
           ) : page === "jobs" ? (
             <JobsPage key={detail ?? ""} initialStatus={detail ?? ""} canChange={operates} />
+          ) : page === "payments" ? (
+            <PaymentsPage
+              key={detail ?? ""}
+              role={role}
+              initialStatus={detail ?? ""}
+              onOpenWorkspace={(id) => go(`/workspaces/${id}`)}
+            />
+          ) : page === "money" && seesMoney ? (
+            <MoneyPage />
+          ) : page === "services" ? (
+            <ServicesPage />
+          ) : page === "roadmap" ? (
+            <RoadmapPage />
           ) : page === "audit" ? (
             <AuditPage />
           ) : page === "operators" && role === "super_admin" ? (
             <OperatorsPage email={session.email ?? ""} />
           ) : (
-            <OverviewPage onOpenFailed={() => go("/jobs/failed")} />
+            <OverviewPage onOpen={go} />
           )}
         </div>
       </main>

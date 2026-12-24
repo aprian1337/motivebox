@@ -29,7 +29,7 @@ use crate::auth::{
 use crate::vault::{Sealed, Vault};
 use crate::{ApiError, AppState};
 
-const PAGE_SIZE: i64 = 50;
+pub(super) const PAGE_SIZE: i64 = 50;
 const INVITE_DAYS: i32 = 14;
 const RESET_DAYS: i32 = 2;
 const NONCE_LEN: usize = 12;
@@ -442,8 +442,19 @@ async fn admin_logout(
     ))
 }
 
+/// Why an operator did something. It ends up in the audit log.
+pub(super) fn required_reason(reason: &str) -> Result<String, ApiError> {
+    let reason = reason.trim();
+    if reason.is_empty() || reason.chars().count() > 500 {
+        return Err(
+            MotiveboxError::Validation("say why, in up to 500 characters".to_string()).into(),
+        );
+    }
+    Ok(reason.to_string())
+}
+
 /// Records a change in the same transaction that makes it.
-async fn audit(
+pub(super) async fn audit(
     conn: &mut PgConnection,
     operator: &Operator,
     action: &str,
@@ -500,6 +511,10 @@ pub struct OverviewTotals {
     pub failed_jobs: i64,
     pub usd_cost_today: Decimal,
     pub managed_usd_cost_month: Decimal,
+    pub revenue_idr_month: i64,
+    /// Payments and emails that wait for a person.
+    pub payments_to_review: i64,
+    pub failed_emails: i64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -548,7 +563,13 @@ async fn overview(State(state): State<AppState>) -> Result<Json<OverviewResponse
                 WHERE created_at >= DATE_TRUNC('day', NOW(), 'Asia/Jakarta')) AS usd_cost_today,
             (SELECT COALESCE(SUM(actual_usd_cost), 0) FROM usage_cost_events
                 WHERE billing_mode = 'managed'
-                  AND created_at >= DATE_TRUNC('month', NOW(), 'Asia/Jakarta')) AS managed_usd_cost_month
+                  AND created_at >= DATE_TRUNC('month', NOW(), 'Asia/Jakarta')) AS managed_usd_cost_month,
+            (SELECT COALESCE(SUM(amount_idr), 0)::BIGINT FROM payment_orders
+                WHERE status = 'paid'
+                  AND paid_at >= DATE_TRUNC('month', NOW(), 'Asia/Jakarta')) AS revenue_idr_month,
+            (SELECT COUNT(*) FROM payment_orders WHERE review_note IS NOT NULL) AS payments_to_review,
+            (SELECT COUNT(*) FROM email_outbox
+                WHERE status = 'failed' AND created_at > NOW() - INTERVAL '24 hours') AS failed_emails
         "#,
     )
     // The local workspace only holds the bundled files here.
@@ -652,7 +673,7 @@ async fn list_organizations(
     Ok(Json(rows))
 }
 
-fn offset(page: Option<i64>) -> i64 {
+pub(super) fn offset(page: Option<i64>) -> i64 {
     page.unwrap_or(0).clamp(0, 10_000) * PAGE_SIZE
 }
 

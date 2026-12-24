@@ -7,6 +7,16 @@ const TIME = new Intl.DateTimeFormat("en-GB", {
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
 export const when = (iso: string) => TIME.format(new Date(iso));
+const DATE = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+export const date = (iso: string) => DATE.format(new Date(iso));
+export const idr = (value: number) => `Rp ${Math.round(value).toLocaleString("id-ID")}`;
+/** For a headline figure: 11781000 is "Rp 11.8M". */
+export const idrShort = (value: number) =>
+  value < 1e6 ? idr(value) : `Rp ${(value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })}M`;
 export const day = (iso: string) => DAY.format(new Date(iso));
 
 /** How long ago, in the largest unit that fits. */
@@ -52,6 +62,9 @@ export const ACTIONS: Record<string, string> = {
   "organization.suspend": "Suspended a workspace",
   "organization.reactivate": "Reactivated a workspace",
   "organization.set_ai_access": "Changed AI access",
+  "credits.adjust": "Adjusted credits",
+  "pass.set": "Changed a pass",
+  "payment.resolve": "Solved a payment",
   "user.password_reset_link": "Made a password link",
   "invite.create": "Invited a creator",
   "invite.revoke": "Withdrew an invitation",

@@ -263,6 +263,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/money:
+    get:
+      operationId: money
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/operators:
     get:
       operationId: list_operators
@@ -430,6 +446,91 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/organizations/{organization_id}/billing:
+    get:
+      operationId: get_organization_billing
+      parameters:
+      - name: organization_id
+        in: path
+        description: Workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBilling'
+  /api/v1/admin/organizations/{organization_id}/credits:
+    post:
+      operationId: adjust_credits
+      parameters:
+      - name: organization_id
+        in: path
+        description: Workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustCreditsRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBilling'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/organizations/{organization_id}/pass:
+    put:
+      summary: Gives a pass, moves its end, or ends it now.
+      operationId: set_pass
+      parameters:
+      - name: organization_id
+        in: path
+        description: Workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPassRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBilling'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/overview:
     get:
       operationId: overview
@@ -440,6 +541,102 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OverviewResponse'
+  /api/v1/admin/payments:
+    get:
+      operationId: list_payments
+      parameters:
+      - name: status
+        in: query
+        description: A status, `review` for what needs an operator, or nothing for all of them.
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminPayment'
+  /api/v1/admin/payments/{payment_id}/check:
+    post:
+      summary: Asks Midtrans now, for a customer who says that they have paid.
+      operationId: check_payment
+      parameters:
+      - name: payment_id
+        in: path
+        description: Payment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPayment'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/payments/{payment_id}/resolve:
+    post:
+      operationId: resolve_payment
+      parameters:
+      - name: payment_id
+        in: path
+        description: Payment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolvePaymentRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPayment'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/services:
+    get:
+      operationId: services
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServicesResponse'
   /api/v1/admin/users/{user_id}/password-reset:
     post:
       operationId: create_password_reset
@@ -2082,6 +2279,23 @@ components:
           - string
           - 'null'
           description: The workspace a `member` link leads to.
+    AdjustCreditsRequest:
+      type: object
+      required:
+      - request_id
+      - credits
+      - reason
+      properties:
+        credits:
+          type: integer
+          format: int64
+          description: Negative takes credits away.
+        reason:
+          type: string
+        request_id:
+          type: string
+          format: uuid
+          description: Chosen by the page, so that pressing twice adjusts once.
     AdminJobRow:
       type: object
       required:
@@ -2136,6 +2350,40 @@ components:
           type:
           - string
           - 'null'
+    AdminLedgerEntry:
+      type: object
+      required:
+      - id
+      - kind
+      - item
+      - credits
+      - balance_after
+      - created_at
+      properties:
+        actor:
+          type:
+          - string
+          - 'null'
+        balance_after:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        credits:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+        item:
+          type: string
+        kind:
+          type: string
+        note:
+          type:
+          - string
+          - 'null'
     AdminLoginRequest:
       type: object
       required:
@@ -2146,6 +2394,81 @@ components:
           type: string
         password:
           type: string
+    AdminPass:
+      type: object
+      required:
+      - plan
+      - state
+      - started_at
+      - ends_at
+      properties:
+        ends_at:
+          type: string
+          format: date-time
+        plan:
+          $ref: '#/components/schemas/PassPlan'
+        started_at:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/PassState'
+    AdminPayment:
+      type: object
+      required:
+      - id
+      - organization_id
+      - organization_name
+      - kind
+      - item
+      - amount_idr
+      - credits
+      - method
+      - status
+      - created_at
+      properties:
+        amount_idr:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        credits:
+          type: integer
+          format: int64
+        id:
+          type: string
+          format: uuid
+        item:
+          type: string
+        kind:
+          type: string
+        method:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        refund_note:
+          type:
+          - string
+          - 'null'
+        review_note:
+          type:
+          - string
+          - 'null'
+          description: Why an operator has to look at it.
+        status:
+          type: string
+        term:
+          type:
+          - string
+          - 'null'
     AdminSessionResponse:
       type: object
       required:
@@ -2172,6 +2495,28 @@ components:
           type: string
         token:
           type: string
+    AdminWallet:
+      type: object
+      required:
+      - balance
+      - reserved
+      properties:
+        balance:
+          type: integer
+          format: int64
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        first_paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reserved:
+          type: integer
+          format: int64
     Allowance:
       type: object
       description: What is left this month in an active pass.
@@ -2862,6 +3207,31 @@ components:
           type: string
         url:
           type: string
+    FailedEmail:
+      type: object
+      required:
+      - id
+      - kind
+      - to_email
+      - subject
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        last_error:
+          type:
+          - string
+          - 'null'
+        subject:
+          type: string
+        to_email:
+          type: string
     HealthResponse:
       type: object
       required:
@@ -3231,6 +3601,160 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkspaceMember'
+    ModelCost:
+      type: object
+      required:
+      - capability
+      - provider
+      - model
+      - calls
+      - usd_cost
+      - usd_per_call
+      - last_used_at
+      properties:
+        calls:
+          type: integer
+          format: int64
+        capability:
+          type: string
+        last_used_at:
+          type: string
+          format: date-time
+        model:
+          type: string
+        provider:
+          type: string
+        usd_cost:
+          type: string
+        usd_per_call:
+          type: string
+    MoneyMonth:
+      type: object
+      required:
+      - month
+      - payments
+      - revenue_idr
+      - fees_idr
+      - ai_cost_usd
+      - ai_cost_idr
+      properties:
+        ai_cost_idr:
+          type: integer
+          format: int64
+        ai_cost_usd:
+          type: string
+          description: What providers billed Motivebox, trials and invited workspaces included.
+        fees_idr:
+          type: integer
+          format: int64
+          description: Estimated from Midtrans' price list.
+        month:
+          type: string
+          format: date-time
+          description: First day of the month in Jakarta.
+        payments:
+          type: integer
+          format: int64
+        revenue_idr:
+          type: integer
+          format: int64
+    MoneyPack:
+      type: object
+      required:
+      - name
+      - price_idr
+      - credits
+      - sold
+      properties:
+        credits:
+          type: integer
+          format: int64
+        margin_percent:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Share of the price left after the fee and the AI, if every credit is used at today's cost.
+        name:
+          type: string
+        price_idr:
+          type: integer
+          format: int64
+        sold:
+          type: integer
+          format: int64
+    MoneyResponse:
+      type: object
+      required:
+      - months
+      - tiers
+      - packs
+      - outstanding_credits
+      - paying_workspaces
+      - idr_per_usd
+      properties:
+        credit_cost_idr:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: What one used credit cost in the last 30 days. Nothing before enough was used.
+        idr_per_usd:
+          type: integer
+          format: int64
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyMonth'
+          description: The last 6 months, oldest first.
+        outstanding_credits:
+          type: integer
+          format: int64
+          description: Credits that were paid for and not used yet.
+        packs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyPack'
+        paying_workspaces:
+          type: integer
+          format: int64
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyTier'
+          description: The last 30 days.
+        usd_per_episode:
+          type:
+          - string
+          - 'null'
+          description: AI cost of an episode that was exported in the last 30 days.
+    MoneyTier:
+      type: object
+      required:
+      - tier
+      - workspaces
+      - revenue_idr
+      - fees_idr
+      - ai_cost_usd
+      - ai_cost_idr
+      properties:
+        ai_cost_idr:
+          type: integer
+          format: int64
+        ai_cost_usd:
+          type: string
+        fees_idr:
+          type: integer
+          format: int64
+        revenue_idr:
+          type: integer
+          format: int64
+        tier:
+          type: string
+          description: '`editor`, `pro`, `studio`, `credits` (paid, no pass), `trial` or `invited`.'
+        workspaces:
+          type: integer
+          format: int64
     MotionElement:
       type: object
       description: |-
@@ -3464,6 +3988,28 @@ components:
           - string
           - 'null'
           description: Virtual account number, for a bank transfer.
+    OrganizationBilling:
+      type: object
+      required:
+      - wallet
+      - entries
+      - payments
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminLedgerEntry'
+          description: The latest 50, newest first.
+        pass:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AdminPass'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminPayment'
+        wallet:
+          $ref: '#/components/schemas/AdminWallet'
     OrganizationChange:
       oneOf:
       - type: object
@@ -3603,11 +4149,17 @@ components:
       - failed_jobs
       - usd_cost_today
       - managed_usd_cost_month
+      - revenue_idr_month
+      - payments_to_review
+      - failed_emails
       properties:
         active_organizations:
           type: integer
           format: int64
           description: Workspaces that made or changed an episode in the last 7 days.
+        failed_emails:
+          type: integer
+          format: int64
         failed_jobs:
           type: integer
           format: int64
@@ -3624,6 +4176,10 @@ components:
         organizations:
           type: integer
           format: int64
+        payments_to_review:
+          type: integer
+          format: int64
+          description: Payments and emails that wait for a person.
         previously_active_organizations:
           type: integer
           format: int64
@@ -3641,6 +4197,9 @@ components:
           type: integer
           format: int64
           description: Of the workspaces active the week before, how many came back this week.
+        revenue_idr_month:
+          type: integer
+          format: int64
         running_jobs:
           type: integer
           format: int64
@@ -4001,6 +4560,20 @@ components:
         retried_jobs:
           type: integer
           format: int64
+    ResolvePaymentRequest:
+      type: object
+      required:
+      - note
+      - refunded
+      properties:
+        note:
+          type: string
+          description: What was found and done.
+        refunded:
+          type: boolean
+          description: |-
+            The money went back through the Midtrans dashboard. Credits of a pack are taken back as
+            far as they are still there; a pass is changed separately.
     ResourceUsage:
       type: object
       required:
@@ -4165,6 +4738,49 @@ components:
       - illustrated_pan
       - outro_cta
       - motion_canvas
+    ServicesResponse:
+      type: object
+      required:
+      - providers
+      - payments
+      - payments_sandbox
+      - email
+      - open_signup
+      - models
+      - stages
+      - emails_waiting
+      - failed_emails
+      properties:
+        email:
+          type: boolean
+        emails_waiting:
+          type: integer
+          format: int64
+        failed_emails:
+          type: array
+          items:
+            $ref: '#/components/schemas/FailedEmail'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelCost'
+          description: What the models cost over the last 30 days, all workspaces.
+        open_signup:
+          type: boolean
+        payments:
+          type: boolean
+        payments_sandbox:
+          type: boolean
+          description: Payments run against Midtrans' sandbox.
+        providers:
+          type: array
+          items:
+            type: string
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/StageHealth'
+          description: The last 24 hours.
     SessionResponse:
       type: object
       required:
@@ -4195,6 +4811,20 @@ components:
           items:
             $ref: '#/components/schemas/WorkspaceResponse'
           description: Every workspace this person belongs to.
+    SetPassRequest:
+      type: object
+      required:
+      - plan
+      - ends_at
+      - reason
+      properties:
+        ends_at:
+          type: string
+          format: date-time
+        plan:
+          $ref: '#/components/schemas/PassPlan'
+        reason:
+          type: string
     SetPublicationRequest:
       type: object
       required:
@@ -4246,6 +4876,30 @@ components:
           type: string
           format: uuid
         name:
+          type: string
+    StageHealth:
+      type: object
+      required:
+      - stage
+      - finished
+      - failed
+      properties:
+        failed:
+          type: integer
+          format: int64
+        finished:
+          type: integer
+          format: int64
+        last_error:
+          type:
+          - string
+          - 'null'
+        median_seconds:
+          type:
+          - number
+          - 'null'
+          format: double
+        stage:
           type: string
     StageJobResponse:
       type: object

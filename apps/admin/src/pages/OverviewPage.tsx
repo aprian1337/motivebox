@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { CheckCircle, Warning } from "@phosphor-icons/react";
 import { adminApi, type Overview } from "../api.js";
-import { day, usd } from "../format.js";
+import { day, idrShort, usd } from "../format.js";
 import { ListState, PageTitle, useLoad } from "../shared.js";
 
 type Day = Overview["days"][number];
@@ -54,7 +54,10 @@ const Bars: React.FC<{ days: Day[]; measure: Measure }> = ({ days, measure }) =>
           </button>
         ))}
       </div>
-      <div className="mb-mono mt-2 flex justify-between text-xs text-ink-secondary" aria-hidden="true">
+      <div
+        className="mb-mono mt-2 flex justify-between text-xs text-ink-secondary"
+        aria-hidden="true"
+      >
         <span>{day(days[0].day)}</span>
         <span>Today</span>
       </div>
@@ -63,26 +66,54 @@ const Bars: React.FC<{ days: Day[]; measure: Measure }> = ({ days, measure }) =>
 };
 
 /** What needs a person now. Silence means nothing does. */
-function problems({ totals, configured_providers }: Overview): string[] {
-  const list: string[] = [];
+interface Problem {
+  text: string;
+  link?: { label: string; to: string };
+}
+
+function problems({ totals, configured_providers }: Overview): Problem[] {
+  const list: Problem[] = [];
+  const failedJobs = { label: "See the failed jobs", to: "/jobs/failed" };
   const waiting = Math.round((totals.oldest_queued_seconds ?? 0) / 60);
   if (waiting >= 5) {
-    list.push(`A job has been waiting for ${waiting} minutes. Check that a worker is running.`);
+    list.push({
+      text: `A job has been waiting for ${waiting} minutes. Check that a worker is running.`,
+    });
   }
   if (totals.failed_renders > 0) {
-    list.push(`${totals.failed_renders} of ${totals.renders} exports failed in the last 24 hours.`);
+    list.push({
+      text: `${totals.failed_renders} of ${totals.renders} exports failed in the last 24 hours.`,
+      link: failedJobs,
+    });
   } else if (totals.failed_jobs > 0) {
-    list.push(`${totals.failed_jobs} jobs failed in the last 24 hours.`);
+    list.push({
+      text: `${totals.failed_jobs} jobs failed in the last 24 hours.`,
+      link: failedJobs,
+    });
+  }
+  if (totals.payments_to_review > 0) {
+    list.push({
+      text: `${totals.payments_to_review} payments do not match what was asked.`,
+      link: { label: "Look at them", to: "/payments/review" },
+    });
+  }
+  if (totals.failed_emails > 0) {
+    list.push({
+      text: `${totals.failed_emails} emails could not be sent in the last 24 hours.`,
+      link: { label: "See why", to: "/services" },
+    });
   }
   if (!configured_providers.includes("openrouter")) {
-    list.push("This server has no OpenRouter key, so workspaces on our accounts cannot work.");
+    list.push({
+      text: "This server has no OpenRouter key, so workspaces on our accounts cannot work.",
+    });
   }
   return list;
 }
 
 const GOALS = { creators: 10, videos: 30, returning: 50 };
 
-export const OverviewPage: React.FC<{ onOpenFailed: () => void }> = ({ onOpenFailed }) => {
+export const OverviewPage: React.FC<{ onOpen: (path: string) => void }> = ({ onOpen }) => {
   const { data, error, reload } = useLoad(adminApi.overview, "overview", 30_000);
   if (!data) {
     return (
@@ -113,18 +144,27 @@ export const OverviewPage: React.FC<{ onOpenFailed: () => void }> = ({ onOpenFai
         ) : (
           <ul className="grid gap-2">
             {issues.map((issue) => (
-              <li key={issue} className="flex items-start gap-2.5 text-[17px]">
-                <Warning size={22} weight="fill" className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
-                <span>{issue}</span>
+              <li key={issue.text} className="flex items-start gap-2.5 text-[17px]">
+                <Warning
+                  size={22}
+                  weight="fill"
+                  className="mt-0.5 shrink-0 text-warn"
+                  aria-hidden="true"
+                />
+                <span>
+                  {issue.text}
+                  {issue.link ? (
+                    <button
+                      type="button"
+                      className="mb-text-btn ml-3 text-[15px]"
+                      onClick={() => onOpen(issue.link!.to)}
+                    >
+                      {issue.link.label}
+                    </button>
+                  ) : null}
+                </span>
               </li>
             ))}
-            {totals.failed_jobs > 0 ? (
-              <li className="pl-8">
-                <button type="button" className="mb-text-btn" onClick={onOpenFailed}>
-                  See the failed jobs
-                </button>
-              </li>
-            ) : null}
           </ul>
         )}
       </section>
@@ -159,6 +199,13 @@ export const OverviewPage: React.FC<{ onOpenFailed: () => void }> = ({ onOpenFai
             <dt>On our accounts</dt>
             <dd>
               {usd(totals.managed_usd_cost_month)}
+              <small>this month</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Paid by customers</dt>
+            <dd>
+              {idrShort(totals.revenue_idr_month)}
               <small>this month</small>
             </dd>
           </div>
@@ -213,7 +260,12 @@ export const OverviewPage: React.FC<{ onOpenFailed: () => void }> = ({ onOpenFai
         <dl className="grid max-w-[640px] gap-6">
           {[
             { label: "Creators", value: creators, goal: GOALS.creators, unit: "" },
-            { label: "Published videos", value: totals.published_videos, goal: GOALS.videos, unit: "" },
+            {
+              label: "Published videos",
+              value: totals.published_videos,
+              goal: GOALS.videos,
+              unit: "",
+            },
             { label: "Came back this week", value: returning, goal: GOALS.returning, unit: "%" },
           ].map(({ label, value, goal, unit }) => (
             <div key={label}>

@@ -62,6 +62,11 @@
     opacity: 0.45;
   }
 
+  .ad-scroll th.text-right,
+  .ad-scroll td.text-right {
+    padding-left: 16px;
+  }
+
   .ad-clickable {
     cursor: pointer;
   }

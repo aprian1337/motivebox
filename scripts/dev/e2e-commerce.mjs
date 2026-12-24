@@ -233,8 +233,38 @@ try {
   await until("the credits to expire", async () => (await wallet(twin)).balance === 0, 90_000);
   assert.throws(() => inTheDatabase("DELETE FROM credit_ledger_entries"), /append-only/);
   assert.equal(inTheDatabase("SELECT COUNT(*) FROM credit_wallets w JOIN (SELECT organization_id, SUM(balance_change) b, SUM(reserved_change) r FROM credit_ledger_entries GROUP BY 1) l USING (organization_id) WHERE (balance, reserved) IS DISTINCT FROM (b, r)"), "0");
-  await ops.call("GET", "/admin/overview");
   step("expired credits leave the wallet, and every wallet equals its ledger");
+
+  // What operators can do about money.
+  const requestId = crypto.randomUUID();
+  const gift = { request_id: requestId, credits: 30, reason: "Slow export on Friday" };
+  await ops.call("POST", `/admin/organizations/${twin.org}/credits`, gift);
+  const account = await ops.call("POST", `/admin/organizations/${twin.org}/credits`, gift);
+  assert.equal(account.wallet.balance, 30, "pressing twice adjusts once");
+  assert.equal(account.entries[0].note, gift.reason);
+  await ops.call("POST", `/admin/organizations/${twin.org}/credits`, { ...gift, request_id: crypto.randomUUID(), credits: -31 }, 409);
+  const review = await ops.call("GET", "/admin/payments?status=review");
+  assert.deepEqual(review.map((p) => p.id), [starter.id]);
+  await ops.call("POST", `/admin/payments/${starter.id}/resolve`, { note: "Money returned by the bank", refunded: false });
+  assert.deepEqual(await ops.call("GET", "/admin/payments?status=review"), []);
+  const refund = await ops.call("POST", `/admin/payments/${order.id}/resolve`, { note: "Bought twice", refunded: true });
+  assert.equal(refund.status, "refunded");
+  assert.equal((await wallet(maya)).balance, 502, "a refund takes the credits back");
+  await ops.call("POST", `/admin/payments/${order.id}/resolve`, { note: "again", refunded: true }, 409);
+  const ends_at = new Date(Date.now() + 10 * 86_400_000).toISOString();
+  const passed = await ops.call("PUT", `/admin/organizations/${twin.org}/pass`, { plan: "pro", ends_at, reason: "Beta thank you" });
+  assert.equal(passed.pass.state, "active");
+  assert.equal((await twin.call("GET", "/billing")).limits.projects, 10);
+  const money = await ops.call("GET", "/admin/money");
+  const month = money.months.at(-1);
+  assert.equal(money.months.length, 6);
+  assert.equal(month.revenue_idr, 50_000 + 50_000 + 99_000 + 399_000);
+  assert.equal(month.fees_idr, 4000 + 4000 + 693 + 2793);
+  assert.equal(money.tiers.reduce((sum, t) => sum + t.revenue_idr, 0), month.revenue_idr);
+  assert.ok((await ops.call("GET", "/admin/services")).models.length > 0);
+  const actions = (await ops.call("GET", "/admin/audit-logs")).map((row) => row.action);
+  for (const action of ["credits.adjust", "payment.resolve", "pass.set"]) assert.ok(actions.includes(action), action);
+  step("operators adjust, refund and give passes, and all of it is written down");
   keepNoLogs();
 } finally {
   await stopCloud();

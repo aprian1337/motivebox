@@ -1,5 +1,6 @@
 mod account;
 mod admin;
+mod admin_money;
 mod billing;
 mod identity;
 mod members;
@@ -155,6 +156,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             account::delete_provider_key
         ))
         .merge(admin::router())
+        .merge(admin_money::router())
         .routes(routes!(identity::create_project, identity::list_projects))
         .routes(routes!(identity::update_project, identity::delete_project))
         .routes(routes!(identity::archive_project))

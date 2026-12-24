@@ -1,0 +1,179 @@
+import React from "react";
+import { adminApi } from "../api.js";
+import { idr, idrShort, usd } from "../format.js";
+import { ListState, PageTitle, useLoad } from "../shared.js";
+
+const TIERS: Record<string, string> = {
+  studio: "Studio Pass",
+  pro: "Pro Pass",
+  editor: "Editor Pass",
+  credits: "Credits only",
+  trial: "Trying it out",
+  invited: "Invited, on us",
+};
+const MONTH = new Intl.DateTimeFormat("en-GB", {
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+/** The plan's exit criterion for launch. */
+const TARGET = 65;
+
+const Margin: React.FC<{ percent: number | null }> = ({ percent }) =>
+  percent === null ? (
+    <span className="text-ink-secondary">No data</span>
+  ) : (
+    <span className={percent < TARGET ? "text-warn" : "text-ok"}>{Math.round(percent)}%</span>
+  );
+
+const Table: React.FC<{ head: string[]; rows: React.ReactNode[][]; keys: string[] }> = ({
+  head,
+  rows,
+  keys,
+}) => (
+  <div className="ad-scroll">
+    <table className="mb-table">
+      <thead>
+        <tr>
+          {head.map((title, i) => (
+            <th key={title} className={i ? "text-right" : ""}>
+              {title}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((cells, row) => (
+          <tr key={keys[row]}>
+            {cells.map((cell, i) => (
+              <td key={head[i]} className={i ? "mb-mono text-right text-sm" : "font-semibold"}>
+                {cell}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+export const MoneyPage: React.FC = () => {
+  const { data, error, reload } = useLoad(adminApi.money, "money");
+  if (!data) {
+    return (
+      <>
+        <PageTitle title="Money" />
+        <ListState loading error={error} empty={false} onRetry={reload} />
+      </>
+    );
+  }
+  type Row = { revenue_idr: number; fees_idr: number; ai_cost_idr: number };
+  const left = (row: Row) => row.revenue_idr - row.fees_idr - row.ai_cost_idr;
+  const margin = (row: Row) => (row.revenue_idr ? (left(row) / row.revenue_idr) * 100 : null);
+  const now = data.months[data.months.length - 1];
+  const thisMonth = margin(now);
+  const heading = "font-display text-2xl font-extrabold tracking-[-0.03em]";
+  const note = "mt-2 mb-4 max-w-[64ch] text-[15px] text-ink-secondary";
+  return (
+    <>
+      <PageTitle title="Money" />
+      <dl className="ad-figures mb-14">
+        <div>
+          <dt>Paid this month</dt>
+          <dd>
+            {idrShort(now.revenue_idr)}
+            <small>
+              {idr(now.revenue_idr)} in {now.payments} payments
+            </small>
+          </dd>
+        </div>
+        <div>
+          <dt>Gross margin</dt>
+          <dd>
+            {thisMonth === null ? "No sales" : `${Math.round(thisMonth)}%`}
+            <small>target {TARGET}%</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Paying workspaces</dt>
+          <dd>
+            {data.paying_workspaces}
+            <small>in 30 days, launch goal 25</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Credits not used yet</dt>
+          <dd>
+            {data.outstanding_credits.toLocaleString("en-US")}
+            <small>
+              {data.credit_cost_idr == null
+                ? "paid for already"
+                : `about ${idr(data.outstanding_credits * data.credit_cost_idr)} of AI to deliver`}
+            </small>
+          </dd>
+        </div>
+      </dl>
+
+      <section className="mb-14">
+        <h2 className={heading}>By month</h2>
+        <p className={note}>
+          AI includes trials and invited workspaces, at {idr(data.idr_per_usd)} to the dollar.
+          Payment fees are estimated from Midtrans' price list.
+        </p>
+        <Table
+          head={["Month", "Paid", "Fees", "AI", "Left", "Margin"]}
+          keys={data.months.map((m) => m.month)}
+          rows={[...data.months]
+            .reverse()
+            .map((m) => [
+              MONTH.format(new Date(m.month)),
+              idr(m.revenue_idr),
+              idr(m.fees_idr),
+              idr(m.ai_cost_idr),
+              idr(left(m)),
+              <Margin percent={margin(m)} />,
+            ])}
+        />
+      </section>
+
+      <section className="mb-14">
+        <h2 className={heading}>By plan, last 30 days</h2>
+        <p className={note}>Where each workspace is today, with everything it paid and used.</p>
+        <Table
+          head={["Plan", "Workspaces", "Paid", "AI", "Margin"]}
+          keys={data.tiers.map((t) => t.tier)}
+          rows={data.tiers.map((t) => [
+            TIERS[t.tier] ?? t.tier,
+            t.workspaces,
+            idr(t.revenue_idr),
+            idr(t.ai_cost_idr),
+            <Margin percent={margin(t)} />,
+          ])}
+        />
+      </section>
+
+      <section>
+        <h2 className={heading}>Credit packs</h2>
+        <p className={note}>
+          {data.credit_cost_idr == null
+            ? "Margins appear once customers have used 100 credits in a month."
+            : `A used credit cost us ${idr(data.credit_cost_idr)} in the last 30 days. The margin is what remains if every credit in the pack is used at that cost.`}
+          {data.usd_per_episode == null
+            ? ""
+            : ` An exported episode took ${usd(data.usd_per_episode)} of AI.`}
+        </p>
+        <Table
+          head={["Pack", "Price", "Credits", "Sold in 30 days", "Margin"]}
+          keys={data.packs.map((p) => p.name)}
+          rows={data.packs.map((p) => [
+            p.name,
+            idr(p.price_idr),
+            p.credits.toLocaleString("en-US"),
+            p.sold,
+            <Margin percent={p.margin_percent ?? null} />,
+          ])}
+        />
+      </section>
+    </>
+  );
+};
