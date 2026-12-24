@@ -1,335 +1,308 @@
-import React, { useMemo, useState } from "react";
-import {
-  ArrowRight,
-  ArrowSquareOut,
-  BookOpenText,
-  FileText,
-  Waveform,
-} from "@phosphor-icons/react";
-import type { SceneDocumentV1 } from "@motivebox/contracts";
-import { formatTimecode, studioApi } from "../lib/api.js";
-import { STARTER_RESEARCH_SOURCES } from "../lib/sampleProject.js";
+import React, { useEffect, useMemo, useState } from "react";
+import { AudioPlayer } from "../components/AudioPlayer.js";
+import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
+import { formatTimecode, type JobStage } from "../lib/api.js";
+import type { Studio } from "../lib/useStudio.js";
 
-export interface StoryVoiceWorkspaceProps {
-  serverOnline: boolean;
-  activeVideoId: string | null;
-  document: SceneDocumentV1;
-  onJumpToTimeline: () => void;
+interface ResearchSource {
+  title: string;
+  url: string;
+  snippet?: string;
 }
 
-export const StoryVoiceWorkspace: React.FC<StoryVoiceWorkspaceProps> = ({
-  serverOnline,
-  activeVideoId,
-  document,
-  onJumpToTimeline,
-}) => {
-  const [topicBrief, setTopicBrief] = useState(
-    "Why do muscles feel sore two days after training (DOMS)? Explain it scientifically but casually."
-  );
-  const [selectedHook, setSelectedHook] = useState(0);
-  const [hooks] = useState([
-    "Why are muscles most sore TWO days after training, not right away?",
-    "Not lactic acid: here is the real reason your muscles ache after lifting.",
-    "48 hours after training, this microscopic repair cycle is rebuilding your muscles.",
-  ]);
-  const [scriptText, setScriptText] = useState(
-    document.scenes.map((s) => s.narration_segment).join(" ")
-  );
-  const [sources] = useState(STARTER_RESEARCH_SOURCES);
-  const [busyStage, setBusyStage] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(
-    null
-  );
+const DEMO_SCRIPT = STARTER_SCENE_DOCUMENT.scenes.map((s) => s.narration_segment).join(" ");
+const WORDS_PER_MINUTE = 150;
 
-  const scriptStats = useMemo(() => {
-    const trimmed = scriptText.trim();
-    const words = trimmed ? trimmed.split(/\s+/).length : 0;
-    const chars = trimmed.length;
-    const estDurationMs = Math.round((words / 150) * 60_000);
-    const ttsBlocks = Math.max(1, Math.ceil(chars / 500));
-    return { words, chars, estDurationMs, fastCredits: ttsBlocks * 5, studioCredits: ttsBlocks * 10 };
-  }, [scriptText]);
+function domainOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
 
-  const runStage = async (
-    stage: "research" | "script" | "voice",
-    label: string,
-    payload: Record<string, unknown>
-  ) => {
-    if (!serverOnline || !activeVideoId) {
-      setNotice({
-        tone: "info",
-        text: `Preview Mode: "${label}" payload validated. Start motivebox-server with your provider keys to run live orchestration.`,
-      });
-      return;
-    }
-    setBusyStage(stage);
-    setNotice(null);
-    try {
-      const job = await studioApi.enqueueStage(activeVideoId, stage, payload);
-      setNotice({
-        tone: "ok",
-        text: `${label} queued (Job ${job.id.slice(0, 8)}). Progress streams live via PostgreSQL SSE.`,
-      });
-    } catch (err) {
-      setNotice({
-        tone: "error",
-        text: `${label} failed: ${err instanceof Error ? err.message : "unknown error"}`,
-      });
-    } finally {
-      setBusyStage(null);
-    }
+/** Swaps the opening of a script: a known hook when it starts with one, else its first sentence. */
+export function replaceOpening(script: string, hook: string, hooks: string[]): string {
+  const body = script.trimStart();
+  const current =
+    hooks.find((option) => body.startsWith(option)) ?? body.match(/^[^.!?]*[.!?]+/)?.[0] ?? "";
+  return `${hook} ${body.slice(current.length).trimStart()}`.trim();
+}
+
+const Section: React.FC<{
+  title: string;
+  hint?: React.ReactNode;
+  action?: React.ReactNode;
+  error?: string | null;
+  children: React.ReactNode;
+}> = ({ title, hint, action, error, children }) => (
+  <section className="mb-story-section" aria-label={title}>
+    <div>
+      <h2 className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink">
+        {title}
+      </h2>
+      {hint ? <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{hint}</p> : null}
+    </div>
+    <div className="min-w-0">
+      {children}
+      {error ? (
+        <p role="alert" className="mt-3 text-xs leading-relaxed text-err">
+          {error}
+        </p>
+      ) : null}
+      {action ? <div className="mt-4 flex flex-wrap items-center gap-3">{action}</div> : null}
+    </div>
+  </section>
+);
+
+export const StoryVoiceWorkspace: React.FC<{
+  studio: Studio;
+  onOpenCanvas: () => void;
+}> = ({ studio, onOpenCanvas }) => {
+  const { production, demo } = studio;
+  const script = demo ? DEMO_SCRIPT : studio.script;
+  const storedTopic = production?.video.topic_brief ?? "";
+  const [topic, setTopic] = useState(
+    demo ? "Why do muscles feel sore two days after training?" : storedTopic
+  );
+  useEffect(() => {
+    if (!demo) setTopic(storedTopic);
+  }, [demo, storedTopic]);
+
+  const research = production?.research as
+    { summary?: string; sources?: ResearchSource[] } | null | undefined;
+  const sources = research?.sources ?? [];
+  const hooks = production?.hook_options ?? [];
+  const narration = production?.narration ?? null;
+  const scenes = studio.hasScenes ? studio.history.document.scenes : [];
+  const scenesStale =
+    Boolean(narration) &&
+    studio.hasScenes &&
+    studio.history.document.audio.narration_asset_id !== narration?.asset_id;
+
+  const words = useMemo(() => script.trim().split(/\s+/).filter(Boolean).length, [script]);
+  const spokenMs = (words / WORDS_PER_MINUTE) * 60_000;
+
+  const running = (stage: string) => studio.activeJobs.find((job) => job.stage === stage);
+  const next: JobStage | null = demo
+    ? null
+    : !research
+      ? "research"
+      : !script.trim()
+        ? "script"
+        : !narration?.matches_script
+          ? "voice"
+          : !studio.hasScenes || scenesStale
+            ? "scene_plan"
+            : null;
+
+  const saveTopic = async () => {
+    const value = topic.trim();
+    if (!value) setTopic(storedTopic);
+    else if (value !== storedTopic) await studio.updateEpisode({ topic_brief: value });
+  };
+
+  const stageButton = (stage: JobStage, label: string, enabled = true) => {
+    const job = running(stage);
+    return (
+      <button
+        type="button"
+        className={`mb-btn mb-btn-lg ${next === stage ? "mb-btn-primary" : ""}`}
+        disabled={demo || !enabled || Boolean(job)}
+        onClick={() => void saveTopic().then(() => studio.run(stage))}
+      >
+        {job ? `${label}, ${job.progressPct}%` : label}
+      </button>
+    );
   };
 
   return (
-    <section
-      aria-label="Story and Voice Manuscript Desk"
-      className="flex min-h-0 flex-1 flex-col bg-canvas"
-    >
-      {/* Top Manuscript Desk Action Bar (Descript-inspired document toolbar) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 md:px-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-base font-semibold tracking-[-0.02em] text-ink sm:text-lg">
-              Story, Cited Research &amp; Voice Desk
-            </h1>
-            <span className="mb-tabular rounded-sm border border-line bg-inset px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
-              {scriptStats.words} words · {scriptStats.chars} chars · ~
-              {formatTimecode(scriptStats.estDurationMs)}
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-ink-secondary">
-            Ground claims in cited web sources, lock an opening hook, and synthesize word-timed
-            audio cues.
+    <div className="mx-auto w-full max-w-[1040px] px-4 pb-24 md:px-8">
+      <Section
+        title="Brief"
+        hint="What the episode has to explain."
+        action={
+          !demo ? stageButton("research", research ? "Find sources again" : "Find sources") : null
+        }
+        error={studio.failureOf("research")}
+      >
+        <textarea
+          aria-label="Brief"
+          className="mb-textarea"
+          value={topic}
+          readOnly={demo}
+          onChange={(e) => setTopic(e.target.value)}
+          onBlur={() => void saveTopic()}
+        />
+        {!demo && production ? (
+          <p className="mt-2 text-xs text-ink-muted">
+            {production.video.target_duration_sec} seconds, {production.video.aspect_ratio}
           </p>
-        </div>
+        ) : null}
+      </Section>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="mb-btn"
-            disabled={busyStage !== null}
-            onClick={() =>
-              runStage("research", "Topic Research", {
-                topic_brief: topicBrief,
-                language: "en",
-              })
-            }
-          >
-            <BookOpenText size={14} aria-hidden="true" />
-            <span>{busyStage === "research" ? "Researching..." : "Cited Research"}</span>
-            <span className="mb-cost-chip">4 cr</span>
-          </button>
-
-          <button
-            type="button"
-            className="mb-btn"
-            disabled={busyStage !== null}
-            onClick={() =>
-              runStage("script", "Script & Hooks", {
-                topic_brief: topicBrief,
-              })
-            }
-          >
-            <FileText size={14} aria-hidden="true" />
-            <span>{busyStage === "script" ? "Drafting..." : "Draft Script"}</span>
-            <span className="mb-cost-chip">8 cr</span>
-          </button>
-
-          <button
-            type="button"
-            className="mb-btn mb-btn-primary"
-            disabled={busyStage !== null || !scriptText.trim()}
-            onClick={() =>
-              runStage("voice", "Voice Synthesis & Word Alignment", {
-                script_text: scriptText,
-                language: "en",
-              })
-            }
-          >
-            <Waveform size={14} aria-hidden="true" />
-            <span>{busyStage === "voice" ? "Synthesizing..." : "Synthesize Voice"}</span>
-            <span className="mb-cost-chip">{scriptStats.studioCredits} cr</span>
-          </button>
-
-          <button type="button" className="mb-btn" onClick={onJumpToTimeline}>
-            <span>Studio Canvas</span>
-            <ArrowRight size={13} weight="bold" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {notice ? (
-        <div
-          role="status"
-          className="border-b border-line bg-elevated px-4 py-2.5 text-xs md:px-6"
-        >
-          <span
-            className={
-              notice.tone === "error"
-                ? "text-err"
-                : notice.tone === "ok"
-                  ? "text-ok"
-                  : "text-ink-secondary"
-            }
-          >
-            {notice.text}
-          </span>
-        </div>
+      {research ? (
+        <Section title="Sources" hint="Read these before you trust a claim. The script uses them.">
+          {research.summary ? (
+            <p className="max-w-[68ch] text-[13px] leading-relaxed whitespace-pre-line text-ink">
+              {research.summary}
+            </p>
+          ) : null}
+          {sources.length > 0 ? (
+            <ul className="mt-4 divide-y divide-line border-y border-line">
+              {sources.map((source) => (
+                <li key={source.url} className="py-2.5">
+                  <a
+                    href={source.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent"
+                  >
+                    {source.title || domainOf(source.url)}
+                  </a>
+                  <p className="mt-0.5 text-xs text-ink-muted">{domainOf(source.url)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-xs text-warn">
+              No sources came back. Check the claims yourself, or make the brief more specific.
+            </p>
+          )}
+        </Section>
       ) : null}
 
-      {/* 2-Pane Flush Editorial Split: Left Manuscript Sheet (62%) | Right Research & Word Stream (38%) */}
-      <div className="grid flex-1 grid-cols-1 divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-        {/* Left Manuscript Column */}
-        <div className="divide-y divide-line lg:col-span-7 xl:col-span-8">
-          {/* 01 Episode Brief */}
-          <div className="p-4 sm:p-6">
-            <label
-              htmlFor="topic-brief"
-              className="flex items-center justify-between font-mono text-[11px] text-ink-muted"
-            >
-              <span>01 / EPISODE BRIEF</span>
-              <span>INPUT PROMPT</span>
-            </label>
-            <textarea
-              id="topic-brief"
-              className="mb-textarea mt-2.5"
-              value={topicBrief}
-              onChange={(e) => setTopicBrief(e.target.value)}
+      <Section
+        title="Script"
+        hint={
+          script.trim()
+            ? `${words} words, about ${Math.round(spokenMs / 1000)} seconds spoken.`
+            : "Written from the brief and its sources. You can also write your own."
+        }
+        action={
+          <>
+            {stageButton("script", script.trim() ? "Write it again" : "Write script")}
+            {script.trim() && !demo ? (
+              <span className="text-xs text-ink-muted">Writing again replaces this script.</span>
+            ) : null}
+          </>
+        }
+        error={studio.failureOf("script")}
+      >
+        {hooks.length > 0 ? (
+          <fieldset className="mb-4">
+            <legend className="mb-label mb-1.5">Opening line</legend>
+            <div className="divide-y divide-line border-y border-line">
+              {hooks.map((hook) => (
+                <label
+                  key={hook}
+                  className="mb-hook-row"
+                  data-selected={script.trimStart().startsWith(hook)}
+                >
+                  <input
+                    type="radio"
+                    name="opening-hook"
+                    checked={script.trimStart().startsWith(hook)}
+                    onChange={() => studio.setScript(replaceOpening(script, hook, hooks))}
+                  />
+                  <span>{hook}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+        <textarea
+          aria-label="Script"
+          className="mb-textarea mb-script"
+          value={script}
+          readOnly={demo}
+          placeholder="Write exactly what should be said."
+          onChange={(e) => studio.setScript(e.target.value)}
+        />
+      </Section>
+
+      <Section
+        title="Narration"
+        hint="Recorded with the project's voice. Captions follow every word."
+        action={stageButton(
+          "voice",
+          narration ? "Record again" : "Record narration",
+          Boolean(script.trim())
+        )}
+        error={studio.failureOf("voice")}
+      >
+        {narration ? (
+          <>
+            <AudioPlayer
+              key={narration.asset_id}
+              src={narration.url}
+              durationMs={narration.duration_ms}
             />
-          </div>
+            {!narration.matches_script ? (
+              <p className="mt-2 text-xs text-warn">
+                The script changed after this was recorded. Record it again before exporting.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-[13px] text-ink-secondary">
+            {demo ? "The demo has captions but no recorded voice." : "Nothing recorded yet."}
+          </p>
+        )}
+      </Section>
 
-          {/* 02 Opening Hook Selector (Flush Hairline Radio Rows) */}
-          <div className="p-4 sm:p-6">
-            <div className="flex items-center justify-between font-mono text-[11px] text-ink-muted">
-              <span>02 / OPENING HOOK VARIATIONS</span>
-              <span>FIRST 3.5 SECONDS</span>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Opening hook variations"
-              className="mt-3 divide-y divide-line border border-line bg-surface"
-            >
-              {hooks.map((hook, idx) => {
-                const active = selectedHook === idx;
-                return (
-                  <button
-                    key={hook}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setSelectedHook(idx)}
-                    className={`flex min-h-[48px] w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
-                      active
-                        ? "bg-elevated text-ink shadow-[inset_2px_0_0_var(--mb-brand-primary)]"
-                        : "text-ink-secondary hover:bg-elevated/50 hover:text-ink"
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 font-mono text-[11px] font-semibold ${
-                        active ? "text-accent-text" : "text-ink-muted"
-                      }`}
-                    >
-                      H0{idx + 1}
-                    </span>
-                    <span className="text-sm leading-snug">{hook}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 03 Spoken Narration Manuscript */}
-          <div className="p-4 sm:p-6">
-            <label
-              htmlFor="script-editor"
-              className="flex items-center justify-between font-mono text-[11px] text-ink-muted"
-            >
-              <span>03 / APPROVED SPOKEN MANUSCRIPT</span>
-              <span className="mb-tabular text-accent-text">
-                ~{formatTimecode(scriptStats.estDurationMs)} @ 150 WPM
+      <Section
+        title="Scenes"
+        hint="Cut to the narration, using the project's look and host."
+        action={
+          <>
+            {!demo
+              ? stageButton(
+                  "scene_plan",
+                  studio.hasScenes ? "Plan scenes again" : "Plan scenes",
+                  Boolean(narration)
+                )
+              : null}
+            {studio.hasScenes ? (
+              <button
+                type="button"
+                className={`mb-btn mb-btn-lg ${next === null ? "mb-btn-primary" : ""}`}
+                onClick={onOpenCanvas}
+              >
+                Open canvas
+              </button>
+            ) : null}
+            {studio.hasScenes && !demo ? (
+              <span className="text-xs text-ink-muted">
+                Planning again replaces these scenes. Undo on the canvas brings them back.
               </span>
-            </label>
-            <textarea
-              id="script-editor"
-              className="mb-textarea mt-2.5 min-h-[144px] text-sm leading-relaxed"
-              value={scriptText}
-              onChange={(e) => setScriptText(e.target.value)}
-            />
-          </div>
-
-          {/* 04 Scene-by-Scene Spoken Segment Breakdown */}
-          <div className="p-4 sm:p-6">
-            <div className="flex items-center justify-between font-mono text-[11px] text-ink-muted">
-              <span>04 / SCENE SEGMENT ALLOCATION</span>
-              <span>{document.scenes.length} SCENES</span>
-            </div>
-            <div className="mt-3 divide-y divide-line border border-line bg-surface">
-              {document.scenes.map((sc, idx) => (
-                <div
-                  key={sc.scene_id}
-                  className="grid grid-cols-1 gap-1.5 px-3.5 py-2.5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-3"
-                >
-                  <span className="mb-tabular font-mono text-[11px] text-ink-muted">
-                    0{idx + 1} · {formatTimecode(sc.start_ms)} ({(sc.duration_ms / 1000).toFixed(1)}
-                    s)
-                  </span>
-                  <p className="text-xs leading-relaxed text-ink">{sc.narration_segment}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Cited Sources & Word Alignment Rail */}
-        <aside className="divide-y divide-line bg-surface lg:col-span-5 xl:col-span-4">
-          <div className="p-4 sm:p-5">
-            <div className="flex items-center justify-between font-mono text-[11px] text-ink-muted">
-              <span>CITED SOURCES ({sources.length})</span>
-              <span>VERIFIED</span>
-            </div>
-            <div className="mt-3 divide-y divide-line border border-line bg-canvas">
-              {sources.map((src) => (
-                <article key={src.title} className="p-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-accent-text">{src.domain}</span>
-                    <a
-                      href={src.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-secondary underline decoration-line-strong underline-offset-4 hover:text-ink"
-                    >
-                      <span>Open</span>
-                      <ArrowSquareOut size={12} aria-hidden="true" />
-                    </a>
-                  </div>
-                  <h2 className="text-xs font-semibold text-ink">{src.title}</h2>
-                  <p className="text-xs leading-relaxed text-ink-secondary">{src.snippet}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <div className="flex items-center justify-between font-mono text-[11px] text-ink-muted">
-              <span>WORD-CUE ALIGNMENT STREAM</span>
-              <span className="text-ok">{document.captions.words.length} CUES</span>
-            </div>
-            <div className="mt-3 max-h-[320px] overflow-y-auto divide-y divide-line border border-line bg-canvas">
-              {document.captions.words.map((cue, idx) => (
-                <div
-                  key={`${cue.start_ms}-${idx}`}
-                  className="flex items-center justify-between px-3 py-1.5 text-xs"
-                >
-                  <span className="font-medium text-ink">{cue.word}</span>
-                  <span className="mb-tabular font-mono text-[11px] text-ink-muted">
-                    {cue.start_ms} to {cue.end_ms} ms
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </aside>
-      </div>
-    </section>
+            ) : null}
+          </>
+        }
+        error={studio.failureOf("scene_plan")}
+      >
+        {scenesStale ? (
+          <p className="mb-3 text-xs text-warn">
+            These scenes were cut to an older recording. Plan them again to match the new one.
+          </p>
+        ) : null}
+        {scenes.length > 0 ? (
+          <ol className="divide-y divide-line border-y border-line">
+            {scenes.map((scene) => (
+              <li key={scene.scene_id} className="grid grid-cols-[72px_1fr] gap-3 py-2.5">
+                <span className="mb-mono pt-px text-xs text-ink-muted">
+                  {formatTimecode(scene.start_ms)}
+                </span>
+                <span className="text-[13px] leading-relaxed text-ink">
+                  {scene.narration_segment}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-[13px] text-ink-secondary">No scenes yet.</p>
+        )}
+      </Section>
+    </div>
   );
 };

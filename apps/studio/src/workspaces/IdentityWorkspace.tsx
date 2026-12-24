@@ -1,599 +1,471 @@
-import React, { useEffect, useState } from "react";
-import {
-  ArrowsClockwise,
-  FloppyDisk,
-  LockKey,
-  Plus,
-  UserCircleCheck,
-} from "@phosphor-icons/react";
-import type { SceneDocumentV1, VisualStylePreset } from "@motivebox/contracts";
-import { studioApi, type CharacterResponse } from "../lib/api.js";
+import React, { useRef, useState } from "react";
+import { Thumbnail } from "@remotion/player";
+import { Plus, UploadSimple } from "@phosphor-icons/react";
+import { MotiveboxComposition, calculateDurationInFrames } from "@motivebox/compositions";
+import type { StyleTokens, VisualStylePreset } from "@motivebox/contracts";
+import { Modal } from "../components/Modal.js";
+import { StyleFields } from "../components/StyleInspectorTab.js";
+import { studioApi, type CharacterResponse, type IdentityVersionResponse } from "../lib/api.js";
+import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
+import type { Studio } from "../lib/useStudio.js";
 
-export interface IdentityWorkspaceProps {
-  projectId: string | null;
-  serverOnline: boolean;
-  document: SceneDocumentV1;
-  onChangeDocument: (next: SceneDocumentV1) => void;
-}
-
-const STYLE_PRESETS: Array<{
+const PRESETS: Array<{
   id: VisualStylePreset;
   name: string;
-  desc: string;
   surface: string;
   accent: string;
   highlight: string;
   text: string;
 }> = [
-  {
-    id: "editorial_2d",
-    name: "Editorial 2D",
-    desc: "Graphite carbon canvas with signal cerulean accents and flat geometric shapes.",
-    surface: "#0C0E12",
-    accent: "#3DA9F4",
-    highlight: "#3DC2E6",
-    text: "#EEF2F6",
-  },
-  {
-    id: "clean_motion_graphics",
-    name: "Clean Motion Graphics",
-    desc: "High-contrast studio backdrop tuned for quantitative charts and stat callouts.",
-    surface: "#10151E",
-    accent: "#3DA9F4",
-    highlight: "#EEF2F6",
-    text: "#EEF2F6",
-  },
-  {
-    id: "paper_cutout",
-    name: "Editorial Daylight Paper",
-    desc: "Warm daylight surface with deep ocean ink and crisp editorial contrast.",
-    surface: "#F5F7FA",
-    accent: "#0B6BB0",
-    highlight: "#0A7592",
-    text: "#10161F",
-  },
-  {
-    id: "cinematic_illustration",
-    name: "Cinematic Illustration",
-    desc: "Deep stage void framing full-bleed multi-scene vector compositions.",
-    surface: "#080A0D",
-    accent: "#3DA9F4",
-    highlight: "#3DC2E6",
-    text: "#EEF2F6",
-  },
+  { id: "editorial_2d", name: "Editorial", surface: "#0C0E12", accent: "#3DA9F4", highlight: "#3DC2E6", text: "#EEF2F6" },
+  { id: "clean_motion_graphics", name: "Clean", surface: "#F5F7FA", accent: "#0B6BB0", highlight: "#0A7592", text: "#10161F" },
+  { id: "paper_cutout", name: "Paper", surface: "#F3EBDD", accent: "#B4461F", highlight: "#2F6B4F", text: "#241D16" },
+  { id: "cinematic_illustration", name: "Cinematic", surface: "#14110F", accent: "#E8A33D", highlight: "#D9694A", text: "#F5EFE6" },
 ];
 
-interface LocalCharacter {
-  id: string;
-  name: string;
-  role: string;
-  traits: string;
-  expressions: string[];
+const EXPRESSIONS = ["neutral", "curious", "explaining", "surprised"];
+
+interface Draft {
+  style: StyleTokens;
+  provider: string;
+  modelId: string;
+  voiceId: string;
+  pronunciation: string;
+  tone: string;
 }
 
-const DEFAULT_CHARACTERS: LocalCharacter[] = [
-  {
-    id: "char-raka",
-    name: "Raka",
-    role: "Main Narrator Host",
-    traits:
-      "Male host, mid-20s, structured cerulean overshirt over charcoal tee, round dark-rimmed glasses, expressive eyebrows, clean 2D editorial linework.",
-    expressions: ["neutral", "curious", "explaining", "surprised"],
-  },
-];
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
 
-export const IdentityWorkspace: React.FC<IdentityWorkspaceProps> = ({
-  projectId,
-  serverOnline,
-  document,
-  onChangeDocument,
+const asText = (value: unknown) => (typeof value === "string" ? value : "");
+
+function draftFrom(identity: IdentityVersionResponse | null): Draft {
+  const voice = asRecord(identity?.voice_bible_json);
+  const story = asRecord(identity?.storytelling_bible_json);
+  const rules = Array.isArray(voice.pronunciation_rules)
+    ? (voice.pronunciation_rules as string[][])
+    : [];
+  return {
+    style: {
+      ...STARTER_SCENE_DOCUMENT.style_tokens,
+      ...(identity?.style_bible_json as Partial<StyleTokens> | undefined),
+    },
+    provider: asText(voice.provider),
+    modelId: asText(voice.model_id),
+    voiceId: asText(voice.voice_id),
+    pronunciation: rules.map(([term, spoken]) => `${term} = ${spoken}`).join("\n"),
+    tone: asText(story.tone_rules),
+  };
+}
+
+function parsePronunciation(text: string): string[][] {
+  return text
+    .split("\n")
+    .map((line) => line.split("=").map((part) => part.trim()))
+    .filter((pair) => pair.length === 2 && pair[0] && pair[1]);
+}
+
+/** Real frames from the demo episode, drawn with the look being edited. */
+const LookPreview: React.FC<{ style: StyleTokens }> = ({ style }) => {
+  const document = { ...STARTER_SCENE_DOCUMENT, style_tokens: style };
+  return (
+    <div className="grid grid-cols-3 gap-2" aria-hidden="true">
+      {[60, 235, 320].map((frame) => (
+        <Thumbnail
+          key={frame}
+          component={MotiveboxComposition}
+          inputProps={{ document, assetUrls: STARTER_ASSET_URLS, includeAudioPreview: false }}
+          frameToDisplay={frame}
+          durationInFrames={calculateDurationInFrames(document)}
+          fps={document.canvas.fps}
+          compositionWidth={document.canvas.width}
+          compositionHeight={document.canvas.height}
+          style={{ width: "100%", borderRadius: 2 }}
+        />
+      ))}
+    </div>
+  );
+};
+
+const CastMember: React.FC<{ studio: Studio; character: CharacterResponse }> = ({
+  studio,
+  character,
 }) => {
-  const [voiceProvider, setVoiceProvider] = useState<"openrouter_tts" | "elevenlabs_direct">(
-    "openrouter_tts"
-  );
-  const [voiceModel, setVoiceModel] = useState("elevenlabs/eleven-v4");
-  const [voiceId, setVoiceId] = useState("default");
-  const [pronunciationText, setPronunciationText] = useState(
-    "DOMS = doms\nLUFS = lafs\nQRIS = kris"
-  );
-  const [toneRules, setToneRules] = useState(
-    "Conversational English (you/we), hook in first 2.5 seconds, zero clickbait exaggeration, cite peer-reviewed sources."
-  );
-  const [characters, setCharacters] = useState<LocalCharacter[]>(DEFAULT_CHARACTERS);
-  const [newCharName, setNewCharName] = useState("");
-  const [newCharTraits, setNewCharTraits] = useState("");
-  const [versionNum, setVersionNum] = useState<number>(1);
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(
-    null
-  );
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const target = useRef("neutral");
+  const description = asText(asRecord(character.traits_json).description);
 
-  useEffect(() => {
-    if (!serverOnline || !projectId) return;
-    let active = true;
-    studioApi
-      .listCharacters(projectId)
-      .then((rows: CharacterResponse[]) => {
-        if (!active || rows.length === 0) return;
-        setCharacters(
-          rows.map((r) => ({
-            id: r.id,
-            name: r.name,
-            role: r.role,
-            traits:
-              typeof r.traits_json === "object" && r.traits_json && "description" in r.traits_json
-                ? String((r.traits_json as Record<string, unknown>).description)
-                : JSON.stringify(r.traits_json),
-            expressions: ["neutral", "curious", "explaining", "surprised"],
-          }))
-        );
-      })
-      .catch(() => {
-        // Keep starter cast if project has none yet
-      });
-    return () => {
-      active = false;
-    };
-  }, [projectId, serverOnline]);
-
-  const applyPreset = (preset: (typeof STYLE_PRESETS)[number]) => {
-    onChangeDocument({
-      ...document,
-      style_tokens: {
-        ...document.style_tokens,
-        preset: preset.id,
-        surface_color: preset.surface,
-        brand_accent: preset.accent,
-        highlight_accent: preset.highlight,
-        text_primary: preset.text,
-      },
-    });
-    setNotice({
-      tone: "info",
-      text: `Applied "${preset.name}" style tokens live to Studio Canvas preview.`,
-    });
-  };
-
-  const handleSaveIdentityVersion = async () => {
-    if (!serverOnline || !projectId) {
-      setVersionNum((v) => v + 1);
-      setNotice({
-        tone: "info",
-        text: `Preview Mode: Identity snapshot v${versionNum + 1} updated locally. Connect motivebox-server to persist immutable version in PostgreSQL.`,
-      });
-      return;
-    }
-
-    setSaving(true);
-    setNotice(null);
+  const upload = async (file: File) => {
+    const expression = target.current;
+    setBusy(expression);
+    setError(null);
     try {
-      const saved = await studioApi.createIdentityVersion(projectId, {
-        style_bible_json: document.style_tokens as unknown as Record<string, unknown>,
-        voice_bible_json: {
-          provider: voiceProvider,
-          model_id: voiceModel,
-          voice_id: voiceId,
-          pronunciation_rules: pronunciationText
-            .split("\n")
-            .map((l) => l.split("=").map((s) => s.trim()))
-            .filter((pair) => pair.length === 2 && pair[0] && pair[1]),
-        },
-        storytelling_bible_json: {
-          language: "en",
-          tone_rules: toneRules,
-        },
-        locks_json: {
-          enforce_palette: true,
-          require_character_reference: true,
-        },
-      });
-      setVersionNum(saved.version_num);
-      setNotice({
-        tone: "ok",
-        text: `Saved immutable Project Identity v${saved.version_num}. Existing videos remain pinned to their original version.`,
-      });
+      studio.upsertCharacter(
+        await studioApi.uploadSprite(character.project_id, character.id, expression, file)
+      );
     } catch (err) {
-      setNotice({
-        tone: "error",
-        text: `Could not save identity version: ${err instanceof Error ? err.message : "unknown error"}`,
-      });
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setSaving(false);
+      setBusy(null);
     }
-  };
-
-  const handleAddCharacter = async () => {
-    const name = newCharName.trim();
-    const traits = newCharTraits.trim();
-    if (!name || !traits) return;
-
-    if (serverOnline && projectId) {
-      try {
-        const created = await studioApi.createCharacter(projectId, {
-          name,
-          role: "Supporting Cast",
-          traits_json: { description: traits },
-        });
-        setCharacters((prev) => [
-          ...prev,
-          {
-            id: created.id,
-            name: created.name,
-            role: created.role,
-            traits,
-            expressions: ["neutral", "curious", "explaining", "surprised"],
-          },
-        ]);
-      } catch (err) {
-        setNotice({
-          tone: "error",
-          text: `Failed to add character: ${err instanceof Error ? err.message : "unknown error"}`,
-        });
-        return;
-      }
-    } else {
-      setCharacters((prev) => [
-        ...prev,
-        {
-          id: `char-${Date.now()}`,
-          name,
-          role: "Supporting Cast",
-          traits,
-          expressions: ["neutral", "curious", "explaining", "surprised"],
-        },
-      ]);
-    }
-    setNewCharName("");
-    setNewCharTraits("");
-    setNotice({ tone: "ok", text: `Added "${name}" to the locked Character Bible.` });
   };
 
   return (
-    <section
-      aria-label="Project Identity and Character Bible"
-      className="flex min-h-0 flex-1 flex-col bg-canvas"
-    >
-      {/* Top Channel Bible Lock Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 md:px-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-base font-semibold tracking-[-0.02em] text-ink sm:text-lg">
-              Project Identity &amp; Character Bible
-            </h1>
-            <span className="inline-flex items-center gap-1 rounded-sm border border-line bg-inset px-2 py-0.5 font-mono text-[11px] text-accent-text">
-              <LockKey size={12} aria-hidden="true" />
-              <span>LOCKED · v{versionNum}</span>
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-ink-secondary">
-            Immutable visual style, cast sprites, and pronunciation rules inherited by new episodes.
-          </p>
-        </div>
+    <li className="py-5 first:pt-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold text-ink">{character.name}</h3>
+        <span className="text-xs text-ink-muted">
+          {character.role === "host" ? "Host" : "Supporting cast"}
+        </span>
+      </div>
+      {description ? (
+        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{description}</p>
+      ) : null}
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void upload(file);
+        }}
+      />
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {EXPRESSIONS.map((expression) => {
+          const url = character.sprite_urls[expression];
+          return (
+            <button
+              key={expression}
+              type="button"
+              className="mb-sprite"
+              disabled={busy !== null}
+              aria-label={`${url ? "Replace" : "Upload"} the ${expression} drawing of ${character.name}`}
+              onClick={() => {
+                target.current = expression;
+                input.current?.click();
+              }}
+            >
+              <span className="mb-sprite-art">
+                {url ? (
+                  <img src={url} alt="" loading="lazy" />
+                ) : (
+                  <UploadSimple size={16} aria-hidden="true" />
+                )}
+              </span>
+              <span>{busy === expression ? "Uploading..." : expression}</span>
+            </button>
+          );
+        })}
+      </div>
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-err">
+          {error}
+        </p>
+      ) : null}
+    </li>
+  );
+};
 
-        <div className="flex items-center gap-3">
-          {/* Active Composition Swatch Specimen */}
-          <div
-            className="hidden items-center gap-1.5 rounded-sm border border-line bg-inset px-2.5 py-1 sm:inline-flex"
-            title="Active composition tokens"
-          >
-            <span className="font-mono text-[10px] text-ink-muted">
-              {document.style_tokens.preset}
-            </span>
-            {[
-              document.style_tokens.surface_color,
-              document.style_tokens.brand_accent,
-              document.style_tokens.highlight_accent,
-              document.style_tokens.text_primary,
-            ].map((hex) => (
-              <span
-                key={hex}
-                className="h-3.5 w-3.5 rounded-none border border-line-strong"
-                style={{ backgroundColor: hex }}
-              />
+const NewCharacterForm: React.FC<{ studio: Studio; onDone: () => void }> = ({ studio, onDone }) => {
+  const [name, setName] = useState("");
+  const [traits, setTraits] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studio.project) return;
+    setBusy(true);
+    setError(null);
+    try {
+      studio.upsertCharacter(
+        await studioApi.createCharacter(studio.project.id, {
+          name: name.trim(),
+          role: studio.characters.length === 0 ? "host" : "supporting",
+          traits_json: { description: traits.trim() },
+        })
+      );
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(e) => void submit(e)}>
+      <div className="mb-field-group">
+        <label className="mb-label" htmlFor="character-name">
+          Name
+        </label>
+        <input
+          id="character-name"
+          className="mb-input"
+          autoFocus
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="mb-field-group">
+        <label className="mb-label" htmlFor="character-traits">
+          What never changes about them
+        </label>
+        <textarea
+          id="character-traits"
+          className="mb-textarea"
+          placeholder="Clothes, hair, glasses, colors"
+          value={traits}
+          onChange={(e) => setTraits(e.target.value)}
+        />
+      </div>
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
+        <p role="alert" className="text-xs text-err">
+          {error}
+        </p>
+        <button
+          type="submit"
+          className="mb-btn mb-btn-primary mb-btn-lg"
+          disabled={busy || !name.trim() || !traits.trim()}
+        >
+          {busy ? "Adding..." : "Add character"}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const Section: React.FC<{ title: string; hint: string; children: React.ReactNode }> = ({
+  title,
+  hint,
+  children,
+}) => (
+  <section className="mb-story-section" aria-label={title}>
+    <div>
+      <h2 className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink">
+        {title}
+      </h2>
+      <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{hint}</p>
+    </div>
+    <div className="min-w-0">{children}</div>
+  </section>
+);
+
+const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
+  const { identity, demo } = studio;
+  const [saved, setSaved] = useState(() => draftFrom(identity));
+  const [draft, setDraft] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const patch = (next: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...next }));
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await studio.saveIdentity({
+        style: draft.style,
+        voice: {
+          provider: draft.provider || null,
+          model_id: draft.modelId.trim() || null,
+          voice_id: draft.voiceId.trim() || null,
+          pronunciation_rules: parsePronunciation(draft.pronunciation),
+        },
+        storytelling: { tone_rules: draft.tone.trim() },
+      });
+      setSaved(draft);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-[1040px] px-4 pb-24 md:px-8">
+      <Section title="Look" hint="Colors and fonts every new episode starts with.">
+        <LookPreview style={draft.style} />
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="mb-choice justify-between"
+              data-selected={
+                draft.style.surface_color === preset.surface &&
+                draft.style.brand_accent === preset.accent
+              }
+              onClick={() =>
+                patch({
+                  style: {
+                    ...draft.style,
+                    preset: preset.id,
+                    surface_color: preset.surface,
+                    brand_accent: preset.accent,
+                    highlight_accent: preset.highlight,
+                    text_primary: preset.text,
+                  },
+                })
+              }
+            >
+              <span>{preset.name}</span>
+              <span className="flex border border-line-strong" aria-hidden="true">
+                {[preset.surface, preset.accent, preset.text].map((color) => (
+                  <span key={color} className="h-4 w-2.5" style={{ background: color }} />
+                ))}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-5 max-w-[420px]">
+          <StyleFields
+            styleTokens={draft.style}
+            onChangeStyle={(style) => patch({ style: { ...draft.style, ...style } })}
+          />
+        </div>
+      </Section>
+
+      <Section
+        title="Cast"
+        hint="Transparent PNG or WebP, one drawing per expression. They are reused in every episode, so they cost nothing to show again."
+      >
+        {demo ? (
+          <div className="grid grid-cols-4 gap-2">
+            {EXPRESSIONS.map((expression) => (
+              <div key={expression} className="mb-sprite">
+                <span className="mb-sprite-art">
+                  <img src={`/cast/raka-${expression}.svg`} alt="" />
+                </span>
+                <span>{expression}</span>
+              </div>
             ))}
           </div>
+        ) : (
+          <>
+            {studio.characters.length > 0 ? (
+              <ul className="divide-y divide-line">
+                {studio.characters.map((character) => (
+                  <CastMember key={character.id} studio={studio} character={character} />
+                ))}
+              </ul>
+            ) : (
+              <p className="mb-4 text-[13px] text-ink-secondary">
+                Nobody yet. Episodes work without a host too.
+              </p>
+            )}
+            <button type="button" className="mb-btn" onClick={() => setAdding(true)}>
+              <Plus size={13} aria-hidden="true" />
+              <span>Add character</span>
+            </button>
+          </>
+        )}
+      </Section>
 
-          <button
-            type="button"
-            className="mb-btn mb-btn-primary"
-            disabled={saving}
-            onClick={handleSaveIdentityVersion}
-          >
-            <FloppyDisk size={14} aria-hidden="true" />
-            <span>{saving ? "Saving..." : "Save Identity Version"}</span>
-          </button>
-        </div>
-      </div>
-
-      {notice ? (
-        <div
-          role="status"
-          className="border-b border-line bg-elevated px-4 py-2.5 text-xs md:px-6"
-        >
-          <span
-            className={
-              notice.tone === "error"
-                ? "text-err"
-                : notice.tone === "ok"
-                  ? "text-ok"
-                  : "text-ink-secondary"
-            }
-          >
-            {notice.text}
-          </span>
-        </div>
-      ) : null}
-
-      {/* Band 1: 4-Column Contiguous Hairline Visual Style Preset Matrix */}
-      <div className="border-b border-line">
-        <div className="flex items-center justify-between border-b border-line bg-surface/50 px-4 py-2 font-mono text-[11px] text-ink-muted md:px-6">
-          <span>01 / VISUAL STYLE PRESET MATRIX</span>
-          <span>CLICK PRESET TO APPLY LIVE TO CANVAS</span>
-        </div>
-
-        <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-          {STYLE_PRESETS.map((preset) => {
-            const active = document.style_tokens.preset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => applyPreset(preset)}
-                className={`flex flex-col justify-between gap-3 p-4 text-left transition-colors sm:p-5 ${
-                  active
-                    ? "bg-surface shadow-[inset_0_2px_0_var(--mb-brand-primary)]"
-                    : "bg-canvas hover:bg-surface/60"
-                }`}
-              >
-                <div>
-                  {/* Mini Live Composition Color Bar Specimen */}
-                  <div
-                    className="flex items-center justify-between rounded-sm border border-line-strong px-3 py-2.5"
-                    style={{ backgroundColor: preset.surface }}
-                  >
-                    <span
-                      className="font-display text-xs font-semibold"
-                      style={{ color: preset.text }}
-                    >
-                      Aa 01
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <span
-                        className="h-3.5 w-3.5 rounded-none"
-                        style={{ backgroundColor: preset.accent }}
-                      />
-                      <span
-                        className="h-3.5 w-3.5 rounded-none"
-                        style={{ backgroundColor: preset.highlight }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-semibold text-ink">
-                      {preset.name}
-                    </span>
-                    {active && (
-                      <span className="font-mono text-[10px] font-semibold text-accent-text">
-                        ACTIVE
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{preset.desc}</p>
-                </div>
-
-                <div className="font-mono text-[10px] text-ink-muted">
-                  {preset.surface} · {preset.accent}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Band 2: Lower Split — Left Cast & Vector Pose Roster | Right Voice & Editorial Guardrails */}
-      <div className="grid flex-1 grid-cols-1 divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-        {/* Left: Character Bible & Vector Pose Roster */}
-        <div className="divide-y divide-line lg:col-span-7">
-          <div className="p-4 sm:p-6">
-            <div className="flex items-center justify-between font-mono text-[11px] text-ink-muted">
-              <span>02 / RECURRING CAST ROSTER ({characters.length})</span>
-              <span>SPRITE REUSE · RP 0 / EPISODE</span>
-            </div>
-
-            <div className="mt-3 divide-y divide-line border border-line bg-surface">
-              {characters.map((ch) => (
-                <div key={ch.id} className="p-4 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <UserCircleCheck
-                        size={18}
-                        className="mt-0.5 shrink-0 text-accent-text"
-                        aria-hidden="true"
-                      />
-                      <div>
-                        <div className="font-display text-sm font-semibold text-ink">
-                          {ch.name}
-                        </div>
-                        <div className="font-mono text-[11px] text-ink-muted">{ch.role}</div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="mb-btn mb-btn-sm"
-                      onClick={() =>
-                        setNotice({
-                          tone: "info",
-                          text: `Vector expression kit (4 poses) for "${ch.name}" is generated once and reused across future episodes at Rp 0.`,
-                        })
-                      }
-                    >
-                      <ArrowsClockwise size={12} aria-hidden="true" />
-                      <span>Verify Pose Kit</span>
-                    </button>
-                  </div>
-
-                  <p className="text-xs leading-relaxed text-ink-secondary">{ch.traits}</p>
-
-                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                    {ch.expressions.map((expr) => (
-                      <div
-                        key={expr}
-                        className="rounded-sm border border-line bg-inset px-2.5 py-1.5 font-mono text-[11px] text-ink-secondary"
-                      >
-                        pose:{expr}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+      <Section title="Voice" hint="Leave a field empty to use the server's default.">
+        <div className="grid gap-x-3 sm:grid-cols-2">
+          <div className="mb-field-group sm:col-span-2">
+            <label className="mb-label" htmlFor="voice-provider">
+              Provider
+            </label>
+            <select
+              id="voice-provider"
+              className="mb-select"
+              value={draft.provider}
+              onChange={(e) => patch({ provider: e.target.value, modelId: "", voiceId: "" })}
+            >
+              <option value="">Server default</option>
+              <option value="openrouter_tts">OpenRouter</option>
+              <option value="elevenlabs_direct">ElevenLabs</option>
+            </select>
           </div>
+          <div className="mb-field-group">
+            <label className="mb-label" htmlFor="voice-id">
+              Voice ID
+            </label>
+            <input
+              id="voice-id"
+              className="mb-input mb-mono"
+              value={draft.voiceId}
+              spellCheck={false}
+              onChange={(e) => patch({ voiceId: e.target.value })}
+            />
+          </div>
+          <div className="mb-field-group">
+            <label className="mb-label" htmlFor="voice-model">
+              Model
+            </label>
+            <input
+              id="voice-model"
+              className="mb-input mb-mono"
+              value={draft.modelId}
+              spellCheck={false}
+              onChange={(e) => patch({ modelId: e.target.value })}
+            />
+          </div>
+        </div>
+        <div className="mb-field-group">
+          <label className="mb-label" htmlFor="voice-pronunciation">
+            Pronunciation, one per line
+          </label>
+          <textarea
+            id="voice-pronunciation"
+            className="mb-textarea mb-mono"
+            placeholder="QRIS = kris"
+            value={draft.pronunciation}
+            onChange={(e) => patch({ pronunciation: e.target.value })}
+          />
+        </div>
+      </Section>
 
-          {/* Add Character Form */}
-          <div className="p-4 sm:p-6">
-            <div className="font-mono text-[11px] text-ink-muted">
-              REGISTER SUPPORTING CHARACTER
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="mb-field-group mb-0">
-                <label className="mb-label" htmlFor="new-char-name">
-                  <span>Character Name</span>
-                </label>
-                <input
-                  id="new-char-name"
-                  type="text"
-                  className="mb-input"
-                  placeholder="e.g. Dr. Nadia"
-                  value={newCharName}
-                  onChange={(e) => setNewCharName(e.target.value)}
-                />
-              </div>
+      <Section title="Tone" hint="Every script is written to these rules.">
+        <textarea
+          aria-label="Tone"
+          className="mb-textarea"
+          value={draft.tone}
+          onChange={(e) => patch({ tone: e.target.value })}
+        />
+      </Section>
 
-              <div className="mb-field-group mb-0 flex justify-end">
-                <span className="mb-label">
-                  <span>Role Assignment</span>
-                </span>
-                <div className="flex h-[34px] items-center rounded border border-line bg-inset px-2.5 font-mono text-xs text-ink-muted">
-                  Supporting Cast · 4 poses
-                </div>
-              </div>
-            </div>
-
-            <div className="mb-field-group mt-3">
-              <label className="mb-label" htmlFor="new-char-traits">
-                <span>Permanent Visual Markers (outfit, silhouette, eyewear, palette)</span>
-              </label>
-              <textarea
-                id="new-char-traits"
-                className="mb-textarea"
-                placeholder="Describe permanent visual markers used for consistent Remotion 2D character scenes..."
-                value={newCharTraits}
-                onChange={(e) => setNewCharTraits(e.target.value)}
-              />
-            </div>
-
+      {dirty && !demo ? (
+        <div className="mb-save-bar">
+          <p role={error ? "alert" : undefined} className={error ? "text-err" : ""}>
+            {error ?? "Finished episodes keep the version they were made with."}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <button type="button" className="mb-btn" onClick={() => setDraft(saved)}>
+              Discard
+            </button>
             <button
               type="button"
-              className="mb-btn"
-              disabled={!newCharName.trim() || !newCharTraits.trim()}
-              onClick={handleAddCharacter}
+              className="mb-btn mb-btn-primary"
+              disabled={busy}
+              onClick={() => void save()}
             >
-              <Plus size={13} weight="bold" aria-hidden="true" />
-              <span>Add to Character Bible</span>
+              {busy ? "Saving..." : `Save as version ${(identity?.version_num ?? 0) + 1}`}
             </button>
           </div>
         </div>
+      ) : null}
 
-        {/* Right: Voice Bible & Editorial Guardrails */}
-        <div className="divide-y divide-line bg-surface lg:col-span-5">
-          <div className="p-4 sm:p-6">
-            <div className="font-mono text-[11px] text-ink-muted">
-              03 / VOICE BIBLE (PROVIDER-SCOPED)
-            </div>
-
-            <div className="mt-3 space-y-3">
-              <div className="mb-field-group mb-0">
-                <label className="mb-label" htmlFor="voice-provider">
-                  <span>TTS Adapter</span>
-                </label>
-                <select
-                  id="voice-provider"
-                  className="mb-select"
-                  value={voiceProvider}
-                  onChange={(e) => {
-                    const next = e.target.value as "openrouter_tts" | "elevenlabs_direct";
-                    setVoiceProvider(next);
-                    setVoiceModel(next === "openrouter_tts" ? "elevenlabs/eleven-v4" : "eleven_v4");
-                  }}
-                >
-                  <option value="openrouter_tts">OpenRouter TTS + Scribe STT (No Sub)</option>
-                  <option value="elevenlabs_direct">ElevenLabs Direct (/with-timestamps)</option>
-                </select>
-              </div>
-
-              <div className="mb-two-up">
-                <div className="mb-field-group mb-0">
-                  <label className="mb-label" htmlFor="voice-model">
-                    <span>Model ID</span>
-                  </label>
-                  <input
-                    id="voice-model"
-                    type="text"
-                    className="mb-input mb-mono"
-                    value={voiceModel}
-                    onChange={(e) => setVoiceModel(e.target.value)}
-                  />
-                </div>
-
-                <div className="mb-field-group mb-0">
-                  <label className="mb-label" htmlFor="voice-id">
-                    <span>Voice ID</span>
-                  </label>
-                  <input
-                    id="voice-id"
-                    type="text"
-                    className="mb-input mb-mono"
-                    value={voiceId}
-                    onChange={(e) => setVoiceId(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="mb-field-group mb-0">
-                <label className="mb-label" htmlFor="pronunciation-rules">
-                  <span>Phonetic Overrides (term = phonetic)</span>
-                </label>
-                <textarea
-                  id="pronunciation-rules"
-                  className="mb-textarea mb-mono"
-                  value={pronunciationText}
-                  onChange={(e) => setPronunciationText(e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-6">
-            <div className="font-mono text-[11px] text-ink-muted">
-              04 / STORYTELLING GUARDRAILS
-            </div>
-            <div className="mb-field-group mt-3 mb-0">
-              <label className="mb-label" htmlFor="tone-rules">
-                <span>Editorial Voice &amp; Citation Rules</span>
-              </label>
-              <textarea
-                id="tone-rules"
-                className="mb-textarea"
-                value={toneRules}
-                onChange={(e) => setToneRules(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+      <Modal open={adding} onOpenChange={setAdding} title="Add character">
+        <NewCharacterForm studio={studio} onDone={() => setAdding(false)} />
+      </Modal>
+    </div>
   );
 };
+
+export const IdentityWorkspace: React.FC<{ studio: Studio }> = ({ studio }) =>
+  studio.demo || studio.identity ? (
+    <IdentityEditor key={studio.project?.id ?? "demo"} studio={studio} />
+  ) : (
+    <div role="status" className="px-5 py-20 text-sm text-ink-secondary">
+      Opening identity...
+    </div>
+  );

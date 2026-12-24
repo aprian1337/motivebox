@@ -1,0 +1,492 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
+import {
+  ApiError,
+  studioApi,
+  type CharacterResponse,
+  type HealthResponse,
+  type IdentityVersionResponse,
+  type JobStage,
+  type ProductionResponse,
+  type ProjectResponse,
+  type VideoResponse,
+} from "./api.js";
+import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
+import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
+import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "./sampleProject.js";
+import { useDocumentHistory } from "./useDocumentHistory.js";
+
+export type Connection = "connecting" | "online" | "offline";
+export type SaveState = "saved" | "saving" | "error";
+
+export interface StudioJob {
+  id: string;
+  stage: string;
+  status: string;
+  progressPct: number;
+  sceneId: string | null;
+  error: string | null;
+}
+
+export interface NewProject {
+  name: string;
+  language: string;
+  default_aspect_ratio: "9:16" | "16:9";
+}
+
+export interface NewEpisode {
+  title: string;
+  topic_brief: string;
+  target_duration_sec: number;
+  aspect_ratio: "9:16" | "16:9";
+}
+
+const AUTOSAVE_MS = 700;
+const isActive = (status: string) => status === "queued" || status === "running";
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const videoFromUrl = () => new URLSearchParams(window.location.search).get("video");
+
+function setVideoInUrl(videoId: string | null) {
+  const url = new URL(window.location.href);
+  if (videoId) url.searchParams.set("video", videoId);
+  else url.searchParams.delete("video");
+  window.history.replaceState(null, "", url);
+}
+
+/**
+ * Everything the Studio screens share: the selected channel and episode, the scene document with
+ * undo and autosave, and running jobs. Without a server it serves the demo episode instead, and
+ * edits stay in the page.
+ */
+export function useStudio(enabled: boolean) {
+  const [connection, setConnection] = useState<Connection>("connecting");
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [projects, setProjects] = useState<ProjectResponse[]>([]);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [videos, setVideos] = useState<VideoResponse[]>([]);
+  const [videoId, setVideoId] = useState<string | null>(null);
+  const [identity, setIdentity] = useState<IdentityVersionResponse | null>(null);
+  const [characters, setCharacters] = useState<CharacterResponse[]>([]);
+  const [production, setProduction] = useState<ProductionResponse | null>(null);
+  const [jobs, setJobs] = useState<Record<string, StudioJob>>({});
+  const [script, setScriptState] = useState("");
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [error, setError] = useState<string | null>(null);
+  const history = useDocumentHistory(STARTER_SCENE_DOCUMENT);
+
+  // The autosave loop runs outside React's render cycle, so it reads the latest values here.
+  const current = useRef({ document: history.document, script: "", videoId: null as string | null });
+  current.current.document = history.document;
+  current.current.script = script;
+  current.current.videoId = videoId;
+  const saved = useRef<{ document: SceneDocumentV1 | null; revision: number; script: string }>({
+    document: null,
+    revision: 0,
+    script: "",
+  });
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  /** Saves and reloads never overlap, so revisions always advance one at a time. */
+  const enqueue = useCallback((task: () => Promise<void>) => {
+    const next = queue.current.then(task, task);
+    queue.current = next.catch(() => undefined);
+    return next;
+  }, []);
+
+  const { push, reset } = history;
+
+  const applyProduction = useCallback(
+    (next: ProductionResponse, firstLoad: boolean) => {
+      setProduction(next);
+      setJobs((prev) => {
+        const merged: Record<string, StudioJob> = firstLoad ? {} : { ...prev };
+        for (const job of next.jobs) {
+          merged[job.id] = {
+            id: job.id,
+            stage: job.stage,
+            status: job.status,
+            progressPct: job.progress_pct,
+            sceneId: job.scene_id ?? null,
+            error: job.last_error ?? null,
+          };
+        }
+        return merged;
+      });
+
+      const serverScript = next.script_text ?? "";
+      if (firstLoad || current.current.script === saved.current.script) {
+        setScriptState(serverScript);
+        current.current.script = serverScript;
+      }
+      saved.current.script = serverScript;
+
+      const theirs = next.scene_document ?? null;
+      if (!theirs) {
+        saved.current.document = null;
+        saved.current.revision = next.scene_revision;
+        return;
+      }
+      const base = saved.current.document;
+      if (firstLoad || !base) {
+        reset(theirs);
+        current.current.document = theirs;
+        saved.current.document = theirs;
+      } else if (next.scene_revision !== saved.current.revision) {
+        const mine = current.current.document;
+        const merged = sameDocument(base, mine) ? theirs : mergeDocuments(base, mine, theirs);
+        push(merged);
+        current.current.document = merged;
+        saved.current.document = theirs;
+      }
+      saved.current.revision = next.scene_revision;
+    },
+    [push, reset]
+  );
+
+  const save = useCallback(async () => {
+    const id = current.current.videoId;
+    if (!id) return;
+    const nextScript = current.current.script;
+    const document = current.current.document;
+    const scriptDirty = nextScript !== saved.current.script;
+    const documentDirty =
+      saved.current.document !== null && !sameDocument(saved.current.document, document);
+    if (!scriptDirty && !documentDirty) {
+      setSaveState("saved");
+      return;
+    }
+    setSaveState("saving");
+    try {
+      if (scriptDirty) {
+        await studioApi.saveScript(id, nextScript);
+        saved.current.script = nextScript;
+      }
+      if (documentDirty) {
+        try {
+          const res = await studioApi.saveSceneDocument(id, saved.current.revision, document);
+          saved.current.document = document;
+          saved.current.revision = res.scene_revision;
+        } catch (err) {
+          if (!(err instanceof ApiError) || err.status !== 409) throw err;
+          // Artwork arrived meanwhile: take it in, then save the combination.
+          applyProduction(await studioApi.getProduction(id), false);
+          const merged = current.current.document;
+          const res = await studioApi.saveSceneDocument(id, saved.current.revision, merged);
+          saved.current.document = merged;
+          saved.current.revision = res.scene_revision;
+        }
+      }
+      setSaveState("saved");
+      setError(null);
+      if (scriptDirty) setProduction(await studioApi.getProduction(id));
+    } catch (err) {
+      setSaveState("error");
+      setError(`Could not save: ${messageOf(err)}`);
+      throw err;
+    }
+  }, [applyProduction]);
+
+  const flush = useCallback(() => enqueue(save), [enqueue, save]);
+
+  const reload = useCallback(
+    (id: string) =>
+      enqueue(async () => {
+        const next = await studioApi.getProduction(id);
+        if (current.current.videoId === id) applyProduction(next, false);
+      }),
+    [applyProduction, enqueue]
+  );
+
+  // Autosave after a pause in editing.
+  useEffect(() => {
+    if (!videoId) return;
+    const dirty =
+      script !== saved.current.script ||
+      (saved.current.document !== null && !sameDocument(saved.current.document, history.document));
+    if (!dirty) return;
+    setSaveState("saving");
+    const timer = window.setTimeout(() => void flush().catch(() => undefined), AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [flush, history.document, script, videoId]);
+
+  useEffect(() => {
+    if (saveState === "saved") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saveState]);
+
+  const openVideo = useCallback(
+    async (id: string | null) => {
+      if (current.current.videoId && current.current.videoId !== id) {
+        await flush().catch(() => undefined);
+      }
+      current.current.videoId = id;
+      saved.current = { document: null, revision: 0, script: "" };
+      setVideoId(id);
+      setVideoInUrl(id);
+      setProduction(null);
+      setJobs({});
+      setScriptState("");
+      setSaveState("saved");
+      setError(null);
+      if (!id) return null;
+      try {
+        const next = await studioApi.getProduction(id);
+        if (current.current.videoId === id) applyProduction(next, true);
+        return next;
+      } catch (err) {
+        setError(`Could not open this episode: ${messageOf(err)}`);
+        return null;
+      }
+    },
+    [applyProduction, flush]
+  );
+
+  const openProject = useCallback(
+    async (id: string, preferredVideo?: string | null) => {
+      setProjectId(id);
+      setIdentity(null);
+      setCharacters([]);
+      setVideos([]);
+      try {
+        const [nextVideos, nextIdentity, nextCast] = await Promise.all([
+          studioApi.listVideos(id),
+          studioApi.getLatestIdentity(id).catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 404) return null;
+            throw err;
+          }),
+          studioApi.listCharacters(id),
+        ]);
+        setVideos(nextVideos);
+        setIdentity(nextIdentity);
+        setCharacters(nextCast);
+        if (preferredVideo === undefined) await openVideo(nextVideos[0]?.id ?? null);
+      } catch (err) {
+        setError(`Could not open this channel: ${messageOf(err)}`);
+      }
+    },
+    [openVideo]
+  );
+
+  const connect = useCallback(async () => {
+    setConnection("connecting");
+    let list: ProjectResponse[];
+    try {
+      const nextHealth = await studioApi.health();
+      list = await studioApi.listProjects();
+      setHealth(nextHealth);
+    } catch {
+      setHealth(null);
+      setConnection("offline");
+      return;
+    }
+    setProjects(list);
+    const linked = videoFromUrl();
+    const opened = linked ? await openVideo(linked) : null;
+    const project = opened?.video.project_id ?? list[0]?.id;
+    if (project) await openProject(project, opened?.video.id);
+    setConnection("online");
+  }, [openProject, openVideo]);
+
+  useEffect(() => {
+    if (enabled) void connect();
+  }, [connect, enabled]);
+
+  useEffect(() => {
+    if (!enabled || connection !== "online") return;
+    return studioApi.subscribeJobEvents(
+      (ev) => {
+        if (ev.video_id !== current.current.videoId) return;
+        setJobs((prev) => ({
+          ...prev,
+          [ev.job_id]: {
+            id: ev.job_id,
+            stage: ev.stage,
+            status: ev.status,
+            progressPct: ev.progress_pct,
+            sceneId: prev[ev.job_id]?.sceneId ?? null,
+            error: isActive(ev.status) ? null : (ev.message ?? null),
+          },
+        }));
+        if (!isActive(ev.status) && ev.video_id) void reload(ev.video_id).catch(() => undefined);
+      },
+      () => {
+        const id = current.current.videoId;
+        if (id) void reload(id).catch(() => undefined);
+      }
+    );
+  }, [connection, enabled, reload]);
+
+  const run = useCallback(
+    async (stage: JobStage, payload: Record<string, unknown> = {}) => {
+      const id = current.current.videoId;
+      if (!id) return;
+      setError(null);
+      try {
+        // Every stage reads what is stored, so store the latest edits first.
+        await flush();
+        const job = await studioApi.enqueueStage(id, stage, payload);
+        setJobs((prev) => ({
+          ...prev,
+          [job.id]: prev[job.id] ?? {
+            id: job.id,
+            stage: job.stage,
+            status: job.status,
+            progressPct: job.progress_pct,
+            sceneId: typeof payload.scene_id === "string" ? payload.scene_id : null,
+            error: null,
+          },
+        }));
+      } catch (err) {
+        setError(messageOf(err));
+      }
+    },
+    [flush]
+  );
+
+  const cancel = useCallback(async (jobId: string) => {
+    try {
+      await studioApi.cancelJob(jobId);
+    } catch (err) {
+      setError(`Could not cancel: ${messageOf(err)}`);
+    }
+  }, []);
+
+  const createProject = useCallback(
+    async (body: NewProject) => {
+      const project = await studioApi.createProject(body);
+      setProjects((prev) => [project, ...prev]);
+      await openVideo(null);
+      await openProject(project.id, null);
+    },
+    [openProject, openVideo]
+  );
+
+  const createEpisode = useCallback(
+    async (body: NewEpisode) => {
+      if (!projectId || !identity) throw new Error("Open a channel first.");
+      const video = await studioApi.createVideo({
+        ...body,
+        project_id: projectId,
+        identity_version_id: identity.id,
+      });
+      setVideos((prev) => [video, ...prev]);
+      await openVideo(video.id);
+    },
+    [identity, openVideo, projectId]
+  );
+
+  const updateEpisode = useCallback(
+    async (body: Parameters<typeof studioApi.updateVideo>[1]) => {
+      const id = current.current.videoId;
+      if (!id) return;
+      try {
+        const video = await studioApi.updateVideo(id, body);
+        setVideos((prev) => prev.map((v) => (v.id === id ? video : v)));
+        setProduction((prev) => (prev ? { ...prev, video } : prev));
+      } catch (err) {
+        setError(messageOf(err));
+      }
+    },
+    []
+  );
+
+  const saveIdentity = useCallback(
+    async (patch: {
+      style?: StyleTokens;
+      voice?: Record<string, unknown>;
+      storytelling?: Record<string, unknown>;
+    }) => {
+      if (!projectId || !identity) throw new Error("Open a channel first.");
+      const next = await studioApi.createIdentityVersion(projectId, {
+        style_bible_json: { ...(patch.style ?? (identity.style_bible_json as object)) },
+        voice_bible_json: { ...(identity.voice_bible_json as object), ...patch.voice },
+        storytelling_bible_json: {
+          ...(identity.storytelling_bible_json as object),
+          ...patch.storytelling,
+        },
+        content_rules_json: identity.content_rules_json as Record<string, unknown>,
+        locks_json: identity.locks_json as Record<string, unknown>,
+      });
+      setIdentity(next);
+      return next;
+    },
+    [identity, projectId]
+  );
+
+  const upsertCharacter = useCallback((character: CharacterResponse) => {
+    setCharacters((prev) =>
+      prev.some((c) => c.id === character.id)
+        ? prev.map((c) => (c.id === character.id ? character : c))
+        : [...prev, character]
+    );
+  }, []);
+
+  const jobList = useMemo(() => Object.values(jobs), [jobs]);
+  const activeJobs = useMemo(() => jobList.filter((job) => isActive(job.status)), [jobList]);
+
+  /** The newest failed job of a stage, unless it has been retried since. */
+  const failureOf = useCallback(
+    (stage: string) => {
+      const latest = jobList.filter((job) => job.stage === stage).at(-1);
+      const failed = latest && (latest.status === "failed" || latest.status === "dead_letter");
+      return failed ? (latest.error ?? "It failed without a reason.") : null;
+    },
+    [jobList]
+  );
+
+  const online = connection === "online";
+  const assetUrls = useMemo<Record<string, string>>(() => {
+    const cast = characters.flatMap((c) => {
+      const ids = c.approved_sprite_ids_json as Record<string, string>;
+      return Object.entries(c.sprite_urls).map(([name, url]) => [ids[name], url]);
+    });
+    return online
+      ? {
+          ...DEFAULT_BGM_ASSET_URLS,
+          ...(Object.fromEntries(cast) as Record<string, string>),
+          ...production?.asset_urls,
+        }
+      : { ...DEFAULT_BGM_ASSET_URLS, ...STARTER_ASSET_URLS };
+  }, [characters, online, production?.asset_urls]);
+
+  return {
+    connection,
+    online,
+    /** Demo mode: no server, sample episode, nothing is stored. */
+    demo: connection === "offline",
+    health,
+    connect,
+    projects,
+    project: projects.find((p) => p.id === projectId) ?? null,
+    openProject,
+    createProject,
+    videos,
+    video: production?.video ?? videos.find((v) => v.id === videoId) ?? null,
+    videoId,
+    openVideo,
+    createEpisode,
+    updateEpisode,
+    identity,
+    saveIdentity,
+    characters,
+    upsertCharacter,
+    production,
+    history,
+    hasScenes: connection === "offline" || Boolean(production?.scene_document),
+    script,
+    setScript: setScriptState,
+    saveState,
+    retrySave: () => void flush().catch(() => undefined),
+    activeJobs,
+    failureOf,
+    run,
+    cancel,
+    assetUrls,
+    error,
+    dismissError: () => setError(null),
+  };
+}
+
+export type Studio = ReturnType<typeof useStudio>;

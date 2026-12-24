@@ -1,159 +1,73 @@
-import React from "react";
-import { ArrowCounterClockwise, ArrowUpRight } from "@phosphor-icons/react";
-import { calculateWcagContrast, getReadableInk } from "@motivebox/compositions";
+import React, { useState } from "react";
+import { FONT_PAIRINGS, calculateWcagContrast } from "@motivebox/compositions";
 import type { StyleTokens } from "@motivebox/contracts";
 
 export interface StyleInspectorTabProps {
   styleTokens: StyleTokens;
-  identityBaselineStyle: StyleTokens;
+  /** The project's saved look, or null when there is none to compare with. */
+  identityStyle: StyleTokens | null;
   onChangeStyle: (patch: Partial<StyleTokens>) => void;
-  onResetToIdentity: () => void;
-  onPromoteToIdentity: () => void;
+  /** Null when there is no server to save to. */
+  onSaveToIdentity: (() => Promise<void>) | null;
 }
 
-const FONT_PAIRINGS: Array<{
-  id: string;
-  label: string;
-  display: string;
-  body: string;
-}> = [
-  {
-    id: "instrument-geist",
-    label: "Instrument Sans + Geist (Default)",
-    display: "'Instrument Sans Variable', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
-  },
-  {
-    id: "space-inter",
-    label: "Space Grotesk + Inter",
-    display: "'Space Grotesk', 'Instrument Sans', sans-serif",
-    body: "'Inter', 'Geist', sans-serif",
-  },
-  {
-    id: "dm-geist",
-    label: "DM Sans + Geist",
-    display: "'DM Sans', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
-  },
-  {
-    id: "manrope-geist",
-    label: "Manrope + Geist",
-    display: "'Manrope', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
-  },
-  {
-    id: "ibm-plex",
-    label: "IBM Plex Sans (Editorial Tech)",
-    display: "'IBM Plex Sans', 'Instrument Sans', sans-serif",
-    body: "'IBM Plex Sans', 'Geist', sans-serif",
-  },
-  {
-    id: "bricolage-geist",
-    label: "Bricolage Grotesque + Geist",
-    display: "'Bricolage Grotesque', 'Instrument Sans', sans-serif",
-    body: "'Geist Variable', 'Geist', sans-serif",
-  },
+const STYLE_KEYS: Array<keyof StyleTokens> = [
+  "surface_color",
+  "brand_accent",
+  "highlight_accent",
+  "text_primary",
+  "font_display",
+  "font_body",
 ];
 
 function stylesDiffer(a: StyleTokens, b: StyleTokens): boolean {
-  return (
-    a.preset !== b.preset ||
-    a.surface_color.toUpperCase() !== b.surface_color.toUpperCase() ||
-    a.brand_accent.toUpperCase() !== b.brand_accent.toUpperCase() ||
-    a.highlight_accent.toUpperCase() !== b.highlight_accent.toUpperCase() ||
-    a.text_primary.toUpperCase() !== b.text_primary.toUpperCase() ||
-    a.font_display !== b.font_display ||
-    a.font_body !== b.font_body
-  );
+  return STYLE_KEYS.some((key) => a[key].toUpperCase() !== b[key].toUpperCase());
 }
+
+const HexInput: React.FC<{ id: string; value: string; onCommit: (hex: string) => void }> = ({
+  id,
+  value,
+  onCommit,
+}) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      id={id}
+      type="text"
+      className="mb-input mb-mono"
+      value={draft ?? value}
+      maxLength={7}
+      spellCheck={false}
+      onChange={(e) => {
+        const next = e.target.value.trim();
+        setDraft(next);
+        if (/^#[0-9A-Fa-f]{6}$/.test(next)) onCommit(next.toUpperCase());
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
+};
 
 const COLOR_FIELDS: Array<{
   key: "surface_color" | "brand_accent" | "highlight_accent" | "text_primary";
   label: string;
 }> = [
-  { key: "surface_color", label: "Canvas Surface" },
-  { key: "brand_accent", label: "Brand Accent" },
-  { key: "highlight_accent", label: "Highlight Cue" },
-  { key: "text_primary", label: "Primary Ink" },
+  { key: "surface_color", label: "Background" },
+  { key: "brand_accent", label: "Accent" },
+  { key: "highlight_accent", label: "Highlight" },
+  { key: "text_primary", label: "Text" },
 ];
 
-export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
-  styleTokens,
-  identityBaselineStyle,
-  onChangeStyle,
-  onResetToIdentity,
-  onPromoteToIdentity,
-}) => {
-  const isOverridden = stylesDiffer(styleTokens, identityBaselineStyle);
-  const textContrast = calculateWcagContrast(styleTokens.text_primary, styleTokens.surface_color);
-  const accentInk = getReadableInk(styleTokens.brand_accent);
-  const accentContrast = calculateWcagContrast(accentInk, styleTokens.brand_accent);
-  const contrastGrade = textContrast >= 7 ? "AAA" : textContrast >= 4.5 ? "AA" : "Low";
-
-  const activeFontPairing =
-    FONT_PAIRINGS.find((p) => p.display === styleTokens.font_display)?.id ?? FONT_PAIRINGS[0].id;
+export const StyleFields: React.FC<{
+  styleTokens: StyleTokens;
+  onChangeStyle: (patch: Partial<StyleTokens>) => void;
+}> = ({ styleTokens, onChangeStyle }) => {
+  const contrast = calculateWcagContrast(styleTokens.text_primary, styleTokens.surface_color);
+  const activePairing = FONT_PAIRINGS.find((p) => p.display === styleTokens.font_display)?.id ?? "";
 
   return (
     <div>
-      {isOverridden ? (
-        <div className="mb-override-card">
-          <div className="mb-override-top">
-            <span className="mb-badge mb-badge-warn">Local Style Override</span>
-            <span className="mb-override-note">Identity locked</span>
-          </div>
-          <div className="mb-override-actions">
-            <button
-              type="button"
-              className="mb-btn mb-btn-sm"
-              onClick={onResetToIdentity}
-            >
-              <ArrowCounterClockwise size={12} aria-hidden="true" />
-              <span>Reset</span>
-            </button>
-            <button
-              type="button"
-              className="mb-btn mb-btn-sm"
-              onClick={onPromoteToIdentity}
-            >
-              <ArrowUpRight size={12} aria-hidden="true" />
-              <span>Promote to Identity</span>
-            </button>
-          </div>
-        </div>
-      ) : null}
-
       <div className="mb-field-group">
-        <div className="mb-label">
-          <span>WCAG Readability Guard</span>
-          <span
-            className={`mb-badge mb-mono ${
-              textContrast >= 4.5 ? "mb-badge-ok" : "mb-badge-danger"
-            }`}
-          >
-            {textContrast.toFixed(1)}:1 · {contrastGrade}
-          </span>
-        </div>
-        <div className="mb-contrast-preview" style={{ background: styleTokens.surface_color }}>
-          <span style={{ color: styleTokens.text_primary, fontWeight: 600 }}>
-            Headline &amp; Caption Ink
-          </span>
-          <span
-            className="mb-contrast-pill"
-            style={{
-              background: styleTokens.brand_accent,
-              color: accentInk,
-            }}
-          >
-            CTA · {accentContrast.toFixed(1)}:1
-          </span>
-        </div>
-      </div>
-
-      <div className="mb-field-group border-t border-line pt-3">
-        <div className="mb-label">
-          <span>Composition Palette</span>
-          <span className="mb-mono">{styleTokens.preset}</span>
-        </div>
         <div className="mb-color-grid">
           {COLOR_FIELDS.map((field) => {
             const val = styleTokens[field.key];
@@ -171,34 +85,31 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
                     value={/^#[0-9A-Fa-f]{6}$/.test(val) ? val : "#0C0E12"}
                     onChange={(e) => onChangeStyle({ [field.key]: e.target.value.toUpperCase() })}
                   />
-                  <input
+                  <HexInput
                     id={`style-${field.key}`}
-                    type="text"
-                    className="mb-input mb-mono"
                     value={val}
-                    maxLength={7}
-                    onChange={(e) => {
-                      const next = e.target.value.trim();
-                      if (/^#[0-9A-Fa-f]{6}$/.test(next)) {
-                        onChangeStyle({ [field.key]: next.toUpperCase() });
-                      }
-                    }}
+                    onCommit={(hex) => onChangeStyle({ [field.key]: hex })}
                   />
                 </div>
               </div>
             );
           })}
         </div>
+        {contrast < 4.5 ? (
+          <p role="alert" className="mt-1 text-xs text-warn">
+            Text is hard to read on this background ({contrast.toFixed(1)}:1, aim for 4.5:1).
+          </p>
+        ) : null}
       </div>
 
       <div className="mb-field-group border-t border-line pt-3">
         <label className="mb-label" htmlFor="style-font-pairing">
-          <span>Typography Pairing</span>
+          <span>Fonts</span>
         </label>
         <select
           id="style-font-pairing"
           className="mb-select"
-          value={activeFontPairing}
+          value={activePairing}
           onChange={(e) => {
             const found = FONT_PAIRINGS.find((p) => p.id === e.target.value);
             if (found) {
@@ -209,6 +120,7 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
             }
           }}
         >
+          {activePairing ? null : <option value="">Custom</option>}
           {FONT_PAIRINGS.map((pairing) => (
             <option key={pairing.id} value={pairing.id}>
               {pairing.label}
@@ -216,6 +128,67 @@ export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
           ))}
         </select>
       </div>
+    </div>
+  );
+};
+
+export const StyleInspectorTab: React.FC<StyleInspectorTabProps> = ({
+  styleTokens,
+  identityStyle,
+  onChangeStyle,
+  onSaveToIdentity,
+}) => {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const differs = identityStyle !== null && stylesDiffer(styleTokens, identityStyle);
+
+  const save = async () => {
+    if (!onSaveToIdentity) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSaveToIdentity();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div>
+      <StyleFields styleTokens={styleTokens} onChangeStyle={onChangeStyle} />
+      {differs ? (
+        <div className="border-t border-line pt-3">
+          <p className="text-xs leading-relaxed text-ink-secondary">
+            This episode looks different from the rest of the project.
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="mb-btn mb-btn-sm"
+              onClick={() => onChangeStyle(identityStyle)}
+            >
+              Use project look
+            </button>
+            {onSaveToIdentity ? (
+              <button
+                type="button"
+                className="mb-btn mb-btn-sm"
+                disabled={saving}
+                onClick={() => void save()}
+              >
+                {saving ? "Saving..." : "Make it the project look"}
+              </button>
+            ) : null}
+          </div>
+          {error ? (
+            <p role="alert" className="mt-2 text-xs text-err">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 };

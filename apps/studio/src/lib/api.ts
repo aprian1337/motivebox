@@ -10,6 +10,13 @@ export type JobProgressEvent = ApiComponents["schemas"]["JobProgressEvent"];
 export type CostSummaryResponse = ApiComponents["schemas"]["CostSummaryResponse"];
 export type VideoEstimateInput = ApiComponents["schemas"]["VideoEstimateInput"];
 export type VideoCreditEstimate = ApiComponents["schemas"]["VideoCreditEstimate"];
+/** Uses the document type generated from JSON Schema, which knows there is at least one scene. */
+export type ProductionResponse = Omit<
+  ApiComponents["schemas"]["ProductionResponse"],
+  "scene_document"
+> & { scene_document?: SceneDocumentV1 | null };
+export type StageJobResponse = ApiComponents["schemas"]["StageJobResponse"];
+export type ExportResponse = ApiComponents["schemas"]["ExportResponse"];
 export type JobStage = ApiComponents["schemas"]["JobStage"];
 export type JsonPatchOp = ApiComponents["schemas"]["JsonPatchOp"];
 export type DeferredMediaAction = ApiComponents["schemas"]["DeferredMediaAction"];
@@ -32,6 +39,15 @@ export interface CoEditorProposeResponse {
   estimated_credits: number;
 }
 
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     ...init,
@@ -48,8 +64,9 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore non-JSON error body
     }
-    throw new Error(message);
+    throw new ApiError(resp.status, message);
   }
+  if (resp.status === 204) return undefined as T;
   return (await resp.json()) as T;
 }
 
@@ -111,6 +128,39 @@ export const studioApi = {
       body: JSON.stringify(body),
     }),
 
+  listVideos: (projectId: string) =>
+    requestJson<VideoResponse[]>(`/api/v1/projects/${projectId}/videos`),
+
+  updateVideo: (
+    videoId: string,
+    body: { title?: string; topic_brief?: string; target_duration_sec?: number }
+  ) =>
+    requestJson<VideoResponse>(`/api/v1/videos/${videoId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  getProduction: (videoId: string) =>
+    requestJson<ProductionResponse>(`/api/v1/videos/${videoId}/production`),
+
+  saveScript: (videoId: string, script_text: string) =>
+    requestJson<void>(`/api/v1/videos/${videoId}/script`, {
+      method: "PUT",
+      body: JSON.stringify({ script_text }),
+    }),
+
+  saveSceneDocument: (videoId: string, base_revision: number, scene_document: SceneDocumentV1) =>
+    requestJson<{ scene_revision: number }>(`/api/v1/videos/${videoId}/scene-document`, {
+      method: "PUT",
+      body: JSON.stringify({ base_revision, scene_document }),
+    }),
+
+  uploadSprite: (projectId: string, characterId: string, expression: string, file: File) =>
+    requestJson<CharacterResponse>(
+      `/api/v1/projects/${projectId}/characters/${characterId}/sprites/${expression}`,
+      { method: "PUT", body: file, headers: { "content-type": "application/octet-stream" } }
+    ),
+
   estimateVideo: (videoId: string, input: VideoEstimateInput) =>
     requestJson<VideoCreditEstimate>(`/api/v1/videos/${videoId}/estimate`, {
       method: "POST",
@@ -139,8 +189,13 @@ export const studioApi = {
 
   getCosts: () => requestJson<CostSummaryResponse>("/api/v1/costs"),
 
-  subscribeJobEvents: (onEvent: (ev: JobProgressEvent) => void): (() => void) => {
+  /** `onOpen` also fires after a reconnect, when events may have been missed. */
+  subscribeJobEvents: (
+    onEvent: (ev: JobProgressEvent) => void,
+    onOpen: () => void
+  ): (() => void) => {
     const source = new EventSource("/api/v1/events/jobs");
+    source.addEventListener("open", onOpen);
     source.addEventListener("job_progress", (raw) => {
       try {
         onEvent(JSON.parse((raw as MessageEvent<string>).data) as JobProgressEvent);

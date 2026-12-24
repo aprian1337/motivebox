@@ -64,9 +64,9 @@ export function proposeLocalCoEditorEdit(
       { op: "replace", path: "/style_tokens/text_primary", value: "#10161F" }
     );
     if (identityLocks?.enforce_palette) {
-      warnings.push("Override lokal: palet Project Identity terkunci (tidak mengubah Identity global).");
+      warnings.push("This changes only this episode, not the project's look.");
     }
-    notes.push("Tema dialihkan ke Editorial Daylight (kontras WCAG AA)");
+    notes.push("Light theme");
   } else if (lower.includes("gelap") || lower.includes("dark") || lower.includes("carbon")) {
     next.style_tokens.preset = "editorial_2d";
     next.style_tokens.surface_color = "#0C0E12";
@@ -80,7 +80,7 @@ export function proposeLocalCoEditorEdit(
       { op: "replace", path: "/style_tokens/highlight_accent", value: "#3DC2E6" },
       { op: "replace", path: "/style_tokens/text_primary", value: "#EEF2F6" }
     );
-    notes.push("Tema dikembalikan ke Cool Carbon & Motive Cerulean");
+    notes.push("Dark theme");
   }
 
   // 2. Scene template switching
@@ -104,7 +104,7 @@ export function proposeLocalCoEditorEdit(
       path: `/scenes/${sceneIdx}/template`,
       value: requestedTemplate,
     });
-    notes.push(`Template ${activeScene.scene_id} diubah ke ${requestedTemplate}`);
+    notes.push(`New layout for scene ${sceneIdx + 1}`);
   }
 
   // 3. Hide / show captions on Hook, Outro, or current scene
@@ -132,7 +132,7 @@ export function proposeLocalCoEditorEdit(
         value: true,
       });
     }
-    notes.push(`Caption disembunyikan pada ${targets.map((i) => next.scenes[i].scene_id).join(", ")}`);
+    notes.push(`Captions hidden in scene ${targets.map((i) => i + 1).join(", ")}`);
   }
 
   // 4. Caption position & style & chunk density
@@ -144,7 +144,7 @@ export function proposeLocalCoEditorEdit(
   if (targetPosition && next.captions.position !== targetPosition) {
     next.captions.position = targetPosition;
     patches.push({ op: "replace", path: "/captions/position", value: targetPosition });
-    notes.push(`Posisi caption dipindah ke ${targetPosition}`);
+    notes.push(`Captions moved to the ${targetPosition}`);
   }
 
   let targetCaptionStyle: CaptionStyle | null = null;
@@ -155,7 +155,7 @@ export function proposeLocalCoEditorEdit(
   if (targetCaptionStyle && next.captions.style !== targetCaptionStyle) {
     next.captions.style = targetCaptionStyle;
     patches.push({ op: "replace", path: "/captions/style", value: targetCaptionStyle });
-    notes.push(`Gaya caption diubah ke ${targetCaptionStyle}`);
+    notes.push("New caption style");
   }
 
   const chunkMatch = lower.match(/([1-6])\s*(kata|words?)/);
@@ -164,7 +164,7 @@ export function proposeLocalCoEditorEdit(
     if (count >= 1 && count <= 6) {
       next.captions.max_words_per_chunk = count;
       patches.push({ op: "replace", path: "/captions/max_words_per_chunk", value: count });
-      notes.push(`Maksimum caption diatur menjadi ${count} kata per baris`);
+      notes.push(`${count} words per line`);
     }
   }
 
@@ -195,7 +195,7 @@ export function proposeLocalCoEditorEdit(
     });
 
     if (emphasizedCount > 0) {
-      notes.push(`${emphasizedCount} kata kunci caption diberi sorotan warna`);
+      notes.push(`${emphasizedCount} words highlighted`);
     }
   }
 
@@ -214,7 +214,7 @@ export function proposeLocalCoEditorEdit(
       proposed_prompt: proposedPrompt,
       estimated_credits: 8,
     });
-    notes.push(`Usulan regenerasi visual untuk ${targetScene.scene_id} (+8 cr opt-in)`);
+    notes.push(`Redraw scene ${sceneIdx + 1}`);
   }
 
   // 7. Fallback sensible finishing polish if user wrote a free-form English request
@@ -234,14 +234,14 @@ export function proposeLocalCoEditorEdit(
       }
     });
     notes.push(
-      "Ritme caption dirapikan ke 3 kata/baris (108%) dan kata kunci utama disorot (Preview Mode)"
+      "Demo edit: shorter, larger captions with key words highlighted"
     );
   }
 
   next.scenes = recomputeStarts(next.scenes);
 
   return {
-    summary_id: notes.join(" · "),
+    summary_id: notes.join(". "),
     applied_patches: patches,
     proposed_document: next,
     deferred_media_jobs: deferredMedia,

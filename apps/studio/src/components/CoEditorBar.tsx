@@ -15,7 +15,6 @@ export interface CoEditorBarProps {
   onSubmit: (promptOverride?: string) => void;
   onClose: () => void;
   loading: boolean;
-  serverOnline: boolean;
   proposal: CoEditorProposeResponse | null;
   selectedMediaIndices: number[];
   onToggleMediaIndex: (idx: number) => void;
@@ -26,10 +25,10 @@ export interface CoEditorBarProps {
 
 const QUICK_PROMPTS: Array<{ label: string; prompt: string }> = [
   { label: "Highlight key words", prompt: "Highlight key words in the captions" },
-  { label: "Daylight theme", prompt: "Switch video theme to bright editorial daylight" },
+  { label: "Light theme", prompt: "Switch video theme to bright editorial daylight" },
   { label: "Hide hook captions", prompt: "Hide captions on the opening hook scene" },
-  { label: "Split compare", prompt: "Change active scene template to split compare" },
-  { label: "3 words / line", prompt: "Limit captions to 3 words per line" },
+  { label: "Compare two things", prompt: "Change active scene template to split compare" },
+  { label: "3 words per line", prompt: "Limit captions to 3 words per line" },
 ];
 
 export const CoEditorBar: React.FC<CoEditorBarProps> = ({
@@ -39,7 +38,6 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
   onSubmit,
   onClose,
   loading,
-  serverOnline,
   proposal,
   selectedMediaIndices,
   onToggleMediaIndex,
@@ -57,34 +55,21 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
 
   if (!open && !proposal) return null;
 
-  const extraMediaCredits = proposal
-    ? proposal.deferred_media_jobs.reduce(
-        (sum, job, idx) => (selectedMediaIndices.includes(idx) ? sum + job.estimated_credits : sum),
-        0
-      )
-    : 0;
-
   return (
     <div
       role="region"
-      aria-label="Cmd+K Co-Editor"
+      aria-label="Ask for an edit"
       className="mb-glass rounded-md p-3.5"
       style={{ boxShadow: "var(--mb-modal-shadow)" }}
     >
       <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <GitDiff size={15} className="text-accent-text" aria-hidden="true" />
-          <span className="font-display text-xs font-semibold text-ink">Cmd+K Patch Co-Editor</span>
-          <span className="rounded-sm border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-            {serverOnline ? "Fast Tier · Live" : "Local Dry-Run"}
-          </span>
-          <span className="mb-tabular rounded-sm bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-text">
-            1 cr
-          </span>
+          <span className="font-display text-xs font-semibold text-ink">Ask for an edit</span>
         </div>
         <button
           type="button"
-          aria-label="Close Co-Editor"
+          aria-label="Close"
           onClick={proposal ? onDiscardProposal : onClose}
           className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-secondary hover:bg-elevated hover:text-ink"
         >
@@ -104,8 +89,8 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
             <input
               ref={inputRef}
               type="text"
-              aria-label="Co-Editor instruction"
-              placeholder="Describe a targeted patch (e.g. Highlight key words, switch to Daylight, 3 words/line)"
+              aria-label="Edit instruction"
+              placeholder="Make the captions bigger and highlight the numbers"
               value={instruction}
               onChange={(e) => onInstructionChange(e.target.value)}
               disabled={loading}
@@ -117,7 +102,7 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
               className="mb-cta-primary inline-flex h-10 items-center justify-center gap-1.5 px-4 text-xs disabled:opacity-45 sm:h-9"
             >
               <KeyReturn size={14} aria-hidden="true" />
-              <span>{loading ? "Drafting..." : "Preview Diff"}</span>
+              <span>{loading ? "Drafting..." : "Preview edit"}</span>
             </button>
           </form>
 
@@ -149,11 +134,10 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <div className="text-xs font-semibold text-ink">{proposal.summary_id}</div>
-              <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-ink-muted">
-                <span className="mb-tabular">{proposal.applied_patches.length} JSON patches</span>
-                <span>·</span>
-                <span>Dry-run active on canvas</span>
-              </div>
+              <p className="mt-1 text-xs text-ink-secondary">
+                {proposal.applied_patches.length}{" "}
+                {proposal.applied_patches.length === 1 ? "change" : "changes"}, shown in the preview
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -169,10 +153,7 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
                 className="mb-cta-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs"
               >
                 <Check size={13} weight="bold" aria-hidden="true" />
-                <span>
-                  Apply Patch
-                  {extraMediaCredits > 0 ? ` (+${extraMediaCredits} cr)` : ""}
-                </span>
+                <span>Apply</span>
               </button>
             </div>
           </div>
@@ -200,12 +181,10 @@ export const CoEditorBar: React.FC<CoEditorBarProps> = ({
                         onChange={() => onToggleMediaIndex(idx)}
                       />
                       <span>
-                        Queue {job.kind === "scene_regen" ? "visual regeneration" : "voice regeneration"}
-                        {job.scene_id ? ` (${job.scene_id})` : ""}
+                        {job.kind === "scene_regen"
+                          ? "Also redraw this scene"
+                          : "Also record the narration again"}
                       </span>
-                    </span>
-                    <span className="mb-tabular font-mono text-[11px] font-semibold text-accent-text">
-                      +{job.estimated_credits} cr
                     </span>
                   </label>
                 );

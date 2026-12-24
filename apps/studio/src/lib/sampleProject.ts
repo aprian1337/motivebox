@@ -147,3 +147,15 @@ export const STARTER_SCENE_DOCUMENT: SceneDocumentV1 = {
     },
   ],
 };
+
+/** Raka's expressions, keyed by the ids the server registers them under. */
+export const STARTER_SPRITES: Record<string, string> = {
+  explaining: "01950100-0000-7000-8000-000000000021",
+  neutral: "01950100-0000-7000-8000-000000000022",
+  curious: "01950100-0000-7000-8000-000000000023",
+  surprised: "01950100-0000-7000-8000-000000000024",
+};
+
+export const STARTER_ASSET_URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(STARTER_SPRITES).map(([name, id]) => [id, `/cast/raka-${name}.svg`])
+);

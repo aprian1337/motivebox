@@ -55,7 +55,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
     let matchCount = 0;
 
     const words = captions.words.map((cue) => {
-      if (regex.test(cue.word)) {
+      if (cue.word.toLowerCase().includes(query.toLowerCase())) {
         matchCount += 1;
         return { ...cue, word: cue.word.replace(regex, replaceText) };
       }
@@ -64,9 +64,9 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
 
     if (matchCount > 0) {
       onChangeCaptions({ ...captions, words });
-      setReplaceNotice(`Updated ${matchCount} cue${matchCount > 1 ? "s" : ""}.`);
+      setReplaceNotice(`Changed ${matchCount} ${matchCount > 1 ? "words" : "word"}.`);
     } else {
-      setReplaceNotice("No matching word cues found.");
+      setReplaceNotice("No matches.");
     }
   };
 
@@ -74,7 +74,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
     <div>
       <div className="mb-field-group">
         <label className="mb-label" htmlFor="caption-style">
-          <span>Caption Preset</span>
+          <span>Style</span>
         </label>
         <select
           id="caption-style"
@@ -84,16 +84,15 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
             onChangeCaptions({ ...captions, style: e.target.value as CaptionStyle })
           }
         >
-          <option value="word_highlight_pill">Word Highlight Pill</option>
-          <option value="clean_subtitle_bar">Clean Subtitle Bar</option>
-          <option value="kinetic_pop">Kinetic Pop</option>
+          <option value="word_highlight_pill">Highlighted word</option>
+          <option value="clean_subtitle_bar">Subtitle bar</option>
+          <option value="kinetic_pop">Word pop</option>
         </select>
       </div>
 
       <div className="mb-field-group">
         <div className="mb-label">
-          <span>Vertical Anchor</span>
-          <span className="mb-mono">{position}</span>
+          <span>Position</span>
         </div>
         <div className="mb-segmented mb-segmented-full" role="group" aria-label="Caption placement">
           {POSITION_OPTIONS.map((opt) => (
@@ -113,8 +112,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
       <div className="mb-two-up">
         <div className="mb-field-group">
           <label className="mb-label" htmlFor="caption-words-per-line">
-            <span>Words / Line</span>
-            <span className="mb-mono">{maxWordsPerChunk}</span>
+            <span>Words per line</span>
           </label>
           <select
             id="caption-words-per-line"
@@ -137,7 +135,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
 
         <div className="mb-field-group">
           <label className="mb-label" htmlFor="caption-font-scale">
-            <span>Font Scale</span>
+            <span>Size</span>
             <span className="mb-mono">{fontScalePct}%</span>
           </label>
           <div className="mb-range-wrap">
@@ -163,7 +161,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
       {position === "bottom" ? (
         <div className="mb-field-group">
           <label className="mb-label" htmlFor="caption-safe-bottom">
-            <span>Bottom Safe Margin</span>
+            <span>Distance from bottom</span>
             <span className="mb-mono">{captions.safe_bottom_px}px</span>
           </label>
           <input
@@ -186,7 +184,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
 
       <form className="mb-field-group border-t border-line pt-3" onSubmit={handleBulkReplace}>
         <div className="mb-label">
-          <span>Find &amp; Replace Cues</span>
+          <span>Find and replace</span>
           {replaceNotice ? <span className="mb-replace-note">{replaceNotice}</span> : null}
         </div>
         <div className="mb-replace-row">
@@ -209,8 +207,8 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
           <button
             type="submit"
             className="mb-btn mb-btn-icon"
-            title="Replace all matching word cues"
-            aria-label="Replace all matching word cues"
+            title="Replace all"
+            aria-label="Replace all"
             disabled={!findText.trim()}
           >
             <ArrowsLeftRight size={14} aria-hidden="true" />
@@ -220,10 +218,10 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
 
       <div className="mb-field-group border-t border-line pt-3">
         <div className="mb-label">
-          <span>Transcript Cues ({captions.words.length})</span>
-          <span className="mb-mono">Click to seek</span>
+          <span>Words</span>
+          <span className="mb-mono">Select one to fix it</span>
         </div>
-        <div className="mb-transcript-box" role="listbox" aria-label="Transcript word cues">
+        <div className="mb-transcript-box" role="listbox" aria-label="Caption words">
           {captions.words.map((cue, idx) => {
             const isSelected = idx === safeSelectedIdx;
             const isPlayingWord = currentMs >= cue.start_ms && currentMs <= cue.end_ms;
@@ -252,7 +250,7 @@ export const CaptionsInspectorTab: React.FC<CaptionsInspectorTabProps> = ({
       {selectedCue ? (
         <div className="mb-word-editor">
           <div className="mb-label">
-            <span>Cue #{String(safeSelectedIdx + 1).padStart(2, "0")}</span>
+            <span>Selected word</span>
             <span className="mb-mono">
               {selectedCue.start_ms} to {selectedCue.end_ms} ms
             </span>

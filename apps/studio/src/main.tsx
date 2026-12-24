@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/geist-mono";
+import "@motivebox/compositions/fonts";
 import "./styles/app.css";
 import "./styles/studio.css";
 import { App } from "./App.js";
