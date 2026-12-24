@@ -47,6 +47,15 @@
     background: var(--mb-cta-hover);
   }
 
+  .mb-btn-danger {
+    background: var(--mb-err);
+    color: var(--mb-canvas);
+  }
+
+  .mb-btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mb-err) 88%, var(--mb-ink));
+  }
+
   .mb-btn-lg {
     min-height: 48px;
     padding: 0 24px;
@@ -386,11 +395,95 @@
     overflow: hidden;
     aspect-ratio: 4 / 5;
     border-radius: 24px;
+    outline: 1px solid var(--mb-line);
+    outline-offset: -1px;
     transition: transform 240ms var(--mb-ease);
   }
 
   .mb-cover:hover .mb-cover-art {
     transform: translateY(-4px);
+  }
+
+  .mb-filters {
+    display: flex;
+    gap: 4px;
+    margin: 0 -12px 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mb-filters button {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 9999px;
+    color: var(--mb-ink-2);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .mb-filters button:hover {
+    color: var(--mb-ink);
+  }
+
+  .mb-filters button[aria-pressed="true"] {
+    background: var(--mb-muted);
+    color: var(--mb-ink);
+  }
+
+  .mb-filters span {
+    margin-left: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--mb-ink-2);
+  }
+
+  /* Next to the title, below the cover. */
+  .mb-cover-menu {
+    position: absolute;
+    right: -4px;
+    bottom: 8px;
+  }
+
+  .mb-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 30;
+    min-width: 188px;
+    padding: 6px;
+    border-radius: 14px;
+    background: var(--mb-surface);
+    box-shadow: var(--mb-pop-shadow);
+    animation: menu-in 240ms var(--mb-bounce);
+    transform-origin: top right;
+  }
+
+  .mb-menu button {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .mb-menu button:hover,
+  .mb-menu button:focus-visible {
+    background: var(--mb-muted);
+  }
+
+  .mb-menu button[data-danger="true"] {
+    color: var(--mb-err);
+  }
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
   }
 
   /* Script documents */
@@ -931,6 +1024,20 @@
 
   .mb-sprite:hover img {
     transform: scale(1.05);
+  }
+
+  .mb-draft input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--mb-accent);
+  }
+
+  .mb-draft > span:first-child {
+    transition: opacity 240ms var(--mb-ease);
+  }
+
+  .mb-draft[data-off="true"] > span:first-child {
+    opacity: 0.35;
   }
 
   .mb-save-bar {

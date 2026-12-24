@@ -1,16 +1,18 @@
-import React, { useMemo, useRef, useState } from "react";
-import { Plus, UploadSimple } from "@phosphor-icons/react";
+import React, { useMemo, useState } from "react";
+import { ClockCounterClockwise } from "@phosphor-icons/react";
 import type { StyleTokens } from "@motivebox/contracts";
-import { Modal } from "../components/Modal.js";
 import { SceneStill } from "../components/SceneStill.js";
 import { StyleFields } from "../components/editor/StylePanel.js";
-import { studioApi, type CharacterResponse, type IdentityVersionResponse } from "../lib/api.js";
+import { Cast, DemoCast } from "../components/identity/Cast.js";
+import { ProjectSettings } from "../components/identity/ProjectSettings.js";
+import { VersionHistory } from "../components/identity/VersionHistory.js";
+import { VoiceTest } from "../components/identity/VoiceTest.js";
+import type { IdentityVersionResponse } from "../lib/api.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { Studio } from "../lib/useStudio.js";
 
-const EXPRESSIONS = ["neutral", "curious", "explaining", "surprised"];
-/** Film colors behind the cast, one per expression. */
-const BACKDROPS = ["#B593FF", "#4CC38A", "#FCC24C", "#FF6DA6"];
+/** Voices every ElevenLabs account can use. Any other voice works by its ID. */
+const VOICES = ["george", "sarah", "alice", "brian", "charlie", "jessica", "laura", "lily", "will"];
 
 interface Draft {
   style: StyleTokens;
@@ -19,6 +21,9 @@ interface Draft {
   voiceId: string;
   pronunciation: string;
   tone: string;
+  avoid: string;
+  signOff: string;
+  lockLook: boolean;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -30,6 +35,7 @@ const asText = (value: unknown) => (typeof value === "string" ? value : "");
 function draftFrom(identity: IdentityVersionResponse | null): Draft {
   const voice = asRecord(identity?.voice_bible_json);
   const story = asRecord(identity?.storytelling_bible_json);
+  const content = asRecord(identity?.content_rules_json);
   const rules = Array.isArray(voice.pronunciation_rules)
     ? (voice.pronunciation_rules as string[][])
     : [];
@@ -43,6 +49,9 @@ function draftFrom(identity: IdentityVersionResponse | null): Draft {
     voiceId: asText(voice.voice_id),
     pronunciation: rules.map(([term, spoken]) => `${term} = ${spoken}`).join("\n"),
     tone: asText(story.tone_rules),
+    avoid: asText(content.avoid),
+    signOff: asText(content.sign_off),
+    lockLook: asRecord(identity?.locks_json).enforce_palette === true,
   };
 }
 
@@ -67,159 +76,6 @@ const LookPreview: React.FC<{ style: StyleTokens }> = ({ style }) => {
   );
 };
 
-const CastMember: React.FC<{ studio: Studio; character: CharacterResponse }> = ({
-  studio,
-  character,
-}) => {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const target = useRef("neutral");
-  const description = asText(asRecord(character.traits_json).description);
-
-  const upload = async (file: File) => {
-    const expression = target.current;
-    setBusy(expression);
-    setError(null);
-    try {
-      studio.upsertCharacter(
-        await studioApi.uploadSprite(character.project_id, character.id, expression, file)
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <li className="py-6 first:pt-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-display text-xl font-extrabold tracking-[-0.02em]">{character.name}</h3>
-        <span className="text-sm text-ink-secondary">
-          {character.role === "host" ? "Host" : "Supporting cast"}
-        </span>
-      </div>
-      {description ? (
-        <p className="mt-1 text-[15px] leading-relaxed text-ink-secondary">{description}</p>
-      ) : null}
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/webp"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) void upload(file);
-        }}
-      />
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {EXPRESSIONS.map((expression, i) => {
-          const url = character.sprite_urls[expression];
-          return (
-            <button
-              key={expression}
-              type="button"
-              className="mb-sprite"
-              style={{ "--sprite": url ? BACKDROPS[i] : undefined } as React.CSSProperties}
-              disabled={busy !== null}
-              aria-label={`${url ? "Replace" : "Upload"} the ${expression} drawing of ${character.name}`}
-              onClick={() => {
-                target.current = expression;
-                input.current?.click();
-              }}
-            >
-              <span>
-                {url ? (
-                  <img src={url} alt="" loading="lazy" />
-                ) : (
-                  <UploadSimple size={22} aria-hidden="true" />
-                )}
-              </span>
-              <span>{busy === expression ? "Uploading..." : expression}</span>
-            </button>
-          );
-        })}
-      </div>
-      {error ? (
-        <p role="alert" className="mt-2 text-sm text-err">
-          {error}
-        </p>
-      ) : null}
-    </li>
-  );
-};
-
-const NewCharacterForm: React.FC<{ studio: Studio; onDone: () => void }> = ({ studio, onDone }) => {
-  const [name, setName] = useState("");
-  const [traits, setTraits] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!studio.project) return;
-    setBusy(true);
-    setError(null);
-    try {
-      studio.upsertCharacter(
-        await studioApi.createCharacter(studio.project.id, {
-          name: name.trim(),
-          role: studio.characters.length === 0 ? "host" : "supporting",
-          traits_json: { description: traits.trim() },
-        })
-      );
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form onSubmit={(e) => void submit(e)}>
-      <div className="mb-field">
-        <label className="mb-label" htmlFor="character-name">
-          Name
-        </label>
-        <input
-          id="character-name"
-          className="mb-input"
-          autoFocus
-          maxLength={80}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
-      <div className="mb-field">
-        <label className="mb-label" htmlFor="character-traits">
-          What never changes about them
-        </label>
-        <textarea
-          id="character-traits"
-          className="mb-textarea"
-          placeholder="Clothes, hair, glasses, colors"
-          value={traits}
-          onChange={(e) => setTraits(e.target.value)}
-        />
-      </div>
-      <div className="mt-5 flex items-center justify-between gap-3">
-        <p role="alert" className="text-sm text-err">
-          {error}
-        </p>
-        <button
-          type="submit"
-          className="mb-btn mb-btn-primary mb-btn-lg"
-          disabled={busy || !name.trim() || !traits.trim()}
-        >
-          {busy ? "Adding..." : "Add character"}
-        </button>
-      </div>
-    </form>
-  );
-};
-
 const Section: React.FC<{ title: string; hint: string; children: React.ReactNode }> = ({
   title,
   hint,
@@ -234,13 +90,20 @@ const Section: React.FC<{ title: string; hint: string; children: React.ReactNode
 
 const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
   const { identity, demo } = studio;
-  const [saved, setSaved] = useState(() => draftFrom(identity));
+  const [saved] = useState(() => draftFrom(identity));
   const [draft, setDraft] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [history, setHistory] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const patch = (next: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...next }));
+
+  const voice = {
+    provider: draft.provider || null,
+    model_id: draft.modelId.trim() || null,
+    voice_id: draft.voiceId.trim() || null,
+    pronunciation_rules: parsePronunciation(draft.pronunciation),
+  };
 
   const save = async () => {
     setBusy(true);
@@ -248,15 +111,11 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
     try {
       await studio.saveIdentity({
         style: draft.style,
-        voice: {
-          provider: draft.provider || null,
-          model_id: draft.modelId.trim() || null,
-          voice_id: draft.voiceId.trim() || null,
-          pronunciation_rules: parsePronunciation(draft.pronunciation),
-        },
+        voice,
         storytelling: { tone_rules: draft.tone.trim() },
+        rules: { avoid: draft.avoid.trim(), sign_off: draft.signOff.trim() },
+        locks: { enforce_palette: draft.lockLook },
       });
-      setSaved(draft);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -266,16 +125,34 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
 
   return (
     <div className="max-w-[860px]">
-      <h1 className="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-none font-extrabold tracking-[-0.045em]">
-        Identity
-      </h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-none font-extrabold tracking-[-0.045em]">
+          Identity
+        </h1>
+        {identity && !demo ? (
+          <button type="button" className="mb-btn" onClick={() => setHistory(true)}>
+            <ClockCounterClockwise size={16} aria-hidden="true" />
+            Version {identity.version_num}
+          </button>
+        ) : null}
+      </div>
       <Section title="Look" hint="Colors and fonts every new episode starts with.">
         <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
           <LookPreview style={draft.style} />
-          <StyleFields
-            styleTokens={draft.style}
-            onChangeStyle={(style) => patch({ style: { ...draft.style, ...style } })}
-          />
+          <div>
+            <StyleFields
+              styleTokens={draft.style}
+              onChangeStyle={(style) => patch({ style: { ...draft.style, ...style } })}
+            />
+            <label className="mb-check">
+              <input
+                type="checkbox"
+                checked={draft.lockLook}
+                onChange={(e) => patch({ lockLook: e.target.checked })}
+              />
+              Same look in every episode, no exceptions
+            </label>
+          </div>
         </div>
       </Section>
 
@@ -283,40 +160,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         title="Cast"
         hint="Transparent PNG or WebP, one drawing per expression. They are reused in every episode, so they cost nothing to show again."
       >
-        {demo ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {EXPRESSIONS.map((expression, i) => (
-              <div
-                key={expression}
-                className="mb-sprite"
-                style={{ "--sprite": BACKDROPS[i] } as React.CSSProperties}
-              >
-                <span>
-                  <img src={`/cast/raka-${expression}.svg`} alt="" />
-                </span>
-                <span>{expression}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <>
-            {studio.characters.length > 0 ? (
-              <ul className="divide-y divide-line">
-                {studio.characters.map((character) => (
-                  <CastMember key={character.id} studio={studio} character={character} />
-                ))}
-              </ul>
-            ) : (
-              <p className="mb-4 text-[15px] text-ink-secondary">
-                Nobody yet. Episodes work without a host too.
-              </p>
-            )}
-            <button type="button" className="mb-btn" onClick={() => setAdding(true)}>
-              <Plus size={16} aria-hidden="true" />
-              <span>Add character</span>
-            </button>
-          </>
-        )}
+        {demo ? <DemoCast /> : <Cast studio={studio} />}
       </Section>
 
       <Section title="Voice" hint="Leave a field empty to use the server's default.">
@@ -338,15 +182,22 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
           </div>
           <div className="mb-field">
             <label className="mb-label" htmlFor="voice-id">
-              Voice ID
+              Voice name or ID
             </label>
             <input
               id="voice-id"
-              className="mb-input mb-mono"
+              className="mb-input"
               value={draft.voiceId}
+              list="known-voices"
+              placeholder="Server default"
               spellCheck={false}
               onChange={(e) => patch({ voiceId: e.target.value })}
             />
+            <datalist id="known-voices">
+              {VOICES.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
           </div>
           <div className="mb-field">
             <label className="mb-label" htmlFor="voice-model">
@@ -354,8 +205,9 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
             </label>
             <input
               id="voice-model"
-              className="mb-input mb-mono"
+              className="mb-input"
               value={draft.modelId}
+              placeholder="Server default"
               spellCheck={false}
               onChange={(e) => patch({ modelId: e.target.value })}
             />
@@ -373,16 +225,59 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
             onChange={(e) => patch({ pronunciation: e.target.value })}
           />
         </div>
+        {studio.project ? (
+          <VoiceTest
+            projectId={studio.project.id}
+            language={studio.project.language}
+            voice={voice}
+          />
+        ) : null}
       </Section>
 
-      <Section title="Tone" hint="Every script is written to these rules.">
-        <textarea
-          aria-label="Tone"
-          className="mb-textarea"
-          value={draft.tone}
-          onChange={(e) => patch({ tone: e.target.value })}
-        />
+      <Section title="Script" hint="Every script is written to these rules.">
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="script-tone">
+            Tone
+          </label>
+          <textarea
+            id="script-tone"
+            className="mb-textarea"
+            value={draft.tone}
+            onChange={(e) => patch({ tone: e.target.value })}
+          />
+        </div>
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="script-avoid">
+            Never say
+          </label>
+          <textarea
+            id="script-avoid"
+            className="mb-textarea"
+            placeholder="Medical advice, miracle results, competitors by name"
+            value={draft.avoid}
+            onChange={(e) => patch({ avoid: e.target.value })}
+          />
+        </div>
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="script-sign-off">
+            Last line of every episode
+          </label>
+          <input
+            id="script-sign-off"
+            className="mb-input"
+            maxLength={200}
+            placeholder="Save this for your next workout."
+            value={draft.signOff}
+            onChange={(e) => patch({ signOff: e.target.value })}
+          />
+        </div>
       </Section>
+
+      {studio.project ? (
+        <Section title="Project" hint="These are saved as soon as you change them.">
+          <ProjectSettings studio={studio} />
+        </Section>
+      ) : null}
 
       {dirty && !demo ? (
         <div className="mb-save-bar">
@@ -405,16 +300,14 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         </div>
       ) : null}
 
-      <Modal open={adding} onOpenChange={setAdding} title="Add character">
-        <NewCharacterForm studio={studio} onDone={() => setAdding(false)} />
-      </Modal>
+      <VersionHistory studio={studio} open={history} onOpenChange={setHistory} />
     </div>
   );
 };
 
 export const IdentityWorkspace: React.FC<{ studio: Studio }> = ({ studio }) =>
   studio.demo || studio.identity ? (
-    <IdentityEditor key={studio.project?.id ?? "demo"} studio={studio} />
+    <IdentityEditor key={studio.identity?.id ?? "demo"} studio={studio} />
   ) : (
     <div role="status" className="text-ink-secondary">
       Opening identity...

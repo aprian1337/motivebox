@@ -414,9 +414,8 @@ async fn enqueue_video_stage(
 async fn propose_co_editor_edit(
     State(state): State<AppState>,
     Path(video_id): Path<Uuid>,
-    Json(mut req): Json<CoEditorProposeRequest>,
+    Json(req): Json<CoEditorProposeRequest>,
 ) -> Result<Json<CoEditorProposeResponse>, ApiError> {
-    // The project's own locks always hold, whatever the client sent.
     let locks: Option<serde_json::Value> = sqlx::query_scalar(
         r#"
         SELECT i.locks_json FROM videos v
@@ -429,11 +428,9 @@ async fn propose_co_editor_edit(
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?;
-    if let Some(saved) = locks.and_then(|value| serde_json::from_value::<IdentityLocks>(value).ok())
-    {
-        req.identity_locks.enforce_palette |= saved.enforce_palette;
-        req.identity_locks.require_character_reference |= saved.require_character_reference;
-    }
+    let look_locked = locks
+        .and_then(|value| serde_json::from_value::<IdentityLocks>(value).ok())
+        .is_some_and(|saved| saved.enforce_palette);
 
     let route = &state.config.providers.routing.co_editor;
     let primary = state.providers.text_llm(&route.provider)?;
@@ -446,9 +443,20 @@ async fn propose_co_editor_edit(
         _ => None,
     };
 
-    let (response, llm_meta) =
+    let (mut response, llm_meta) =
         co_editor_service::propose_edit_with_retry(primary.as_ref(), &route.model, fallback, &req)
             .await?;
+
+    let look = &req.current_document.style_tokens;
+    if look_locked && response.proposed_document.style_tokens != *look {
+        response.proposed_document.style_tokens = look.clone();
+        response
+            .applied_patches
+            .retain(|patch| !patch.path.starts_with("/style_tokens"));
+        response.identity_warnings = vec![
+            "The look is locked in Identity, so colors and fonts stayed the same.".to_string(),
+        ];
+    }
 
     // Record real API usage cost in usage_cost_events (best-effort; video_id attached if persisted).
     let persisted_video_id: Option<Uuid> =

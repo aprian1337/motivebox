@@ -52,7 +52,7 @@ const FIRST_FRAME = 45;
 const EDIT_RULES = { enforce_palette: true, require_character_reference: true };
 
 export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
-  const { assetUrls, characters, demo, production, videoId } = studio;
+  const { assetUrls, characters, demo, identity, production, videoId } = studio;
   const { document, push } = studio.history;
   const wide = useMedia("(min-width: 960px)");
   const [player, setPlayer] = useState<PlayerRef | null>(null);
@@ -253,15 +253,28 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         return (
           <StylePanel
             styleTokens={document.style_tokens}
-            identityStyle={(studio.identity?.style_bible_json as StyleTokens | undefined) ?? null}
+            identityStyle={(identity?.style_bible_json as StyleTokens | undefined) ?? null}
             onChangeStyle={(patch) =>
               push({ ...document, style_tokens: { ...document.style_tokens, ...patch } })
+            }
+            locked={
+              (identity?.locks_json as { enforce_palette?: boolean } | undefined)
+                ?.enforce_palette === true
+            }
+            newerIdentity={
+              identity && !demo && studio.video?.identity_version_id !== identity.id
+                ? {
+                    version: identity.version_num,
+                    onUse: () => studio.adoptIdentity(identity.id),
+                  }
+                : null
             }
             onSaveToIdentity={
               demo
                 ? null
                 : async () => {
-                    await studio.saveIdentity({ style: document.style_tokens });
+                    const next = await studio.saveIdentity({ style: document.style_tokens });
+                    await studio.adoptIdentity(next.id);
                     setNotice("New episodes will start with this look.");
                   }
             }

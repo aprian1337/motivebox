@@ -8,6 +8,7 @@ export type VideoResponse = ApiComponents["schemas"]["VideoResponse"];
 export type JobRecord = ApiComponents["schemas"]["JobRecord"];
 export type JobProgressEvent = ApiComponents["schemas"]["JobProgressEvent"];
 export type CostSummaryResponse = ApiComponents["schemas"]["CostSummaryResponse"];
+export type ReliabilityResponse = ApiComponents["schemas"]["ReliabilityResponse"];
 export type VideoEstimateInput = ApiComponents["schemas"]["VideoEstimateInput"];
 export type VideoCreditEstimate = ApiComponents["schemas"]["VideoCreditEstimate"];
 /** Uses the document type generated from JSON Schema, which knows there is at least one scene. */
@@ -49,6 +50,17 @@ export class ApiError extends Error {
   }
 }
 
+async function errorFrom(resp: Response): Promise<ApiError> {
+  let message = `HTTP ${resp.status}`;
+  try {
+    const body = (await resp.json()) as { message?: string };
+    if (body.message) message = body.message;
+  } catch {
+    // The body was not JSON, so the status has to do.
+  }
+  return new ApiError(resp.status, message);
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     ...init,
@@ -57,16 +69,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   });
-  if (!resp.ok) {
-    let message = `HTTP ${resp.status}`;
-    try {
-      const errBody = (await resp.json()) as { message?: string };
-      if (errBody.message) message = errBody.message;
-    } catch {
-      // ignore non-JSON error body
-    }
-    throw new ApiError(resp.status, message);
-  }
+  if (!resp.ok) throw await errorFrom(resp);
   if (resp.status === 204) return undefined as T;
   return (await resp.json()) as T;
 }
@@ -86,6 +89,41 @@ export const studioApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  updateProject: (
+    projectId: string,
+    body: { name?: string; language?: string; default_aspect_ratio?: "9:16" | "16:9" }
+  ) =>
+    requestJson<ProjectResponse>(`/api/v1/projects/${projectId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  deleteProject: (projectId: string) =>
+    requestJson<void>(`/api/v1/projects/${projectId}`, { method: "DELETE" }),
+
+  listIdentities: (projectId: string) =>
+    requestJson<IdentityVersionResponse[]>(`/api/v1/projects/${projectId}/identity`),
+
+  /** Speaks one line with the given voice and returns the audio. */
+  previewVoice: async (
+    projectId: string,
+    body: {
+      text: string;
+      provider: string | null;
+      model_id: string | null;
+      voice_id: string | null;
+      pronunciation_rules: string[][];
+    }
+  ): Promise<Blob> => {
+    const resp = await fetch(`/api/v1/projects/${projectId}/voice-preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) throw await errorFrom(resp);
+    return resp.blob();
+  },
 
   createIdentityVersion: (
     projectId: string,
@@ -117,6 +155,32 @@ export const studioApi = {
       body: JSON.stringify(body),
     }),
 
+  updateCharacter: (
+    projectId: string,
+    characterId: string,
+    body: { name?: string; role?: string; traits_json?: Record<string, unknown> }
+  ) =>
+    requestJson<CharacterResponse>(`/api/v1/projects/${projectId}/characters/${characterId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  deleteCharacter: (projectId: string, characterId: string) =>
+    requestJson<void>(`/api/v1/projects/${projectId}/characters/${characterId}`, {
+      method: "DELETE",
+    }),
+
+  drawCharacter: (projectId: string, characterId: string) =>
+    requestJson<JobRecord>(`/api/v1/projects/${projectId}/characters/${characterId}/drawings`, {
+      method: "POST",
+    }),
+
+  keepDrawings: (projectId: string, characterId: string, keep: string[]) =>
+    requestJson<CharacterResponse>(
+      `/api/v1/projects/${projectId}/characters/${characterId}/drawings`,
+      { method: "PUT", body: JSON.stringify({ keep }) }
+    ),
+
   createVideo: (body: {
     project_id: string;
     identity_version_id: string;
@@ -140,6 +204,21 @@ export const studioApi = {
     requestJson<VideoResponse>(`/api/v1/videos/${videoId}`, {
       method: "PATCH",
       body: JSON.stringify(body),
+    }),
+
+  deleteVideo: (videoId: string) =>
+    requestJson<void>(`/api/v1/videos/${videoId}`, { method: "DELETE" }),
+
+  setPublication: (videoId: string, body: { published: boolean; url?: string | null }) =>
+    requestJson<VideoResponse>(`/api/v1/videos/${videoId}/publication`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  setVideoIdentity: (videoId: string, identity_version_id: string) =>
+    requestJson<VideoResponse>(`/api/v1/videos/${videoId}/identity`, {
+      method: "PUT",
+      body: JSON.stringify({ identity_version_id }),
     }),
 
   getProduction: (videoId: string) =>
@@ -190,6 +269,8 @@ export const studioApi = {
     requestJson<JobRecord>(`/api/v1/jobs/${jobId}/cancel`, { method: "POST" }),
 
   getCosts: () => requestJson<CostSummaryResponse>("/api/v1/costs"),
+
+  getReliability: () => requestJson<ReliabilityResponse>("/api/v1/reliability"),
 
   /** `onOpen` also fires after a reconnect, when events may have been missed. */
   subscribeJobEvents: (

@@ -311,10 +311,18 @@ export function useStudio(enabled: boolean) {
     return () => window.removeEventListener("popstate", onPopState);
   }, [closeVideo, openVideo]);
 
+  const reloadCast = useCallback(async () => {
+    if (projectId) setCharacters(await studioApi.listCharacters(projectId));
+  }, [projectId]);
+
   useEffect(() => {
     if (!enabled || connection !== "online") return;
     return studioApi.subscribeJobEvents(
       (ev) => {
+        if (ev.stage === "character_sheet") {
+          void reloadCast().catch(() => undefined);
+          return;
+        }
         if (ev.video_id !== current.current.videoId) return;
         setJobs((prev) => ({
           ...prev,
@@ -334,7 +342,7 @@ export function useStudio(enabled: boolean) {
         if (id) void reload(id).catch(() => undefined);
       }
     );
-  }, [connection, enabled, reload]);
+  }, [connection, enabled, reload, reloadCast]);
 
   const run = useCallback(
     async (stage: JobStage, payload: Record<string, unknown> = {}) => {
@@ -415,6 +423,8 @@ export function useStudio(enabled: boolean) {
       style?: StyleTokens;
       voice?: Record<string, unknown>;
       storytelling?: Record<string, unknown>;
+      rules?: Record<string, unknown>;
+      locks?: Record<string, unknown>;
     }) => {
       if (!projectId || !identity) throw new Error("Open a channel first.");
       const next = await studioApi.createIdentityVersion(projectId, {
@@ -424,14 +434,73 @@ export function useStudio(enabled: boolean) {
           ...(identity.storytelling_bible_json as object),
           ...patch.storytelling,
         },
-        content_rules_json: identity.content_rules_json as Record<string, unknown>,
-        locks_json: identity.locks_json as Record<string, unknown>,
+        content_rules_json: { ...(identity.content_rules_json as object), ...patch.rules },
+        locks_json: { ...(identity.locks_json as object), ...patch.locks },
       });
       setIdentity(next);
       return next;
     },
     [identity, projectId]
   );
+
+  /** Copies an old version to the top, so nothing in the history is lost. */
+  const restoreIdentity = useCallback(async (version: IdentityVersionResponse) => {
+    setIdentity(
+      await studioApi.createIdentityVersion(version.project_id, {
+        style_bible_json: version.style_bible_json as Record<string, unknown>,
+        voice_bible_json: version.voice_bible_json as Record<string, unknown>,
+        storytelling_bible_json: version.storytelling_bible_json as Record<string, unknown>,
+        content_rules_json: version.content_rules_json as Record<string, unknown>,
+        locks_json: version.locks_json as Record<string, unknown>,
+      })
+    );
+  }, []);
+
+  const updateProject = useCallback(
+    async (body: Parameters<typeof studioApi.updateProject>[1]) => {
+      if (!projectId) return;
+      const project = await studioApi.updateProject(projectId, body);
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? project : p)));
+    },
+    [projectId]
+  );
+
+  const deleteProject = useCallback(async () => {
+    if (!projectId) return;
+    await studioApi.deleteProject(projectId);
+    const rest = projects.filter((p) => p.id !== projectId);
+    setProjects(rest);
+    if (rest[0]) await openProject(rest[0].id);
+    else setProjectId(null);
+  }, [openProject, projectId, projects]);
+
+  const deleteEpisode = useCallback(async (id: string) => {
+    await studioApi.deleteVideo(id);
+    setVideos((prev) => prev.filter((v) => v.id !== id));
+  }, []);
+
+  const publishEpisode = useCallback(async (id: string, published: boolean, url?: string) => {
+    const video = await studioApi.setPublication(id, { published, url: url || null });
+    setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...video } : v)));
+    setProduction((prev) => (prev?.video.id === id ? { ...prev, video } : prev));
+  }, []);
+
+  /** Moves the open episode to an identity version, its look included. */
+  const adoptIdentity = useCallback(
+    async (identityId: string) => {
+      const id = current.current.videoId;
+      if (!id) return;
+      await flush();
+      await studioApi.setVideoIdentity(id, identityId);
+      await reload(id);
+    },
+    [flush, reload]
+  );
+
+  const removeCharacter = useCallback(async (character: CharacterResponse) => {
+    await studioApi.deleteCharacter(character.project_id, character.id);
+    setCharacters((prev) => prev.filter((c) => c.id !== character.id));
+  }, []);
 
   const upsertCharacter = useCallback((character: CharacterResponse) => {
     setCharacters((prev) =>
@@ -489,7 +558,15 @@ export function useStudio(enabled: boolean) {
     updateEpisode,
     identity,
     saveIdentity,
+    restoreIdentity,
+    adoptIdentity,
+    updateProject,
+    deleteProject,
+    deleteEpisode,
+    publishEpisode,
     characters,
+    reloadCast,
+    removeCharacter,
     upsertCharacter,
     production,
     history,

@@ -1,0 +1,85 @@
+import React, { useState } from "react";
+import type { Studio } from "../../lib/useStudio.js";
+import { ConfirmDialog } from "../ConfirmDialog.js";
+import { AspectField } from "../StudioDialogs.js";
+
+/** Name, language and format of the project. Each change is saved when it is made. */
+export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
+  const project = studio.project!;
+  const [name, setName] = useState(project.name);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const count = studio.videos.length;
+
+  const save = async (body: Parameters<Studio["updateProject"]>[0]) => {
+    setError(null);
+    try {
+      await studio.updateProject(body);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <div className="max-w-[520px]">
+      <div className="mb-field">
+        <label className="mb-label" htmlFor="project-rename">
+          Channel name
+        </label>
+        <input
+          id="project-rename"
+          className="mb-input"
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          onBlur={() => {
+            const next = name.trim();
+            if (!next) setName(project.name);
+            else if (next !== project.name) void save({ name: next });
+          }}
+        />
+      </div>
+      <div className="mb-field">
+        <label className="mb-label" htmlFor="project-speech">
+          Spoken language
+        </label>
+        <select
+          id="project-speech"
+          className="mb-select"
+          value={project.language}
+          onChange={(e) => void save({ language: e.target.value })}
+        >
+          <option value="id">Indonesian</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <AspectField
+        value={project.default_aspect_ratio === "16:9" ? "16:9" : "9:16"}
+        onChange={(default_aspect_ratio) => void save({ default_aspect_ratio })}
+      />
+      {error ? (
+        <p role="alert" className="mb-4 text-sm text-err">
+          {error}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className="mt-2 min-h-10 text-sm font-semibold text-err hover:underline"
+        onClick={() => setDeleting(true)}
+      >
+        Delete this project
+      </button>
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${project.name}?`}
+        body={`This also deletes ${count === 1 ? "its episode" : `its ${count} episodes`}, exports and drawings. It cannot be undone.`}
+        action="Delete project"
+        onConfirm={studio.deleteProject}
+      />
+    </div>
+  );
+};

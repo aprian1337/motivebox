@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { DownloadSimple, Export } from "@phosphor-icons/react";
 import { exportBlocker } from "../lib/sceneEdits.js";
+import { useDismiss } from "../lib/useDismiss.js";
 import type { Studio } from "../lib/useStudio.js";
+import { PublishForm } from "./PublishForm.js";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
@@ -15,21 +17,8 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
   const exports = production?.exports ?? [];
   const failure = studio.failureOf("render");
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(root, open, close);
 
   const blocker = !open
     ? null
@@ -118,6 +107,11 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
                 </li>
               ))}
             </ul>
+          ) : null}
+          {production && exports.length > 0 && !job ? (
+            <div className="mt-2 border-t border-line pt-4">
+              <PublishForm studio={studio} video={production.video} />
+            </div>
           ) : null}
         </div>
       ) : null}

@@ -10,6 +10,10 @@ export interface StylePanelProps {
   onChangeStyle: (patch: Partial<StyleTokens>) => void;
   /** Null when there is no server to save to. */
   onSaveToIdentity: (() => Promise<void>) | null;
+  /** The project keeps one look for every episode. */
+  locked: boolean;
+  /** Set when the project has a newer identity than this episode was made with. */
+  newerIdentity: { version: number; onUse: () => Promise<void> } | null;
 }
 
 const STYLE_KEYS: Array<keyof StyleTokens> = [
@@ -123,17 +127,18 @@ export const StylePanel: React.FC<StylePanelProps> = ({
   identityStyle,
   onChangeStyle,
   onSaveToIdentity,
+  locked,
+  newerIdentity,
 }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const differs = identityStyle !== null && stylesDiffer(styleTokens, identityStyle);
 
-  const save = async () => {
-    if (!onSaveToIdentity) return;
+  const run = async (task: () => Promise<void>) => {
     setSaving(true);
     setError(null);
     try {
-      await onSaveToIdentity();
+      await task();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -143,8 +148,27 @@ export const StylePanel: React.FC<StylePanelProps> = ({
 
   return (
     <div>
-      <StyleFields styleTokens={styleTokens} onChangeStyle={onChangeStyle} />
-      {differs ? (
+      {newerIdentity ? (
+        <div className="mb-5 rounded-md bg-accent-soft p-4 text-sm">
+          <p>Your project moved on to version {newerIdentity.version} since this episode started.</p>
+          <button
+            type="button"
+            className="mb-text-btn mt-1"
+            disabled={saving}
+            onClick={() => void run(newerIdentity.onUse)}
+          >
+            {saving ? "Updating..." : `Use version ${newerIdentity.version} here`}
+          </button>
+        </div>
+      ) : null}
+      {locked ? (
+        <p className="mb-5 text-sm leading-relaxed text-ink-secondary">
+          Every episode of this project has the same look. Change it, or unlock it, in Identity.
+        </p>
+      ) : (
+        <StyleFields styleTokens={styleTokens} onChangeStyle={onChangeStyle} />
+      )}
+      {differs && !newerIdentity ? (
         <div className="border-t border-line pt-4">
           <p className="text-sm leading-relaxed text-ink-secondary">
             This episode looks different from the rest of the project.
@@ -157,23 +181,23 @@ export const StylePanel: React.FC<StylePanelProps> = ({
             >
               Use project look
             </button>
-            {onSaveToIdentity ? (
+            {onSaveToIdentity && !locked ? (
               <button
                 type="button"
                 className="mb-btn"
                 disabled={saving}
-                onClick={() => void save()}
+                onClick={() => void run(onSaveToIdentity)}
               >
                 {saving ? "Saving..." : "Make it the project look"}
               </button>
             ) : null}
           </div>
-          {error ? (
-            <p role="alert" className="mt-2 text-sm text-err">
-              {error}
-            </p>
-          ) : null}
         </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-err">
+          {error}
+        </p>
       ) : null}
     </div>
   );
