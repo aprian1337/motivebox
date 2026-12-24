@@ -9,7 +9,7 @@ use axum::extract::{Path, State};
 use chrono::{DateTime, Utc};
 use motivebox_core::domain::{AssetKind, LOCAL_ORGANIZATION_ID, WordCue};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
-use motivebox_core::scene_dsl::SceneDocumentV1;
+use motivebox_core::scene_dsl::{SceneDocumentV1, StyleTokens};
 use motivebox_core::scene_planner::CHARACTER_EXPRESSIONS;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -21,8 +21,8 @@ use uuid::Uuid;
 use super::{CharacterResponse, VideoResponse, db_err};
 use crate::bundled_assets::RAKA_SPRITES;
 use crate::productions::{
-    asset_duration_ms, default_style_tokens, ensure_latest_version, latest_version,
-    narration_matches, save_document, sprite_map, validate_document,
+    asset_duration_ms, ensure_latest_version, latest_version, narration_matches, save_document,
+    sprite_map, validate_document,
 };
 use crate::{ApiError, AppState};
 
@@ -104,18 +104,48 @@ pub struct SaveSceneDocumentResponse {
     pub scene_revision: i32,
 }
 
+/// An episode in a list, with enough of its document to draw a cover.
+#[derive(Debug, Serialize, ToSchema, FromRow)]
+pub struct EpisodeSummary {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub video: VideoResponse,
+    /// The scene document cut down to its first scene, without captions.
+    #[schema(value_type = Option<SceneDocumentV1>)]
+    #[sqlx(default)]
+    pub cover_document: Option<serde_json::Value>,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/videos",
     params(("project_id" = Uuid, Path, description = "Project UUID")),
-    responses((status = 200, body = [VideoResponse]))
+    responses((status = 200, body = [EpisodeSummary]))
 )]
 pub(super) async fn list_videos(
     State(state): State<AppState>,
     Path(project_id): Path<Uuid>,
-) -> Result<Json<Vec<VideoResponse>>, ApiError> {
+) -> Result<Json<Vec<EpisodeSummary>>, ApiError> {
     let rows = sqlx::query_as(
-        "SELECT * FROM videos WHERE project_id = $1 AND organization_id = $2 ORDER BY created_at DESC",
+        r#"
+        SELECT v.*, (
+            SELECT jsonb_set(
+                jsonb_set(d.doc, '{scenes}', jsonb_build_array(d.doc->'scenes'->0)),
+                '{captions,words}', '[]'
+            )
+            FROM (
+                SELECT scene_dsl_json AS doc
+                FROM video_versions
+                WHERE video_id = v.id AND organization_id = v.organization_id
+                ORDER BY version_num DESC
+                LIMIT 1
+            ) d
+            WHERE jsonb_typeof(d.doc->'scenes'->0) = 'object'
+        ) AS cover_document
+        FROM videos v
+        WHERE v.project_id = $1 AND v.organization_id = $2
+        ORDER BY v.updated_at DESC
+        "#,
     )
     .bind(project_id)
     .bind(LOCAL_ORGANIZATION_ID)
@@ -519,6 +549,7 @@ pub(super) async fn seed_project(
     conn: &mut PgConnection,
     project_id: Uuid,
     language: &str,
+    style: StyleTokens,
 ) -> Result<(), ApiError> {
     let tone = "Conversational, like explaining to a friend. Hook in the first 2.5 seconds. \
                 No clickbait. Every number needs a source.";
@@ -534,7 +565,7 @@ pub(super) async fn seed_project(
     .bind(Uuid::now_v7())
     .bind(LOCAL_ORGANIZATION_ID)
     .bind(project_id)
-    .bind(json!(default_style_tokens()))
+    .bind(json!(style))
     .bind(json!({ "pronunciation_rules": [] }))
     .bind(json!({ "language": language, "tone_rules": tone }))
     .execute(&mut *conn)

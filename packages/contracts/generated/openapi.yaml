@@ -285,7 +285,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/VideoResponse'
+                  $ref: '#/components/schemas/EpisodeSummary'
   /api/v1/videos:
     post:
       operationId: create_video
@@ -872,6 +872,11 @@ components:
           - 'null'
         name:
           type: string
+        style:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/StyleTokens'
+            description: The look of the first identity version. Omitted, it is the default one.
     CreateVideoRequest:
       type: object
       required:
@@ -954,6 +959,17 @@ components:
           - integer
           - 'null'
           format: int32
+    EpisodeSummary:
+      allOf:
+      - $ref: '#/components/schemas/VideoResponse'
+      - type: object
+        properties:
+          cover_document:
+            oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/SceneDocumentV1'
+              description: The scene document cut down to its first scene, without captions.
+      description: An episode in a list, with enough of its document to draw a cover.
     ErrorBody:
       type: object
       required:

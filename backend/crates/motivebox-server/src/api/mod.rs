@@ -44,6 +44,7 @@ use uuid::Uuid;
 
 use crate::co_editor_service;
 use crate::jobs::{EnqueueJobRequest, JobProgressEvent, JobRecord, RenderCompletionParams};
+use crate::productions::default_style_tokens;
 use crate::productions::sprite_map;
 use crate::storage::MediaStorage;
 use crate::{ApiError, AppState};
@@ -181,6 +182,8 @@ pub struct CreateProjectRequest {
     pub name: String,
     pub language: Option<String>,
     pub default_aspect_ratio: Option<AspectRatio>,
+    /// The look of the first identity version. Omitted, it is the default one.
+    pub style: Option<StyleTokens>,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -230,7 +233,8 @@ async fn create_project(
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
-    production::seed_project(&mut tx, project.id, &language).await?;
+    let style = req.style.unwrap_or_else(default_style_tokens);
+    production::seed_project(&mut tx, project.id, &language, style).await?;
     tx.commit().await.map_err(db_err)?;
 
     Ok((StatusCode::CREATED, Json(project)))

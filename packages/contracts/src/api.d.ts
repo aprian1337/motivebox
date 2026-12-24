@@ -425,6 +425,7 @@ export interface components {
             default_aspect_ratio?: null | components["schemas"]["AspectRatio"];
             language?: string | null;
             name: string;
+            style?: null | components["schemas"]["StyleTokens"];
         };
         CreateVideoRequest: {
             aspect_ratio?: null | components["schemas"]["AspectRatio"];
@@ -462,6 +463,10 @@ export interface components {
             payload_json?: unknown;
             /** Format: int32 */
             priority?: number | null;
+        };
+        /** @description An episode in a list, with enough of its document to draw a cover. */
+        EpisodeSummary: components["schemas"]["VideoResponse"] & {
+            cover_document?: null | components["schemas"]["SceneDocumentV1"];
         };
         ErrorBody: {
             code: string;
@@ -1141,7 +1146,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VideoResponse"][];
+                    "application/json": components["schemas"]["EpisodeSummary"][];
                 };
             };
         };
