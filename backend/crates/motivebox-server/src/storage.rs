@@ -11,7 +11,7 @@ use motivebox_core::error::{MotiveboxError, Result};
 use object_store::aws::AmazonS3Builder;
 use object_store::local::LocalFileSystem;
 use object_store::path::Path as ObjectPath;
-use object_store::{ObjectStore, PutPayload};
+use object_store::{GetOptions, GetRange, ObjectStore, PutPayload};
 use secrecy::ExposeSecret;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -157,6 +157,41 @@ impl MediaStorage {
             .into_stream()
             .map_err(|err| io::Error::other(err.to_string()));
         Ok(Box::pin(stream))
+    }
+
+    /// Streams part of an object, so players can seek without downloading the whole file.
+    pub async fn get_range_stream(
+        &self,
+        storage_key: &str,
+        range: std::ops::Range<u64>,
+    ) -> Result<MediaByteStream> {
+        let path = ObjectPath::parse(storage_key).map_err(|err| {
+            MotiveboxError::Storage(format!("invalid storage key '{storage_key}': {err}"))
+        })?;
+        let options = GetOptions {
+            range: Some(GetRange::Bounded(range)),
+            ..Default::default()
+        };
+        let result = self
+            .store
+            .get_opts(&path, options)
+            .await
+            .map_err(|err| map_store_error(storage_key, err))?;
+        let stream = result
+            .into_stream()
+            .map_err(|err| io::Error::other(err.to_string()));
+        Ok(Box::pin(stream))
+    }
+
+    /// Signed same-origin path for the Studio UI, which proxies `/internal` to this server.
+    /// Expiry is rounded to the hour so repeated reads return the same URL and players keep
+    /// their buffered media.
+    pub fn signed_media_path(&self, organization_id: Uuid, asset_id: Uuid) -> String {
+        let exp = (Utc::now().timestamp() / 3600 + 13) * 3600;
+        let sig = self
+            .signer
+            .sign_media_token("GET", organization_id, asset_id, exp);
+        format!("/internal/media/{asset_id}?org={organization_id}&exp={exp}&sig={sig}")
     }
 
     /// Generates a short-lived tenant-scoped signed URL for the renderer or Studio UI.

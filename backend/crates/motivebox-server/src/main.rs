@@ -68,6 +68,9 @@ async fn main() -> anyhow::Result<()> {
     let renderer_signer = HmacSigner::new(config.renderer_hmac_secret.clone());
     let storage = MediaStorage::from_config(&config, media_signer.clone())
         .context("failed to initialize media storage")?;
+    motivebox_server::bundled_assets::register(&pool, &storage, &config.bundled_assets_dir)
+        .await
+        .context("failed to register bundled assets")?;
     let providers = ProviderRegistry::from_config(&config)
         .context("failed to initialize AI provider registry")?;
     let jobs = JobQueue::new(pool.clone());

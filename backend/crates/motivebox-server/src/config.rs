@@ -38,6 +38,8 @@ pub struct AppConfig {
     pub database_url: SecretString,
     pub local_media_dir: PathBuf,
     pub media_signing_secret: SecretString,
+    /// Folder holding the bundled `audio/` and `cast/` libraries registered as assets on boot.
+    pub bundled_assets_dir: PathBuf,
     pub renderer_base_url: String,
     pub renderer_hmac_secret: SecretString,
     pub providers_config_path: PathBuf,
@@ -49,6 +51,8 @@ pub struct AppConfig {
     pub r2_secret_access_key: Option<SecretString>,
     // Optional provider API keys from environment (Phase 0 local / Managed pool)
     pub openrouter_api_key: Option<SecretString>,
+    /// Overrides the OpenRouter endpoint, e.g. for `scripts/dev/mock-openrouter.mjs`.
+    pub openrouter_base_url: Option<String>,
     pub elevenlabs_api_key: Option<SecretString>,
     pub openai_compat_api_key: Option<SecretString>,
 }
@@ -111,6 +115,9 @@ impl AppConfig {
             database_url: SecretString::from(database_url),
             local_media_dir,
             media_signing_secret: SecretString::from(media_signing_secret),
+            bundled_assets_dir: PathBuf::from(
+                env::var("MOTIVEBOX_ASSETS_DIR").unwrap_or_else(|_| "./assets".to_string()),
+            ),
             renderer_base_url,
             renderer_hmac_secret: SecretString::from(renderer_hmac_secret),
             providers_config_path,
@@ -119,6 +126,7 @@ impl AppConfig {
             r2_bucket: non_empty_env("R2_BUCKET"),
             r2_access_key_id: non_empty_env("R2_ACCESS_KEY_ID"),
             r2_secret_access_key: non_empty_env("R2_SECRET_ACCESS_KEY").map(SecretString::from),
+            openrouter_base_url: non_empty_env("OPENROUTER_BASE_URL"),
             openrouter_api_key: non_empty_env("OPENROUTER_API_KEY").map(SecretString::from),
             elevenlabs_api_key: non_empty_env("ELEVENLABS_API_KEY").map(SecretString::from),
             openai_compat_api_key: non_empty_env(&openai_compat_key_env).map(SecretString::from),
@@ -248,11 +256,11 @@ impl Default for RoutingConfig {
             voice: VoiceRouting {
                 provider: "openrouter_tts".to_string(),
                 model: "elevenlabs/eleven-v4".to_string(),
-                voice_id: "default".to_string(),
+                voice_id: "george".to_string(),
                 align_provider: Some("openrouter_stt".to_string()),
                 align_model: Some("elevenlabs/scribe-v2".to_string()),
                 fallback_provider: Some("openrouter_tts".to_string()),
-                fallback_model: Some("google/gemini-3.8-flash-tts".to_string()),
+                fallback_model: Some("elevenlabs/eleven-v4-turbo".to_string()),
             },
         }
     }

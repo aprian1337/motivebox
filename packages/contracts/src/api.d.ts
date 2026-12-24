@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/characters/{character_id}/sprites/{expression}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["upload_sprite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/identity": {
         parameters: {
             query?: never;
@@ -124,6 +140,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_latest_identity_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_videos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -161,7 +193,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["update_video"];
         trace?: never;
     };
     "/api/v1/videos/{video_id}/co-editor/propose": {
@@ -190,6 +222,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["estimate_video_cost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/production": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_production"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/scene-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["save_scene_document"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["save_script"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -383,6 +463,21 @@ export interface components {
             code: string;
             message: string;
         };
+        ExportResponse: {
+            /** Format: uuid */
+            asset_id: string;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            download_url: string;
+            /** Format: int32 */
+            duration_ms: number;
+            /** Format: int32 */
+            render_duration_ms: number;
+            resolution: string;
+            url: string;
+        };
         HealthResponse: {
             configured_providers: string[];
             mode: string;
@@ -510,6 +605,35 @@ export interface components {
         MotionEnterKind: "fade" | "pop" | "slide_up" | "slide_left" | "draw_stroke" | "scale_in";
         /** @enum {string} */
         MotionLoopKind: "none" | "float" | "pulse" | "breathe" | "spin";
+        NarrationResponse: {
+            /** Format: uuid */
+            asset_id: string;
+            /** Format: int32 */
+            duration_ms: number;
+            url: string;
+            words: components["schemas"]["WordCue"][];
+        };
+        ProductionResponse: {
+            /** @description Short-lived playable URL for every asset the scenes and the project cast reference. */
+            asset_urls: {
+                [key: string]: string;
+            };
+            exports: components["schemas"]["ExportResponse"][];
+            hook_options: string[];
+            /** @description The newest job of each stage. */
+            jobs: components["schemas"]["StageJobResponse"][];
+            narration?: null | components["schemas"]["NarrationResponse"];
+            research?: unknown;
+            scene_document?: null | components["schemas"]["SceneDocumentV1"];
+            /**
+             * Format: int32
+             * @description Send this back when saving, so an edit never overwrites a newer one.
+             */
+            scene_revision: number;
+            script_text?: string | null;
+            total_usd_cost: string;
+            video: components["schemas"]["VideoResponse"];
+        };
         ProjectResponse: {
             /** Format: date-time */
             created_at: string;
@@ -531,6 +655,18 @@ export interface components {
             model: string;
             provider: string;
             total_usd_cost: string;
+        };
+        SaveSceneDocumentRequest: {
+            /** Format: int32 */
+            base_revision: number;
+            scene_document: components["schemas"]["SceneDocumentV1"];
+        };
+        SaveSceneDocumentResponse: {
+            /** Format: int32 */
+            scene_revision: number;
+        };
+        SaveScriptRequest: {
+            script_text: string;
         };
         SceneDocumentV1: {
             audio: components["schemas"]["AudioSpec"];
@@ -569,6 +705,19 @@ export interface components {
         };
         /** @enum {string} */
         SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
+        StageJobResponse: {
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            /** Format: int32 */
+            progress_pct: number;
+            /** @description Set for jobs that work on a single scene. */
+            scene_id?: string | null;
+            stage: string;
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         StyleTokens: {
             brand_accent: string;
             font_body: string;
@@ -580,6 +729,12 @@ export interface components {
         };
         /** @enum {string} */
         TransitionKind: "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
+        UpdateVideoRequest: {
+            /** Format: int32 */
+            target_duration_sec?: number | null;
+            title?: string | null;
+            topic_brief?: string | null;
+        };
         VideoCreditEstimate: {
             items: components["schemas"]["CreditLineItem"][];
             /** Format: int64 */
@@ -852,6 +1007,53 @@ export interface operations {
             };
         };
     };
+    upload_sprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Character UUID */
+                character_id: string;
+                /** @description neutral, curious, explaining or surprised */
+                expression: string;
+            };
+            cookie?: never;
+        };
+        /** @description PNG or WebP image */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     create_identity_version: {
         parameters: {
             query?: never;
@@ -916,6 +1118,28 @@ export interface operations {
             };
         };
     };
+    list_videos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResponse"][];
+                };
+            };
+        };
+    };
     create_video: {
         parameters: {
             query?: never;
@@ -973,6 +1197,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVideoRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {
@@ -1049,6 +1315,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoCreditEstimate"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_production: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_scene_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSceneDocumentRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveSceneDocumentResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_script: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveScriptRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

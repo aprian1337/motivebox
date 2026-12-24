@@ -1,11 +1,13 @@
+mod production;
+
 use std::convert::Infallible;
 use std::time::Duration;
 
 use axum::Json;
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::IntoResponse;
+use axum::response::Response;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use chrono::{DateTime, Utc};
 use futures_util::stream::Stream;
@@ -35,7 +37,7 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 use tracing::{error, warn};
 use utoipa::{OpenApi, ToSchema};
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 use uuid::Uuid;
 
@@ -98,7 +100,9 @@ use crate::{ApiError, AppState};
         CameraMotion,
         TransitionKind,
         SceneSpec,
-        ErrorBody
+        ErrorBody,
+        production::ProductionResponse,
+        production::SaveSceneDocumentRequest
     ))
 )]
 pub struct ApiDoc;
@@ -111,7 +115,12 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_latest_identity_version))
         .routes(routes!(create_character, list_characters))
         .routes(routes!(create_video))
-        .routes(routes!(get_video))
+        .routes(routes!(get_video, production::update_video))
+        .routes(routes!(production::list_videos))
+        .routes(routes!(production::get_production))
+        .routes(routes!(production::save_script))
+        .routes(routes!(production::save_scene_document))
+        .routes(routes!(production::upload_sprite).layer(DefaultBodyLimit::max(9 * 1024 * 1024)))
         .routes(routes!(estimate_video_cost))
         .routes(routes!(enqueue_video_stage))
         .routes(routes!(propose_co_editor_edit))
@@ -125,11 +134,18 @@ pub fn internal_router() -> axum::Router<AppState> {
     axum::Router::new()
         .route(
             "/internal/media/{asset_id}",
-            axum::routing::get(get_signed_media).put(put_signed_media),
+            // Axum caps bodies at 2 MB unless told otherwise, which rejected finished exports.
+            axum::routing::get(get_signed_media)
+                .put(put_signed_media)
+                .layer(DefaultBodyLimit::disable()),
         )
         .route(
             "/internal/callbacks/render",
             axum::routing::post(render_callback),
+        )
+        .route(
+            "/internal/callbacks/render/progress",
+            axum::routing::post(render_progress),
         )
 }
 
@@ -195,6 +211,7 @@ async fn create_project(
         .unwrap_or(AspectRatio::Vertical9x16)
         .as_str();
 
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
     let project = sqlx::query_as::<_, ProjectResponse>(
         r#"
         INSERT INTO projects (id, organization_id, name, language, default_aspect_ratio)
@@ -207,9 +224,11 @@ async fn create_project(
     .bind(name)
     .bind(&language)
     .bind(aspect)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
+    production::seed_project(&mut tx, project.id, &language).await?;
+    tx.commit().await.map_err(db_err)?;
 
     Ok((StatusCode::CREATED, Json(project)))
 }
@@ -845,19 +864,22 @@ struct SignedMediaQuery {
     org: Uuid,
     exp: i64,
     sig: String,
+    /// Set to save the file instead of playing it.
+    download: Option<u8>,
 }
 
 async fn get_signed_media(
     State(state): State<AppState>,
     Path(asset_id): Path<Uuid>,
     Query(q): Query<SignedMediaQuery>,
-) -> Result<impl IntoResponse, ApiError> {
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
     state
         .media_signer
         .verify_media_token("GET", q.org, asset_id, q.exp, &q.sig)?;
 
-    let row: (String, String) = sqlx::query_as(
-        "SELECT storage_key, mime_type FROM assets WHERE id = $1 AND organization_id = $2",
+    let (storage_key, mime_type, bytes): (String, String, i64) = sqlx::query_as(
+        "SELECT storage_key, mime_type, bytes FROM assets WHERE id = $1 AND organization_id = $2",
     )
     .bind(asset_id)
     .bind(q.org)
@@ -866,8 +888,63 @@ async fn get_signed_media(
     .map_err(db_err)?
     .ok_or_else(|| MotiveboxError::NotFound(format!("asset {asset_id} not found")))?;
 
-    let stream = state.storage.get_stream(&row.0).await?;
-    Ok(([(header::CONTENT_TYPE, row.1)], Body::from_stream(stream)))
+    let total = u64::try_from(bytes).unwrap_or(0);
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| parse_byte_range(v, total));
+
+    let mut response = Response::builder()
+        .header(header::CONTENT_TYPE, &mime_type)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CACHE_CONTROL, "private, max-age=3600")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(
+            header::CONTENT_SECURITY_POLICY,
+            "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+        );
+    if q.download.is_some() {
+        let extension = storage_key.rsplit('.').next().unwrap_or("bin");
+        response = response.header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"motivebox-{asset_id}.{extension}\""),
+        );
+    }
+    let (response, stream) = match range {
+        Some(range) => (
+            response
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_LENGTH, range.end - range.start)
+                .header(
+                    header::CONTENT_RANGE,
+                    format!("bytes {}-{}/{total}", range.start, range.end - 1),
+                ),
+            state.storage.get_range_stream(&storage_key, range).await?,
+        ),
+        None => (
+            response.header(header::CONTENT_LENGTH, total),
+            state.storage.get_stream(&storage_key).await?,
+        ),
+    };
+    response
+        .body(Body::from_stream(stream))
+        .map_err(|err| MotiveboxError::Internal(format!("media response: {err}")).into())
+}
+
+/// Parses a single `bytes=` range. Anything else is ignored, which HTTP allows: the client then
+/// gets the whole file.
+fn parse_byte_range(value: &str, total: u64) -> Option<std::ops::Range<u64>> {
+    let (first, last) = value.strip_prefix("bytes=")?.split_once('-')?;
+    let range = if first.is_empty() {
+        total.saturating_sub(last.parse().ok()?)..total
+    } else {
+        let end = match last {
+            "" => total,
+            last => last.parse::<u64>().ok()?.saturating_add(1).min(total),
+        };
+        first.parse().ok()?..end
+    };
+    (range.start < range.end).then_some(range)
 }
 
 async fn put_signed_media(
@@ -927,6 +1004,42 @@ pub struct RenderCallbackRequest {
     pub error_message: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct RenderProgressRequest {
+    job_id: Uuid,
+    progress_pct: i16,
+}
+
+/// Renderer heartbeat. `active: false` tells the renderer to stop: the job was canceled or
+/// handed to another attempt.
+async fn render_progress(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    verify_renderer_signature(&state, &headers, &body)?;
+    let req: RenderProgressRequest = serde_json::from_slice(&body)
+        .map_err(|err| MotiveboxError::Validation(format!("invalid progress JSON: {err}")))?;
+    let active = state
+        .jobs
+        .record_render_progress(req.job_id, req.progress_pct)
+        .await?;
+    Ok(Json(json!({ "active": active })))
+}
+
+fn verify_renderer_signature(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<(), ApiError> {
+    let sig = headers
+        .get("x-motivebox-signature")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| MotiveboxError::Unauthorized("missing x-motivebox-signature".to_string()))?;
+    state.renderer_signer.verify_webhook_header(body, sig)?;
+    Ok(())
+}
+
 fn default_resolution() -> String {
     "1080p_mp4".to_string()
 }
@@ -936,12 +1049,7 @@ async fn render_callback(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, ApiError> {
-    let sig = headers
-        .get("x-motivebox-signature")
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| MotiveboxError::Unauthorized("missing x-motivebox-signature".to_string()))?;
-
-    state.renderer_signer.verify_webhook_header(&body, sig)?;
+    verify_renderer_signature(&state, &headers, &body)?;
 
     let req: RenderCallbackRequest = serde_json::from_slice(&body)
         .map_err(|err| MotiveboxError::Validation(format!("invalid callback JSON: {err}")))?;
@@ -991,4 +1099,20 @@ fn db_err(err: sqlx::Error) -> ApiError {
     }
     error!(error = %err, "database query failed");
     MotiveboxError::Internal("internal database error".to_string()).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_byte_range;
+
+    #[test]
+    fn byte_ranges_are_clamped_and_bad_ones_ignored() {
+        assert_eq!(parse_byte_range("bytes=0-", 100), Some(0..100));
+        assert_eq!(parse_byte_range("bytes=10-19", 100), Some(10..20));
+        assert_eq!(parse_byte_range("bytes=90-500", 100), Some(90..100));
+        assert_eq!(parse_byte_range("bytes=-5", 100), Some(95..100));
+        assert_eq!(parse_byte_range("bytes=100-", 100), None);
+        assert_eq!(parse_byte_range("bytes=0-1,5-6", 100), None);
+        assert_eq!(parse_byte_range("items=0-1", 100), None);
+    }
 }

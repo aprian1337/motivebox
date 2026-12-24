@@ -158,6 +158,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/characters/{character_id}/sprites/{expression}:
+    put:
+      operationId: upload_sprite
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: character_id
+        in: path
+        description: Character UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: expression
+        in: path
+        description: neutral, curious, explaining or surprised
+        required: true
+        schema:
+          type: string
+      requestBody:
+        description: PNG or WebP image
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/identity:
     post:
       operationId: create_identity_version
@@ -212,6 +266,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/videos:
+    get:
+      operationId: list_videos
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VideoResponse'
   /api/v1/videos:
     post:
       operationId: create_video
@@ -258,6 +332,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VideoResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    patch:
+      operationId: update_video
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVideoRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '404':
           description: ''
           content:
@@ -324,6 +433,104 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VideoCreditEstimate'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/production:
+    get:
+      operationId: get_production
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductionResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/scene-document:
+    put:
+      operationId: save_scene_document
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveSceneDocumentRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveSceneDocumentResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/script:
+    put:
+      operationId: save_script
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveScriptRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '404':
           description: ''
           content:
@@ -749,6 +956,39 @@ components:
           type: string
         message:
           type: string
+    ExportResponse:
+      type: object
+      required:
+      - asset_id
+      - url
+      - download_url
+      - resolution
+      - duration_ms
+      - render_duration_ms
+      - bytes
+      - created_at
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        bytes:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        download_url:
+          type: string
+        duration_ms:
+          type: integer
+          format: int32
+        render_duration_ms:
+          type: integer
+          format: int32
+        resolution:
+          type: string
+        url:
+          type: string
     HealthResponse:
       type: object
       required:
@@ -1063,6 +1303,80 @@ components:
       - pulse
       - breathe
       - spin
+    NarrationResponse:
+      type: object
+      required:
+      - asset_id
+      - url
+      - duration_ms
+      - words
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        duration_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        url:
+          type: string
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/WordCue'
+    ProductionResponse:
+      type: object
+      required:
+      - video
+      - hook_options
+      - scene_revision
+      - asset_urls
+      - jobs
+      - exports
+      - total_usd_cost
+      properties:
+        asset_urls:
+          type: object
+          description: Short-lived playable URL for every asset the scenes and the project cast reference.
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+            format: uuid
+        exports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportResponse'
+        hook_options:
+          type: array
+          items:
+            type: string
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/StageJobResponse'
+          description: The newest job of each stage.
+        narration:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/NarrationResponse'
+        research: {}
+        scene_document:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/SceneDocumentV1'
+        scene_revision:
+          type: integer
+          format: int32
+          description: Send this back when saving, so an edit never overwrites a newer one.
+        script_text:
+          type:
+          - string
+          - 'null'
+        total_usd_cost:
+          type: string
+        video:
+          $ref: '#/components/schemas/VideoResponse'
     ProjectResponse:
       type: object
       required:
@@ -1114,6 +1428,32 @@ components:
         provider:
           type: string
         total_usd_cost:
+          type: string
+    SaveSceneDocumentRequest:
+      type: object
+      required:
+      - base_revision
+      - scene_document
+      properties:
+        base_revision:
+          type: integer
+          format: int32
+        scene_document:
+          $ref: '#/components/schemas/SceneDocumentV1'
+    SaveSceneDocumentResponse:
+      type: object
+      required:
+      - scene_revision
+      properties:
+        scene_revision:
+          type: integer
+          format: int32
+    SaveScriptRequest:
+      type: object
+      required:
+      - script_text
+      properties:
+        script_text:
           type: string
     SceneDocumentV1:
       type: object
@@ -1226,6 +1566,37 @@ components:
       - illustrated_pan
       - outro_cta
       - motion_canvas
+    StageJobResponse:
+      type: object
+      required:
+      - id
+      - stage
+      - status
+      - progress_pct
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        last_error:
+          type:
+          - string
+          - 'null'
+        progress_pct:
+          type: integer
+          format: int32
+        scene_id:
+          type:
+          - string
+          - 'null'
+          description: Set for jobs that work on a single scene.
+        stage:
+          type: string
+        status:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
     StyleTokens:
       type: object
       required:
@@ -1259,6 +1630,22 @@ components:
       - crossfade
       - soft_wipe_left
       - soft_wipe_up
+    UpdateVideoRequest:
+      type: object
+      properties:
+        target_duration_sec:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        title:
+          type:
+          - string
+          - 'null'
+        topic_brief:
+          type:
+          - string
+          - 'null'
     VideoCreditEstimate:
       type: object
       required:

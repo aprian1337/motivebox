@@ -383,17 +383,39 @@ fn is_safe_svg_path_d(path_d: &str) -> bool {
                     | b'a'
                     | b'Z'
                     | b'z'
-                    | b'0'..=b'9'
-                    | b'.'
-                    | b','
-                    | b'+'
-                    | b'-'
-                    | b' '
-                    | b'\t'
-                    | b'\n'
-                    | b'\r'
+                    | b'0'
+                    ..=b'9' | b'.' | b',' | b'+' | b'-' | b' ' | b'\t' | b'\n' | b'\r'
             )
         })
+}
+
+impl MotionElement {
+    /// Everything that makes this element unsafe or unrenderable; empty when it is fine.
+    pub fn problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        if let Some(fill) = self.fill.as_deref()
+            && !is_valid_motion_color(fill)
+        {
+            problems.push(format!("element '{}' has invalid fill '{fill}'", self.id));
+        }
+        if let Some(stroke) = self.stroke.as_deref()
+            && !is_valid_motion_color(stroke)
+        {
+            problems.push(format!(
+                "element '{}' has invalid stroke '{stroke}'",
+                self.id
+            ));
+        }
+        if let Some(path_d) = self.path_d.as_deref()
+            && !is_safe_svg_path_d(path_d)
+        {
+            problems.push(format!(
+                "element '{}' has unsafe or empty SVG path_d",
+                self.id
+            ));
+        }
+        problems
+    }
 }
 
 impl SceneDocumentV1 {
@@ -515,31 +537,10 @@ impl SceneDocumentV1 {
                 });
             }
             for el in &scene.motion_elements {
-                if let Some(fill) = el.fill.as_deref()
-                    && !is_valid_motion_color(fill)
-                {
+                for reason in el.problems() {
                     errors.push(SceneValidationError::InvalidMotionElement {
                         scene_id: scene.scene_id.clone(),
-                        reason: format!("element '{}' has invalid fill '{fill}'", el.id),
-                    });
-                }
-                if let Some(stroke) = el.stroke.as_deref()
-                    && !is_valid_motion_color(stroke)
-                {
-                    errors.push(SceneValidationError::InvalidMotionElement {
-                        scene_id: scene.scene_id.clone(),
-                        reason: format!("element '{}' has invalid stroke '{stroke}'", el.id),
-                    });
-                }
-                if let Some(path_d) = el.path_d.as_deref()
-                    && !is_safe_svg_path_d(path_d)
-                {
-                    errors.push(SceneValidationError::InvalidMotionElement {
-                        scene_id: scene.scene_id.clone(),
-                        reason: format!(
-                            "element '{}' has unsafe or empty SVG path_d",
-                            el.id
-                        ),
+                        reason,
                     });
                 }
             }

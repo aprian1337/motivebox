@@ -5,11 +5,12 @@ pub mod domain;
 pub mod error;
 pub mod providers;
 pub mod scene_dsl;
+pub mod scene_planner;
 
 pub use co_editor::{
-    apply_and_validate_proposal, CoEditorError, CoEditorProposalV1, CoEditorProposeRequest,
-    CoEditorProposeResponse, DeferredMediaAction, DeferredMediaKind, IdentityLocks, JsonPatchOp,
-    JsonPatchOperationKind,
+    CoEditorError, CoEditorProposalV1, CoEditorProposeRequest, CoEditorProposeResponse,
+    DeferredMediaAction, DeferredMediaKind, IdentityLocks, JsonPatchOp, JsonPatchOperationKind,
+    apply_and_validate_proposal,
 };
 pub use domain::*;
 pub use error::{MotiveboxError, Result};

@@ -1,4 +1,3 @@
-use std::str::FromStr;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -345,13 +344,6 @@ impl VoiceTtsProvider for OpenRouterClient {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("audio/mpeg")
             .to_string();
-        let usd_cost = resp
-            .headers()
-            .get("x-openrouter-cost")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| Decimal::from_str(s).ok())
-            .unwrap_or(Decimal::ZERO);
-
         let audio_bytes = resp
             .bytes()
             .await
@@ -359,6 +351,7 @@ impl VoiceTtsProvider for OpenRouterClient {
             .to_vec();
 
         let char_count = prepared_text.chars().count() as u64;
+        let usd_cost = estimate_tts_usd(&req.voice.model_id, char_count);
         Ok(TtsResponse {
             provider: "openrouter_tts".to_string(),
             model: req.voice.model_id,
@@ -381,10 +374,21 @@ struct SttTranscriptionResponse {
     duration: Option<f64>,
     #[serde(default)]
     words: Vec<SttWord>,
+    #[serde(default)]
+    usage: Option<SttUsage>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SttUsage {
+    #[serde(default)]
+    cost: Option<Decimal>,
 }
 
 #[derive(Debug, Deserialize)]
 struct SttWord {
+    /// `word` or `audio_event` (e.g. laughter); absent for some providers.
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
     word: String,
     start: f64,
     end: f64,
@@ -423,12 +427,6 @@ impl SttAlignProvider for OpenRouterClient {
             .map_err(|err| MotiveboxError::provider_transient("openrouter_stt", err.to_string()))?;
 
         let status = resp.status();
-        let usd_cost = resp
-            .headers()
-            .get("x-openrouter-cost")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| Decimal::from_str(s).ok())
-            .unwrap_or(Decimal::ZERO);
         let body = resp
             .text()
             .await
@@ -442,9 +440,11 @@ impl SttAlignProvider for OpenRouterClient {
             MotiveboxError::provider_permanent("openrouter_stt", format!("invalid JSON: {err}"))
         })?;
 
+        let usd_cost = parsed.usage.and_then(|u| u.cost).unwrap_or(Decimal::ZERO);
         let word_timestamps: Vec<WordCue> = parsed
             .words
             .into_iter()
+            .filter(|w| w.kind.as_deref().is_none_or(|kind| kind == "word"))
             .map(|w| WordCue {
                 word: w.word,
                 start_ms: (w.start.max(0.0) * 1000.0).round() as u32,
@@ -470,6 +470,17 @@ impl SttAlignProvider for OpenRouterClient {
     }
 }
 
+/// OpenRouter returns raw audio with no cost, so spend is computed from the list price per
+/// character (https://openrouter.ai/elevenlabs/eleven-v4). The half-rate tiers are v4 Turbo,
+/// v3 Conversational, Flash and Turbo.
+fn estimate_tts_usd(model_id: &str, char_count: u64) -> Decimal {
+    let half_rate = ["turbo", "flash", "conversational"]
+        .iter()
+        .any(|tier| model_id.contains(tier));
+    let usd_per_million_chars = if half_rate { 40 } else { 80 };
+    Decimal::from(char_count) * Decimal::new(usd_per_million_chars, 6)
+}
+
 fn extract_domain(raw_url: &str) -> String {
     url::Url::parse(raw_url)
         .ok()
@@ -482,6 +493,8 @@ mod tests {
     use motivebox_core::domain::ProviderVoiceRef;
     use wiremock::matchers::{header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use std::str::FromStr;
 
     use super::*;
 
@@ -573,7 +586,6 @@ mod tests {
             .respond_with(
                 ResponseTemplate::new(200)
                     .insert_header("content-type", "audio/mpeg")
-                    .insert_header("x-openrouter-cost", "0.076000")
                     .set_body_bytes(b"FAKE_MP3_BYTES".to_vec()),
             )
             .mount(&server)
@@ -581,19 +593,17 @@ mod tests {
 
         Mock::given(method("POST"))
             .and(path("/audio/transcriptions"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("x-openrouter-cost", "0.003700")
-                    .set_body_json(json!({
-                        "text": "Kenapa otot pegal?",
-                        "duration": 1.45,
-                        "words": [
-                            { "word": "Kenapa", "start": 0.10, "end": 0.45 },
-                            { "word": "otot", "start": 0.50, "end": 0.85 },
-                            { "word": "pegal?", "start": 0.90, "end": 1.40 }
-                        ]
-                    })),
-            )
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "usage": { "cost": 0.0037, "seconds": 1.45 },
+                "text": "Kenapa otot pegal?",
+                "duration": 1.45,
+                "words": [
+                    { "word": "Kenapa", "start": 0.10, "end": 0.45 },
+                    { "word": "otot", "start": 0.50, "end": 0.85 },
+                    { "word": "pegal?", "start": 0.90, "end": 1.40, "type": "word" },
+                    { "word": "(laughter)", "start": 1.41, "end": 1.44, "type": "audio_event" }
+                ]
+            })))
             .mount(&server)
             .await;
 
@@ -608,7 +618,7 @@ mod tests {
                 voice: ProviderVoiceRef {
                     provider: "openrouter_tts".to_string(),
                     model_id: "elevenlabs/eleven-v4".to_string(),
-                    voice_id: "default".to_string(),
+                    voice_id: "george".to_string(),
                 },
                 text: "Kenapa otot pegal?".to_string(),
                 language: "id".to_string(),
@@ -620,7 +630,8 @@ mod tests {
 
         assert_eq!(tts.audio_bytes, b"FAKE_MP3_BYTES");
         assert!(tts.word_timestamps.is_none());
-        assert_eq!(tts.usd_cost, Decimal::from_str("0.076000").unwrap());
+        // 18 characters at $80 per million.
+        assert_eq!(tts.usd_cost, Decimal::from_str("0.00144").unwrap());
 
         let aligned = client
             .transcribe_and_align(SttAlignRequest {
@@ -633,6 +644,7 @@ mod tests {
             .expect("stt alignment");
 
         assert_eq!(aligned.duration_ms, 1450);
+        assert_eq!(aligned.usd_cost, Decimal::from_str("0.0037").unwrap());
         assert_eq!(aligned.word_timestamps.len(), 3);
         assert_eq!(aligned.word_timestamps[0].word, "Kenapa");
         assert_eq!(aligned.word_timestamps[2].end_ms, 1400);

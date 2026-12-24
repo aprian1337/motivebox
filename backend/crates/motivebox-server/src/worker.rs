@@ -1,28 +1,37 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use motivebox_core::domain::{
-    AssetKind, BillingMode, CapabilityKind, JobStage, ProviderVoiceRef, VideoStage,
+    AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, ProviderVoiceRef, VideoStage,
+    WordCue,
 };
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
-    SearchRequest, StructuredLlmRequest, StructuredLlmResponse, SttAlignRequest, TtsRequest,
-    TtsResponse,
+    SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse, SttAlignRequest,
+    TtsRequest, TtsResponse,
 };
-use motivebox_core::scene_dsl::{SceneDocumentV1, SceneValidationContext};
+use motivebox_core::scene_dsl::{
+    CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
+};
+use motivebox_core::scene_planner::{ScenePlan, ScenePlanContext};
 use reqwest::Client;
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
 use tokio::sync::watch;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
+use crate::bundled_assets::DEFAULT_BGM_ASSET_ID;
 use crate::config::AppConfig;
 use crate::jobs::{
     DEFAULT_LEASE_SECONDS, HEARTBEAT_INTERVAL_SECONDS, JobQueue, JobRecord, LeaseStatus,
-    REAPER_INTERVAL_SECONDS, RENDER_CALLBACK_LEASE_SECONDS,
+    REAPER_INTERVAL_SECONDS, RENDER_CALLBACK_LEASE_SECONDS, RENDER_DISPATCHED_PCT,
+};
+use crate::productions::{
+    VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
+    load_host, replace_document, set_scene_motion, validate_document,
 };
 use crate::providers::ProviderRegistry;
 use crate::security::HmacSigner;
@@ -159,13 +168,18 @@ async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
                 .mark_progress(
                     job_id,
                     attempt,
-                    50,
+                    RENDER_DISPATCHED_PCT,
                     Some("dispatched_to_renderer"),
                     Some(RENDER_CALLBACK_LEASE_SECONDS),
                 )
                 .await
             {
                 error!(job_id = %job_id, attempt, error = %err, "failed to extend render callback lease");
+            }
+        }
+        Ok(StageOutcome::DownstreamBusy) => {
+            if let Err(err) = ctx.jobs.defer(job_id, attempt, 5).await {
+                error!(job_id = %job_id, attempt, error = %err, "failed to defer job");
             }
         }
         Err(err) => {
@@ -185,6 +199,8 @@ async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
 enum StageOutcome {
     Completed(serde_json::Value),
     AwaitingExternalCallback,
+    /// The renderer is at capacity; try again without spending an attempt.
+    DownstreamBusy,
 }
 
 async fn execute_stage(
@@ -217,22 +233,64 @@ async fn execute_stage(
     }
 }
 
+fn require_video(job: &JobRecord) -> Result<Uuid> {
+    job.video_id
+        .ok_or_else(|| MotiveboxError::Validation(format!("{} job has no video", job.stage)))
+}
+
+/// Script and scene planning on the configured route. See [`checkpointed_routed_llm`].
+async fn checkpointed_llm(
+    ctx: &WorkerContext,
+    job: &JobRecord,
+    req: StructuredLlmRequest,
+) -> Result<(StructuredLlmResponse, bool)> {
+    let routing = &ctx.config.providers.routing.script_and_scene;
+    checkpointed_routed_llm(
+        ctx,
+        job,
+        &routing.provider,
+        routing.fallback_provider.as_deref(),
+        routing.fallback_model.as_deref(),
+        req,
+    )
+    .await
+}
+
+/// Runs one structured completion per job, reusing the saved answer when an earlier attempt
+/// already paid for it. The flag is true when the answer was reused.
+async fn checkpointed_routed_llm(
+    ctx: &WorkerContext,
+    job: &JobRecord,
+    provider: &str,
+    fallback_provider: Option<&str>,
+    fallback_model: Option<&str>,
+    req: StructuredLlmRequest,
+) -> Result<(StructuredLlmResponse, bool)> {
+    if let Some(saved) = ctx.jobs.load_checkpoint(job.id, "llm").await? {
+        return Ok((saved, true));
+    }
+    let res =
+        complete_llm_with_fallback(ctx, provider, fallback_provider, fallback_model, req).await?;
+    ctx.jobs.save_checkpoint(job.id, "llm", &res).await?;
+    Ok((res, false))
+}
+
 async fn complete_llm_with_fallback(
     ctx: &WorkerContext,
+    provider: &str,
+    fallback_provider: Option<&str>,
+    fallback_model: Option<&str>,
     req: StructuredLlmRequest,
 ) -> Result<StructuredLlmResponse> {
-    let routing = &ctx.config.providers.routing.script_and_scene;
-    let primary = ctx.providers.text_llm(&routing.provider)?;
+    let primary = ctx.providers.text_llm(provider)?;
     match primary.complete_structured(req.clone()).await {
         Ok(res) => Ok(res),
         Err(err) if err.is_retryable() => {
-            if let (Some(fb_provider), Some(fb_model)) = (
-                routing.fallback_provider.as_deref(),
-                routing.fallback_model.as_deref(),
-            ) && let Ok(fallback) = ctx.providers.text_llm(fb_provider)
+            if let (Some(fb_provider), Some(fb_model)) = (fallback_provider, fallback_model)
+                && let Ok(fallback) = ctx.providers.text_llm(fb_provider)
             {
                 warn!(
-                    primary_provider = %routing.provider,
+                    primary_provider = %provider,
                     fallback_provider = %fb_provider,
                     fallback_model = %fb_model,
                     error = %err,
@@ -250,10 +308,11 @@ async fn complete_llm_with_fallback(
 
 async fn synthesize_voice_with_fallback(
     ctx: &WorkerContext,
+    provider: &str,
     req: TtsRequest,
 ) -> Result<TtsResponse> {
     let voice_cfg = &ctx.config.providers.routing.voice;
-    let primary = ctx.providers.voice_tts(&voice_cfg.provider)?;
+    let primary = ctx.providers.voice_tts(provider)?;
     match primary.synthesize(req.clone()).await {
         Ok(res) => Ok(res),
         Err(err) if err.is_retryable() => {
@@ -263,7 +322,7 @@ async fn synthesize_voice_with_fallback(
             ) && let Ok(fallback) = ctx.providers.voice_tts(fb_provider)
             {
                 warn!(
-                    primary_provider = %voice_cfg.provider,
+                    primary_provider = %provider,
                     fallback_provider = %fb_provider,
                     fallback_model = %fb_model,
                     error = %err,
@@ -281,30 +340,32 @@ async fn synthesize_voice_with_fallback(
 }
 
 async fn run_research_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
-    let query = job
-        .payload_json
-        .get("topic_brief")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| {
-            MotiveboxError::Validation("research job missing topic_brief".to_string())
-        })?;
-    let language = job
-        .payload_json
-        .get("language")
-        .and_then(|v| v.as_str())
-        .unwrap_or("id");
+    let video_id = require_video(job)?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let query = &video.topic_brief;
+    let language = video.language_name();
 
     let provider_id = &ctx.config.providers.routing.research.search_provider;
     let search = ctx.providers.search(provider_id)?;
-    let res = search
-        .search(SearchRequest {
-            query: query.to_string(),
-            language: language.to_string(),
-            max_results: 5,
-        })
-        .await?;
+    let saved: Option<SearchResponse> = ctx.jobs.load_checkpoint(job.id, "search").await?;
+    let reused = saved.is_some();
+    let res = match saved {
+        Some(res) => res,
+        None => {
+            let res = search
+                .search(SearchRequest {
+                    query: query.to_string(),
+                    language: language.to_string(),
+                    max_results: 5,
+                })
+                .await?;
+            ctx.jobs.save_checkpoint(job.id, "search", &res).await?;
+            res
+        }
+    };
 
-    record_cost_event(
+    record_cost_event_unless(
+        reused,
         &ctx.pool,
         job,
         CapabilityKind::Research,
@@ -324,7 +385,7 @@ async fn run_research_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<Stag
     });
 
     if let Some(video_id) = job.video_id {
-        let ver_id = ensure_latest_video_version(&ctx.pool, job.organization_id, video_id).await?;
+        let ver_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
         sqlx::query("UPDATE video_versions SET research_json = $1 WHERE id = $2")
             .bind(&research_payload)
             .bind(ver_id)
@@ -345,17 +406,40 @@ async fn run_research_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<Stag
 
 async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
     let routing = &ctx.config.providers.routing.script_and_scene;
+    let video_id = require_video(job)?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let version = latest_version(&ctx.pool, job.organization_id, video_id).await?;
 
-    let topic_brief = job
+    let research = version
+        .and_then(|v| v.research_json)
+        .map(|r| {
+            let summary = r.get("summary").and_then(|v| v.as_str()).unwrap_or("");
+            let sources = r
+                .get("sources")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|s| {
+                    let title = s.get("title")?.as_str()?;
+                    let snippet = s.get("snippet").and_then(|v| v.as_str()).unwrap_or("");
+                    Some(format!("- {title}: {snippet}"))
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!("Research notes. State only facts these support:\n{summary}\n{sources}")
+        })
+        .unwrap_or_else(|| {
+            "No research was run. Avoid specific figures you cannot be certain of.".to_string()
+        });
+    let hook = job
         .payload_json
-        .get("topic_brief")
+        .get("opening_hook")
         .and_then(|v| v.as_str())
-        .unwrap_or("Explain the topic clearly.");
-    let identity_summary = job
-        .payload_json
-        .get("identity_summary")
-        .and_then(|v| v.as_str())
-        .unwrap_or("Editorial animated storytelling in natural Bahasa Indonesia.");
+        .map(|h| format!("\nOpen the script with this line: {h}"))
+        .unwrap_or_default();
+    // Conversational narration runs at roughly 150 words per minute.
+    let word_target = (video.target_duration_sec * 150 / 60).max(20);
+    let language = video.language_name();
 
     let schema = json!({
         "type": "object",
@@ -368,15 +452,22 @@ async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageO
         "additionalProperties": false
     });
 
-    let res = complete_llm_with_fallback(
+    let (res, reused) = checkpointed_llm(
         ctx,
+        job,
         StructuredLlmRequest {
             model: routing.model.clone(),
             system_prompt: format!(
-                "You are a Motivebox storytelling scriptwriter. Follow this Project Identity:\n{identity_summary}"
+                "You write narration for short animated explainer videos. Write in {language}, the way \
+                 a person talks, not the way an article reads. Editorial rules for this channel: {}",
+                video.tone_rules()
             ),
             user_prompt: format!(
-                "Produce 3 strong hooks and a tight spoken narration script for:\n{topic_brief}"
+                "Topic: {}\n\n{research}\n\nWrite 3 alternative opening hooks (one sentence each) and \
+                 one narration script of about {word_target} words for a {} second video. The script is \
+                 spoken aloud, so return plain sentences only: no headings, stage directions, \
+                 emoji or markdown. The script must open with the first hook.{hook}",
+                video.topic_brief, video.target_duration_sec
             ),
             json_schema_name: "ScriptDraftV1".to_string(),
             json_schema: schema,
@@ -386,7 +477,8 @@ async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageO
     )
     .await?;
 
-    record_cost_event(
+    record_cost_event_unless(
+        reused,
         &ctx.pool,
         job,
         CapabilityKind::TextLlm,
@@ -398,112 +490,101 @@ async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageO
     )
     .await;
 
-    if let Some(video_id) = job.video_id {
-        let ver_id = ensure_latest_video_version(&ctx.pool, job.organization_id, video_id).await?;
-        if let Some(script_text) = res
-            .json_output
-            .get("selected_script")
-            .and_then(|v| v.as_str())
-        {
-            sqlx::query("UPDATE video_versions SET script_text = $1 WHERE id = $2")
-                .bind(script_text)
-                .bind(ver_id)
-                .execute(&ctx.pool)
-                .await
-                .map_err(|e| {
-                    MotiveboxError::Internal(format!("failed to save script_text: {e}"))
-                })?;
-        }
-        update_video_stage(
-            &ctx.pool,
-            job.organization_id,
-            video_id,
-            VideoStage::ScriptReady,
-        )
-        .await?;
-    }
+    let script_text = res
+        .json_output
+        .get("selected_script")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .ok_or_else(|| {
+            MotiveboxError::provider_transient(&res.provider, "the model returned an empty script")
+        })?;
+    let hooks = res
+        .json_output
+        .get("hook_options")
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    let ver_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
+    sqlx::query("UPDATE video_versions SET script_text = $1, hook_options_json = $2 WHERE id = $3")
+        .bind(script_text)
+        .bind(hooks)
+        .bind(ver_id)
+        .execute(&ctx.pool)
+        .await
+        .map_err(|e| MotiveboxError::Internal(format!("failed to save script: {e}")))?;
+    update_video_stage(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        VideoStage::ScriptReady,
+    )
+    .await?;
 
     Ok(StageOutcome::Completed(res.json_output))
 }
 
+/// Synthesized narration saved between attempts; the audio itself is already in storage.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SavedNarration {
+    asset_id: Uuid,
+    storage_key: String,
+    provider: String,
+    mime_type: String,
+    duration_ms: Option<u32>,
+    word_timestamps: Option<Vec<WordCue>>,
+}
+
 async fn run_voice_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
-    let script_text = job
-        .payload_json
-        .get("script_text")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| MotiveboxError::Validation("voice job missing script_text".to_string()))?;
-    let language = job
-        .payload_json
-        .get("language")
-        .and_then(|v| v.as_str())
-        .unwrap_or("id");
+    let video_id = require_video(job)?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let ver_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
+    let script_text = latest_version(&ctx.pool, job.organization_id, video_id)
+        .await?
+        .and_then(|v| v.script_text)
+        .filter(|text| !text.trim().is_empty())
+        .ok_or_else(|| MotiveboxError::Validation("write a script first".to_string()))?;
 
     let voice_cfg = &ctx.config.providers.routing.voice;
-    let voice_ref = ProviderVoiceRef {
-        provider: voice_cfg.provider.clone(),
-        model_id: voice_cfg.model.clone(),
-        voice_id: job
-            .payload_json
-            .get("voice_id")
-            .and_then(|v| v.as_str())
-            .unwrap_or(&voice_cfg.voice_id)
-            .to_string(),
+    let narration: SavedNarration = match ctx.jobs.load_checkpoint(job.id, "narration").await? {
+        Some(saved) => saved,
+        None => {
+            let narration = synthesize_narration(ctx, job, &video, script_text).await?;
+            ctx.jobs
+                .save_checkpoint(job.id, "narration", &narration)
+                .await?;
+            narration
+        }
     };
-    let pronunciation_rules: Vec<(String, String)> = job
-        .payload_json
-        .get("pronunciation_rules")
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
-        .unwrap_or_default();
-
-    let tts_res = synthesize_voice_with_fallback(
-        ctx,
-        TtsRequest {
-            voice: voice_ref,
-            text: script_text.to_string(),
-            language: language.to_string(),
-            speed: job
-                .payload_json
-                .get("speed")
-                .and_then(|v| v.as_f64())
-                .map(|s| s as f32),
-            pronunciation_rules,
-        },
-    )
-    .await?;
-
-    record_cost_event(
-        &ctx.pool,
-        job,
-        CapabilityKind::VoiceTts,
-        &tts_res.provider,
-        &tts_res.model,
-        tts_res.char_count as i64,
-        0,
-        tts_res.usd_cost,
-    )
-    .await;
 
     ctx.jobs
         .mark_progress(job.id, job.attempt, 60, Some("aligning_audio"), None)
         .await?;
 
-    let (word_cues, duration_ms) = if let Some(cues) = tts_res.word_timestamps {
-        let dur = tts_res
+    let (word_cues, duration_ms) = if let Some(cues) = narration.word_timestamps {
+        let dur = narration
             .duration_ms
             .or_else(|| cues.last().map(|w| w.end_ms))
             .unwrap_or(0);
         (cues, dur)
-    } else if let (Some(align_provider), Some(align_model)) = (
-        voice_cfg.align_provider.as_deref(),
-        voice_cfg.align_model.as_deref(),
-    ) {
-        let stt = ctx.providers.stt_align(align_provider)?;
-        let aligned = stt
+    } else {
+        let (Some(align_provider), Some(align_model)) = (
+            voice_cfg.align_provider.as_deref(),
+            voice_cfg.align_model.as_deref(),
+        ) else {
+            return Err(MotiveboxError::Validation(
+                "this voice provider returns no word timings; set align_provider in providers.local.toml"
+                    .to_string(),
+            ));
+        };
+        let audio_bytes = ctx.storage.get_bytes(&narration.storage_key).await?;
+        let aligned = ctx
+            .providers
+            .stt_align(align_provider)?
             .transcribe_and_align(SttAlignRequest {
                 model: align_model.to_string(),
-                audio_bytes: tts_res.audio_bytes.clone(),
-                mime_type: tts_res.mime_type.clone(),
-                language: language.to_string(),
+                audio_bytes,
+                mime_type: narration.mime_type.clone(),
+                language: video.language.clone(),
             })
             .await?;
 
@@ -518,20 +599,89 @@ async fn run_voice_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
             aligned.usd_cost,
         )
         .await;
-
         (aligned.word_timestamps, aligned.duration_ms)
-    } else {
-        (Vec::new(), tts_res.duration_ms.unwrap_or(0))
     };
+    if word_cues.is_empty() || duration_ms == 0 {
+        return Err(MotiveboxError::provider_transient(
+            narration.provider,
+            "no words were recognised in the narration",
+        ));
+    }
 
-    let project_id = lookup_video_project_id(&ctx.pool, job.organization_id, job.video_id).await?;
+    let cues_json = json!(word_cues);
+    let save_failed =
+        |e: sqlx::Error| MotiveboxError::Internal(format!("failed to save voice metadata: {e}"));
+    let mut tx = ctx.pool.begin().await.map_err(save_failed)?;
+    sqlx::query(
+        "UPDATE assets SET metadata_json = metadata_json || jsonb_build_object('duration_ms', $2::bigint) WHERE id = $1",
+    )
+    .bind(narration.asset_id)
+    .bind(i64::from(duration_ms))
+    .execute(&mut *tx)
+    .await
+    .map_err(save_failed)?;
+    sqlx::query(
+        "UPDATE video_versions SET voice_asset_id = $1, word_timestamps_json = $2 WHERE id = $3",
+    )
+    .bind(narration.asset_id)
+    .bind(&cues_json)
+    .bind(ver_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(save_failed)?;
+    tx.commit().await.map_err(save_failed)?;
+    update_video_stage(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        VideoStage::VoiceReady,
+    )
+    .await?;
+
+    Ok(StageOutcome::Completed(json!({
+        "voice_asset_id": narration.asset_id,
+        "duration_ms": duration_ms,
+        "word_count": word_cues.len()
+    })))
+}
+
+/// Calls the voice provider and stores the audio. The project's Voice Bible decides the voice.
+async fn synthesize_narration(
+    ctx: &WorkerContext,
+    job: &JobRecord,
+    video: &VideoContext,
+    text: String,
+) -> Result<SavedNarration> {
+    let voice_cfg = &ctx.config.providers.routing.voice;
+    let bible = |key: &str| {
+        video
+            .voice_bible_json
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|v| !v.is_empty() && *v != "default")
+    };
+    let provider = bible("provider").unwrap_or(&voice_cfg.provider);
+    let req = TtsRequest {
+        voice: ProviderVoiceRef {
+            provider: provider.to_string(),
+            model_id: bible("model_id").unwrap_or(&voice_cfg.model).to_string(),
+            voice_id: bible("voice_id").unwrap_or(&voice_cfg.voice_id).to_string(),
+        },
+        text,
+        language: video.language.clone(),
+        speed: None,
+        pronunciation_rules: video
+            .voice_bible_json
+            .get("pronunciation_rules")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default(),
+    };
+    let res = synthesize_voice_with_fallback(ctx, provider, req).await?;
+
     let asset_id = Uuid::now_v7();
     let storage_key = format!("{}/narration/{}.mp3", job.organization_id, asset_id);
-    let stored = ctx
-        .storage
-        .put_bytes(&storage_key, tts_res.audio_bytes)
-        .await?;
-
+    let stored = ctx.storage.put_bytes(&storage_key, res.audio_bytes).await?;
     sqlx::query(
         r#"
         INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
@@ -540,74 +690,116 @@ async fn run_voice_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
     )
     .bind(asset_id)
     .bind(job.organization_id)
-    .bind(project_id)
+    .bind(video.project_id)
     .bind(AssetKind::Narration.as_str())
     .bind(&stored.storage_key)
-    .bind(&tts_res.mime_type)
+    .bind(&res.mime_type)
     .bind(&stored.sha256)
     .bind(stored.bytes as i64)
-    .bind(json!({ "duration_ms": duration_ms, "provider": tts_res.provider }))
+    .bind(json!({ "provider": &res.provider }))
     .execute(&ctx.pool)
     .await
     .map_err(|err| MotiveboxError::Internal(format!("failed to persist voice asset: {err}")))?;
+    record_cost_event(
+        &ctx.pool,
+        job,
+        CapabilityKind::VoiceTts,
+        &res.provider,
+        &res.model,
+        res.char_count as i64,
+        0,
+        res.usd_cost,
+    )
+    .await;
 
-    let cues_json = json!(word_cues);
-    if let Some(video_id) = job.video_id {
-        let ver_id = ensure_latest_video_version(&ctx.pool, job.organization_id, video_id).await?;
-        sqlx::query(
-            "UPDATE video_versions SET voice_asset_id = $1, word_timestamps_json = $2 WHERE id = $3",
-        )
-        .bind(asset_id)
-        .bind(&cues_json)
-        .bind(ver_id)
-        .execute(&ctx.pool)
-        .await
-        .map_err(|e| MotiveboxError::Internal(format!("failed to save voice metadata: {e}")))?;
-        update_video_stage(
-            &ctx.pool,
-            job.organization_id,
-            video_id,
-            VideoStage::VoiceReady,
-        )
-        .await?;
-    }
-
-    Ok(StageOutcome::Completed(json!({
-        "voice_asset_id": asset_id,
-        "duration_ms": duration_ms,
-        "word_timestamps": cues_json
-    })))
+    Ok(SavedNarration {
+        asset_id,
+        storage_key,
+        provider: res.provider,
+        mime_type: res.mime_type,
+        duration_ms: res.duration_ms,
+        word_timestamps: res.word_timestamps,
+    })
 }
 
 async fn run_scene_plan_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
     let routing = &ctx.config.providers.routing.script_and_scene;
-    let schema = SceneDocumentV1::llm_strict_json_schema();
+    let video_id = require_video(job)?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let version = latest_version(&ctx.pool, job.organization_id, video_id)
+        .await?
+        .ok_or_else(|| MotiveboxError::Validation("write a script first".to_string()))?;
+    let narration_asset_id = version
+        .voice_asset_id
+        .ok_or_else(|| MotiveboxError::Validation("synthesize the voice first".to_string()))?;
+    let words: Vec<WordCue> = version
+        .word_timestamps_json
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let narration_duration_ms =
+        asset_duration_ms(&ctx.pool, job.organization_id, narration_asset_id)
+            .await?
+            .unwrap_or(0);
+    let host = load_host(&ctx.pool, job.organization_id, video.project_id).await?;
+    // Replanning keeps the look and music the creator already chose for this episode.
+    let previous = version
+        .scene_dsl_json
+        .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
 
-    let prompt = job
-        .payload_json
-        .get("prompt")
-        .and_then(|v| v.as_str())
-        .unwrap_or(
-            "Generate a valid SceneDocumentV1 matching the audio duration and Project Identity.",
-        );
+    let indexed_words = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| format!("{i}:{}", w.word))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let expressions = host
+        .as_ref()
+        .map(|h| {
+            let mut names: Vec<&str> = h.sprites.keys().map(String::as_str).collect();
+            names.sort_unstable();
+            format!("The host has these expressions: {}.", names.join(", "))
+        })
+        .unwrap_or_else(|| "There is no host, so do not use character_explain.".to_string());
+    let scene_target = (narration_duration_ms / 5000).clamp(3, 16);
 
-    let res = complete_llm_with_fallback(
+    let (res, reused) = checkpointed_llm(
         ctx,
+        job,
         StructuredLlmRequest {
             model: routing.model.clone(),
-            system_prompt:
-                "You are the Motivebox Scene Planner. Output a strict SceneDocumentV1 JSON object."
-                    .to_string(),
-            user_prompt: prompt.to_string(),
-            json_schema_name: "SceneDocumentV1".to_string(),
-            json_schema: schema,
-            temperature: Some(0.3),
+            system_prompt: format!(
+                "You are the director of short animated explainers. Split the narration into scenes and \
+                 choose how each one is shown. On-screen text is in {}. Rules:\n\
+                 - last_word_index is the index of the last word spoken in the scene; increasing, and \
+                 the final scene ends on the last word. Break at sentence or clause ends.\n\
+                 - headline: at most 7 words that add to the narration instead of repeating it. \
+                 badge: 1 to 3 words, or null; use it rarely.\n\
+                 - hook_title_card opens, outro_cta closes. split_compare needs a headline shaped \
+                 'A vs B'. kinetic_stat_callout needs stat_value with a figure from the narration; \
+                 never invent one. motion_canvas and illustrated_pan show a diagram or metaphor.\n\
+                 - Do not use the same template twice in a row.\n\
+                 - visual_prompt: one concrete image a vector illustrator could draw with simple \
+                 shapes. Name the objects and how they move.\n\
+                 - expression: only for character_explain, otherwise null. {expressions}\n\
+                 - emphasis_word_indices: the few words worth stressing in captions.",
+                video.language_name()
+            ),
+            user_prompt: format!(
+                "Title: {}\nNarration length: {:.1} seconds. Aim for about {scene_target} scenes.\n\
+                 Words with their index:\n{indexed_words}",
+                video.title,
+                f64::from(narration_duration_ms) / 1000.0
+            ),
+            json_schema_name: "ScenePlanV1".to_string(),
+            json_schema: ScenePlan::llm_schema(),
+            temperature: Some(0.4),
             images: vec![],
         },
     )
     .await?;
 
-    record_cost_event(
+    record_cost_event_unless(
+        reused,
         &ctx.pool,
         job,
         CapabilityKind::TextLlm,
@@ -619,117 +811,76 @@ async fn run_scene_plan_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<St
     )
     .await;
 
-    let doc: SceneDocumentV1 = serde_json::from_value(res.json_output.clone()).map_err(|err| {
-        MotiveboxError::Validation(format!(
-            "LLM scene plan did not deserialize into SceneDocumentV1: {err}"
-        ))
+    let plan: ScenePlan = serde_json::from_value(res.json_output).map_err(|err| {
+        MotiveboxError::Validation(format!("the model returned an unusable scene plan: {err}"))
     })?;
+    let (width, height) = if video.aspect_ratio == AspectRatio::Horizontal16x9.as_str() {
+        AspectRatio::Horizontal16x9.dimensions()
+    } else {
+        AspectRatio::Vertical9x16.dimensions()
+    };
+    let doc = plan.into_document(ScenePlanContext {
+        video_id,
+        identity_version_id: video.identity_version_id,
+        canvas: CanvasSpec {
+            width,
+            height,
+            fps: 30,
+        },
+        style_tokens: previous
+            .as_ref()
+            .map(|doc| doc.style_tokens.clone())
+            .unwrap_or_else(|| video.style_tokens()),
+        narration_asset_id,
+        narration_duration_ms,
+        bgm_asset_id: previous
+            .map(|doc| doc.audio.bgm_asset_id)
+            .unwrap_or(Some(DEFAULT_BGM_ASSET_ID)),
+        words,
+        host,
+    })?;
+    validate_document(
+        &ctx.pool,
+        job.organization_id,
+        &doc,
+        Some(narration_duration_ms),
+    )
+    .await?;
 
-    let narration_duration_ms =
-        resolve_narration_duration_ms(&ctx.pool, job.organization_id, &doc, &job.payload_json)
-            .await?;
+    replace_document(&ctx.pool, version.id, &doc).await?;
+    update_video_stage(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        VideoStage::TimelineReady,
+    )
+    .await?;
 
-    validate_scene_for_org(&ctx.pool, job.organization_id, &doc, narration_duration_ms).await?;
-
-    if let Some(video_id) = job.video_id {
-        let ver_id = ensure_latest_video_version(&ctx.pool, job.organization_id, video_id).await?;
-        sqlx::query(
-            "UPDATE video_versions SET scene_dsl_json = $1, scene_dsl_schema_version = $2 WHERE id = $3",
-        )
-        .bind(&res.json_output)
-        .bind(&doc.schema_version)
-        .bind(ver_id)
-        .execute(&ctx.pool)
-        .await
-        .map_err(|e| MotiveboxError::Internal(format!("failed to save scene_dsl_json: {e}")))?;
-        update_video_stage(
-            &ctx.pool,
-            job.organization_id,
-            video_id,
-            VideoStage::TimelineReady,
-        )
-        .await?;
-    }
-
-    Ok(StageOutcome::Completed(res.json_output))
+    Ok(StageOutcome::Completed(
+        json!({ "scene_count": doc.scenes.len() }),
+    ))
 }
 
+/// Trusts the measured length stored with the narration; a client value is only a fallback.
 async fn resolve_narration_duration_ms(
     pool: &PgPool,
     organization_id: Uuid,
     doc: &SceneDocumentV1,
     payload_json: &serde_json::Value,
 ) -> Result<u32> {
-    if let Some(ms) = payload_json
-        .get("narration_duration_ms")
-        .or_else(|| payload_json.get("audio_duration_ms"))
-        .and_then(|v| v.as_u64())
+    if let Some(ms) = asset_duration_ms(pool, organization_id, doc.audio.narration_asset_id).await?
     {
-        return Ok(ms as u32);
+        return Ok(ms);
     }
-
-    let row: Option<(Option<i64>,)> = sqlx::query_as(
-        r#"
-        SELECT (metadata_json->>'duration_ms')::BIGINT
-        FROM assets
-        WHERE id = $1 AND organization_id = $2
-        "#,
-    )
-    .bind(doc.audio.narration_asset_id)
-    .bind(organization_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|err| {
-        MotiveboxError::Internal(format!("failed to query narration duration_ms: {err}"))
-    })?;
-
-    row.and_then(|(dur,)| dur)
-        .filter(|&d| d > 0)
-        .map(|d| d as u32)
+    payload_json
+        .get("narration_duration_ms")
+        .and_then(|v| v.as_u64())
+        .map(|ms| ms as u32)
         .ok_or_else(|| {
-            MotiveboxError::Validation(format!(
-                "missing narration duration_ms for asset {}; cannot verify ±250ms audio alignment",
-                doc.audio.narration_asset_id
-            ))
+            MotiveboxError::Validation(
+                "this episode has no narration yet; synthesize the voice first".to_string(),
+            )
         })
-}
-
-async fn validate_scene_for_org(
-    pool: &PgPool,
-    organization_id: Uuid,
-    doc: &SceneDocumentV1,
-    narration_duration_ms: u32,
-) -> Result<()> {
-    let referenced_ids: Vec<Uuid> = doc
-        .referenced_assets()
-        .into_iter()
-        .map(|(_, id)| id)
-        .collect();
-
-    let owned_rows: Vec<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM assets WHERE organization_id = $1 AND id = ANY($2)")
-            .bind(organization_id)
-            .bind(&referenced_ids)
-            .fetch_all(pool)
-            .await
-            .map_err(|err| {
-                MotiveboxError::Internal(format!("failed to verify asset ownership: {err}"))
-            })?;
-
-    let owned_asset_ids: HashSet<Uuid> = owned_rows.into_iter().map(|(id,)| id).collect();
-    let validation_ctx = SceneValidationContext {
-        narration_duration_ms,
-        owned_asset_ids,
-    };
-
-    doc.validate(&validation_ctx).map_err(|errs| {
-        let joined = errs
-            .into_iter()
-            .map(|e| e.to_string())
-            .collect::<Vec<_>>()
-            .join("; ");
-        MotiveboxError::Validation(joined)
-    })
 }
 
 async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
@@ -745,6 +896,24 @@ async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
         .and_then(|v| v.as_str())
         .unwrap_or("sc_01");
 
+    let context = match job.video_id {
+        Some(video_id) => latest_version(&ctx.pool, job.organization_id, video_id)
+            .await?
+            .and_then(|v| v.scene_dsl_json)
+            .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
+            .and_then(|doc| doc.scenes.into_iter().find(|s| s.scene_id == scene_id))
+            .map(|scene| {
+                let headline = scene.overlay.and_then(|o| o.headline).unwrap_or_default();
+                format!(
+                    "Lasts {:.1} seconds. Headline: {headline}\nNarration: {}\n",
+                    f64::from(scene.duration_ms) / 1000.0,
+                    scene.narration_segment
+                )
+            })
+            .unwrap_or_default(),
+        None => String::new(),
+    };
+
     let motion_schema = json!({
         "type": "object",
         "additionalProperties": false,
@@ -756,7 +925,11 @@ async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["id", "kind", "x", "y", "enter", "loop_motion", "delay_ms", "duration_ms"],
+                    "required": [
+                        "id", "kind", "x", "y", "width", "height", "radius", "x2", "y2", "path_d",
+                        "text", "font_size", "progress_pct", "fill", "stroke", "stroke_width",
+                        "opacity_pct", "enter", "loop_motion", "delay_ms", "duration_ms"
+                    ],
                     "properties": {
                         "id": { "type": "string" },
                         "kind": { "type": "string", "enum": ["rect", "circle", "ellipse", "line", "path", "text", "progress_ring"] },
@@ -787,45 +960,55 @@ async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
 
     let req = StructuredLlmRequest {
         model: routing.model.clone(),
-        system_prompt: "You are Motivebox Motion Designer (Remotion best practices). Output ONLY valid JSON containing 4-12 clean declarative vector `motion_elements` in a 0..1000 coordinate stage. Use semantic colors ('brand_accent', 'highlight_accent', 'text_primary', 'surface_color', 'muted', 'none') and stagger delay_ms cleanly.".to_string(),
-        user_prompt: format!("Scene ID: {scene_id}\nVisual brief: {prompt}\nGenerate expressive animated vector diagram elements."),
+        system_prompt: "You illustrate one scene of a short animated explainer with simple vector \
+            shapes. The stage is a 1000 x 1000 square in the middle of the frame; keep everything \
+            between 60 and 940. The headline sits above it and captions below it, so do not repeat \
+            them as text.\n\
+            Draw the specific thing in the brief, recognisable from its silhouette, large enough to \
+            read on a phone. Use 5 to 16 elements, back to front. Paths use absolute SVG commands. \
+            Prefer filled shapes over thin outlines; strokes are 6 to 16 wide. Text labels are at \
+            most 3 words, size 36 or larger, and never overlap a shape they do not label.\n\
+            Colours: brand_accent, highlight_accent, text_primary, surface_color, muted or none. \
+            Give brand_accent to the one thing the scene is about.\n\
+            Build the picture in the order it is explained: stagger delay_ms from 0 to about 1500. \
+            Loop at most two elements. Set unused fields to null."
+            .to_string(),
+        user_prompt: format!("Scene {scene_id}\n{context}Visual brief: {prompt}"),
         images: vec![],
         json_schema_name: "SceneMotionElementsV1".to_string(),
         json_schema: motion_schema,
         temperature: Some(0.3),
     };
 
-    let primary = ctx.providers.text_llm(&routing.provider)?;
-    let llm_res = match primary.complete_structured(req.clone()).await {
-        Ok(res) => res,
-        Err(err) if err.is_retryable() => {
-            if let (Some(fb_provider), Some(fb_model)) = (
-                routing.fallback_provider.as_deref(),
-                routing.fallback_model.as_deref(),
-            ) {
-                let fb = ctx.providers.text_llm(fb_provider)?;
-                let mut fb_req = req;
-                fb_req.model = fb_model.to_string();
-                fb.complete_structured(fb_req).await?
-            } else {
-                return Err(err);
-            }
-        }
-        Err(err) => return Err(err),
-    };
+    let (llm_res, reused) = checkpointed_routed_llm(
+        ctx,
+        job,
+        &routing.provider,
+        routing.fallback_provider.as_deref(),
+        routing.fallback_model.as_deref(),
+        req,
+    )
+    .await?;
 
-    let elements: Vec<motivebox_core::scene_dsl::MotionElement> = llm_res
+    let mut elements: Vec<MotionElement> = llm_res
         .json_output
         .get("motion_elements")
         .cloned()
         .map(serde_json::from_value)
         .transpose()
         .map_err(|err| {
-            MotiveboxError::Validation(format!("LLM returned invalid motion_elements: {err}"))
+            MotiveboxError::provider_transient(
+                &llm_res.provider,
+                format!("model returned invalid motion_elements: {err}"),
+            )
         })?
         .unwrap_or_default();
+    // One bad colour or path should cost one shape, not the whole scene.
+    elements.retain(|el| el.problems().is_empty());
+    elements.truncate(MAX_MOTION_ELEMENTS_PER_SCENE);
 
-    record_cost_event(
+    record_cost_event_unless(
+        reused,
         &ctx.pool,
         job,
         CapabilityKind::TextLlm,
@@ -837,6 +1020,23 @@ async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
     )
     .await;
 
+    if elements.is_empty() {
+        return Err(MotiveboxError::Validation(
+            "the model returned no usable shapes; adjust the visual direction and try again"
+                .to_string(),
+        ));
+    }
+    if let Some(video_id) = job.video_id {
+        set_scene_motion(
+            &ctx.pool,
+            job.organization_id,
+            video_id,
+            scene_id,
+            &elements,
+        )
+        .await?;
+    }
+
     Ok(StageOutcome::Completed(json!({
         "scene_id": scene_id,
         "motion_elements": elements,
@@ -846,13 +1046,15 @@ async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOu
 }
 
 async fn run_render_dispatch_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
-    let scene_doc_val = job
-        .payload_json
-        .get("scene_document")
-        .cloned()
-        .ok_or_else(|| {
-            MotiveboxError::Validation("render job missing scene_document".to_string())
-        })?;
+    let scene_doc_val = match job.payload_json.get("scene_document") {
+        Some(doc) => doc.clone(),
+        None => latest_version(&ctx.pool, job.organization_id, require_video(job)?)
+            .await?
+            .and_then(|v| v.scene_dsl_json)
+            .ok_or_else(|| {
+                MotiveboxError::Validation("plan the scenes before exporting".to_string())
+            })?,
+    };
     let scene_doc: SceneDocumentV1 = serde_json::from_value(scene_doc_val)
         .map_err(|err| MotiveboxError::Validation(format!("invalid SceneDocumentV1: {err}")))?;
 
@@ -864,16 +1066,16 @@ async fn run_render_dispatch_stage(ctx: &WorkerContext, job: &JobRecord) -> Resu
     )
     .await?;
 
-    validate_scene_for_org(
+    validate_document(
         &ctx.pool,
         job.organization_id,
         &scene_doc,
-        narration_duration_ms,
+        Some(narration_duration_ms),
     )
     .await?;
 
     let video_version_id = match job.video_id {
-        Some(vid) => Some(ensure_latest_video_version(&ctx.pool, job.organization_id, vid).await?),
+        Some(vid) => Some(ensure_latest_version(&ctx.pool, job.organization_id, vid).await?),
         None => None,
     };
 
@@ -911,7 +1113,8 @@ async fn run_render_dispatch_stage(ctx: &WorkerContext, job: &JobRecord) -> Resu
         "scene_document": scene_doc,
         "asset_urls": asset_urls,
         "output_upload_url": output_upload_url,
-        "callback_url": callback_url
+        "callback_url": callback_url,
+        "progress_url": format!("{callback_url}/progress")
     });
 
     let body_bytes = serde_json::to_vec(&payload).map_err(|err| {
@@ -932,6 +1135,9 @@ async fn run_render_dispatch_stage(ctx: &WorkerContext, job: &JobRecord) -> Resu
         .await
         .map_err(|err| MotiveboxError::provider_transient("renderer", err.to_string()))?;
 
+    if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Ok(StageOutcome::DownstreamBusy);
+    }
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
@@ -942,73 +1148,6 @@ async fn run_render_dispatch_stage(ctx: &WorkerContext, job: &JobRecord) -> Resu
     }
 
     Ok(StageOutcome::AwaitingExternalCallback)
-}
-
-async fn lookup_video_project_id(
-    pool: &PgPool,
-    organization_id: Uuid,
-    video_id: Option<Uuid>,
-) -> Result<Option<Uuid>> {
-    let Some(vid) = video_id else {
-        return Ok(None);
-    };
-    let row: Option<(Uuid,)> =
-        sqlx::query_as("SELECT project_id FROM videos WHERE id = $1 AND organization_id = $2")
-            .bind(vid)
-            .bind(organization_id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|e| MotiveboxError::Internal(format!("failed to look up project_id: {e}")))?;
-    Ok(row.map(|(pid,)| pid))
-}
-
-async fn ensure_latest_video_version(
-    pool: &PgPool,
-    organization_id: Uuid,
-    video_id: Uuid,
-) -> Result<Uuid> {
-    if let Some((existing_id,)) = sqlx::query_as::<_, (Uuid,)>(
-        "SELECT id FROM video_versions WHERE video_id = $1 AND organization_id = $2 ORDER BY version_num DESC LIMIT 1",
-    )
-    .bind(video_id)
-    .bind(organization_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| MotiveboxError::Internal(format!("failed to query video_versions: {e}")))?
-    {
-        return Ok(existing_id);
-    }
-
-    let new_id = Uuid::now_v7();
-    let inserted: Option<(Uuid,)> = sqlx::query_as(
-        r#"
-        INSERT INTO video_versions (id, organization_id, video_id, version_num)
-        VALUES ($1, $2, $3, 1)
-        ON CONFLICT (video_id, version_num) DO NOTHING
-        RETURNING id
-        "#,
-    )
-    .bind(new_id)
-    .bind(organization_id)
-    .bind(video_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| MotiveboxError::Internal(format!("failed to create video_version: {e}")))?;
-
-    match inserted {
-        Some((id,)) => Ok(id),
-        None => {
-            let (id,): (Uuid,) = sqlx::query_as(
-                "SELECT id FROM video_versions WHERE video_id = $1 AND organization_id = $2 ORDER BY version_num DESC LIMIT 1",
-            )
-            .bind(video_id)
-            .bind(organization_id)
-            .fetch_one(pool)
-            .await
-            .map_err(|e| MotiveboxError::Internal(format!("failed to reload video_version: {e}")))?;
-            Ok(id)
-        }
-    }
 }
 
 async fn update_video_stage(
@@ -1027,6 +1166,34 @@ async fn update_video_stage(
     .await
     .map_err(|e| MotiveboxError::Internal(format!("failed to update video stage: {e}")))?;
     Ok(())
+}
+
+/// A reused checkpoint was already paid for and logged by the attempt that made the call.
+#[allow(clippy::too_many_arguments)]
+async fn record_cost_event_unless(
+    reused: bool,
+    pool: &PgPool,
+    job: &JobRecord,
+    capability: CapabilityKind,
+    provider: &str,
+    model: &str,
+    input_units: i64,
+    output_units: i64,
+    actual_usd_cost: Decimal,
+) {
+    if !reused {
+        record_cost_event(
+            pool,
+            job,
+            capability,
+            provider,
+            model,
+            input_units,
+            output_units,
+            actual_usd_cost,
+        )
+        .await;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1,6 +1,6 @@
 use motivebox_core::co_editor::{
-    apply_and_validate_proposal, CoEditorProposalV1, CoEditorProposeRequest,
-    CoEditorProposeResponse,
+    CoEditorProposalV1, CoEditorProposeRequest, CoEditorProposeResponse,
+    apply_and_validate_proposal,
 };
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider};
@@ -157,7 +157,7 @@ mod tests {
         VisualStylePreset,
     };
     use rust_decimal::Decimal;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use uuid::Uuid;
 
     use super::*;
@@ -291,7 +291,10 @@ mod tests {
                 .await
                 .expect("repair retry should succeed");
 
-        assert_eq!(resp.proposed_document.scenes[0].template, SceneTemplate::SplitCompare);
+        assert_eq!(
+            resp.proposed_document.scenes[0].template,
+            SceneTemplate::SplitCompare
+        );
         assert!(resp.proposed_document.captions.words[0].emphasis);
         assert_eq!(resp.estimated_credits, 1);
         assert_eq!(llm_meta.reported_usd_cost, Decimal::new(42, 5));

@@ -91,7 +91,13 @@ impl ProviderRegistry {
         let mut reg = Self::default();
 
         if let Some(key) = config.openrouter_api_key.clone() {
-            let or_client = OpenRouterClient::new(key, config.mode)?;
+            let or_client = match config.openrouter_base_url.as_deref() {
+                Some(raw) => {
+                    let base = crate::security::validate_external_base_url(raw, config.mode)?;
+                    OpenRouterClient::with_base_url(base, key, config.mode)?
+                }
+                None => OpenRouterClient::new(key, config.mode)?,
+            };
             let search = OpenRouterExaSearchAdapter::new(
                 or_client.clone(),
                 config.providers.routing.research.synthesis_model.clone(),

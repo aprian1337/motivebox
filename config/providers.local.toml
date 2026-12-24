@@ -32,11 +32,13 @@ fallback_model = "openai/gpt-5.6-sol"
 # Option B (Single-call character timestamps): provider = "elevenlabs_direct", model = "eleven_v4"
 provider = "openrouter_tts"
 model = "elevenlabs/eleven-v4"
-voice_id = "default"
+# Any ElevenLabs premade voice name (george, sarah, alice, ...) or a voice ID from its library.
+voice_id = "george"
 align_provider = "openrouter_stt"
 align_model = "elevenlabs/scribe-v2"
 fallback_provider = "openrouter_tts"
-fallback_model = "google/gemini-3.8-flash-tts"
+# The fallback must accept the same voice and return mp3.
+fallback_model = "elevenlabs/eleven-v4-turbo"
 
 [endpoints.openai_compat]
 # Example for local Ollama or any OpenAI-compatible server in local mode

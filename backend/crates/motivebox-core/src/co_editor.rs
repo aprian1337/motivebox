@@ -6,7 +6,7 @@ use serde_json::Value;
 use thiserror::Error;
 use utoipa::ToSchema;
 
-use crate::credits::{estimate_operation_credits, BillableOperation};
+use crate::credits::{BillableOperation, estimate_operation_credits};
 use crate::scene_dsl::{SceneDocumentV1, SceneValidationContext, SceneValidationError};
 
 /// Immutable document paths the AI Co-Editor is strictly prohibited from mutating.
@@ -223,12 +223,12 @@ pub fn apply_and_validate_proposal(
                 DeferredMediaKind::SceneRegen => {
                     estimate_operation_credits(BillableOperation::SceneImage)
                 }
-                DeferredMediaKind::VoiceRegen => estimate_operation_credits(
-                    BillableOperation::VoiceTts {
+                DeferredMediaKind::VoiceRegen => {
+                    estimate_operation_credits(BillableOperation::VoiceTts {
                         tier: crate::credits::VoiceQualityTier::Fast,
                         char_count: 500,
-                    },
-                ),
+                    })
+                }
             };
             DeferredMediaAction {
                 kind: job.kind,
@@ -326,11 +326,14 @@ fn apply_single_patch(root: &mut Value, patch: &JsonPatchOp) -> Result<(), CoEdi
 
     match patch.op {
         JsonPatchOperationKind::Replace => {
-            let val = patch.value.clone().ok_or_else(|| CoEditorError::PatchApplyFailed {
-                op: "replace",
-                path: patch.path.clone(),
-                reason: "replace operation requires a value".to_string(),
-            })?;
+            let val = patch
+                .value
+                .clone()
+                .ok_or_else(|| CoEditorError::PatchApplyFailed {
+                    op: "replace",
+                    path: patch.path.clone(),
+                    reason: "replace operation requires a value".to_string(),
+                })?;
             match parent {
                 Value::Object(map) => {
                     if !map.contains_key(&leaf) {
@@ -367,11 +370,14 @@ fn apply_single_patch(root: &mut Value, patch: &JsonPatchOp) -> Result<(), CoEdi
             }
         }
         JsonPatchOperationKind::Add => {
-            let val = patch.value.clone().ok_or_else(|| CoEditorError::PatchApplyFailed {
-                op: "add",
-                path: patch.path.clone(),
-                reason: "add operation requires a value".to_string(),
-            })?;
+            let val = patch
+                .value
+                .clone()
+                .ok_or_else(|| CoEditorError::PatchApplyFailed {
+                    op: "add",
+                    path: patch.path.clone(),
+                    reason: "add operation requires a value".to_string(),
+                })?;
             match parent {
                 Value::Object(map) => {
                     map.insert(leaf, val);
@@ -380,11 +386,12 @@ fn apply_single_patch(root: &mut Value, patch: &JsonPatchOp) -> Result<(), CoEdi
                     if leaf == "-" {
                         arr.push(val);
                     } else {
-                        let idx: usize = leaf.parse().map_err(|_| CoEditorError::PatchApplyFailed {
-                            op: "add",
-                            path: patch.path.clone(),
-                            reason: format!("invalid array index '{leaf}'"),
-                        })?;
+                        let idx: usize =
+                            leaf.parse().map_err(|_| CoEditorError::PatchApplyFailed {
+                                op: "add",
+                                path: patch.path.clone(),
+                                reason: format!("invalid array index '{leaf}'"),
+                            })?;
                         if idx > arr.len() {
                             return Err(CoEditorError::PatchApplyFailed {
                                 op: "add",
@@ -406,11 +413,12 @@ fn apply_single_patch(root: &mut Value, patch: &JsonPatchOp) -> Result<(), CoEdi
         }
         JsonPatchOperationKind::Remove => match parent {
             Value::Object(map) => {
-                map.remove(&leaf).ok_or_else(|| CoEditorError::PatchApplyFailed {
-                    op: "remove",
-                    path: patch.path.clone(),
-                    reason: format!("key '{leaf}' does not exist"),
-                })?;
+                map.remove(&leaf)
+                    .ok_or_else(|| CoEditorError::PatchApplyFailed {
+                        op: "remove",
+                        path: patch.path.clone(),
+                        reason: format!("key '{leaf}' does not exist"),
+                    })?;
             }
             Value::Array(arr) => {
                 let idx: usize = leaf.parse().map_err(|_| CoEditorError::PatchApplyFailed {
@@ -545,7 +553,8 @@ mod tests {
     fn applies_valid_co_editor_patches_normalizes_starts_and_flags_palette_lock() {
         let doc = sample_doc();
         let proposal = CoEditorProposalV1 {
-            summary_id: "Highlight DOMS, ganti sc_02 ke Split Compare, dan tema daylight.".to_string(),
+            summary_id: "Highlight DOMS, ganti sc_02 ke Split Compare, dan tema daylight."
+                .to_string(),
             json_patches: vec![
                 JsonPatchOp {
                     op: JsonPatchOperationKind::Replace,
@@ -593,7 +602,10 @@ mod tests {
         .expect("proposal should apply cleanly");
 
         assert_eq!(result.estimated_credits, 1);
-        assert_eq!(result.proposed_document.scenes[1].template, SceneTemplate::SplitCompare);
+        assert_eq!(
+            result.proposed_document.scenes[1].template,
+            SceneTemplate::SplitCompare
+        );
         assert_eq!(result.proposed_document.scenes[1].start_ms, 2500);
         assert!(result.proposed_document.captions.words[1].emphasis);
         assert!(result.proposed_document.scenes[0].hide_captions);

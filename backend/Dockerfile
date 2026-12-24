@@ -1,6 +1,6 @@
 # Production/Docker release build of motivebox-server
 # IMPORTANT: `dev-cli-providers` is NEVER enabled here.
-FROM rust:1.85-bookworm AS chef
+FROM rust:1.88-bookworm AS chef
 RUN cargo install cargo-chef --locked
 WORKDIR /app
 
@@ -22,6 +22,8 @@ RUN useradd -m -u 10001 motivebox && mkdir -p /data/media /app/config && chown -
 WORKDIR /app
 COPY --from=builder /app/backend/target/release/motivebox-server /usr/local/bin/motivebox-server
 COPY config/ /app/config/
+COPY assets/audio/ /app/assets/audio/
+COPY assets/cast/ /app/assets/cast/
 USER motivebox
 EXPOSE 8080
 ENTRYPOINT ["motivebox-server"]

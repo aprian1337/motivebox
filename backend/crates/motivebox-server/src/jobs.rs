@@ -11,6 +11,8 @@ use uuid::Uuid;
 
 pub const DEFAULT_LEASE_SECONDS: i64 = 90;
 pub const RENDER_CALLBACK_LEASE_SECONDS: i64 = 360;
+/// Progress a render job reports once the renderer has accepted it.
+pub const RENDER_DISPATCHED_PCT: i16 = 15;
 pub const HEARTBEAT_INTERVAL_SECONDS: u64 = 30;
 pub const REAPER_INTERVAL_SECONDS: u64 = 60;
 
@@ -342,23 +344,124 @@ impl JobQueue {
         }
     }
 
+    /// Puts a claimed job back in the queue without spending an attempt, for when the downstream
+    /// worker is merely busy.
+    pub async fn defer(&self, job_id: Uuid, attempt: i32, delay_seconds: i64) -> Result<bool> {
+        let updated = sqlx::query_as::<_, JobRecord>(
+            r#"
+            UPDATE jobs
+            SET status = CASE WHEN cancel_requested THEN 'canceled' ELSE 'queued' END,
+                attempt = GREATEST(attempt - 1, 0),
+                progress_pct = 0,
+                lease_until = NULL,
+                run_after = NOW() + make_interval(secs => $3),
+                updated_at = NOW()
+            WHERE id = $1 AND status = 'running' AND attempt = $2
+            RETURNING *
+            "#,
+        )
+        .bind(job_id)
+        .bind(attempt)
+        .bind(delay_seconds.max(1) as f64)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err)?;
+        if let Some(job) = &updated {
+            self.notify_progress(job, Some("waiting_for_renderer"))
+                .await;
+        }
+        Ok(updated.is_some())
+    }
+
+    /// Records renderer progress and renews its lease, so long renders are not dispatched twice.
+    /// Returns false once the job is canceled or finished, which tells the renderer to stop.
+    pub async fn record_render_progress(&self, job_id: Uuid, render_pct: i16) -> Result<bool> {
+        let span = 99 - RENDER_DISPATCHED_PCT;
+        let pct = RENDER_DISPATCHED_PCT + render_pct.clamp(0, 100) * span / 100;
+        let updated = sqlx::query_as::<_, JobRecord>(
+            r#"
+            UPDATE jobs
+            SET progress_pct = GREATEST(progress_pct, $2),
+                lease_until = NOW() + make_interval(secs => $3),
+                updated_at = NOW()
+            WHERE id = $1 AND status = 'running' AND stage = 'render' AND cancel_requested = FALSE
+            RETURNING *
+            "#,
+        )
+        .bind(job_id)
+        .bind(pct)
+        .bind(RENDER_CALLBACK_LEASE_SECONDS as f64)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err)?;
+        if let Some(job) = &updated {
+            self.notify_progress(job, Some("rendering")).await;
+        }
+        Ok(updated.is_some())
+    }
+
+    /// Returns a provider result saved by an earlier attempt of this job.
+    pub async fn load_checkpoint<T: serde::de::DeserializeOwned>(
+        &self,
+        job_id: Uuid,
+        step: &str,
+    ) -> Result<Option<T>> {
+        let saved: Option<serde_json::Value> =
+            sqlx::query_scalar("SELECT checkpoint_json -> $2 FROM jobs WHERE id = $1")
+                .bind(job_id)
+                .bind(step)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db_err)?
+                .flatten();
+        Ok(saved.and_then(|value| serde_json::from_value(value).ok()))
+    }
+
+    /// Saves a paid provider result so a retry after a crash reuses it instead of paying again.
+    pub async fn save_checkpoint<T: Serialize>(
+        &self,
+        job_id: Uuid,
+        step: &str,
+        value: &T,
+    ) -> Result<()> {
+        sqlx::query(
+            "UPDATE jobs SET checkpoint_json = checkpoint_json || jsonb_build_object($2::text, $3::jsonb) WHERE id = $1",
+        )
+        .bind(job_id)
+        .bind(step)
+        .bind(json!(value))
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(())
+    }
+
     pub async fn request_cancel(&self, organization_id: Uuid, job_id: Uuid) -> Result<JobRecord> {
         let updated = sqlx::query_as::<_, JobRecord>(
             r#"
             UPDATE jobs
             SET cancel_requested = TRUE,
-                status = CASE WHEN status = 'queued' THEN 'canceled' ELSE status END,
+                status = CASE
+                    WHEN status = 'queued' THEN 'canceled'
+                    -- A dispatched render has no worker heartbeat left to notice the request.
+                    WHEN status = 'running' AND stage = 'render' AND progress_pct >= $3 THEN 'canceled'
+                    ELSE status
+                END,
                 updated_at = NOW()
-            WHERE id = $1 AND organization_id = $2
+            WHERE id = $1 AND organization_id = $2 AND status IN ('queued', 'running')
             RETURNING *
             "#,
         )
         .bind(job_id)
         .bind(organization_id)
+        .bind(RENDER_DISPATCHED_PCT)
         .fetch_optional(&self.pool)
         .await
-        .map_err(db_err)?
-        .ok_or_else(|| MotiveboxError::NotFound(format!("job {job_id} not found")))?;
+        .map_err(db_err)?;
+        let Some(updated) = updated else {
+            // Already finished: report where it ended up.
+            return self.get_scoped(organization_id, job_id).await;
+        };
 
         self.notify_progress(&updated, Some("cancel_requested"))
             .await;
@@ -520,7 +623,7 @@ impl JobQueue {
 
     /// Re-queues running jobs whose lease expired (worker crash recovery) or marks them `dead_letter` if exhausted.
     pub async fn reap_expired_leases(&self) -> Result<u64> {
-        let res = sqlx::query(
+        let reaped = sqlx::query_as::<_, JobRecord>(
             r#"
             UPDATE jobs
             SET status = CASE
@@ -534,13 +637,17 @@ impl JobQueue {
             WHERE status = 'running'
               AND lease_until IS NOT NULL
               AND lease_until < NOW()
+            RETURNING *
             "#,
         )
-        .execute(&self.pool)
+        .fetch_all(&self.pool)
         .await
         .map_err(db_err)?;
 
-        Ok(res.rows_affected())
+        for job in &reaped {
+            self.notify_progress(job, Some("lease_expired")).await;
+        }
+        Ok(reaped.len() as u64)
     }
 
     pub async fn get_scoped(&self, organization_id: Uuid, job_id: Uuid) -> Result<JobRecord> {
@@ -561,7 +668,8 @@ impl JobQueue {
             stage: job.stage.clone(),
             status: job.status.clone(),
             progress_pct: job.progress_pct,
-            message: message.map(str::to_string),
+            // NOTIFY payloads are capped at 8000 bytes; the full error stays in last_error.
+            message: message.map(|m| m.chars().take(500).collect()),
         };
         if let Ok(payload) = serde_json::to_string(&event)
             && let Err(err) = sqlx::query("SELECT pg_notify('job_progress', $1)")

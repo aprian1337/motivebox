@@ -1,7 +1,9 @@
 pub mod api;
+pub mod bundled_assets;
 pub mod co_editor_service;
 pub mod config;
 pub mod jobs;
+pub mod productions;
 pub mod providers;
 pub mod security;
 pub mod storage;
@@ -17,7 +19,6 @@ use motivebox_core::error::{ErrorBody, MotiveboxError};
 use sqlx::PgPool;
 use sqlx::postgres::PgListener;
 use tokio::sync::{broadcast, watch};
-use tower_http::cors::CorsLayer;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
@@ -106,7 +107,8 @@ pub fn build_router(state: AppState) -> Router {
     public_router
         .merge(internal)
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive())
+        // No CORS layer on purpose: Studio reaches this server through its own origin, and the
+        // local API is unauthenticated, so other websites must not be able to spend API credits.
         .layer(RequestBodyLimitLayer::new(256 * 1024 * 1024)) // allow up to 256MB rendered MP4 upload
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,

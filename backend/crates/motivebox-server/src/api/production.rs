@@ -1,0 +1,584 @@
+//! Studio endpoints for working on one episode: read everything the pipeline produced, and save
+//! the creator's edits back.
+
+use std::collections::BTreeMap;
+
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::{Path, State};
+use chrono::{DateTime, Utc};
+use motivebox_core::domain::{AssetKind, LOCAL_ORGANIZATION_ID, WordCue};
+use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::scene_dsl::SceneDocumentV1;
+use motivebox_core::scene_planner::CHARACTER_EXPRESSIONS;
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::{CharacterResponse, VideoResponse, db_err};
+use crate::bundled_assets::RAKA_SPRITES;
+use crate::productions::{
+    asset_duration_ms, default_style_tokens, ensure_latest_version, latest_version, save_document,
+    sprite_map, validate_document,
+};
+use crate::{ApiError, AppState};
+
+const MAX_SPRITE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_SCRIPT_CHARS: usize = 20_000;
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductionResponse {
+    pub video: VideoResponse,
+    pub research: Option<serde_json::Value>,
+    pub hook_options: Vec<String>,
+    pub script_text: Option<String>,
+    pub narration: Option<NarrationResponse>,
+    pub scene_document: Option<SceneDocumentV1>,
+    /// Send this back when saving, so an edit never overwrites a newer one.
+    pub scene_revision: i32,
+    /// Short-lived playable URL for every asset the scenes and the project cast reference.
+    pub asset_urls: BTreeMap<Uuid, String>,
+    /// The newest job of each stage.
+    pub jobs: Vec<StageJobResponse>,
+    pub exports: Vec<ExportResponse>,
+    pub total_usd_cost: Decimal,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NarrationResponse {
+    pub asset_id: Uuid,
+    pub url: String,
+    pub duration_ms: u32,
+    pub words: Vec<WordCue>,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct StageJobResponse {
+    pub id: Uuid,
+    pub stage: String,
+    pub status: String,
+    pub progress_pct: i16,
+    pub last_error: Option<String>,
+    /// Set for jobs that work on a single scene.
+    pub scene_id: Option<String>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ExportResponse {
+    pub asset_id: Uuid,
+    pub url: String,
+    pub download_url: String,
+    pub resolution: String,
+    pub duration_ms: i32,
+    pub render_duration_ms: i32,
+    pub bytes: i64,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateVideoRequest {
+    pub title: Option<String>,
+    pub topic_brief: Option<String>,
+    pub target_duration_sec: Option<i32>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SaveScriptRequest {
+    pub script_text: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SaveSceneDocumentRequest {
+    pub base_revision: i32,
+    pub scene_document: SceneDocumentV1,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SaveSceneDocumentResponse {
+    pub scene_revision: i32,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{project_id}/videos",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    responses((status = 200, body = [VideoResponse]))
+)]
+pub(super) async fn list_videos(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<Vec<VideoResponse>>, ApiError> {
+    let rows = sqlx::query_as(
+        "SELECT * FROM videos WHERE project_id = $1 AND organization_id = $2 ORDER BY created_at DESC",
+    )
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(rows))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/videos/{video_id}",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    request_body = UpdateVideoRequest,
+    responses(
+        (status = 200, body = VideoResponse),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn update_video(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+    Json(req): Json<UpdateVideoRequest>,
+) -> Result<Json<VideoResponse>, ApiError> {
+    let blank = |v: &Option<String>| v.as_deref().is_some_and(|s| s.trim().is_empty());
+    if blank(&req.title) || blank(&req.topic_brief) {
+        return Err(
+            MotiveboxError::Validation("title and topic cannot be empty".to_string()).into(),
+        );
+    }
+    let row = sqlx::query_as(
+        r#"
+        UPDATE videos
+        SET title = COALESCE($3, title),
+            topic_brief = COALESCE($4, topic_brief),
+            target_duration_sec = COALESCE($5, target_duration_sec),
+            updated_at = NOW()
+        WHERE id = $1 AND organization_id = $2
+        RETURNING *
+        "#,
+    )
+    .bind(video_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(req.title.as_deref().map(str::trim))
+    .bind(req.topic_brief.as_deref().map(str::trim))
+    .bind(req.target_duration_sec.map(|s| s.clamp(10, 600)))
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound(format!("video {video_id} not found")))?;
+    Ok(Json(row))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/videos/{video_id}/production",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    responses((status = 200, body = ProductionResponse), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn get_production(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+) -> Result<Json<ProductionResponse>, ApiError> {
+    let org = LOCAL_ORGANIZATION_ID;
+    let video: VideoResponse =
+        sqlx::query_as("SELECT * FROM videos WHERE id = $1 AND organization_id = $2")
+            .bind(video_id)
+            .bind(org)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(db_err)?
+            .ok_or_else(|| MotiveboxError::NotFound(format!("video {video_id} not found")))?;
+    let version = latest_version(&state.pool, org, video_id).await?;
+
+    let jobs: Vec<StageJobResponse> = sqlx::query_as(
+        r#"
+        SELECT id, stage, status, progress_pct, last_error, scene_id, updated_at
+        FROM (
+            SELECT DISTINCT ON (stage, payload_json->>'scene_id')
+                id, stage, status, progress_pct, last_error,
+                payload_json->>'scene_id' AS scene_id, updated_at, created_at
+            FROM jobs
+            WHERE video_id = $1 AND organization_id = $2
+            ORDER BY stage, payload_json->>'scene_id', created_at DESC
+        ) newest
+        ORDER BY created_at DESC
+        "#,
+    )
+    .bind(video_id)
+    .bind(org)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+
+    type ExportRow = (Uuid, String, i32, i32, i64, DateTime<Utc>);
+    let exports: Vec<ExportRow> = sqlx::query_as(
+        r#"
+        SELECT r.asset_id, r.resolution, r.duration_ms, r.render_duration_ms, a.bytes, r.created_at
+        FROM render_artifacts r JOIN assets a ON a.id = r.asset_id
+        WHERE r.video_id = $1 AND r.organization_id = $2
+        ORDER BY r.created_at DESC
+        LIMIT 20
+        "#,
+    )
+    .bind(video_id)
+    .bind(org)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    let exports = exports
+        .into_iter()
+        .map(
+            |(asset_id, resolution, duration_ms, render_duration_ms, bytes, created_at)| {
+                let url = state.storage.signed_media_path(org, asset_id);
+                ExportResponse {
+                    asset_id,
+                    download_url: format!("{url}&download=1"),
+                    url,
+                    resolution,
+                    duration_ms,
+                    render_duration_ms,
+                    bytes,
+                    created_at,
+                }
+            },
+        )
+        .collect();
+
+    let total_usd_cost: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(actual_usd_cost), 0) FROM usage_cost_events WHERE video_id = $1 AND organization_id = $2",
+    )
+    .bind(video_id)
+    .bind(org)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+
+    let mut response = ProductionResponse {
+        video,
+        research: None,
+        hook_options: vec![],
+        script_text: None,
+        narration: None,
+        scene_document: None,
+        scene_revision: 0,
+        asset_urls: BTreeMap::new(),
+        jobs,
+        exports,
+        total_usd_cost,
+    };
+    let mut asset_ids: Vec<Uuid> = Vec::new();
+
+    if let Some(version) = version {
+        response.research = version.research_json;
+        response.hook_options =
+            serde_json::from_value(version.hook_options_json).unwrap_or_default();
+        response.script_text = version.script_text;
+        response.scene_revision = version.scene_dsl_revision;
+        if let Some(asset_id) = version.voice_asset_id {
+            response.narration = Some(NarrationResponse {
+                asset_id,
+                url: state.storage.signed_media_path(org, asset_id),
+                duration_ms: asset_duration_ms(&state.pool, org, asset_id)
+                    .await?
+                    .unwrap_or(0),
+                words: version
+                    .word_timestamps_json
+                    .and_then(|v| serde_json::from_value(v).ok())
+                    .unwrap_or_default(),
+            });
+            asset_ids.push(asset_id);
+        }
+        if let Some(doc) = version.scene_dsl_json {
+            let doc: SceneDocumentV1 = serde_json::from_value(doc).map_err(|err| {
+                MotiveboxError::Internal(format!("stored scene document is unreadable: {err}"))
+            })?;
+            asset_ids.extend(doc.referenced_assets().into_iter().map(|(_, id)| id));
+            response.scene_document = Some(doc);
+        }
+    }
+
+    // Every expression of the cast, so switching one in the inspector previews immediately.
+    let cast: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT approved_sprite_ids_json FROM characters WHERE project_id = $1 AND organization_id = $2",
+    )
+    .bind(response.video.project_id)
+    .bind(org)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    for sprites in &cast {
+        asset_ids.extend(sprite_map(sprites).into_values());
+    }
+    response.asset_urls = asset_ids
+        .into_iter()
+        .map(|id| (id, state.storage.signed_media_path(org, id)))
+        .collect();
+
+    Ok(Json(response))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/videos/{video_id}/script",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    request_body = SaveScriptRequest,
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn save_script(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+    Json(req): Json<SaveScriptRequest>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    if req.script_text.chars().count() > MAX_SCRIPT_CHARS {
+        return Err(MotiveboxError::Validation(format!(
+            "script is longer than {MAX_SCRIPT_CHARS} characters"
+        ))
+        .into());
+    }
+    require_video(&state, video_id).await?;
+    let version_id = ensure_latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id).await?;
+    sqlx::query("UPDATE video_versions SET script_text = $2 WHERE id = $1")
+        .bind(version_id)
+        .bind(&req.script_text)
+        .execute(&state.pool)
+        .await
+        .map_err(db_err)?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/videos/{video_id}/scene-document",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    request_body = SaveSceneDocumentRequest,
+    responses(
+        (status = 200, body = SaveSceneDocumentResponse),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody)
+    )
+)]
+pub(super) async fn save_scene_document(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+    Json(req): Json<SaveSceneDocumentRequest>,
+) -> Result<Json<SaveSceneDocumentResponse>, ApiError> {
+    if req.scene_document.video_id != video_id {
+        return Err(MotiveboxError::Validation(
+            "scene document belongs to another video".to_string(),
+        )
+        .into());
+    }
+    require_video(&state, video_id).await?;
+    // Scene lengths may drift from the narration while editing; export checks that strictly.
+    validate_document(
+        &state.pool,
+        LOCAL_ORGANIZATION_ID,
+        &req.scene_document,
+        None,
+    )
+    .await?;
+    let version_id = ensure_latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id).await?;
+    let scene_revision = save_document(
+        &state.pool,
+        version_id,
+        req.base_revision,
+        &req.scene_document,
+    )
+    .await?;
+    Ok(Json(SaveSceneDocumentResponse { scene_revision }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{project_id}/characters/{character_id}/sprites/{expression}",
+    params(
+        ("project_id" = Uuid, Path, description = "Project UUID"),
+        ("character_id" = Uuid, Path, description = "Character UUID"),
+        ("expression" = String, Path, description = "neutral, curious, explaining or surprised")
+    ),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream", description = "PNG or WebP image"),
+    responses(
+        (status = 200, body = CharacterResponse),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn upload_sprite(
+    State(state): State<AppState>,
+    Path((project_id, character_id, expression)): Path<(Uuid, Uuid, String)>,
+    body: Bytes,
+) -> Result<Json<CharacterResponse>, ApiError> {
+    if !CHARACTER_EXPRESSIONS.contains(&expression.as_str()) {
+        return Err(MotiveboxError::Validation(format!(
+            "unknown expression '{expression}'; use one of {}",
+            CHARACTER_EXPRESSIONS.join(", ")
+        ))
+        .into());
+    }
+    if body.len() > MAX_SPRITE_BYTES {
+        return Err(MotiveboxError::Validation("image is larger than 8 MB".to_string()).into());
+    }
+    // The type comes from the bytes. SVG uploads are refused: served back, they could run scripts.
+    let (mime_type, extension) = sniff_image(&body)
+        .ok_or_else(|| MotiveboxError::Validation("upload a PNG or WebP image".to_string()))?;
+
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM characters WHERE id = $1 AND project_id = $2 AND organization_id = $3)",
+    )
+    .bind(character_id)
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+    if !exists {
+        return Err(MotiveboxError::NotFound(format!("character {character_id} not found")).into());
+    }
+
+    let asset_id = Uuid::now_v7();
+    let key = format!("{LOCAL_ORGANIZATION_ID}/sprites/{asset_id}.{extension}");
+    let stored = state.storage.put_bytes(&key, body.to_vec()).await?;
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    sqlx::query(
+        r#"
+        INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        "#,
+    )
+    .bind(asset_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(project_id)
+    .bind(AssetKind::Sprite.as_str())
+    .bind(&stored.storage_key)
+    .bind(mime_type)
+    .bind(&stored.sha256)
+    .bind(stored.bytes as i64)
+    .bind(json!({ "expression": expression }))
+    .execute(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    let character = sqlx::query_as(
+        r#"
+        UPDATE characters
+        SET approved_sprite_ids_json =
+                CASE WHEN jsonb_typeof(approved_sprite_ids_json) = 'object'
+                     THEN approved_sprite_ids_json ELSE '{}'::jsonb END
+                || jsonb_build_object($2::text, $3::text),
+            version_num = version_num + 1,
+            updated_at = NOW()
+        WHERE id = $1
+        RETURNING *
+        "#,
+    )
+    .bind(character_id)
+    .bind(&expression)
+    .bind(asset_id.to_string())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    tx.commit().await.map_err(db_err)?;
+    Ok(Json(character))
+}
+
+fn sniff_image(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some(("image/png", "png"))
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some(("image/webp", "webp"))
+    } else {
+        None
+    }
+}
+
+async fn require_video(state: &AppState, video_id: Uuid) -> Result<(), ApiError> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM videos WHERE id = $1 AND organization_id = $2)",
+    )
+    .bind(video_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+    if exists {
+        Ok(())
+    } else {
+        Err(MotiveboxError::NotFound(format!("video {video_id} not found")).into())
+    }
+}
+
+/// A new project starts ready to use: identity v1 and the bundled host, both editable later.
+pub(super) async fn seed_project(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    language: &str,
+) -> Result<(), ApiError> {
+    let tone = "Conversational, like explaining to a friend. Hook in the first 2.5 seconds. \
+                No clickbait. Every number needs a source.";
+    sqlx::query(
+        r#"
+        INSERT INTO project_identity_versions (
+            id, organization_id, project_id, version_num,
+            style_bible_json, voice_bible_json, storytelling_bible_json
+        )
+        VALUES ($1, $2, $3, 1, $4, $5, $6)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(project_id)
+    .bind(json!(default_style_tokens()))
+    .bind(json!({ "pronunciation_rules": [] }))
+    .bind(json!({ "language": language, "tone_rules": tone }))
+    .execute(&mut *conn)
+    .await
+    .map_err(db_err)?;
+
+    let sprite_ids: Vec<Uuid> = RAKA_SPRITES.iter().map(|(_, id)| *id).collect();
+    let registered: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assets WHERE id = ANY($1)")
+        .bind(&sprite_ids)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(db_err)?;
+    if registered as usize != sprite_ids.len() {
+        return Ok(());
+    }
+    let sprites: BTreeMap<&str, Uuid> = RAKA_SPRITES.into_iter().collect();
+    sqlx::query(
+        r#"
+        INSERT INTO characters (id, organization_id, project_id, name, role, traits_json, approved_sprite_ids_json)
+        VALUES ($1, $2, $3, 'Raka', 'host', $4, $5)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(project_id)
+    .bind(json!({ "description": "Mid-20s host. Blue overshirt over a charcoal tee, round dark glasses, flat 2D linework." }))
+    .bind(json!(sprites))
+    .execute(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sniff_image;
+
+    #[test]
+    fn sprite_type_comes_from_bytes_and_svg_is_refused() {
+        assert_eq!(
+            sniff_image(b"\x89PNG\r\n\x1a\nrest").map(|t| t.0),
+            Some("image/png")
+        );
+        assert_eq!(
+            sniff_image(b"RIFF\0\0\0\0WEBPVP8 ").map(|t| t.0),
+            Some("image/webp")
+        );
+        assert_eq!(sniff_image(b"<svg onload='x()'/>"), None);
+        assert_eq!(sniff_image(b"RIFF"), None);
+    }
+}
