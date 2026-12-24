@@ -86,6 +86,10 @@ services:
     restart: unless-stopped
     environment:
       PORT: "4001"
+      # Chromium does not start without a place for its own files, and only /tmp can be written.
+      HOME: /tmp
+      XDG_CONFIG_HOME: /tmp/.config
+      XDG_CACHE_HOME: /tmp/.cache
       MAX_CONCURRENT_RENDERS: ${MAX_CONCURRENT_RENDERS:-1}
       RENDERER_HMAC_SECRET: ${RENDERER_HMAC_SECRET}
       RENDER_TABS: ${RENDER_TABS:-}
