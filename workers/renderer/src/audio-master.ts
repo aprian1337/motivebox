@@ -114,7 +114,7 @@ async function integratedLoudness(filePath: string, timeout: number): Promise<nu
       "-map",
       "0:a",
       "-af",
-      "ebur128=framelog=quiet",
+      "ebur128=framelog=verbose",
       "-f",
       "null",
       "-",
