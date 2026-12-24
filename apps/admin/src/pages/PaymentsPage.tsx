@@ -43,7 +43,7 @@ const ResolveForm: React.FC<{ payment: AdminPayment; onDone: () => void }> = ({
   return (
     <form onSubmit={form.onSubmit}>
       {payment.review_note ? (
-        <p className="mb-5 rounded-lg bg-muted px-5 py-4 text-[15px]">{payment.review_note}.</p>
+        <p className="mb-5 rounded-md bg-muted px-5 py-4 text-[15px]">{payment.review_note}.</p>
       ) : null}
       <div className="mb-field">
         <label className="mb-label" htmlFor="payment-note">
