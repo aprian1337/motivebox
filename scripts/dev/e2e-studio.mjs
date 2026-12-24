@@ -99,6 +99,59 @@ assert.ok((await call("GET", "/api/v1/reliability")).published_videos >= 1);
 assert.equal((await call("PUT", `${on}/publication`, { published: false })).published_url, null);
 step("published, link corrected, taken back");
 
+// Creative Learning: the same edits in three episodes are offered to the identity, and nothing before that.
+const learn = `/api/v1/projects/${other.id}`;
+const inbox = () => call("GET", `${learn}/suggestions`);
+const start = await call("GET", `${learn}/identity/latest`);
+const episode = async (identity, title) => {
+  const { id } = await call("POST", "/api/v1/videos", {
+    project_id: other.id, identity_version_id: identity.id, title, topic_brief: "Why do muscles ache?", target_duration_sec: 30,
+  }, 201);
+  const url = `/api/v1/videos/${id}`;
+  await finish(await call("POST", `${url}/stages/script`, {}));
+  const written = (await call("GET", `${url}/production`)).script_text;
+  await call("PUT", `${url}/script`, { script_text: `${written} Same time tomorrow?` });
+  for (const stage of ["voice", "scene_plan"]) await finish(await call("POST", `${url}/stages/${stage}`, {}));
+  const { scene_document: doc, scene_revision } = await call("GET", `${url}/production`);
+  return { doc, save: (next) => call("PUT", `${url}/scene-document`, { base_revision: scene_revision, scene_document: next }) };
+};
+const restyle = (doc) => ({
+  ...doc,
+  style_tokens: { ...doc.style_tokens, brand_accent: "#4CC38A" },
+  captions: { ...doc.captions, position: "center" },
+  audio: { ...doc.audio, bgm_asset_id: null },
+  scenes: doc.scenes.map((s) => ({ ...s, transition_out: s.transition_out === "crossfade" ? "cut" : s.transition_out })),
+});
+for (const title of ["Sore legs", "Cold water", "Warming up"]) {
+  assert.deepEqual((await inbox()).open, [], "one or two episodes are not a habit");
+  const { doc, save } = await episode(start, title);
+  await save(restyle(doc));
+}
+const learned = (await inbox()).open;
+const of = (kind) => learned.find((s) => s.kind === kind);
+assert.equal(of("look").proposed, "#4CC38A");
+assert.equal(of("captions").proposed, "center");
+assert.equal(of("music").proposed, null);
+assert.equal(of("sign_off").proposed, "Same time tomorrow?");
+assert.deepEqual(of("look").evidence.map((e) => e.video_title), ["Warming up", "Cold water", "Sore legs"]);
+assert.equal((await call("GET", `${learn}/identity/latest`)).version_num, 1, "nothing changes without an answer");
+if (process.env.KEEP_LEARNING) process.exit(0);
+await call("POST", `${learn}/suggestions/answers`, { accept: [{ key: "look:brand_accent:#000000" }] }, 409);
+const taught = await call("POST", `${learn}/suggestions/answers`, {
+  accept: [{ key: of("captions").key }, { key: of("music").key }, { key: of("sign_off").key, text: "See you tomorrow." }],
+  dismiss: [of("look").key],
+});
+assert.equal(taught.version_num, 2);
+assert.equal(taught.content_rules_json.sign_off, "See you tomorrow.");
+assert.equal(taught.style_bible_json.brand_accent, start.style_bible_json.brand_accent);
+const left = await inbox();
+for (const kind of ["look", "captions", "music", "sign_off"]) assert.ok(!left.open.some((s) => s.kind === kind), kind);
+assert.equal(left.answered.length, 4);
+const { doc: planned } = await episode(taught, "Next one");
+assert.equal(planned.captions.position, "center");
+assert.equal(planned.audio.bgm_asset_id, null);
+step("three equal edits were suggested, the answers made version 2, and the next episode starts with it");
+
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);
 await call("DELETE", on, undefined, 204);

@@ -8,6 +8,9 @@ export type KeyProvider = ApiComponents["schemas"]["KeyProvider"];
 export type WorkspaceResponse = ApiComponents["schemas"]["WorkspaceResponse"];
 export type ProjectResponse = ApiComponents["schemas"]["ProjectResponse"];
 export type IdentityVersionResponse = ApiComponents["schemas"]["IdentityVersionResponse"];
+export type SuggestionInbox = ApiComponents["schemas"]["SuggestionInbox"];
+export type IdentitySuggestion = ApiComponents["schemas"]["IdentitySuggestion"];
+export type SuggestionAnswers = ApiComponents["schemas"]["AnswerSuggestionsRequest"];
 export type CharacterResponse = ApiComponents["schemas"]["CharacterResponse"];
 export type VideoResponse = ApiComponents["schemas"]["VideoResponse"];
 export type JobRecord = ApiComponents["schemas"]["JobRecord"];
@@ -255,6 +258,16 @@ export const studioApi = {
 
   listIdentities: (projectId: string) =>
     requestJson<IdentityVersionResponse[]>(`/api/v1/projects/${projectId}/identity`),
+
+  listSuggestions: (projectId: string) =>
+    requestJson<SuggestionInbox>(`/api/v1/projects/${projectId}/suggestions`),
+
+  /** Returns the identity in use afterwards: a new version when anything was accepted. */
+  answerSuggestions: (projectId: string, body: SuggestionAnswers) =>
+    requestJson<IdentityVersionResponse>(`/api/v1/projects/${projectId}/suggestions/answers`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   /** Speaks one line with the given voice and returns the audio. */
   previewVoice: async (

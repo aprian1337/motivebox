@@ -4,10 +4,11 @@ use std::collections::{HashMap, HashSet};
 
 use motivebox_core::domain::ProviderVoiceRef;
 use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::learning;
 use motivebox_core::scene_dsl::{
     MotionElement, SceneDocumentV1, SceneValidationContext, StyleTokens, VisualStylePreset,
 };
-use motivebox_core::scene_planner::HostCast;
+use motivebox_core::scene_planner::{EpisodeDefaults, HostCast};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -73,6 +74,24 @@ impl VideoContext {
             .get("tone_rules")
             .and_then(|v| v.as_str())
             .unwrap_or("Natural, conversational, factual. No clickbait.")
+    }
+
+    /// How this channel wants its scenes, as prompt lines.
+    pub fn scene_rules(&self) -> String {
+        self.storytelling_bible_json
+            .get(learning::SCENE_RULES)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(|v| format!("\nWishes of this channel, which win over the rules above:\n{v}"))
+            .unwrap_or_default()
+    }
+
+    pub fn episode_defaults(&self) -> EpisodeDefaults {
+        self.storytelling_bible_json
+            .get(learning::EPISODE_DEFAULTS)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default()
     }
 
     /// The project's Voice Bible decides the voice, and the server's own voice fills the gaps.

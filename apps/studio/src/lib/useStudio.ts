@@ -15,6 +15,8 @@ import {
   type ProjectResponse,
   type ProviderKeyResponse,
   type SessionResponse,
+  type SuggestionAnswers,
+  type SuggestionInbox,
   type VideoPrices,
 } from "./api.js";
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
@@ -82,6 +84,8 @@ export function useStudio(enabled: boolean) {
   const [videos, setVideos] = useState<EpisodeSummary[]>([]);
   const [videoId, setVideoId] = useState<string | null>(null);
   const [identity, setIdentity] = useState<IdentityVersionResponse | null>(null);
+  const [inbox, setInbox] = useState<SuggestionInbox | null>(null);
+  const projectRef = useRef<string | null>(null);
   const [characters, setCharacters] = useState<CharacterResponse[]>([]);
   const [production, setProduction] = useState<ProductionResponse | null>(null);
   const [jobs, setJobs] = useState<Record<string, StudioJob>>({});
@@ -269,27 +273,51 @@ export function useStudio(enabled: boolean) {
     [applyProduction, flush]
   );
 
-  const openProject = useCallback(async (id: string) => {
-    setProjectId(id);
-    setIdentity(null);
-    setCharacters([]);
-    setVideos([]);
-    try {
-      const [nextVideos, nextIdentity, nextCast] = await Promise.all([
-        studioApi.listVideos(id),
-        studioApi.getLatestIdentity(id).catch((err: unknown) => {
-          if (err instanceof ApiError && err.status === 404) return null;
-          throw err;
-        }),
-        studioApi.listCharacters(id),
-      ]);
-      setVideos(nextVideos);
-      setIdentity(nextIdentity);
-      setCharacters(nextCast);
-    } catch (err) {
-      setError(`Could not open this channel: ${messageOf(err)}`);
-    }
+  /** Suggestions are extra: without them everything else still works. */
+  const loadInbox = useCallback(async (id: string) => {
+    const next = await studioApi.listSuggestions(id).catch(() => null);
+    if (projectRef.current === id) setInbox(next);
   }, []);
+
+  const answerSuggestions = useCallback(
+    async (answers: SuggestionAnswers) => {
+      if (!projectId) return;
+      try {
+        setIdentity(await studioApi.answerSuggestions(projectId, answers));
+      } finally {
+        await loadInbox(projectId);
+      }
+    },
+    [loadInbox, projectId]
+  );
+
+  const openProject = useCallback(
+    async (id: string) => {
+      setProjectId(id);
+      projectRef.current = id;
+      setInbox(null);
+      void loadInbox(id);
+      setIdentity(null);
+      setCharacters([]);
+      setVideos([]);
+      try {
+        const [nextVideos, nextIdentity, nextCast] = await Promise.all([
+          studioApi.listVideos(id),
+          studioApi.getLatestIdentity(id).catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 404) return null;
+            throw err;
+          }),
+          studioApi.listCharacters(id),
+        ]);
+        setVideos(nextVideos);
+        setIdentity(nextIdentity);
+        setCharacters(nextCast);
+      } catch (err) {
+        setError(`Could not open this channel: ${messageOf(err)}`);
+      }
+    },
+    [loadInbox]
+  );
 
   const connect = useCallback(async () => {
     setConnection("connecting");
@@ -359,8 +387,10 @@ export function useStudio(enabled: boolean) {
   /** Back to the library, with titles and covers as they are now. */
   const closeVideo = useCallback(async () => {
     await openVideo(null);
+    // The edits just made may complete a pattern.
+    if (projectId) void loadInbox(projectId);
     if (projectId) setVideos(await studioApi.listVideos(projectId).catch(() => videos));
-  }, [openVideo, projectId, videos]);
+  }, [loadInbox, openVideo, projectId, videos]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -664,6 +694,8 @@ export function useStudio(enabled: boolean) {
     createEpisode,
     updateEpisode,
     identity,
+    inbox,
+    answerSuggestions,
     saveIdentity,
     restoreIdentity,
     adoptIdentity,

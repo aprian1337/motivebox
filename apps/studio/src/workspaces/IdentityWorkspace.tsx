@@ -2,12 +2,16 @@ import React, { useMemo, useState } from "react";
 import { ClockCounterClockwise } from "@phosphor-icons/react";
 import type { StyleTokens } from "@motivebox/contracts";
 import { SceneStill } from "../components/SceneStill.js";
+import { CaptionLookFields, type CaptionLook } from "../components/editor/CaptionLook.js";
 import { StyleFields } from "../components/editor/StylePanel.js";
 import { Cast, DemoCast } from "../components/identity/Cast.js";
 import { ProjectSettings } from "../components/identity/ProjectSettings.js";
+import { Suggestions } from "../components/identity/Suggestions.js";
 import { VersionHistory } from "../components/identity/VersionHistory.js";
 import { VoiceTest } from "../components/identity/VoiceTest.js";
 import type { IdentityVersionResponse } from "../lib/api.js";
+import { CC0_BGM_TRACKS } from "../lib/audioCatalog.js";
+import { asCaptionLook, episodeDefaults, identityStyle } from "../lib/episodeDefaults.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { Studio } from "../lib/useStudio.js";
 
@@ -24,6 +28,10 @@ interface Draft {
   avoid: string;
   signOff: string;
   lockLook: boolean;
+  captions: CaptionLook;
+  /** Empty for no music. */
+  music: string;
+  sceneRules: string;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -36,14 +44,12 @@ function draftFrom(identity: IdentityVersionResponse | null): Draft {
   const voice = asRecord(identity?.voice_bible_json);
   const story = asRecord(identity?.storytelling_bible_json);
   const content = asRecord(identity?.content_rules_json);
+  const defaults = episodeDefaults(identity);
   const rules = Array.isArray(voice.pronunciation_rules)
     ? (voice.pronunciation_rules as string[][])
     : [];
   return {
-    style: {
-      ...STARTER_SCENE_DOCUMENT.style_tokens,
-      ...(identity?.style_bible_json as Partial<StyleTokens> | undefined),
-    },
+    style: identityStyle(identity),
     provider: asText(voice.provider),
     modelId: asText(voice.model_id),
     voiceId: asText(voice.voice_id),
@@ -52,6 +58,9 @@ function draftFrom(identity: IdentityVersionResponse | null): Draft {
     avoid: asText(content.avoid),
     signOff: asText(content.sign_off),
     lockLook: asRecord(identity?.locks_json).enforce_palette === true,
+    captions: asCaptionLook(defaults),
+    music: defaults.bgm_asset_id ?? "",
+    sceneRules: asText(story.scene_rules),
   };
 }
 
@@ -63,8 +72,18 @@ function parsePronunciation(text: string): string[][] {
 }
 
 /** Real frames from the demo episode, drawn with the look being edited. */
-const LookPreview: React.FC<{ style: StyleTokens }> = ({ style }) => {
-  const document = useMemo(() => ({ ...STARTER_SCENE_DOCUMENT, style_tokens: style }), [style]);
+const LookPreview: React.FC<{ style: StyleTokens; captions: CaptionLook }> = ({
+  style,
+  captions,
+}) => {
+  const document = useMemo(
+    () => ({
+      ...STARTER_SCENE_DOCUMENT,
+      style_tokens: style,
+      captions: { ...STARTER_SCENE_DOCUMENT.captions, ...captions },
+    }),
+    [captions, style]
+  );
   return (
     <div className="grid grid-cols-3 items-start gap-3" aria-hidden="true">
       {[2000, 7800, 10_700].map((ms) => (
@@ -112,7 +131,11 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       await studio.saveIdentity({
         style: draft.style,
         voice,
-        storytelling: { tone_rules: draft.tone.trim() },
+        storytelling: {
+          tone_rules: draft.tone.trim(),
+          scene_rules: draft.sceneRules.trim(),
+          episode_defaults: { ...draft.captions, bgm_asset_id: draft.music || null },
+        },
         rules: { avoid: draft.avoid.trim(), sign_off: draft.signOff.trim() },
         locks: { enforce_palette: draft.lockLook },
       });
@@ -136,9 +159,11 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
           </button>
         ) : null}
       </div>
+      {demo ? null : <Suggestions studio={studio} blocked={dirty} />}
+
       <Section title="Look" hint="Colors and fonts every new episode starts with.">
         <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
-          <LookPreview style={draft.style} />
+          <LookPreview style={draft.style} captions={draft.captions} />
           <div>
             <StyleFields
               styleTokens={draft.style}
@@ -152,6 +177,38 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
               />
               Same look in every episode, no exceptions
             </label>
+          </div>
+        </div>
+      </Section>
+
+      <Section
+        title="Captions and music"
+        hint="What a new episode starts with. You can still change both in the editor."
+      >
+        <div className="grid gap-x-10 sm:grid-cols-2">
+          <div>
+            <CaptionLookFields
+              value={draft.captions}
+              onChange={(next) => patch({ captions: { ...draft.captions, ...next } })}
+            />
+          </div>
+          <div className="mb-field">
+            <label className="mb-label" htmlFor="identity-music">
+              Music
+            </label>
+            <select
+              id="identity-music"
+              className="mb-select"
+              value={draft.music}
+              onChange={(e) => patch({ music: e.target.value })}
+            >
+              <option value="">No music</option>
+              {CC0_BGM_TRACKS.map((track) => (
+                <option key={track.assetId} value={track.assetId}>
+                  {track.title}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </Section>
@@ -273,6 +330,21 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
             placeholder="Save this for your next workout."
             value={draft.signOff}
             onChange={(e) => patch({ signOff: e.target.value })}
+          />
+        </div>
+      </Section>
+
+      <Section title="Scenes" hint="Every scene plan follows these wishes.">
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="scene-rules">
+            How scenes should go
+          </label>
+          <textarea
+            id="scene-rules"
+            className="mb-textarea"
+            placeholder="Hard cuts only. Show the host in every second scene."
+            value={draft.sceneRules}
+            onChange={(e) => patch({ sceneRules: e.target.value })}
           />
         </div>
       </Section>

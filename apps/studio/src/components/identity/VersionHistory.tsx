@@ -7,7 +7,7 @@ import type { Studio } from "../../lib/useStudio.js";
 const PARTS: Array<{ key: keyof IdentityVersionResponse; label: string }> = [
   { key: "style_bible_json", label: "look" },
   { key: "voice_bible_json", label: "voice" },
-  { key: "storytelling_bible_json", label: "tone" },
+  { key: "storytelling_bible_json", label: "tone, scenes or captions" },
   { key: "content_rules_json", label: "script rules" },
   { key: "locks_json", label: "lock" },
 ];
@@ -26,9 +26,9 @@ function changesSince(
   previous: IdentityVersionResponse | undefined
 ): string {
   if (!previous) return "The first version";
-  const changed = PARTS.filter(
-    ({ key }) => contents(version[key]) !== contents(previous[key])
-  ).map(({ label }) => label);
+  const changed = PARTS.filter(({ key }) => contents(version[key]) !== contents(previous[key])).map(
+    ({ label }) => label
+  );
   if (changed.length === 0) return "No changes";
   return `Changed ${new Intl.ListFormat("en", { type: "conjunction" }).format(changed)}`;
 }

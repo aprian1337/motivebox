@@ -14,7 +14,7 @@ use motivebox_core::providers::{
 use motivebox_core::scene_dsl::{
     CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
 };
-use motivebox_core::scene_planner::{ScenePlan, ScenePlanContext};
+use motivebox_core::scene_planner::{EpisodeDefaults, ScenePlan, ScenePlanContext};
 use reqwest::Client;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -923,7 +923,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             .await?
             .unwrap_or(0);
     let host = load_host(&ctx.pool, job.organization_id, video.project_id).await?;
-    // Replanning keeps the look and music the creator already chose for this episode.
+    // Replanning keeps the look, captions and music the creator already chose for this episode.
     let previous = version
         .scene_dsl_json
         .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
@@ -963,8 +963,9 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  - visual_prompt: one concrete image a vector illustrator could draw with simple \
                  shapes. Name the objects and how they move.\n\
                  - expression: only for character_explain, otherwise null. {expressions}\n\
-                 - emphasis_word_indices: the few words worth stressing in captions.",
-                video.language_name()
+                 - emphasis_word_indices: the few words worth stressing in captions.{}",
+                video.language_name(),
+                video.scene_rules()
             ),
             user_prompt: format!(
                 "Title: {}\nNarration length: {:.1} seconds. Aim for about {scene_target} scenes.\n\
@@ -1015,9 +1016,11 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             .unwrap_or_else(|| video.style_tokens()),
         narration_asset_id,
         narration_duration_ms,
-        bgm_asset_id: previous
-            .map(|doc| doc.audio.bgm_asset_id)
-            .unwrap_or(Some(DEFAULT_BGM_ASSET_ID)),
+        usual_bgm_asset_id: Some(DEFAULT_BGM_ASSET_ID),
+        defaults: previous
+            .as_ref()
+            .map(EpisodeDefaults::of)
+            .unwrap_or_else(|| video.episode_defaults()),
         words,
         host,
     })?;

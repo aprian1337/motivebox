@@ -4,6 +4,7 @@ pub mod commerce;
 pub mod credits;
 pub mod domain;
 pub mod error;
+pub mod learning;
 pub mod providers;
 pub mod scene_dsl;
 pub mod scene_planner;

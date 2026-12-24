@@ -461,6 +461,12 @@ const Screens: React.FC<
                   {billing?.wallet.balance.toLocaleString("en-US")}
                 </span>
               ) : null}
+              {id === "identity" && studio.inbox?.open.length ? (
+                <span className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-accent-soft px-2 text-[13px] font-semibold text-accent-text max-lg:ml-1">
+                  {studio.inbox.open.length}
+                  <span className="sr-only"> suggestions</span>
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>

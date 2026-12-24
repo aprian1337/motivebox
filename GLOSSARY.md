@@ -13,6 +13,9 @@ The commercial execution mode recorded on a usage cost event: `local` (personal 
 ### Character Bible
 A versioned character specification inside a Project Identity defining visual traits, role, personality, locked turnaround reference sheets, and approved expression/pose sprites.
 
+### Creative Learning
+The record of how a creator changes generated work, and the Identity Suggestions made from it. It never changes an identity by itself.
+
 ### Credit
 Motivebox's prepaid consumption unit (base retail anchor: 1 Credit = Rp 200) consumed by Managed AI operations and PAYG final cloud renders.
 
@@ -21,6 +24,9 @@ Credits set aside in the wallet when a Job starts, at the price the creator saw.
 
 ### Credit Pack
 A one-time purchase of Credits by QRIS or bank transfer (Starter, Creator, Pro or Studio Pack).
+
+### Identity Suggestion
+A proposed change to a Project Identity, made when a creator made the same edit in at least three recent episodes. Accepting it creates a new identity version; dismissing it hides it until newer episodes show the same edit.
 
 ### Job
 An asynchronous, durable unit of pipeline work (research, scripting, voice synthesis, visual generation, or video rendering) tracked with retries, idempotency, progress, and crash recovery.

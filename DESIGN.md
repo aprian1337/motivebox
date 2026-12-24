@@ -14,6 +14,7 @@ The design follows existing products on purpose. Copy how they solve a layout or
 | [Rive](https://rive.app) | Huge display type on the left with a large live character on the right who breaks out of the frame, letters that gain weight one by one, arrow that slides 4px on hover, saturated colors only inside animated content, dark band between light ones |
 | [Descript](https://www.descript.com) | Script beside the canvas, clicking a word moves the playhead, scene settings on the right, timeline with waveform and words along the bottom, split at the playhead, Ctrl or Cmd + K, export at the top right, library with a left sidebar |
 | [CapCut](https://www.capcut.com) and CE.SDK | Icon and label dock on the far left, scene tools in the timeline bar, play button in the middle, bottom bar on phones |
+| [Linear Triage](https://linear.app/docs/triage-intelligence) | Suggestions that wait for accept or decline, each one with the reason it was made (Identity, "Learned from your edits") |
 
 The research used published design breakdowns and product documentation. Check the live product before copying something new from it.
 

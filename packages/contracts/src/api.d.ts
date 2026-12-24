@@ -908,6 +908,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/suggestions/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Everything accepted together becomes one new identity version. Episodes made before keep theirs. */
+        post: operations["answer_suggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/videos": {
         parameters: {
             query?: never;
@@ -1211,6 +1244,11 @@ export interface components {
             password: string;
             workspace_name?: string | null;
         };
+        AcceptedSuggestion: {
+            key: string;
+            /** @description The creator's own wording of a rule or a last line. */
+            text?: string | null;
+        };
         AccountLinkResponse: {
             email: string;
             /** @description The person signs in with the password they have, instead of choosing one. */
@@ -1337,6 +1375,25 @@ export interface components {
             render_seconds: number;
             /** Format: int64 */
             render_seconds_left: number;
+        };
+        AnswerSuggestionsRequest: {
+            accept?: components["schemas"]["AcceptedSuggestion"][];
+            /** @description Keys of suggestions that do not fit this project. */
+            dismiss?: string[];
+        };
+        AnsweredSuggestion: {
+            accepted: boolean;
+            answered_by_name?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            suggestion: components["schemas"]["IdentitySuggestion"];
+            /**
+             * Format: int32
+             * @description The identity version that took it over.
+             */
+            version_num?: number | null;
         };
         ArchiveProjectRequest: {
             archived: boolean;
@@ -1631,6 +1688,18 @@ export interface components {
         IdentityLocks: {
             enforce_palette?: boolean;
             require_character_reference?: boolean;
+        };
+        /** @description A change to the Project Identity that waits for the creator's answer. */
+        IdentitySuggestion: {
+            /** @description What the identity says now. Null for a rule, which is added to the others. */
+            current: unknown;
+            evidence: components["schemas"]["SuggestionEvidence"][];
+            /** @description The identity field that would change. */
+            field: string;
+            /** @description The same edit always gives the same key. */
+            key: string;
+            kind: components["schemas"]["SuggestionKind"];
+            proposed: unknown;
         };
         IdentityVersionResponse: {
             content_rules_json: unknown;
@@ -2375,6 +2444,26 @@ export interface components {
             surface_color: string;
             text_primary: string;
         };
+        SuggestionEvidence: {
+            after: string;
+            before: string;
+            /** Format: uuid */
+            video_id: string;
+            video_title: string;
+        };
+        SuggestionInbox: {
+            answered: components["schemas"]["AnsweredSuggestion"][];
+            /** Format: int64 */
+            episodes_needed: number;
+            /**
+             * Format: int64
+             * @description Recent episodes with edits. Fewer than `episodes_needed` cannot show a habit yet.
+             */
+            episodes_seen: number;
+            open: components["schemas"]["IdentitySuggestion"][];
+        };
+        /** @enum {string} */
+        SuggestionKind: "look" | "captions" | "music" | "script_rule" | "sign_off" | "scene_rule";
         SwitchWorkspaceRequest: {
             /** Format: uuid */
             workspace_id: string;
@@ -4621,6 +4710,86 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionInbox"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answer_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerSuggestionsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityVersionResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

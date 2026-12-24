@@ -1,5 +1,5 @@
-//! Remembers how creators change what was generated. Nothing acts on this yet: it is the record
-//! that suggestions to a Project Identity will be made from.
+//! Remembers how creators change what was generated. Suggestions to a Project Identity are made
+//! from this record, in `motivebox_core::learning`.
 
 use std::collections::BTreeMap;
 

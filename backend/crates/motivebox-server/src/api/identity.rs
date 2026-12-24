@@ -10,11 +10,13 @@ use chrono::{DateTime, Utc};
 use motivebox_core::credits::BillableOperation;
 use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::learning::EPISODE_DEFAULTS;
 use motivebox_core::providers::TtsRequest;
 use motivebox_core::scene_dsl::StyleTokens;
+use motivebox_core::scene_planner::EpisodeDefaults;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -151,58 +153,84 @@ pub(super) async fn create_identity_version(
     Path(project_id): Path<Uuid>,
     Json(req): Json<CreateIdentityVersionRequest>,
 ) -> Result<(StatusCode, Json<IdentityVersionResponse>), ApiError> {
-    // Episodes copy the look into their scenes, so a broken one must never be stored.
-    serde_json::from_value::<StyleTokens>(req.style_bible_json.clone())
-        .map_err(|err| MotiveboxError::Validation(format!("the look is incomplete: {err}")))?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
+    lock_project(&mut tx, project_id).await?;
+    let created = insert_identity_version(&mut tx, project_id, &req).await?;
+    tx.commit().await.map_err(db_err)?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
 
-    // Lock the parent project row to verify tenant ownership and serialize version_num allocation.
-    let project_exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM projects WHERE id = $1 AND organization_id = $2 FOR UPDATE")
-            .bind(project_id)
-            .bind(current_org()?)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(db_err)?;
-    if project_exists.is_none() {
-        return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
-    }
-
-    let next_ver: (i32,) = sqlx::query_as(
-        "SELECT COALESCE(MAX(version_num), 0) + 1 FROM project_identity_versions WHERE project_id = $1 AND organization_id = $2",
+/// Verifies tenant ownership and makes others wait, so version numbers never collide.
+pub(super) async fn lock_project(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+) -> Result<(), ApiError> {
+    let found: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM projects WHERE id = $1 AND organization_id = $2 FOR UPDATE",
     )
     .bind(project_id)
     .bind(current_org()?)
-    .fetch_one(&mut *tx)
+    .fetch_optional(conn)
     .await
     .map_err(db_err)?;
+    found
+        .map(|_| ())
+        .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")).into())
+}
 
-    let created = sqlx::query_as::<_, IdentityVersionResponse>(
+/// Adds the next version of a project that is locked.
+pub(super) async fn insert_identity_version(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    req: &CreateIdentityVersionRequest,
+) -> Result<IdentityVersionResponse, ApiError> {
+    // Episodes copy these into their scenes, so a broken one must never be stored.
+    serde_json::from_value::<StyleTokens>(req.style_bible_json.clone())
+        .map_err(|err| MotiveboxError::Validation(format!("the look is incomplete: {err}")))?;
+    if let Some(defaults) = req.storytelling_bible_json.get(EPISODE_DEFAULTS) {
+        let defaults: EpisodeDefaults = serde_json::from_value(defaults.clone())
+            .map_err(|err| MotiveboxError::Validation(format!("captions or music: {err}")))?;
+        defaults
+            .check()
+            .map_err(|err| MotiveboxError::Validation(err.to_string()))?;
+        if let Some(Some(track)) = defaults.bgm_asset_id {
+            let known: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM assets WHERE id = $1 AND kind = 'bgm' AND (organization_id = $2 OR bundled))",
+            )
+            .bind(track)
+            .bind(current_org()?)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(db_err)?;
+            if !known {
+                return Err(MotiveboxError::Validation("this music does not exist".into()).into());
+            }
+        }
+    }
+
+    sqlx::query_as(
         r#"
         INSERT INTO project_identity_versions (
             id, organization_id, project_id, version_num,
             style_bible_json, voice_bible_json, storytelling_bible_json,
             content_rules_json, locks_json
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        SELECT $1, $2, $3, COALESCE(MAX(version_num), 0) + 1, $4, $5, $6, $7, $8
+        FROM project_identity_versions WHERE project_id = $3 AND organization_id = $2
         RETURNING *
         "#,
     )
     .bind(Uuid::now_v7())
     .bind(current_org()?)
     .bind(project_id)
-    .bind(next_ver.0)
     .bind(&req.style_bible_json)
     .bind(&req.voice_bible_json)
     .bind(&req.storytelling_bible_json)
-    .bind(req.content_rules_json.unwrap_or_else(|| json!({})))
-    .bind(req.locks_json.unwrap_or_else(|| json!({})))
-    .fetch_one(&mut *tx)
+    .bind(req.content_rules_json.clone().unwrap_or_else(|| json!({})))
+    .bind(req.locks_json.clone().unwrap_or_else(|| json!({})))
+    .fetch_one(conn)
     .await
-    .map_err(db_err)?;
-
-    tx.commit().await.map_err(db_err)?;
-    Ok((StatusCode::CREATED, Json(created)))
+    .map_err(db_err)
 }
 
 #[utoipa::path(

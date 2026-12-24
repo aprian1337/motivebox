@@ -1655,6 +1655,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/suggestions:
+    get:
+      operationId: list_suggestions
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionInbox'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/suggestions/answers:
+    post:
+      summary: Everything accepted together becomes one new identity version. Episodes made before keep theirs.
+      operationId: answer_suggestions
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerSuggestionsRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityVersionResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/videos:
     get:
       operationId: list_videos
@@ -2259,6 +2326,18 @@ components:
           type:
           - string
           - 'null'
+    AcceptedSuggestion:
+      type: object
+      required:
+      - key
+      properties:
+        key:
+          type: string
+        text:
+          type:
+          - string
+          - 'null'
+          description: The creator's own wording of a rule or a last line.
     AccountLinkResponse:
       type: object
       required:
@@ -2542,6 +2621,46 @@ components:
         render_seconds_left:
           type: integer
           format: int64
+    AnswerSuggestionsRequest:
+      type: object
+      properties:
+        accept:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcceptedSuggestion'
+        dismiss:
+          type: array
+          items:
+            type: string
+          description: Keys of suggestions that do not fit this project.
+    AnsweredSuggestion:
+      type: object
+      required:
+      - id
+      - accepted
+      - suggestion
+      - created_at
+      properties:
+        accepted:
+          type: boolean
+        answered_by_name:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        suggestion:
+          $ref: '#/components/schemas/IdentitySuggestion'
+        version_num:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: The identity version that took it over.
     ArchiveProjectRequest:
       type: object
       required:
@@ -3254,6 +3373,32 @@ components:
           type: boolean
         require_character_reference:
           type: boolean
+    IdentitySuggestion:
+      type: object
+      description: A change to the Project Identity that waits for the creator's answer.
+      required:
+      - key
+      - kind
+      - field
+      - current
+      - proposed
+      - evidence
+      properties:
+        current:
+          description: What the identity says now. Null for a rule, which is added to the others.
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestionEvidence'
+        field:
+          type: string
+          description: The identity field that would change.
+        key:
+          type: string
+          description: The same edit always gives the same key.
+        kind:
+          $ref: '#/components/schemas/SuggestionKind'
+        proposed: {}
     IdentityVersionResponse:
       type: object
       required:
@@ -4958,6 +5103,55 @@ components:
         text_primary:
           type: string
       additionalProperties: false
+    SuggestionEvidence:
+      type: object
+      required:
+      - video_id
+      - video_title
+      - before
+      - after
+      properties:
+        after:
+          type: string
+        before:
+          type: string
+        video_id:
+          type: string
+          format: uuid
+        video_title:
+          type: string
+    SuggestionInbox:
+      type: object
+      required:
+      - open
+      - answered
+      - episodes_seen
+      - episodes_needed
+      properties:
+        answered:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnsweredSuggestion'
+        episodes_needed:
+          type: integer
+          format: int64
+        episodes_seen:
+          type: integer
+          format: int64
+          description: Recent episodes with edits. Fewer than `episodes_needed` cannot show a habit yet.
+        open:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdentitySuggestion'
+    SuggestionKind:
+      type: string
+      enum:
+      - look
+      - captions
+      - music
+      - script_rule
+      - sign_off
+      - scene_rule
     SwitchWorkspaceRequest:
       type: object
       required:

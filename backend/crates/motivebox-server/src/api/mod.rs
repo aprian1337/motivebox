@@ -3,6 +3,7 @@ mod admin;
 mod admin_money;
 mod billing;
 mod identity;
+mod learning;
 mod members;
 mod orders;
 mod production;
@@ -165,6 +166,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             identity::list_identity_versions
         ))
         .routes(routes!(identity::get_latest_identity_version))
+        .routes(routes!(learning::list_suggestions))
+        .routes(routes!(learning::answer_suggestions))
         .routes(routes!(identity::preview_voice))
         .routes(routes!(
             identity::create_character,

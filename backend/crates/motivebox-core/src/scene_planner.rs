@@ -49,6 +49,54 @@ pub struct HostCast {
     pub sprites: HashMap<String, Uuid>,
 }
 
+/// Caption and music settings a new episode starts with. An empty field means the usual value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EpisodeDefaults {
+    pub style: Option<CaptionStyle>,
+    pub position: Option<CaptionPosition>,
+    pub max_words_per_chunk: Option<u8>,
+    pub font_scale_pct: Option<u8>,
+    /// `Some(None)` is a choice for no music.
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub bgm_asset_id: Option<Option<Uuid>>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> std::result::Result<Option<Option<Uuid>>, D::Error> {
+    Option::deserialize(value).map(Some)
+}
+
+impl EpisodeDefaults {
+    pub fn check(&self) -> std::result::Result<(), &'static str> {
+        if self
+            .max_words_per_chunk
+            .is_some_and(|n| !(1..=6).contains(&n))
+        {
+            return Err("captions show 1 to 6 words at a time");
+        }
+        if self
+            .font_scale_pct
+            .is_some_and(|n| !(80..=130).contains(&n))
+        {
+            return Err("caption size goes from 80 to 130 percent");
+        }
+        Ok(())
+    }
+
+    /// What an episode that was planned before uses now.
+    pub fn of(doc: &SceneDocumentV1) -> Self {
+        Self {
+            style: Some(doc.captions.style),
+            position: Some(doc.captions.position),
+            max_words_per_chunk: Some(doc.captions.max_words_per_chunk),
+            font_scale_pct: Some(doc.captions.font_scale_pct),
+            bgm_asset_id: Some(doc.audio.bgm_asset_id),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ScenePlanContext {
     pub video_id: Uuid,
@@ -57,7 +105,9 @@ pub struct ScenePlanContext {
     pub style_tokens: StyleTokens,
     pub narration_asset_id: Uuid,
     pub narration_duration_ms: u32,
-    pub bgm_asset_id: Option<Uuid>,
+    /// Used when the defaults say nothing about music.
+    pub usual_bgm_asset_id: Option<Uuid>,
+    pub defaults: EpisodeDefaults,
     pub words: Vec<WordCue>,
     pub host: Option<HostCast>,
 }
@@ -229,16 +279,19 @@ impl ScenePlan {
             style_tokens: ctx.style_tokens,
             audio: AudioSpec {
                 narration_asset_id: ctx.narration_asset_id,
-                bgm_asset_id: ctx.bgm_asset_id,
+                bgm_asset_id: ctx.defaults.bgm_asset_id.unwrap_or(ctx.usual_bgm_asset_id),
                 bgm_duck_db: -22,
                 target_lufs: -14,
             },
             captions: CaptionTrack {
-                style: CaptionStyle::WordHighlightPill,
+                style: ctx
+                    .defaults
+                    .style
+                    .unwrap_or(CaptionStyle::WordHighlightPill),
                 safe_bottom_px: if vertical { 380 } else { 96 },
-                max_words_per_chunk: 4,
-                font_scale_pct: 100,
-                position: CaptionPosition::Bottom,
+                max_words_per_chunk: ctx.defaults.max_words_per_chunk.unwrap_or(4),
+                font_scale_pct: ctx.defaults.font_scale_pct.unwrap_or(100),
+                position: ctx.defaults.position.unwrap_or(CaptionPosition::Bottom),
                 words,
             },
             scenes,
@@ -306,7 +359,8 @@ mod tests {
             },
             narration_asset_id: Uuid::now_v7(),
             narration_duration_ms: word_count * 400 + 300,
-            bgm_asset_id: None,
+            usual_bgm_asset_id: None,
+            defaults: EpisodeDefaults::default(),
             words: (0..word_count)
                 .map(|i| WordCue {
                     word: format!("w{i}"),
