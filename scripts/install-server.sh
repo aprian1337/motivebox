@@ -17,6 +17,7 @@ fi
 saved() { sed -n "s/^$1=//p" "$ENV_FILE" | sed 's/^[[:space:]]*#.*//; s/[[:space:]][[:space:]]*#.*//; s/[[:space:]]*$//' | tail -1; }
 save() {
   local rest
+  [ "$(saved "$1")" != "$2" ] || return 0
   rest="$(grep -v "^$1=" "$ENV_FILE" || true)"
   printf '%s\n%s=%s\n' "$rest" "$1" "$2" > "$ENV_FILE"
 }
