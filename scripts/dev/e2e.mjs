@@ -67,6 +67,10 @@ assert.equal(missing, false, "every narrated word is captioned");
 const target = scenes.find((s) => s.template === "motion_canvas") ?? scenes[0];
 await stage("scene_regen", { scene_id: target.scene_id, prompt: target.visual_prompt });
 state = await production();
+const narration = state.narration.words;
+for (let again = 0; again < 4; again += 1) await stage("scene_regen", { scene_id: target.scene_id, prompt: target.visual_prompt });
+state = await production();
+assert.deepEqual(state.narration.words, narration, "drawing a scene leaves the narration alone");
 const drawn = state.scene_document.scenes.find((s) => s.scene_id === target.scene_id);
 assert.equal(drawn.motion_elements.length, 4, "the invalid shape was dropped, the rest kept");
 for (const scene of state.scene_document.scenes) {
@@ -78,6 +82,13 @@ edited.scenes[0].overlay.headline = "Not lactic acid";
 await call("PUT", `/api/v1/videos/${video.id}/scene-document`, { base_revision: state.scene_revision, scene_document: edited });
 await call("PUT", `/api/v1/videos/${video.id}/scene-document`, { base_revision: state.scene_revision, scene_document: edited }, 409);
 step("scene edits saved, stale save refused");
+
+let unwanted = await call("POST", `/api/v1/videos/${video.id}/stages/render`, { payload_json: {} });
+const refresh = async () => (unwanted = await call("GET", `/api/v1/jobs/${unwanted.id}`));
+while ((await refresh()).progress_pct < 25) await new Promise((resolve) => setTimeout(resolve, 300));
+await call("POST", `/api/v1/jobs/${unwanted.id}/cancel`);
+assert.equal((await refresh()).status, "canceled");
+step("export canceled half way");
 
 await stage("render");
 state = await production();
