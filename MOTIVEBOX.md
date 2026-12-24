@@ -170,6 +170,7 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 | **Voice TTS — Studio** (per 500 chars / ~30s) | ElevenLabs v4 / Multilingual v2 (USD 0.08/1k; direct or OpenRouter) | USD 0.040 / Rp 740 | **10 cr** | Rp 2,000 | **63%** |
 | **Scene Image / Regen** (1 image) | fal.ai FLUX.2 / FLUX 3.1 Multi-Ref (est.) | USD 0.035 / Rp 648 | **8 cr** | Rp 1,600 | **60%** |
 | **Character Turnaround Sheet** (1 char) | Multi-view sheet + BG removal (once/char) | USD 0.100 / Rp 1,850 | **20 cr** | Rp 4,000 | **54%** |
+| **Scene Clip** (4, 6 or 8 s, silent, 720p) | Google Veo 3.1 Lite via OpenRouter | USD 0.12 to 0.24 / Rp 2,220 to 4,440 | **28, 42 or 56 cr** | Rp 5,600 to 11,200 | **60%** |
 | **Image Vision Check** (1 image) | Gemini Flash / Sonnet Vision | USD 0.005 / Rp 93 | **1 cr** | Rp 200 | **54%** |
 | **STT + Alignment** (OpenRouter audio / Phase 3 uploads, /min) | ElevenLabs Scribe v2 on OpenRouter (USD 0.22/hr ≈ USD 0.0037/min) | USD 0.004–0.006 / Rp 74–111 | **2 cr** *(0 cr when bundled w/ OpenRouter TTS)* | Rp 400 | **72%+** |
 | **1080p MP4 Export** (per 30s — PAYG only) | Remotion CPU + FFmpeg + R2 storage slice | USD 0.025 / Rp 463 | **6 cr** | Rp 1,200 | **61%** |

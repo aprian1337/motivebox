@@ -33,6 +33,14 @@ provider = "openrouter"
 model = "openai/gpt-image-2.6-sunburst"
 quality = "medium"
 
+[routing.video]
+# Silent clips behind scenes. `seconds` lists the lengths the model can make, shortest first.
+# The credit price in `credits.rs` assumes about $0.03 per second.
+provider = "openrouter"
+model = "google/veo-3.1-lite"
+resolution = "720p"
+seconds = [4, 6, 8]
+
 [routing.voice]
 # Option A (Zero monthly ElevenLabs subscription): OpenRouter TTS + OpenRouter Scribe STT alignment
 # Option B (Single-call character timestamps): provider = "elevenlabs_direct", model = "eleven_v4"

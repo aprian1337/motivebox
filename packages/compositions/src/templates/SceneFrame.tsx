@@ -3,6 +3,8 @@ import {
   AbsoluteFill,
   Easing,
   Img,
+  Loop,
+  OffthreadVideo,
   interpolate,
   useCurrentFrame,
   useVideoConfig,
@@ -13,8 +15,25 @@ import { mixHex, msToFrames, resolveCameraTransform, transitionFrames } from "..
 export interface SceneFrameProps {
   scene: SceneSpec;
   styleTokens: StyleTokens;
-  backgroundUrl?: string;
+  background?: SceneBackground;
   children: React.ReactNode;
+}
+
+/** A picture, or a clip that plays again when the scene is longer. */
+export interface SceneBackground {
+  url: string;
+  clipMs?: number;
+}
+
+export function resolveBackground(
+  scene: SceneSpec,
+  assetUrls: Record<string, string>
+): SceneBackground | undefined {
+  const clip = scene.background_clip;
+  const clipUrl = clip ? assetUrls[clip.asset_id] : undefined;
+  if (clip && clipUrl) return { url: clipUrl, clipMs: clip.duration_ms };
+  const url = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
+  return url ? { url } : undefined;
 }
 
 /**
@@ -25,7 +44,7 @@ export interface SceneFrameProps {
 export const SceneFrame: React.FC<SceneFrameProps> = ({
   scene,
   styleTokens,
-  backgroundUrl,
+  background,
   children,
 }) => {
   const frame = useCurrentFrame();
@@ -64,13 +83,17 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
       }}
     >
       <AbsoluteFill style={{ transform: camera }}>
-        {backgroundUrl ? (
-          <Img src={backgroundUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        {background?.clipMs ? (
+          <Loop durationInFrames={msToFrames(background.clipMs, fps)}>
+            <OffthreadVideo src={background.url} muted pauseWhenBuffering style={COVER} />
+          </Loop>
+        ) : background ? (
+          <Img src={background.url} style={COVER} />
         ) : (
           <Backdrop styleTokens={styleTokens} seed={scene.scene_id} />
         )}
       </AbsoluteFill>
-      {backgroundUrl ? (
+      {background ? (
         // Photos and paintings need help holding type; flat backdrops do not.
         <AbsoluteFill
           style={{
@@ -82,6 +105,8 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
     </AbsoluteFill>
   );
 };
+
+const COVER: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover" };
 
 /** Flat, low-contrast backdrop. Each visual style has its own construction. */
 const Backdrop: React.FC<{ styleTokens: StyleTokens; seed: string }> = ({ styleTokens, seed }) => {

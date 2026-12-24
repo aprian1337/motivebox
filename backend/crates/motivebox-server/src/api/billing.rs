@@ -89,17 +89,35 @@ pub(super) async fn stage_quote(
             BillableOperation::ScenePlan,
         ),
         JobStage::SceneVisuals | JobStage::SceneRegen => {
-            let prompt = payload.get("prompt").and_then(|v| v.as_str());
-            if prompt.is_some_and(|text| text.chars().count() > MAX_VISUAL_PROMPT_CHARS) {
-                return Err(MotiveboxError::Validation(format!(
-                    "keep the visual direction under {MAX_VISUAL_PROMPT_CHARS} characters"
-                ))
-                .into());
-            }
+            check_visual_prompt(payload)?;
             plan.quote(
                 KeyProvider::of_adapter(&routing.motion.provider),
                 BillableOperation::SceneImage,
             )
+        }
+        JobStage::SceneClip => {
+            check_limit(state, plan, Resource::File).await?;
+            check_visual_prompt(payload)?;
+            let scene_id = payload.get("scene_id").and_then(|v| v.as_str());
+            let document = latest_version(&state.pool, org, video_id)
+                .await?
+                .and_then(|v| v.scene_dsl_json)
+                .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
+            let scene = document
+                .as_ref()
+                .and_then(|doc| {
+                    doc.scenes
+                        .iter()
+                        .find(|s| Some(s.scene_id.as_str()) == scene_id)
+                })
+                .ok_or_else(|| MotiveboxError::Validation("choose a scene".to_string()))?;
+            let seconds = routing.video.seconds_for(scene.duration_ms);
+            payload["seconds"] = json!(seconds);
+            let wide = document
+                .as_ref()
+                .is_some_and(|doc| doc.canvas.width > doc.canvas.height);
+            payload["aspect_ratio"] = json!(if wide { "16:9" } else { "9:16" });
+            clip_quote(state, plan, seconds)
         }
         JobStage::CharacterSheet => character_quote(state, plan),
         JobStage::YoutubeUpload => {
@@ -110,6 +128,28 @@ pub(super) async fn stage_quote(
         }
     };
     Ok(quote)
+}
+
+fn check_visual_prompt(payload: &Value) -> Result<(), MotiveboxError> {
+    let prompt = payload.get("prompt").and_then(|v| v.as_str()).unwrap_or("");
+    if prompt.chars().count() > MAX_VISUAL_PROMPT_CHARS {
+        return Err(MotiveboxError::Validation(format!(
+            "keep the visual direction under {MAX_VISUAL_PROMPT_CHARS} characters"
+        )));
+    }
+    if prompt.trim().is_empty() {
+        return Err(MotiveboxError::Validation(
+            "describe what the scene shows".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn clip_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
+    plan.quote(
+        KeyProvider::of_adapter(&state.config.providers.routing.video.provider),
+        BillableOperation::SceneClip { seconds },
+    )
 }
 
 pub(super) fn character_quote(state: &AppState, plan: &Plan) -> Quote {
@@ -159,6 +199,13 @@ async fn check_trial_export(state: &AppState, org: Uuid) -> Result<(), ApiError>
     Ok(())
 }
 
+/// What a clip of one length costs.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ClipPrice {
+    pub seconds: u32,
+    pub price: Price,
+}
+
 /// What each step of an episode costs this workspace now. All zero when it pays nothing.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct VideoPrices {
@@ -169,6 +216,8 @@ pub struct VideoPrices {
     pub scene_plan: Price,
     /// One scene.
     pub scene_visual: Price,
+    /// One per length, shortest first. A scene gets the shortest that covers it, or else the longest.
+    pub scene_clips: Vec<ClipPrice>,
     pub ai_edit: Price,
     /// Unknown until the scenes are planned.
     pub export: Option<Price>,
@@ -220,6 +269,15 @@ pub(super) async fn get_video_prices(
             BillableOperation::ScenePlan,
         ),
         scene_visual: llm(&routing.motion.provider, BillableOperation::SceneImage),
+        scene_clips: routing
+            .video
+            .seconds
+            .iter()
+            .map(|&seconds| ClipPrice {
+                seconds,
+                price: price(clip_quote(&state, &plan, seconds)),
+            })
+            .collect(),
         ai_edit: llm(
             &routing.co_editor.provider,
             BillableOperation::AiCoEditorPatch,

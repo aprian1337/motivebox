@@ -6,7 +6,8 @@ use motivebox_core::domain::ProviderVoiceRef;
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::learning;
 use motivebox_core::scene_dsl::{
-    MotionElement, SceneDocumentV1, SceneValidationContext, StyleTokens, VisualStylePreset,
+    BackgroundClip, MotionElement, SceneDocumentV1, SceneValidationContext, StyleTokens,
+    VisualStylePreset,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, HostCast};
 use serde_json::json;
@@ -331,6 +332,25 @@ pub async fn set_scene_motion(
     scene_id: &str,
     elements: &[MotionElement],
 ) -> Result<bool> {
+    set_scene_field(
+        pool,
+        org,
+        video_id,
+        scene_id,
+        "motion_elements",
+        json!(elements),
+    )
+    .await
+}
+
+async fn set_scene_field(
+    pool: &PgPool,
+    org: Uuid,
+    video_id: Uuid,
+    scene_id: &str,
+    field: &str,
+    value: serde_json::Value,
+) -> Result<bool> {
     let mut tx = pool.begin().await.map_err(internal)?;
     let row: Option<(Uuid, Option<serde_json::Value>)> = sqlx::query_as(
         r#"
@@ -359,7 +379,7 @@ pub async fn set_scene_motion(
     let Some(scene) = scene else {
         return Ok(false);
     };
-    scene["motion_elements"] = json!(elements);
+    scene[field] = value;
     sqlx::query(
         "UPDATE video_versions SET scene_dsl_json = $2, scene_dsl_revision = scene_dsl_revision + 1 WHERE id = $1",
     )
@@ -370,6 +390,25 @@ pub async fn set_scene_motion(
     .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     Ok(true)
+}
+
+/// Puts a finished clip behind a scene. Same rules as [`set_scene_motion`].
+pub async fn set_scene_clip(
+    pool: &PgPool,
+    org: Uuid,
+    video_id: Uuid,
+    scene_id: &str,
+    clip: &BackgroundClip,
+) -> Result<bool> {
+    set_scene_field(
+        pool,
+        org,
+        video_id,
+        scene_id,
+        "background_clip",
+        json!(clip),
+    )
+    .await
 }
 
 /// Deletes episodes and what was made for them, and returns the storage keys to remove once the

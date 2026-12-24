@@ -59,6 +59,10 @@ export interface WordCue {
 }
 export interface SceneSpec {
   background_asset_id?: string | null;
+  /**
+   * Takes the place of the drawing while it is set.
+   */
+  background_clip?: BackgroundClip | null;
   camera_motion: CameraMotion;
   character_layer?: CharacterLayer | null;
   duration_ms: number;
@@ -74,6 +78,13 @@ export interface SceneSpec {
   template: SceneTemplate;
   transition_out: TransitionKind;
   visual_prompt: string;
+}
+/**
+ * A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.
+ */
+export interface BackgroundClip {
+  asset_id: string;
+  duration_ms: number;
 }
 export interface CharacterLayer {
   character_id: string;

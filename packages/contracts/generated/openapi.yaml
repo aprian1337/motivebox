@@ -2890,6 +2890,21 @@ components:
           type:
           - string
           - 'null'
+    BackgroundClip:
+      type: object
+      description: A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.
+      required:
+      - asset_id
+      - duration_ms
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        duration_ms:
+          type: integer
+          format: int32
+          minimum: 0
+      additionalProperties: false
     BillingResponse:
       type: object
       required:
@@ -3095,6 +3110,19 @@ components:
         version_num:
           type: integer
           format: int32
+    ClipPrice:
+      type: object
+      description: What a clip of one length costs.
+      required:
+      - seconds
+      - price
+      properties:
+        price:
+          $ref: '#/components/schemas/Price'
+        seconds:
+          type: integer
+          format: int32
+          minimum: 0
     CoEditorProposeRequest:
       type: object
       required:
@@ -3797,6 +3825,7 @@ components:
       - character_sheet
       - scene_visuals
       - scene_regen
+      - scene_clip
       - render
       - youtube_upload
     JsonPatchOp:
@@ -5027,6 +5056,11 @@ components:
           - string
           - 'null'
           format: uuid
+        background_clip:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/BackgroundClip'
+            description: Takes the place of the drawing while it is set.
         camera_motion:
           $ref: '#/components/schemas/CameraMotion'
         character_layer:
@@ -5506,6 +5540,7 @@ components:
       - script
       - scene_plan
       - scene_visual
+      - scene_clips
       - ai_edit
       - trial_export
       properties:
@@ -5518,6 +5553,11 @@ components:
             description: Unknown until the scenes are planned.
         research:
           $ref: '#/components/schemas/Price'
+        scene_clips:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClipPrice'
+          description: One per length, shortest first. A scene gets the shortest that covers it, or else the longest.
         scene_plan:
           $ref: '#/components/schemas/Price'
         scene_visual:

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
+use chrono::{DateTime, TimeDelta, Utc};
 use futures_util::TryStreamExt;
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
@@ -10,10 +11,10 @@ use motivebox_core::domain::{
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
     ImageGenRequest, SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse,
-    SttAlignRequest, TtsRequest, TtsResponse,
+    SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest, VideoGenState,
 };
 use motivebox_core::scene_dsl::{
-    CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
+    BackgroundClip, CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, ScenePlan, ScenePlanContext};
 use reqwest::Client;
@@ -36,7 +37,7 @@ use crate::jobs::{
 use crate::learning;
 use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
-    load_host, replace_document, script_hash, set_scene_motion, validate_document,
+    load_host, replace_document, script_hash, set_scene_clip, set_scene_motion, validate_document,
 };
 use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
@@ -235,8 +236,8 @@ async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
                 error!(job_id = %job_id, attempt, error = %err, "failed to mark job canceled");
             }
         }
-        Ok(StageOutcome::DownstreamBusy) => {
-            if let Err(err) = ctx.jobs.defer(job_id, attempt, 5).await {
+        Ok(StageOutcome::TryLater { seconds }) => {
+            if let Err(err) = ctx.jobs.defer(job_id, attempt, seconds).await {
                 error!(job_id = %job_id, attempt, error = %err, "failed to defer job");
             }
         }
@@ -257,8 +258,10 @@ async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
 enum StageOutcome {
     Completed(serde_json::Value),
     AwaitingExternalCallback,
-    /// The renderer is at capacity; try again without spending an attempt.
-    DownstreamBusy,
+    /// Something outside is not ready; look again without spending an attempt or holding a worker.
+    TryLater {
+        seconds: i64,
+    },
 }
 
 async fn execute_stage(
@@ -289,6 +292,7 @@ async fn execute_stage(
         JobStage::ScenePlan => run_scene_plan_stage(ctx, job).await,
         JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
         JobStage::SceneVisuals | JobStage::SceneRegen => run_image_stage(ctx, job).await,
+        JobStage::SceneClip => run_clip_stage(ctx, job).await,
         JobStage::Render => run_render_dispatch_stage(ctx, job).await,
         JobStage::YoutubeUpload => run_youtube_stage(ctx, job, lease_status).await,
     }
@@ -310,7 +314,9 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
             Some(format!("{}\n{}", video.title, video.topic_brief))
         }
         JobStage::Voice => from_payload("script"),
-        JobStage::SceneVisuals | JobStage::SceneRegen => from_payload("prompt"),
+        JobStage::SceneVisuals | JobStage::SceneRegen | JobStage::SceneClip => {
+            from_payload("prompt")
+        },
         JobStage::CharacterSheet => sqlx::query_scalar(
             "SELECT traits_json->>'description' FROM characters WHERE id::TEXT = $1 AND organization_id = $2",
         )
@@ -1586,6 +1592,138 @@ async fn run_image_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
     })))
 }
 
+/// How often to ask for a clip, and when to give up on it.
+const CLIP_POLL_SECONDS: i64 = 8;
+const CLIP_PATIENCE_MINUTES: i64 = 20;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ClipOrder {
+    id: String,
+    ordered_at: DateTime<Utc>,
+}
+
+/// Orders a clip once, then comes back until it is ready. Between visits the job waits in the
+/// queue, so a slow clip never holds a worker.
+async fn run_clip_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    let routing = &ctx.config.providers.routing.video;
+    let provider = ctx.providers.video_gen(&routing.provider)?;
+    let video_id = require_video(job)?;
+    let text = |key: &str| {
+        job.payload_json
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+            .ok_or_else(|| MotiveboxError::Validation(format!("the clip job has no {key}")))
+    };
+    let scene_id = text("scene_id")?;
+    let seconds = job
+        .payload_json
+        .get("seconds")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(4) as u32;
+
+    let Some(order) = ctx
+        .jobs
+        .load_checkpoint::<ClipOrder>(job.id, "order")
+        .await?
+    else {
+        let id = provider
+            .order(VideoGenRequest {
+                model: routing.model.clone(),
+                prompt: format!(
+                    "{}\nOne continuous shot with calm, clear movement, for the background of an \
+                     explainer video. Keep the subject in the middle and the top third simple, \
+                     because a headline goes there. No text, letters, numbers, captions or logos.",
+                    text("prompt")?
+                ),
+                seconds,
+                resolution: routing.resolution.clone(),
+                aspect_ratio: text("aspect_ratio")?,
+            })
+            .await?;
+        let order = ClipOrder {
+            id,
+            ordered_at: Utc::now(),
+        };
+        ctx.jobs.save_checkpoint(job.id, "order", &order).await?;
+        return Ok(StageOutcome::TryLater {
+            seconds: CLIP_POLL_SECONDS,
+        });
+    };
+
+    let usd_cost = match provider.state(&order.id).await? {
+        VideoGenState::Done { usd_cost } => usd_cost,
+        VideoGenState::Failed(reason) => {
+            return Err(MotiveboxError::provider_permanent(
+                provider.provider_id(),
+                format!("the clip could not be made: {reason}"),
+            ));
+        }
+        VideoGenState::Working
+            if Utc::now() - order.ordered_at > TimeDelta::minutes(CLIP_PATIENCE_MINUTES) =>
+        {
+            return Err(MotiveboxError::provider_permanent(
+                provider.provider_id(),
+                "the clip took too long",
+            ));
+        }
+        VideoGenState::Working => {
+            return Ok(StageOutcome::TryLater {
+                seconds: CLIP_POLL_SECONDS,
+            });
+        }
+    };
+    let bytes = provider.collect(&order.id).await?;
+
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let asset_id = Uuid::now_v7();
+    let stored = ctx
+        .storage
+        .put_bytes(
+            &format!("{}/clips/{asset_id}.mp4", job.organization_id),
+            bytes,
+        )
+        .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
+        VALUES ($1, $2, $3, $4, $5, 'video/mp4', $6, $7, $8)
+        "#,
+    )
+    .bind(asset_id)
+    .bind(job.organization_id)
+    .bind(video.project_id)
+    .bind(AssetKind::SceneClip.as_str())
+    .bind(&stored.storage_key)
+    .bind(&stored.sha256)
+    .bind(stored.bytes as i64)
+    .bind(json!({ "video_id": video_id, "scene_id": &scene_id, "model": &routing.model }))
+    .execute(&ctx.pool)
+    .await
+    .map_err(|e| MotiveboxError::Internal(format!("failed to save the clip: {e}")))?;
+    record_cost_event(
+        ctx,
+        job,
+        CapabilityKind::VideoGen,
+        provider.provider_id(),
+        &routing.model,
+        0,
+        i64::from(seconds),
+        usd_cost,
+    )
+    .await;
+    let clip = BackgroundClip {
+        asset_id,
+        duration_ms: seconds * 1000,
+    };
+    let used = set_scene_clip(&ctx.pool, job.organization_id, video_id, &scene_id, &clip).await?;
+    Ok(StageOutcome::Completed(json!({
+        "scene_id": scene_id,
+        "background_clip": clip,
+        "used": used
+    })))
+}
+
 async fn run_render_dispatch_stage(
     ctx: &StageContext<'_>,
     job: &JobRecord,
@@ -1680,7 +1818,7 @@ async fn run_render_dispatch_stage(
         .map_err(|err| MotiveboxError::provider_transient("renderer", err.to_string()))?;
 
     if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Ok(StageOutcome::DownstreamBusy);
+        return Ok(StageOutcome::TryLater { seconds: 5 });
     }
     if !resp.status().is_success() {
         let status = resp.status();

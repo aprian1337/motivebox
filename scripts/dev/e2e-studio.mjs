@@ -85,6 +85,26 @@ assert.equal(made.scene_document.identity_version_id, v2.id);
 await call("PUT", `${on}/identity`, { identity_version_id: (await call("GET", `/api/v1/projects/${other.id}/identity/latest`)).id }, 404);
 step("episode moved to a newer identity, another project's identity refused");
 
+const [first] = made.scene_document.scenes;
+const film = (prompt, expected) => call("POST", `${on}/stages/scene_clip`, { payload_json: { scene_id: first.scene_id, prompt, seconds: 1 } }, expected);
+await film("  ", 400);
+await call("POST", `${on}/stages/scene_clip`, { payload_json: { scene_id: "nope", prompt: "A river" } }, 400);
+let refused = await film("FAIL THIS");
+await wait(2500);
+assert.ok(["queued", "running"].includes((await call("POST", `/api/v1/jobs/${refused.id}/cancel`)).status), "an ordered clip cannot be canceled");
+const filming = await film("Slow waves of colour");
+await finish(filming);
+refused = await call("GET", `/api/v1/jobs/${refused.id}`);
+assert.match(refused.last_error, /could not be made: the model refused/);
+made = await call("GET", `${on}/production`);
+const { background_clip } = made.scene_document.scenes[0];
+assert.equal(background_clip.duration_ms, 4000, "the shortest length that covers the scene, whatever was asked");
+const clip = await fetch(new URL(made.asset_urls[background_clip.asset_id], base), { headers: { range: "bytes=0-99" } });
+assert.equal(clip.status, 206);
+assert.equal(clip.headers.get("content-type"), "video/mp4");
+assert.equal(made.scene_document.scenes[1].background_clip, undefined);
+step("a video clip was ordered once, collected and put behind its scene, and a refused one says why");
+
 const proposal = await call("POST", `${on}/co-editor/propose`, {
   current_document: made.scene_document, instruction: "Shorter headline",
 });

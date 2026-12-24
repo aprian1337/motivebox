@@ -518,6 +518,8 @@ impl JobQueue {
                 END,
                 updated_at = NOW()
             WHERE id = $1 AND organization_id = $2 AND status IN ('queued', 'running')
+              -- An ordered clip is paid for, whether anybody waits for it or not.
+              AND NOT (stage = 'scene_clip' AND checkpoint_json ? 'order')
             RETURNING *
             "#,
         )
@@ -528,7 +530,7 @@ impl JobQueue {
         .await
         .map_err(db_err)?;
         let Some(updated) = updated else {
-            // Already finished: report where it ended up.
+            // Already finished, or past the point where stopping helps: report where it is.
             return self.get_scoped(organization_id, job_id).await;
         };
 

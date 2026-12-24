@@ -158,6 +158,21 @@ async function drawing(prompt) {
   }
 }
 
+/** Slowly moving bands in the size asked for. */
+async function clip({ duration, aspect_ratio }) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mock-clip-"));
+  try {
+    const out = path.join(dir, "out.mp4");
+    const size = aspect_ratio === "16:9" ? "1280x720" : "720x1280";
+    await run("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", `gradients=s=${size}:c0=0x12405f:c1=0x46a9d8:c2=0x0c1e2e:n=3:speed=0.02:r=24`,
+      "-t", String(duration), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]);
+    return await readFile(out);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+const clips = new Map();
+
 http
   .createServer(async (req, res) => {
     const chunks = [];
@@ -204,6 +219,26 @@ http
           data: [{ b64_json: image.toString("base64"), media_type: "image/png" }],
           usage: { prompt_tokens: 300, completion_tokens: 1100, total_tokens: 1400, cost: 0.036 },
         });
+      }
+      const [, videos, id, content] = req.url.split(/[/?]/);
+      if (videos === "videos" && req.method === "POST") {
+        calls.videos = (calls.videos ?? 0) + 1;
+        const body = JSON.parse(raw.toString());
+        const order = `clip-${calls.videos}`;
+        clips.set(order, { ...body, looks: 0 });
+        return json(202, { id: order, status: "pending", polling_url: `/api/v1/videos/${order}` });
+      }
+      if (videos === "videos") {
+        const order = clips.get(id);
+        if (!order) return json(404, { error: { message: "no such video" } });
+        if (content) {
+          res.writeHead(200, { "content-type": "video/mp4" });
+          return res.end(await clip(order));
+        }
+        order.looks += 1;
+        if (order.prompt.includes("FAIL THIS")) return json(200, { id, status: "failed", error: "the model refused the prompt" });
+        if (order.looks < 2) return json(200, { id, status: "in_progress" });
+        return json(200, { id, status: "completed", usage: { cost: order.duration * 0.03 } });
       }
       if (req.url === "/chat/completions") {
         const body = JSON.parse(raw.toString());

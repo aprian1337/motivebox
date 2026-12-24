@@ -238,6 +238,7 @@ mod tests {
                     narration_segment: "Kenapa otot pegal?".to_string(),
                     visual_prompt: "Studio gym".to_string(),
                     background_asset_id: None,
+                    background_clip: None,
                     character_layer: None,
                     overlay: Some(SceneOverlay {
                         headline: Some("Kenapa Otot Pegal?".to_string()),

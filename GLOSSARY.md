@@ -46,6 +46,9 @@ The versioned creative direction owned by a Project, combining Character Bible, 
 ### Render Artifact
 A finished exported video file (such as a 1080p MP4) produced from a specific Video Version and Scene Document.
 
+### Scene Clip
+A short silent video made by a video model that fills the frame behind one scene, in place of its drawing.
+
 ### Scene Document (`SceneDocumentV1`)
 A strict, versioned, declarative JSON specification describing canvas geometry, locked style tokens, audio tracks, word-level captions, and ordered scenes using allowlisted motion-graphics templates. Never contains executable source code.
 

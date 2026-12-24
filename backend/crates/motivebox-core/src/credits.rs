@@ -27,6 +27,10 @@ pub enum BillableOperation {
         tier: VoiceQualityTier,
     },
     SceneImage,
+    /// A video clip of this length, without sound.
+    SceneClip {
+        seconds: u32,
+    },
     CharacterTurnaroundSheet,
     ImageVisionCheck,
     SttAlignment {
@@ -86,6 +90,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
             VoiceQualityTier::Studio => 4,
         },
         BillableOperation::SceneImage => 8,
+        BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
         BillableOperation::CharacterTurnaroundSheet => 20,
         BillableOperation::ImageVisionCheck => 1,
         BillableOperation::SttAlignment { duration_sec } => {

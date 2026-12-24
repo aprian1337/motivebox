@@ -8,7 +8,8 @@ use std::sync::Arc;
 use motivebox_core::domain::BillingMode;
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
-    ImageGenProvider, SearchProvider, SttAlignProvider, TextLlmProvider, VoiceTtsProvider,
+    ImageGenProvider, SearchProvider, SttAlignProvider, TextLlmProvider, VideoGenProvider,
+    VoiceTtsProvider,
 };
 use reqwest::StatusCode;
 use secrecy::SecretString;
@@ -241,6 +242,7 @@ pub struct ProviderRegistry {
     images: HashMap<String, Arc<dyn ImageGenProvider>>,
     tts: HashMap<String, Arc<dyn VoiceTtsProvider>>,
     stt: HashMap<String, Arc<dyn SttAlignProvider>>,
+    videos: HashMap<String, Arc<dyn VideoGenProvider>>,
 }
 
 impl Default for ProviderRegistry {
@@ -252,6 +254,7 @@ impl Default for ProviderRegistry {
             images: HashMap::new(),
             tts: HashMap::new(),
             stt: HashMap::new(),
+            videos: HashMap::new(),
         }
     }
 }
@@ -268,6 +271,8 @@ impl ProviderRegistry {
         self.searches
             .insert("openrouter_exa".to_string(), Arc::new(search));
         self.images
+            .insert("openrouter".to_string(), Arc::new(client.clone()));
+        self.videos
             .insert("openrouter".to_string(), Arc::new(client.clone()));
         self.tts
             .insert("openrouter_tts".to_string(), Arc::new(client.clone()));
@@ -366,6 +371,14 @@ impl ProviderRegistry {
         })
     }
 
+    pub fn video_gen(&self, provider_id: &str) -> Result<Arc<dyn VideoGenProvider>> {
+        self.videos.get(provider_id).cloned().ok_or_else(|| {
+            MotiveboxError::Validation(format!(
+                "no key is set up for the video provider '{provider_id}'"
+            ))
+        })
+    }
+
     pub fn voice_tts(&self, provider_id: &str) -> Result<Arc<dyn VoiceTtsProvider>> {
         self.tts.get(provider_id).cloned().ok_or_else(|| {
             MotiveboxError::Validation(format!(
@@ -390,6 +403,7 @@ impl ProviderRegistry {
             .chain(self.images.keys())
             .chain(self.tts.keys())
             .chain(self.stt.keys())
+            .chain(self.videos.keys())
             .cloned()
             .collect();
         ids.sort();

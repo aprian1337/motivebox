@@ -13,6 +13,7 @@ const CAPABILITIES: Record<string, string> = {
   voice_tts: "Voice",
   stt_align: "Caption timing",
   render: "Export",
+  video_gen: "Video clips",
 };
 
 /** Whether what Motivebox stands on works, and what it costs. */

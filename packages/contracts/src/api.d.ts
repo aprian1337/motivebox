@@ -1487,6 +1487,13 @@ export interface components {
             organization_id?: string | null;
             target?: string | null;
         };
+        /** @description A silent video clip that fills the frame behind a scene. It plays again when the scene is longer. */
+        BackgroundClip: {
+            /** Format: uuid */
+            asset_id: string;
+            /** Format: int32 */
+            duration_ms: number;
+        };
         BillingResponse: {
             ai_edit_price: components["schemas"]["Price"];
             allowance?: null | components["schemas"]["Allowance"];
@@ -1567,6 +1574,12 @@ export interface components {
             updated_at: string;
             /** Format: int32 */
             version_num: number;
+        };
+        /** @description What a clip of one length costs. */
+        ClipPrice: {
+            price: components["schemas"]["Price"];
+            /** Format: int32 */
+            seconds: number;
         };
         CoEditorProposeRequest: {
             current_document: components["schemas"]["SceneDocumentV1"];
@@ -1873,7 +1886,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "scene_plan" | "character_sheet" | "scene_visuals" | "scene_regen" | "render" | "youtube_upload";
+        JobStage: "research" | "script" | "voice" | "scene_plan" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "render" | "youtube_upload";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2419,6 +2432,7 @@ export interface components {
         SceneSpec: {
             /** Format: uuid */
             background_asset_id?: string | null;
+            background_clip?: null | components["schemas"]["BackgroundClip"];
             camera_motion: components["schemas"]["CameraMotion"];
             character_layer?: null | components["schemas"]["CharacterLayer"];
             /** Format: int32 */
@@ -2610,6 +2624,8 @@ export interface components {
             ai_edit: components["schemas"]["Price"];
             export?: null | components["schemas"]["Price"];
             research: components["schemas"]["Price"];
+            /** @description One per length, shortest first. A scene gets the shortest that covers it, or else the longest. */
+            scene_clips: components["schemas"]["ClipPrice"][];
             scene_plan: components["schemas"]["Price"];
             /** @description One scene. */
             scene_visual: components["schemas"]["Price"];

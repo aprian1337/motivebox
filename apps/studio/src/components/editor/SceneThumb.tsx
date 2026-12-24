@@ -14,6 +14,7 @@ const signature = ({ document, scene, assetUrls }: SceneThumbProps) =>
     document.style_tokens,
     document.canvas,
     scene.background_asset_id ? assetUrls[scene.background_asset_id] : null,
+    scene.background_clip ? assetUrls[scene.background_clip.asset_id] : null,
     scene.character_layer ? assetUrls[scene.character_layer.sprite_asset_id] : null,
   ]);
 

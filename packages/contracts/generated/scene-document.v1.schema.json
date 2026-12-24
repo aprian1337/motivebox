@@ -78,6 +78,27 @@
       },
       "additionalProperties": false
     },
+    "BackgroundClip": {
+      "description": "A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.",
+      "type": "object",
+      "required": [
+        "asset_id",
+        "duration_ms"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "maximum": 60000.0,
+          "minimum": 500.0
+        }
+      },
+      "additionalProperties": false
+    },
     "CameraMotion": {
       "type": "string",
       "enum": [
@@ -451,6 +472,17 @@
             "null"
           ],
           "format": "uuid"
+        },
+        "background_clip": {
+          "description": "Takes the place of the drawing while it is set.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BackgroundClip"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "camera_motion": {
           "$ref": "#/definitions/CameraMotion"

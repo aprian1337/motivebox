@@ -42,6 +42,7 @@ pub enum AssetKind {
     Bgm,
     Sfx,
     Export,
+    SceneClip,
 }
 
 impl AssetKind {
@@ -55,6 +56,7 @@ impl AssetKind {
             Self::Bgm => "bgm",
             Self::Sfx => "sfx",
             Self::Export => "export",
+            Self::SceneClip => "scene_clip",
         }
     }
 }
@@ -95,6 +97,8 @@ pub enum JobStage {
     CharacterSheet,
     SceneVisuals,
     SceneRegen,
+    /// A short video behind one scene.
+    SceneClip,
     Render,
     YoutubeUpload,
 }
@@ -109,6 +113,7 @@ impl JobStage {
             Self::CharacterSheet => "character_sheet",
             Self::SceneVisuals => "scene_visuals",
             Self::SceneRegen => "scene_regen",
+            Self::SceneClip => "scene_clip",
             Self::Render => "render",
             Self::YoutubeUpload => "youtube_upload",
         }
@@ -170,6 +175,7 @@ pub enum CapabilityKind {
     VoiceTts,
     SttAlign,
     Render,
+    VideoGen,
 }
 
 impl CapabilityKind {
@@ -183,6 +189,7 @@ impl CapabilityKind {
             Self::VoiceTts => "voice_tts",
             Self::SttAlign => "stt_align",
             Self::Render => "render",
+            Self::VideoGen => "video_gen",
         }
     }
 }

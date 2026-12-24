@@ -18,8 +18,15 @@ export function sameDocument(a: SceneDocumentV1, b: SceneDocumentV1): boolean {
   return a === b || canonical(a) === canonical(b);
 }
 
+/** What the server makes for a scene while the creator keeps editing. */
+const ARTWORK = ["motion_elements", "background_clip"] as const;
+
 function withoutArtwork(doc: SceneDocumentV1): SceneDocumentV1 {
-  const scenes = doc.scenes.map((scene) => ({ ...scene, motion_elements: undefined }));
+  const scenes = doc.scenes.map((scene) => ({
+    ...scene,
+    motion_elements: undefined,
+    background_clip: undefined,
+  }));
   return { ...doc, scenes: scenes as unknown as SceneDocumentV1["scenes"] };
 }
 
@@ -36,11 +43,13 @@ export function mergeDocuments(
   if (!sameDocument(withoutArtwork(base), withoutArtwork(theirs))) return theirs;
   const find = (doc: SceneDocumentV1, id: string) => doc.scenes.find((s) => s.scene_id === id);
   const scenes = mine.scenes.map((scene) => {
-    const before = find(base, scene.scene_id)?.motion_elements ?? [];
-    const after = find(theirs, scene.scene_id)?.motion_elements;
-    return after && canonical(before) !== canonical(after)
-      ? { ...scene, motion_elements: after }
-      : scene;
+    const before = find(base, scene.scene_id);
+    const after = find(theirs, scene.scene_id);
+    if (!after) return scene;
+    const made = ARTWORK.filter(
+      (field) => canonical(before?.[field] ?? null) !== canonical(after[field] ?? null)
+    );
+    return { ...scene, ...Object.fromEntries(made.map((field) => [field, after[field]])) };
   });
   return { ...mine, scenes: scenes as SceneDocumentV1["scenes"] };
 }

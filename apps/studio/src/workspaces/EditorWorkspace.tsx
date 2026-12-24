@@ -99,11 +99,12 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     cast.find((c) => c.id === scene.character_layer?.character_id) ??
     cast.find((c) => Object.keys(c.sprites).length > 0);
 
-  const drawing = useCallback(
-    (sceneId: string) =>
-      studio.activeJobs.some((job) => job.stage === "scene_regen" && job.sceneId === sceneId),
+  const working = useCallback(
+    (stage: "scene_regen" | "scene_clip", sceneId: string) =>
+      studio.activeJobs.some((job) => job.stage === stage && job.sceneId === sceneId),
     [studio.activeJobs]
   );
+  const drawing = useCallback((sceneId: string) => working("scene_regen", sceneId), [working]);
   const undrawn = demo
     ? []
     : document.scenes.filter(
@@ -111,6 +112,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
           templateUsesArt(s.template) &&
           !s.motion_elements?.length &&
           !s.background_asset_id &&
+          !s.background_clip &&
           !drawing(s.scene_id)
       );
 
@@ -226,6 +228,17 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       drawError={studio.failureOf("scene_regen")}
       onChange={(patch) => push(patchScene(document, selectedIndex, patch))}
       onDraw={() => void draw(scene)}
+      filming={working("scene_clip", scene.scene_id)}
+      clipPrice={
+        (
+          studio.prices?.scene_clips.find((c) => c.seconds * 1000 >= scene.duration_ms) ??
+          studio.prices?.scene_clips.at(-1)
+        )?.price
+      }
+      clipError={studio.failureOf("scene_clip")}
+      onFilm={() =>
+        void studio.run("scene_clip", { scene_id: scene.scene_id, prompt: scene.visual_prompt })
+      }
     />
   );
 

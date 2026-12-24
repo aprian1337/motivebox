@@ -312,7 +312,43 @@ pub struct RoutingConfig {
     pub motion: MotionRouting,
     #[serde(default)]
     pub image: ImageRouting,
+    #[serde(default)]
+    pub video: VideoRouting,
     pub voice: VoiceRouting,
+}
+
+/// Makes the clips behind scenes. Prices in `BillableOperation::SceneClip` assume this model.
+#[derive(Debug, Clone, Deserialize)]
+pub struct VideoRouting {
+    pub provider: String,
+    pub model: String,
+    pub resolution: String,
+    /// The lengths the model can make, shortest first.
+    pub seconds: Vec<u32>,
+}
+
+impl Default for VideoRouting {
+    fn default() -> Self {
+        Self {
+            provider: "openrouter".to_string(),
+            model: "google/veo-3.1-lite".to_string(),
+            resolution: "720p".to_string(),
+            seconds: vec![4, 6, 8],
+        }
+    }
+}
+
+impl VideoRouting {
+    /// The shortest clip that covers a scene, or else the longest there is.
+    pub fn seconds_for(&self, scene_ms: u32) -> u32 {
+        let covers = |seconds: &&u32| **seconds * 1000 >= scene_ms;
+        *self
+            .seconds
+            .iter()
+            .find(covers)
+            .or(self.seconds.last())
+            .unwrap_or(&4)
+    }
 }
 
 /// Draws characters. The model must support transparent backgrounds and reference images.
@@ -373,6 +409,7 @@ impl Default for RoutingConfig {
                 fallback_model: Some("openai/gpt-5.6-sol".to_string()),
             },
             image: ImageRouting::default(),
+            video: VideoRouting::default(),
             voice: VoiceRouting {
                 provider: "openrouter_tts".to_string(),
                 model: "elevenlabs/eleven-v4".to_string(),

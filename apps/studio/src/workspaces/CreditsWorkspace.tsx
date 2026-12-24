@@ -22,6 +22,7 @@ const ITEMS: Record<string, string> = {
   voice: "Narration",
   scene_plan: "Scene plan",
   scene_visuals: "Scene drawings",
+  scene_clip: "Video clips",
   scene_regen: "Scene drawing",
   character_sheet: "Character drawings",
   render: "Export",

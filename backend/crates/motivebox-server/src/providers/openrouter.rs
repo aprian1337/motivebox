@@ -7,7 +7,8 @@ use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
     CitedSource, ImageGenProvider, ImageGenRequest, ImageGenResponse, SearchProvider,
     SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse, SttAlignProvider,
-    SttAlignRequest, SttAlignResponse, TextLlmProvider, TtsRequest, TtsResponse, VoiceTtsProvider,
+    SttAlignRequest, SttAlignResponse, TextLlmProvider, TtsRequest, TtsResponse, VideoGenProvider,
+    VideoGenRequest, VideoGenState, VoiceTtsProvider,
 };
 use reqwest::multipart::{Form, Part};
 use reqwest::{Client, StatusCode};
@@ -284,6 +285,126 @@ impl ImageGenProvider for OpenRouterClient {
             output_tokens: usage.completion_tokens,
             usd_cost: usage.cost.unwrap_or(Decimal::ZERO),
         })
+    }
+}
+
+/// Clips are a few megabytes; anything near this is not one.
+const MAX_CLIP_BYTES: usize = 100 * 1024 * 1024;
+
+#[derive(Debug, Deserialize)]
+struct VideoJobResponse {
+    id: String,
+    #[serde(default)]
+    status: String,
+    /// A sentence, or an object with one.
+    #[serde(default)]
+    error: Option<serde_json::Value>,
+    #[serde(default)]
+    usage: Option<ChatUsage>,
+}
+
+impl OpenRouterClient {
+    async fn video_call(&self, call: reqwest::RequestBuilder) -> Result<VideoJobResponse> {
+        let lost =
+            |err: reqwest::Error| MotiveboxError::provider_transient("openrouter", err.to_string());
+        let resp = call
+            .bearer_auth(self.api_key.expose_secret())
+            .header("HTTP-Referer", "https://motivebox.app")
+            .header("X-Title", "Motivebox Studio")
+            .send()
+            .await
+            .map_err(lost)?;
+        let status = resp.status();
+        let text = resp.text().await.map_err(lost)?;
+        if !status.is_success() {
+            return Err(map_provider_http_error("openrouter", status, &text));
+        }
+        serde_json::from_str(&text).map_err(|err| {
+            MotiveboxError::provider_permanent("openrouter", format!("invalid JSON: {err}"))
+        })
+    }
+}
+
+#[async_trait]
+impl VideoGenProvider for OpenRouterClient {
+    fn provider_id(&self) -> &'static str {
+        "openrouter"
+    }
+
+    async fn order(&self, req: VideoGenRequest) -> Result<String> {
+        let call = self
+            .http
+            .post(format!("{}/videos", self.base_url))
+            .json(&json!({
+                "model": req.model,
+                "prompt": req.prompt,
+                "duration": req.seconds,
+                "resolution": req.resolution,
+                "aspect_ratio": req.aspect_ratio,
+                "generate_audio": false,
+            }));
+        Ok(self.video_call(call).await?.id)
+    }
+
+    async fn state(&self, order_id: &str) -> Result<VideoGenState> {
+        let call = self
+            .http
+            .get(format!("{}/videos/{order_id}", self.base_url));
+        let job = self.video_call(call).await?;
+        Ok(match job.status.as_str() {
+            "completed" => VideoGenState::Done {
+                usd_cost: job.usage.and_then(|u| u.cost).unwrap_or(Decimal::ZERO),
+            },
+            "failed" | "cancelled" | "canceled" | "expired" => {
+                let reason = job.error.map(|error| match error {
+                    serde_json::Value::String(text) => text,
+                    other => other["message"].as_str().unwrap_or_default().to_string(),
+                });
+                VideoGenState::Failed(
+                    reason
+                        .filter(|text| !text.is_empty())
+                        .unwrap_or_else(|| "no reason given".to_string()),
+                )
+            }
+            _ => VideoGenState::Working,
+        })
+    }
+
+    async fn collect(&self, order_id: &str) -> Result<Vec<u8>> {
+        let lost =
+            |err: reqwest::Error| MotiveboxError::provider_transient("openrouter", err.to_string());
+        let mut resp = self
+            .http
+            .get(format!(
+                "{}/videos/{order_id}/content?index=0",
+                self.base_url
+            ))
+            .bearer_auth(self.api_key.expose_secret())
+            .send()
+            .await
+            .map_err(lost)?;
+        let status = resp.status();
+        if !status.is_success() {
+            let text = resp.text().await.unwrap_or_default();
+            return Err(map_provider_http_error("openrouter", status, &text));
+        }
+        let mut clip = Vec::new();
+        while let Some(chunk) = resp.chunk().await.map_err(lost)? {
+            if clip.len() + chunk.len() > MAX_CLIP_BYTES {
+                return Err(MotiveboxError::provider_permanent(
+                    "openrouter",
+                    "the clip is too large",
+                ));
+            }
+            clip.extend_from_slice(&chunk);
+        }
+        if clip.get(4..8) != Some(b"ftyp") {
+            return Err(MotiveboxError::provider_permanent(
+                "openrouter",
+                "the clip is not an MP4",
+            ));
+        }
+        Ok(clip)
     }
 }
 

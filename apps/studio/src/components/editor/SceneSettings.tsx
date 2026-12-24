@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowsClockwise } from "@phosphor-icons/react";
+import { ArrowsClockwise, FilmStrip } from "@phosphor-icons/react";
 import { templateUsesArt } from "@motivebox/compositions";
 import type { Price } from "../../lib/api.js";
 import { Cost } from "../billing/Cost.js";
@@ -124,7 +124,25 @@ export const SceneSettings: React.FC<{
   drawError: string | null;
   onChange: (patch: Partial<SceneSpec>) => void;
   onDraw: () => void;
-}> = ({ scene, number, host, drawing, canDraw, price, drawError, onChange, onDraw }) => {
+  filming: boolean;
+  clipPrice?: Price;
+  clipError: string | null;
+  onFilm: () => void;
+}> = ({
+  scene,
+  number,
+  host,
+  drawing,
+  canDraw,
+  price,
+  drawError,
+  onChange,
+  onDraw,
+  filming,
+  clipPrice,
+  clipError,
+  onFilm,
+}) => {
   const usesArt = templateUsesArt(scene.template);
   const layer = scene.character_layer;
   const overlay = (patch: Partial<NonNullable<SceneSpec["overlay"]>>) =>
@@ -187,7 +205,7 @@ export const SceneSettings: React.FC<{
       {usesArt ? (
         <div className="mb-field">
           <label className="mb-label" htmlFor="scene-prompt">
-            What to draw
+            What to show
           </label>
           <textarea
             id="scene-prompt"
@@ -209,9 +227,36 @@ export const SceneSettings: React.FC<{
             {drawing ? "Drawing..." : scene.motion_elements?.length ? "Draw again" : "Draw it"}
             {drawing ? null : <Cost price={price} />}
           </button>
-          {drawError ? (
+          <button
+            type="button"
+            className="mb-btn mt-2 w-full"
+            disabled={!canDraw || !scene.visual_prompt.trim() || filming}
+            onClick={onFilm}
+          >
+            <FilmStrip size={16} aria-hidden="true" />
+            {filming
+              ? "Making the clip..."
+              : scene.background_clip
+                ? "New clip"
+                : "Make a video clip"}
+            {filming ? null : <Cost price={clipPrice} />}
+          </button>
+          {filming ? (
+            <p role="status" className="mt-2 text-sm text-ink-secondary">
+              This takes a few minutes. You can keep working.
+            </p>
+          ) : scene.background_clip ? (
+            <button
+              type="button"
+              className="mb-text-btn mt-1"
+              onClick={() => onChange({ background_clip: undefined })}
+            >
+              {scene.motion_elements?.length ? "Use the drawing instead" : "Remove the clip"}
+            </button>
+          ) : null}
+          {(drawError ?? clipError) ? (
             <p role="alert" className="mt-2 text-sm text-err">
-              {drawError}
+              {drawError ?? clipError}
             </p>
           ) : null}
         </div>

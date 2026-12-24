@@ -208,7 +208,8 @@ OpenRouter excels as an LLM, Vision, Search, and **now also Speech (TTS + STT)**
    - *Path A (Zero-Subscription Unified OpenRouter):* `OpenRouterTtsAdapter` (`POST /api/v1/audio/speech` with `elevenlabs/eleven-v4` or `google/gemini-3.8-flash-tts`) + `OpenRouterSttAdapter` (`elevenlabs/scribe-v2` word timestamps at ~USD 0.0037/min ≈ Rp 68/video!).
    - *Path B (Direct ElevenLabs Single-Call):* `ElevenLabsDirectAdapter` (`/with-timestamps`, returns audio + character-level alignment in 1 HTTP call).
    - Voice references are stored as `{provider, model_id, voice_id}` tuples—never bare strings.
-5. *Deferred Phase 4:* `VideoGenProvider` (FLUX 3.1 Video / Kling hero B-roll) and optional local Faster-Whisper fallback.
+5. **`VideoGenProvider`**: Silent clips behind scenes, ordered first and collected later (`scene_clip` jobs).
+   - *Adapter:* `OpenRouterClient` (`POST /api/v1/videos`, Google Veo 3.1 Lite by default).
 
 ### 8.2 Compile-Time Firewall: Personal Dev vs. Customer Runtime
 - **Personal Dev Runtime (`motivebox-dev-providers`, gated by `#[cfg(feature = "dev-cli-providers")]`):** Loaded strictly in local dev builds (`cargo run --features dev-cli-providers`) configured via `~/.config/motivebox/dev-providers.toml`. Supports invoking unmodified local **`claude -p --output-format json`** strictly for personal Phase 0/1 development testing (subject to personal Claude Pro 5-hour session limits and Anthropic's consumer terms—never extracting/proxying OAuth tokens), alongside direct API keys and OpenRouter.

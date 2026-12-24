@@ -10,7 +10,7 @@ import {
   parseStatValue,
   splitComparisonPair,
 } from "../motion.js";
-import { SceneFrame } from "./SceneFrame.js";
+import { resolveBackground, SceneFrame } from "./SceneFrame.js";
 
 export interface TemplateSceneProps {
   scene: SceneSpec;
@@ -27,8 +27,9 @@ function useScene({ scene, assetUrls }: TemplateSceneProps) {
     ...resolveStage(width, height),
     width,
     height,
-    backgroundUrl: scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined,
-    hasArt: (scene.motion_elements?.length ?? 0) > 0,
+    background: resolveBackground(scene, assetUrls),
+    // A clip already shows what the drawing would.
+    hasArt: !scene.background_clip && (scene.motion_elements?.length ?? 0) > 0,
     headline: scene.overlay?.headline?.trim() || "",
     badge: scene.overlay?.badge?.trim() || "",
   };
@@ -138,7 +139,7 @@ function splitTextAndArt(safe: Box, vertical: boolean, headline: string, maxFont
 /** Opening line. Fills the frame on its own; makes room when the scene has a picture. */
 export const HookTitleCard: React.FC<TemplateSceneProps> = (props) => {
   const { scene, styleTokens } = props;
-  const { safe, vertical, backgroundUrl, hasArt, headline, badge } = useScene(props);
+  const { safe, vertical, background, hasArt, headline, badge } = useScene(props);
   const text = headline || scene.narration_segment;
   const split = splitTextAndArt(safe, vertical, text, 132);
   const soloSize = fitFontSize(text, { width: safe.width, height: safe.height * 0.72 }, {
@@ -147,7 +148,7 @@ export const HookTitleCard: React.FC<TemplateSceneProps> = (props) => {
   });
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+    <SceneFrame scene={scene} styleTokens={styleTokens} background={background}>
       {hasArt ? (
         <>
           <At box={split.text} style={vertical ? undefined : centerColumn}>
@@ -170,7 +171,7 @@ export const HookTitleCard: React.FC<TemplateSceneProps> = (props) => {
 /** The host stands in frame and talks; the headline and an optional picture sit beside them. */
 export const CharacterExplain: React.FC<TemplateSceneProps> = (props) => {
   const { scene, styleTokens, assetUrls } = props;
-  const { safe, vertical, width, height, backgroundUrl, hasArt, headline } = useScene(props);
+  const { safe, vertical, width, height, background, hasArt, headline } = useScene(props);
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const layer = scene.character_layer;
@@ -201,7 +202,7 @@ export const CharacterExplain: React.FC<TemplateSceneProps> = (props) => {
   const artBottom = vertical ? height - spriteHeight - 24 : safe.top + safe.height;
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+    <SceneFrame scene={scene} styleTokens={styleTokens} background={background}>
       {spriteUrl ? (
         <div
           style={{
@@ -260,7 +261,7 @@ export const CharacterExplain: React.FC<TemplateSceneProps> = (props) => {
 /** Two claims split the whole frame. The accent half slides in as the answer to the first. */
 export const SplitCompare: React.FC<TemplateSceneProps> = (props) => {
   const { scene, styleTokens } = props;
-  const { safe, vertical, width, height, backgroundUrl } = useScene(props);
+  const { safe, vertical, width, height, background } = useScene(props);
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { left, right } = splitComparisonPair(scene);
@@ -296,7 +297,7 @@ export const SplitCompare: React.FC<TemplateSceneProps> = (props) => {
   };
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+    <SceneFrame scene={scene} styleTokens={styleTokens} background={background}>
       <At
         box={{ left: safe.left, top: safe.top, ...half }}
         style={vertical ? undefined : centerColumn}
@@ -339,7 +340,7 @@ export const SplitCompare: React.FC<TemplateSceneProps> = (props) => {
 /** One number, as large as the frame allows. Percentages also draw their share of a full bar. */
 export const KineticStatCallout: React.FC<TemplateSceneProps> = (props) => {
   const { scene, styleTokens } = props;
-  const { safe, vertical, backgroundUrl, hasArt, headline, badge } = useScene(props);
+  const { safe, vertical, background, hasArt, headline, badge } = useScene(props);
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const raw = scene.overlay?.stat_value?.trim() || headline || scene.narration_segment;
@@ -366,7 +367,7 @@ export const KineticStatCallout: React.FC<TemplateSceneProps> = (props) => {
   const textHeight = safe.height * (hasArt && vertical ? 0.46 : 1);
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+    <SceneFrame scene={scene} styleTokens={styleTokens} background={background}>
       <At
         box={{ left: safe.left, top: safe.top, width: column, height: textHeight }}
         style={centerColumn}
@@ -436,17 +437,17 @@ export const KineticStatCallout: React.FC<TemplateSceneProps> = (props) => {
 /** The picture leads and the headline annotates it. Also used for diagrams (`motion_canvas`). */
 const PictureScene: React.FC<TemplateSceneProps & { maxFont: number }> = ({ maxFont, ...props }) => {
   const { scene, styleTokens } = props;
-  const { safe, vertical, backgroundUrl, hasArt, headline } = useScene(props);
-  const text = headline || (hasArt || backgroundUrl ? "" : scene.narration_segment);
+  const { safe, vertical, background, hasArt, headline } = useScene(props);
+  const text = headline || (hasArt || background ? "" : scene.narration_segment);
   const split = splitTextAndArt(safe, vertical, text, maxFont);
   const soloSize = fitFontSize(text || " ", { width: safe.width, height: safe.height * 0.7 }, {
     min: 64,
     max: 148,
   });
-  const solo = !hasArt && !backgroundUrl;
+  const solo = !hasArt && !background;
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+    <SceneFrame scene={scene} styleTokens={styleTokens} background={background}>
       {text ? (
         <At box={solo ? safe : split.text} style={solo || !vertical ? centerColumn : undefined}>
           <Headline text={text} size={solo ? soloSize : split.size} styleTokens={styleTokens} />
@@ -472,7 +473,7 @@ export const MotionCanvasScene: React.FC<TemplateSceneProps> = (props) => (
 /** Closing card: the accent takes the whole frame, so the ending is unmistakable. */
 export const OutroCta: React.FC<TemplateSceneProps> = (props) => {
   const { scene, styleTokens } = props;
-  const { safe, vertical, backgroundUrl, hasArt, headline, badge } = useScene(props);
+  const { safe, vertical, background, hasArt, headline, badge } = useScene(props);
   const text = headline || scene.narration_segment;
   const ink = getReadableInk(styleTokens.brand_accent);
   const closing: StyleTokens = {
@@ -489,7 +490,7 @@ export const OutroCta: React.FC<TemplateSceneProps> = (props) => {
     : fitFontSize(text, { width: safe.width, height: safe.height * 0.66 }, { min: 72, max: 168 });
 
   return (
-    <SceneFrame scene={scene} styleTokens={closing} backgroundUrl={backgroundUrl}>
+    <SceneFrame scene={scene} styleTokens={closing} background={background}>
       <At
         box={hasArt ? split.text : safe}
         style={hasArt && vertical ? undefined : centerColumn}

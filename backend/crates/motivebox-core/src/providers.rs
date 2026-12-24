@@ -150,3 +150,32 @@ pub trait SttAlignProvider: Send + Sync {
     fn provider_id(&self) -> &'static str;
     async fn transcribe_and_align(&self, req: SttAlignRequest) -> Result<SttAlignResponse>;
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoGenRequest {
+    pub model: String,
+    pub prompt: String,
+    pub seconds: u32,
+    /// Such as `720p`.
+    pub resolution: String,
+    /// Such as `9:16`.
+    pub aspect_ratio: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum VideoGenState {
+    Working,
+    Done { usd_cost: Decimal },
+    Failed(String),
+}
+
+/// Video takes minutes, so it is ordered first and collected later.
+#[async_trait]
+pub trait VideoGenProvider: Send + Sync {
+    fn provider_id(&self) -> &'static str;
+    /// Returns the provider's own id of the order.
+    async fn order(&self, req: VideoGenRequest) -> Result<String>;
+    async fn state(&self, order_id: &str) -> Result<VideoGenState>;
+    /// The finished MP4.
+    async fn collect(&self, order_id: &str) -> Result<Vec<u8>>;
+}

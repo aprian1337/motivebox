@@ -243,6 +243,15 @@ pub struct SceneOverlay {
     pub badge: Option<String>,
 }
 
+/// A silent video clip that fills the frame behind a scene. It plays again when the scene is longer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BackgroundClip {
+    pub asset_id: Uuid,
+    #[schemars(range(min = 500, max = 60000))]
+    pub duration_ms: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CameraMotion {
@@ -273,6 +282,9 @@ pub struct SceneSpec {
     pub narration_segment: String,
     pub visual_prompt: String,
     pub background_asset_id: Option<Uuid>,
+    /// Takes the place of the drawing while it is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_clip: Option<BackgroundClip>,
     pub character_layer: Option<CharacterLayer>,
     pub overlay: Option<SceneOverlay>,
     pub camera_motion: CameraMotion,
@@ -442,6 +454,12 @@ impl SceneDocumentV1 {
                 refs.push((
                     format!("scenes.{}.background_asset_id", scene.scene_id),
                     bg_id,
+                ));
+            }
+            if let Some(clip) = &scene.background_clip {
+                refs.push((
+                    format!("scenes.{}.background_clip.asset_id", scene.scene_id),
+                    clip.asset_id,
                 ));
             }
             if let Some(ch) = &scene.character_layer {
@@ -665,6 +683,7 @@ mod tests {
                     narration_segment: "Kenapa otot pegal?".to_string(),
                     visual_prompt: "Warm editorial gym interior".to_string(),
                     background_asset_id: Some(bg_id),
+                    background_clip: None,
                     character_layer: Some(CharacterLayer {
                         character_id: Uuid::now_v7(),
                         sprite_asset_id: sprite_id,
@@ -711,6 +730,7 @@ mod tests {
                     narration_segment: "Simak penjelasannya.".to_string(),
                     visual_prompt: "Clean studio outro".to_string(),
                     background_asset_id: Some(bg_id),
+                    background_clip: None,
                     character_layer: None,
                     overlay: None,
                     camera_motion: CameraMotion::Static,

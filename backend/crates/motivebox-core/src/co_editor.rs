@@ -515,6 +515,7 @@ mod tests {
                     narration_segment: "Hook".to_string(),
                     visual_prompt: "Backdrop".to_string(),
                     background_asset_id: None,
+                    background_clip: None,
                     character_layer: None,
                     overlay: Some(SceneOverlay {
                         headline: Some("Kenapa Otot Pegal?".to_string()),
@@ -534,6 +535,7 @@ mod tests {
                     narration_segment: "Body".to_string(),
                     visual_prompt: "Gym".to_string(),
                     background_asset_id: None,
+                    background_clip: None,
                     character_layer: None,
                     overlay: Some(SceneOverlay {
                         headline: Some("Asam Laktat vs Micro-Tear".to_string()),
