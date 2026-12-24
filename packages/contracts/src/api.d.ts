@@ -371,6 +371,10 @@ export interface components {
             /** Format: uuid */
             project_id: string;
             role: string;
+            /** @description Short-lived image URL for each expression that has a sprite. */
+            sprite_urls: {
+                [key: string]: string;
+            };
             traits_json: unknown;
             /** Format: uuid */
             turnaround_asset_id?: string | null;
@@ -610,6 +614,8 @@ export interface components {
             asset_id: string;
             /** Format: int32 */
             duration_ms: number;
+            /** @description False once the script was edited after this narration was recorded. */
+            matches_script: boolean;
             url: string;
             words: components["schemas"]["WordCue"][];
         };

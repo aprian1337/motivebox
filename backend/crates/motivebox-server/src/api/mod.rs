@@ -1,5 +1,6 @@
 mod production;
 
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -43,6 +44,8 @@ use uuid::Uuid;
 
 use crate::co_editor_service;
 use crate::jobs::{EnqueueJobRequest, JobProgressEvent, JobRecord, RenderCompletionParams};
+use crate::productions::sprite_map;
+use crate::storage::MediaStorage;
 use crate::{ApiError, AppState};
 
 #[derive(OpenApi)]
@@ -386,6 +389,9 @@ pub struct CharacterResponse {
     pub traits_json: serde_json::Value,
     pub turnaround_asset_id: Option<Uuid>,
     pub approved_sprite_ids_json: serde_json::Value,
+    /// Short-lived image URL for each expression that has a sprite.
+    #[sqlx(skip)]
+    pub sprite_urls: BTreeMap<String, String>,
     pub version_num: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -458,7 +464,20 @@ async fn create_character(
     .await
     .map_err(db_err)?;
 
-    Ok((StatusCode::CREATED, Json(row)))
+    Ok((
+        StatusCode::CREATED,
+        Json(row.with_sprite_urls(&state.storage)),
+    ))
+}
+
+impl CharacterResponse {
+    fn with_sprite_urls(mut self, storage: &MediaStorage) -> Self {
+        self.sprite_urls = sprite_map(&self.approved_sprite_ids_json)
+            .into_iter()
+            .map(|(name, id)| (name, storage.signed_media_path(self.organization_id, id)))
+            .collect();
+        self
+    }
 }
 
 #[utoipa::path(
@@ -480,6 +499,10 @@ async fn list_characters(
     .await
     .map_err(db_err)?;
 
+    let rows = rows
+        .into_iter()
+        .map(|row| row.with_sprite_urls(&state.storage))
+        .collect();
     Ok(Json(rows))
 }
 

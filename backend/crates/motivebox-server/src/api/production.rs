@@ -21,8 +21,8 @@ use uuid::Uuid;
 use super::{CharacterResponse, VideoResponse, db_err};
 use crate::bundled_assets::RAKA_SPRITES;
 use crate::productions::{
-    asset_duration_ms, default_style_tokens, ensure_latest_version, latest_version, save_document,
-    sprite_map, validate_document,
+    asset_duration_ms, default_style_tokens, ensure_latest_version, latest_version,
+    narration_matches, save_document, sprite_map, validate_document,
 };
 use crate::{ApiError, AppState};
 
@@ -53,6 +53,8 @@ pub struct NarrationResponse {
     pub url: String,
     pub duration_ms: u32,
     pub words: Vec<WordCue>,
+    /// False once the script was edited after this narration was recorded.
+    pub matches_script: bool,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -271,7 +273,7 @@ pub(super) async fn get_production(
         response.research = version.research_json;
         response.hook_options =
             serde_json::from_value(version.hook_options_json).unwrap_or_default();
-        response.script_text = version.script_text;
+        let script = version.script_text.unwrap_or_default();
         response.scene_revision = version.scene_dsl_revision;
         if let Some(asset_id) = version.voice_asset_id {
             response.narration = Some(NarrationResponse {
@@ -280,6 +282,7 @@ pub(super) async fn get_production(
                 duration_ms: asset_duration_ms(&state.pool, org, asset_id)
                     .await?
                     .unwrap_or(0),
+                matches_script: narration_matches(&state.pool, org, asset_id, &script).await?,
                 words: version
                     .word_timestamps_json
                     .and_then(|v| serde_json::from_value(v).ok())
@@ -287,6 +290,7 @@ pub(super) async fn get_production(
             });
             asset_ids.push(asset_id);
         }
+        response.script_text = (!script.trim().is_empty()).then_some(script);
         if let Some(doc) = version.scene_dsl_json {
             let doc: SceneDocumentV1 = serde_json::from_value(doc).map_err(|err| {
                 MotiveboxError::Internal(format!("stored scene document is unreadable: {err}"))
@@ -461,7 +465,7 @@ pub(super) async fn upload_sprite(
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
-    let character = sqlx::query_as(
+    let character: CharacterResponse = sqlx::query_as(
         r#"
         UPDATE characters
         SET approved_sprite_ids_json =
@@ -481,7 +485,7 @@ pub(super) async fn upload_sprite(
     .await
     .map_err(db_err)?;
     tx.commit().await.map_err(db_err)?;
-    Ok(Json(character))
+    Ok(Json(character.with_sprite_urls(&state.storage)))
 }
 
 fn sniff_image(bytes: &[u8]) -> Option<(&'static str, &'static str)> {

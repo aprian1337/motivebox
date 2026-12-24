@@ -722,6 +722,7 @@ components:
       - role
       - traits_json
       - approved_sprite_ids_json
+      - sprite_urls
       - version_num
       - created_at
       - updated_at
@@ -743,6 +744,13 @@ components:
           format: uuid
         role:
           type: string
+        sprite_urls:
+          type: object
+          description: Short-lived image URL for each expression that has a sprite.
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
         traits_json: {}
         turnaround_asset_id:
           type:
@@ -1310,6 +1318,7 @@ components:
       - url
       - duration_ms
       - words
+      - matches_script
       properties:
         asset_id:
           type: string
@@ -1318,6 +1327,9 @@ components:
           type: integer
           format: int32
           minimum: 0
+        matches_script:
+          type: boolean
+          description: False once the script was edited after this narration was recorded.
         url:
           type: string
         words:

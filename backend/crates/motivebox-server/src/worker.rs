@@ -31,7 +31,7 @@ use crate::jobs::{
 };
 use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
-    load_host, replace_document, set_scene_motion, validate_document,
+    load_host, replace_document, script_hash, set_scene_motion, validate_document,
 };
 use crate::providers::ProviderRegistry;
 use crate::security::HmacSigner;
@@ -662,6 +662,7 @@ async fn synthesize_narration(
             .filter(|v| !v.is_empty() && *v != "default")
     };
     let provider = bible("provider").unwrap_or(&voice_cfg.provider);
+    let script_sha256 = script_hash(&text);
     let req = TtsRequest {
         voice: ProviderVoiceRef {
             provider: provider.to_string(),
@@ -696,7 +697,7 @@ async fn synthesize_narration(
     .bind(&res.mime_type)
     .bind(&stored.sha256)
     .bind(stored.bytes as i64)
-    .bind(json!({ "provider": &res.provider }))
+    .bind(json!({ "provider": &res.provider, "script_sha256": script_sha256 }))
     .execute(&ctx.pool)
     .await
     .map_err(|err| MotiveboxError::Internal(format!("failed to persist voice asset: {err}")))?;

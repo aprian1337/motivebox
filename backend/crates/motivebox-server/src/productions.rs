@@ -8,6 +8,7 @@ use motivebox_core::scene_dsl::{
 };
 use motivebox_core::scene_planner::HostCast;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -149,6 +150,30 @@ pub async fn asset_duration_ms(pool: &PgPool, org: Uuid, asset_id: Uuid) -> Resu
         .flatten()
         .and_then(|ms| u32::try_from(ms).ok())
         .filter(|ms| *ms > 0))
+}
+
+pub fn script_hash(script: &str) -> String {
+    hex::encode(Sha256::digest(script.trim()))
+}
+
+/// Whether the narration was recorded from exactly this script.
+pub async fn narration_matches(
+    pool: &PgPool,
+    org: Uuid,
+    asset_id: Uuid,
+    script: &str,
+) -> Result<bool> {
+    let recorded: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT metadata_json->>'script_sha256' FROM assets WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(asset_id)
+    .bind(org)
+    .fetch_optional(pool)
+    .await
+    .map_err(internal)?;
+    Ok(recorded
+        .flatten()
+        .is_some_and(|hash| hash == script_hash(script)))
 }
 
 /// Checks the document's structure and that every asset it uses belongs to the organization.
