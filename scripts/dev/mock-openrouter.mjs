@@ -1,0 +1,187 @@
+#!/usr/bin/env node
+// Stand-in for the OpenRouter API so the whole pipeline can run without a key or any spend.
+// Speech is synthesized by FFmpeg's flite filter; every other answer is canned.
+//
+//   node scripts/dev/mock-openrouter.mjs
+//   OPENROUTER_API_KEY=mock OPENROUTER_BASE_URL=http://127.0.0.1:4010 cargo run ...
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const port = Number(process.env.PORT ?? 4010);
+const delayMs = Number(process.env.MOCK_DELAY_MS ?? 0);
+const calls = {};
+let lastSpeech = "";
+
+const SCRIPT =
+  "Your muscles do not hurt from lactic acid. That is gone within an hour. " +
+  "The ache comes from tiny tears in the fibre, and from the repair that follows. " +
+  "It builds slowly, which is why it peaks around 48 hours later. " +
+  "Light movement brings fresh blood and eases it. " +
+  "So walk it off, and save this for your next workout.";
+
+const HOOKS = [
+  "Your muscles do not hurt from lactic acid.",
+  "The worst day is never the first day.",
+  "Why does leg day punish you on Thursday?",
+];
+
+function scenePlan(prompt) {
+  const words = [...prompt.matchAll(/(\d+):(\S+)/g)].map((m) => ({ i: Number(m[1]), w: m[2] }));
+  const ends = words.filter((x) => /[.!?]$/.test(x.w)).map((x) => x.i);
+  const looks = [
+    ["hook_title_card", "It is not lactic acid", null, null, "A dumbbell resting on the floor"],
+    ["character_explain", "Gone within an hour", null, "explaining", "A clock running for one hour"],
+    ["split_compare", "Myth: Lactic acid vs Fact: Tiny tears", null, null, "Two claims"],
+    ["kinetic_stat_callout", "is when it peaks", "48 hours", null, "A curve peaking at 48 hours"],
+    ["motion_canvas", "Move a little", null, null, "Blood flowing through a muscle"],
+    ["outro_cta", "Save this for your next workout", null, null, "Closing card"],
+  ];
+  return {
+    emphasis_word_indices: words.filter((x) => /48|tears/.test(x.w)).map((x) => x.i),
+    scenes: ends.map((last, n) => {
+      const [template, headline, stat_value, expression, visual_prompt] =
+        looks[n === ends.length - 1 ? looks.length - 1 : n % (looks.length - 1)];
+      return {
+        last_word_index: last,
+        template,
+        headline,
+        stat_value,
+        badge: null,
+        visual_prompt,
+        expression,
+        camera_motion: n % 2 ? "slow_push_in" : "static",
+        transition_out: ["soft_wipe_left", "crossfade", "soft_wipe_up"][n % 3],
+      };
+    }),
+  };
+}
+
+const shape = (over) => ({
+  id: "", kind: "rect", x: 0, y: 0, width: null, height: null, radius: null, x2: null, y2: null,
+  path_d: null, text: null, font_size: null, progress_pct: null, fill: null, stroke: null,
+  stroke_width: null, opacity_pct: null, enter: "fade", loop_motion: "none", delay_ms: 0,
+  duration_ms: 500, ...over,
+});
+
+const MOTION = {
+  motion_elements: [
+    shape({ id: "track", kind: "path", path_d: "M 80 620 C 300 620 340 380 500 380 C 660 380 700 620 920 620", stroke: "muted", fill: "none", stroke_width: 90, enter: "draw_stroke", duration_ms: 700 }),
+    shape({ id: "flow", kind: "path", path_d: "M 80 620 C 300 620 340 380 500 380 C 660 380 700 620 920 620", stroke: "brand_accent", fill: "none", stroke_width: 26, enter: "draw_stroke", delay_ms: 350, duration_ms: 1200 }),
+    shape({ id: "cell_a", kind: "circle", x: 300, y: 535, radius: 40, fill: "text_primary", enter: "pop", delay_ms: 700, loop_motion: "float" }),
+    shape({ id: "cell_b", kind: "circle", x: 500, y: 380, radius: 52, fill: "text_primary", enter: "pop", delay_ms: 900 }),
+    shape({ id: "bad_colour", kind: "circle", x: 700, y: 535, radius: 40, fill: "url(#x)", enter: "pop" }),
+  ],
+};
+
+function structured(name, user) {
+  if (name === "ScenePlanV1") return scenePlan(user);
+  if (name === "SceneMotionElementsV1") return MOTION;
+  if (/patch|editor/i.test(name)) {
+    return {
+      summary_id: "Made the first headline shorter.",
+      json_patches: [
+        { op: "replace", path: "/scenes/0/overlay/headline", value: "Not lactic acid" },
+      ],
+      deferred_media_jobs: [],
+    };
+  }
+  return { hook_options: HOOKS, selected_script: SCRIPT };
+}
+
+async function speech(text) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mock-tts-"));
+  try {
+    const textFile = path.join(dir, "in.txt");
+    const out = path.join(dir, "out.mp3");
+    await writeFile(textFile, text);
+    await run("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", `flite=textfile=${textFile}:voice=slt`, "-b:a", "128k", out]);
+    return await readFile(out);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function transcription(audio) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mock-stt-"));
+  try {
+    const file = path.join(dir, "in.mp3");
+    await writeFile(file, audio);
+    const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]);
+    const duration = Number(stdout);
+    // Words get time in proportion to their length, sentence ends get a pause.
+    const words = lastSpeech.split(/\s+/).filter(Boolean);
+    const weight = (w) => w.length + 2 + (/[.!?]$/.test(w) ? 5 : /,$/.test(w) ? 2 : 0);
+    const total = words.reduce((sum, w) => sum + weight(w), 0);
+    let at = 0.05;
+    return {
+      text: lastSpeech,
+      duration,
+      usage: { cost: 0.0004 },
+      words: words.map((word) => {
+        const slot = (weight(word) / total) * (duration - 0.2);
+        const cue = { type: "word", word, start: at, end: at + slot * ((word.length + 1) / weight(word)) };
+        at += slot;
+        return cue;
+      }),
+    };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+http
+  .createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const raw = Buffer.concat(chunks);
+    const json = (status, body) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    try {
+      if (req.url === "/calls") return json(200, calls);
+      if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (req.url === "/audio/speech") {
+        calls.speech = (calls.speech ?? 0) + 1;
+        lastSpeech = JSON.parse(raw.toString()).input;
+        const audio = await speech(lastSpeech);
+        res.writeHead(200, { "content-type": "audio/mpeg" });
+        return res.end(audio);
+      }
+      if (req.url === "/audio/transcriptions") {
+        calls.transcription = (calls.transcription ?? 0) + 1;
+        const head = raw.indexOf("filename=");
+        const start = raw.indexOf("\r\n\r\n", head) + 4;
+        const boundary = raw.subarray(0, raw.indexOf("\r\n"));
+        return json(200, await transcription(raw.subarray(start, raw.indexOf(boundary, start) - 2)));
+      }
+      if (req.url === "/chat/completions") {
+        const body = JSON.parse(raw.toString());
+        const schema = body.response_format?.json_schema?.name;
+        calls[schema ?? "search"] = (calls[schema ?? "search"] ?? 0) + 1;
+        const user = body.messages.at(-1).content;
+        const message = schema
+          ? { content: JSON.stringify(structured(schema, typeof user === "string" ? user : user[0].text)) }
+          : {
+              content: "Soreness after exercise follows small tears in muscle fibre and usually peaks one to three days later. (Mock research, not a real source.)",
+              annotations: [
+                { type: "url_citation", url_citation: { url: "https://example.com/mock-soreness", title: "Mock source: exercise soreness", content: "Placeholder result from the mock provider." } },
+              ],
+            };
+        return json(200, {
+          model: body.model,
+          choices: [{ message }],
+          usage: { prompt_tokens: 900, completion_tokens: 400, cost: 0.0051 },
+        });
+      }
+      return json(404, { error: { message: `mock has no ${req.url}` } });
+    } catch (err) {
+      return json(500, { error: { message: String(err) } });
+    }
+  })
+  .listen(port, "127.0.0.1", () => console.log(`mock OpenRouter on http://127.0.0.1:${port}`));
