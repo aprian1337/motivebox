@@ -3,6 +3,7 @@
   "bgm": [
     {
       "id": "bgm_editorial_warm",
+      "asset_id": "01950100-0000-7000-8000-000000000011",
       "title": "Editorial Warmth",
       "mood": "explainer",
       "file": "bgm/editorial-warm.mp3",
@@ -11,6 +12,7 @@
     },
     {
       "id": "bgm_curious_pulse",
+      "asset_id": "01950100-0000-7000-8000-000000000012",
       "title": "Curious Pulse",
       "mood": "science",
       "file": "bgm/curious-pulse.mp3",
@@ -19,6 +21,7 @@
     },
     {
       "id": "bgm_midnight_focus",
+      "asset_id": "01950100-0000-7000-8000-000000000013",
       "title": "Midnight Focus",
       "mood": "documentary",
       "file": "bgm/midnight-focus.mp3",
@@ -27,6 +30,7 @@
     },
     {
       "id": "bgm_bright_clarity",
+      "asset_id": "01950100-0000-7000-8000-000000000014",
       "title": "Bright Clarity",
       "mood": "educational",
       "file": "bgm/bright-clarity.mp3",
@@ -35,6 +39,7 @@
     },
     {
       "id": "bgm_calm_horizon",
+      "asset_id": "01950100-0000-7000-8000-000000000015",
       "title": "Calm Horizon",
       "mood": "storytelling",
       "file": "bgm/calm-horizon.mp3",
@@ -43,6 +48,7 @@
     },
     {
       "id": "bgm_subtle_tension",
+      "asset_id": "01950100-0000-7000-8000-000000000016",
       "title": "Subtle Tension",
       "mood": "mystery",
       "file": "bgm/subtle-tension.mp3",
