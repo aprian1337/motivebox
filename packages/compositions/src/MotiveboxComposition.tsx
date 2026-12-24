@@ -2,7 +2,7 @@ import React from "react";
 import { AbsoluteFill, Audio, Sequence, useVideoConfig } from "remotion";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { CaptionOverlay } from "./CaptionOverlay.js";
-import { bgmDuckDbToPreviewVolume, msToFrames, msToStartFrame } from "./motion.js";
+import { bgmDuckDbToPreviewVolume, msToFrames, msToStartFrame, transitionFrames } from "./motion.js";
 import { SceneTemplateRenderer } from "./templates/index.js";
 
 export interface MotiveboxCompositionProps {
@@ -27,15 +27,19 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: document.style_tokens.surface_color }}>
-      {document.scenes.map((scene) => {
+      {document.scenes.map((scene, index) => {
         const from = msToStartFrame(scene.start_ms, fps);
-        const durationInFrames = msToFrames(scene.duration_ms, fps);
+        const isLast = index === document.scenes.length - 1;
+        const durationInFrames =
+          msToFrames(scene.duration_ms, fps) + (isLast ? 0 : transitionFrames(scene, fps));
         return (
           <Sequence
             key={scene.scene_id}
             name={scene.scene_id}
             from={from}
             durationInFrames={durationInFrames}
+            // Outgoing scenes leave on top of the one they reveal.
+            style={{ zIndex: document.scenes.length - index }}
           >
             <SceneTemplateRenderer
               scene={scene}
@@ -46,11 +50,13 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
         );
       })}
 
-      <CaptionOverlay
-        captions={document.captions}
-        styleTokens={document.style_tokens}
-        scenes={document.scenes}
-      />
+      <AbsoluteFill style={{ zIndex: document.scenes.length + 1 }}>
+        <CaptionOverlay
+          captions={document.captions}
+          styleTokens={document.style_tokens}
+          scenes={document.scenes}
+        />
+      </AbsoluteFill>
 
       {includeAudioPreview && narrationUrl ? <Audio src={narrationUrl} /> : null}
       {includeAudioPreview && bgmUrl ? <Audio src={bgmUrl} loop volume={bgmVolume} /> : null}

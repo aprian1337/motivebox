@@ -7,11 +7,13 @@ import {
   formatAnimatedStat,
   getReadableInk,
   isCaptionsHiddenAtMs,
+  mixHex,
   parseStatValue,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
   splitComparisonPair,
 } from "../dist/motion.js";
+import { fitFontSize } from "../dist/layout.js";
 
 test("calculateDurationInFrames matches exact fps and furthest scene end", () => {
   const frames = calculateDurationInFrames({
@@ -163,4 +165,32 @@ test("calculateWcagContrast, isCaptionsHiddenAtMs, and bgmDuckDbToPreviewVolume 
   const vol = bgmDuckDbToPreviewVolume(-22);
   assert.ok(vol > 0.05 && vol < 0.1);
   assert.equal(bgmDuckDbToPreviewVolume(-60), 0.03);
+});
+
+test("caption lines restart at sentence ends", () => {
+  const words = ["It", "heals.", "Then", "it", "grows"].map((word, i) => ({
+    word,
+    start_ms: i * 100,
+    end_ms: i * 100 + 90,
+  }));
+  const line = (ms) => resolveActiveCaptionWindow(words, ms, 4);
+  assert.deepEqual(line(50).words.map((w) => w.word), ["It", "heals."]);
+  assert.deepEqual(line(250).words.map((w) => w.word), ["Then", "it", "grows"]);
+  assert.equal(line(350).activeIndex, 1);
+});
+
+test("fitFontSize shrinks long text to its box and respects the minimum", () => {
+  const box = { width: 900, height: 400 };
+  const short = fitFontSize("Short line", box, { min: 40, max: 160 });
+  const long = fitFontSize("A much longer headline that has to wrap over several lines", box, {
+    min: 40,
+    max: 160,
+  });
+  assert.ok(short > long && long >= 40);
+  assert.equal(fitFontSize("x".repeat(400), box, { min: 40, max: 160 }), 40);
+});
+
+test("mixHex blends colours and leaves invalid input alone", () => {
+  assert.equal(mixHex("#000000", "#ffffff", 0.5), "#808080");
+  assert.equal(mixHex("red", "#ffffff", 0.5), "red");
 });

@@ -52,9 +52,32 @@ export function resolveCameraTransform(motion: CameraMotion, progress: number): 
   }
 }
 
+/** How long a scene stays on top of the next one while it leaves. */
+export function transitionFrames(scene: SceneSpec, fps: number): number {
+  return scene.transition_out === "cut" ? 0 : Math.round(fps * 0.4);
+}
+
+/** Blends two `#RRGGBB` colours; `amount` 0 returns `from`, 1 returns `to`. */
+export function mixHex(from: string, to: string, amount: number): string {
+  const parse = (hex: string) =>
+    /^#[0-9a-fA-F]{6}$/.test(hex)
+      ? [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+      : null;
+  const a = parse(from);
+  const b = parse(to);
+  if (!a || !b) return from;
+  return `#${a
+    .map((v, i) => Math.round(v + (b[i] - v) * amount).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
 export interface ActiveCaptionWindow {
   words: WordCue[];
   activeIndex: number;
+}
+
+function endsSentence(word: string): boolean {
+  return /[.!?\u2026]["')\]]?$/.test(word.trim());
 }
 
 /**
@@ -92,8 +115,20 @@ export function resolveActiveCaptionWindow(
     return null;
   }
 
-  const chunkStart = Math.floor(activeWordIdx / chunkSize) * chunkSize;
-  const slice = words.slice(chunkStart, chunkStart + chunkSize);
+  // Lines restart after a sentence ends, so one never mixes the end of a thought with the next.
+  let sentenceStart = activeWordIdx;
+  while (sentenceStart > 0 && !endsSentence(words[sentenceStart - 1].word)) sentenceStart -= 1;
+  const chunkStart =
+    sentenceStart + Math.floor((activeWordIdx - sentenceStart) / chunkSize) * chunkSize;
+  let chunkEnd = chunkStart + 1;
+  while (
+    chunkEnd < words.length &&
+    chunkEnd < chunkStart + chunkSize &&
+    !endsSentence(words[chunkEnd - 1].word)
+  ) {
+    chunkEnd += 1;
+  }
+  const slice = words.slice(chunkStart, chunkEnd);
   return {
     words: slice,
     activeIndex: activeWordIdx - chunkStart,
@@ -157,8 +192,8 @@ export function splitComparisonPair(scene: SceneSpec): { left: string; right: st
     }
   }
   return {
-    left: headline || "Mitos",
-    right: scene.overlay?.stat_value?.trim() || "Fakta",
+    left: headline || scene.narration_segment,
+    right: scene.overlay?.stat_value?.trim() ?? "",
   };
 }
 

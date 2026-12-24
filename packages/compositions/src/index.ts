@@ -19,6 +19,8 @@ export {
   SplitCompare,
   type TemplateSceneProps,
 } from "./templates/index.js";
+export { FONT_PAIRINGS, type FontPairing } from "./fontPairings.js";
+export { fitFontSize, resolveStage, templateUsesArt } from "./layout.js";
 export {
   bgmDuckDbToPreviewVolume,
   calculateDurationInFrames,
@@ -26,12 +28,14 @@ export {
   formatAnimatedStat,
   getReadableInk,
   isCaptionsHiddenAtMs,
+  mixHex,
   msToFrames,
   msToStartFrame,
   parseStatValue,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
   splitComparisonPair,
+  transitionFrames,
   type ActiveCaptionWindow,
   type ParsedStatValue,
 } from "./motion.js";

@@ -1,11 +1,20 @@
 import React from "react";
-import { Composition, registerRoot } from "remotion";
+import { Composition, continueRender, delayRender, registerRoot } from "remotion";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
+import "./fonts.js";
+import { FONT_PAIRINGS } from "./fontPairings.js";
 import {
   MotiveboxComposition,
   type MotiveboxCompositionProps,
 } from "./MotiveboxComposition.js";
 import { calculateDurationInFrames } from "./motion.js";
+
+// Text measured or captured before its font arrives would be set in a fallback face.
+const fontsReady = delayRender("Loading fonts");
+const faces = new Set(FONT_PAIRINGS.flatMap((p) => [p.display, p.body]));
+void Promise.allSettled([...faces].map((face) => document.fonts.load(`600 48px ${face}`))).then(
+  () => continueRender(fontsReady)
+);
 
 const DEFAULT_SAMPLE_DOC: SceneDocumentV1 = {
   schema_version: "1.0",

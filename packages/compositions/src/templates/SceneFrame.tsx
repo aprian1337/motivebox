@@ -1,8 +1,14 @@
 import React from "react";
-import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import {
+  AbsoluteFill,
+  Easing,
+  Img,
+  interpolate,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
 import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
-import { MotionCanvas } from "../MotionCanvas.js";
-import { msToFrames, resolveCameraTransform } from "../motion.js";
+import { mixHex, msToFrames, resolveCameraTransform, transitionFrames } from "../motion.js";
 
 export interface SceneFrameProps {
   scene: SceneSpec;
@@ -12,8 +18,9 @@ export interface SceneFrameProps {
 }
 
 /**
- * Shared scene container handling camera motion, background artwork, LLM-authored
- * declarative vector motion_elements, editorial vignette, and clean exit transitions.
+ * Shared scene container: backdrop, camera and exit transition. The composition keeps a scene
+ * mounted for `transitionFrames` past its end, on top of the next one, so exits reveal the
+ * following scene instead of an empty frame.
  */
 export const SceneFrame: React.FC<SceneFrameProps> = ({
   scene,
@@ -23,30 +30,27 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const durationFrames = msToFrames(scene.duration_ms, fps);
-  const progress = durationFrames > 1 ? frame / (durationFrames - 1) : 1;
-
-  const transitionFrames = Math.min(10, Math.max(4, Math.floor(durationFrames * 0.15)));
-  const exitStart = Math.max(0, durationFrames - transitionFrames);
-
-  let exitOpacity = 1;
-  let exitClipPath: string | undefined;
-
-  if (frame >= exitStart && scene.transition_out !== "cut") {
-    const outProgress = interpolate(frame, [exitStart, durationFrames], [0, 1], {
+  const duration = msToFrames(scene.duration_ms, fps);
+  const exit = interpolate(
+    frame,
+    [duration, duration + Math.max(1, transitionFrames(scene, fps))],
+    [0, 1],
+    {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
-    });
-    if (scene.transition_out === "crossfade") {
-      exitOpacity = 1 - outProgress;
-    } else if (scene.transition_out === "soft_wipe_left") {
-      exitClipPath = `inset(0 ${(outProgress * 100).toFixed(2)}% 0 0)`;
-    } else if (scene.transition_out === "soft_wipe_up") {
-      exitClipPath = `inset(0 0 ${(outProgress * 100).toFixed(2)}% 0)`;
+      easing: Easing.inOut(Easing.cubic),
     }
-  }
-
-  const cameraTransform = resolveCameraTransform(scene.camera_motion, progress);
+  );
+  const pct = (exit * 100).toFixed(2);
+  const clipPath =
+    exit === 0
+      ? undefined
+      : scene.transition_out === "soft_wipe_left"
+        ? `inset(0 ${pct}% 0 0)`
+        : scene.transition_out === "soft_wipe_up"
+          ? `inset(0 0 ${pct}% 0)`
+          : undefined;
+  const camera = resolveCameraTransform(scene.camera_motion, duration > 1 ? frame / duration : 1);
 
   return (
     <AbsoluteFill
@@ -54,51 +58,109 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         backgroundColor: styleTokens.surface_color,
         color: styleTokens.text_primary,
         fontFamily: styleTokens.font_body,
-        opacity: exitOpacity,
-        clipPath: exitClipPath,
+        opacity: scene.transition_out === "crossfade" ? 1 - exit : 1,
+        clipPath,
         overflow: "hidden",
       }}
     >
-      {/* Background visual layer */}
-      <AbsoluteFill style={{ transform: cameraTransform }}>
+      <AbsoluteFill style={{ transform: camera }}>
         {backgroundUrl ? (
-          <Img
-            src={backgroundUrl}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
-          />
+          <Img src={backgroundUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
-          <div
-            style={{
-              width: "100%",
-              height: "100%",
-              backgroundColor: styleTokens.surface_color,
-              backgroundImage: `radial-gradient(circle at 22% 18%, ${styleTokens.brand_accent}26 0%, transparent 52%), radial-gradient(circle at 80% 78%, ${styleTokens.highlight_accent}1E 0%, transparent 48%)`,
-            }}
-          />
+          <Backdrop styleTokens={styleTokens} seed={scene.scene_id} />
         )}
       </AbsoluteFill>
-
-      {/* Subtle studio vignette keeping foreground typography & captions legible */}
-      <AbsoluteFill
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(14,16,21,0.52) 0%, rgba(14,16,21,0.14) 38%, rgba(14,16,21,0.22) 64%, rgba(14,16,21,0.82) 100%)",
-          pointerEvents: "none",
-        }}
-      />
-
-      {/* LLM-authored declarative animated vector layer (scales cleanly to 9:16 and 16:9) */}
-      {scene.motion_elements && scene.motion_elements.length > 0 ? (
-        <AbsoluteFill style={{ transform: cameraTransform }}>
-          <MotionCanvas elements={scene.motion_elements} styleTokens={styleTokens} />
-        </AbsoluteFill>
+      {backgroundUrl ? (
+        // Photos and paintings need help holding type; flat backdrops do not.
+        <AbsoluteFill
+          style={{
+            background: `linear-gradient(180deg, ${styleTokens.surface_color}D9 0%, ${styleTokens.surface_color}40 40%, ${styleTokens.surface_color}40 60%, ${styleTokens.surface_color}D9 100%)`,
+          }}
+        />
       ) : null}
-
       {children}
     </AbsoluteFill>
+  );
+};
+
+/** Flat, low-contrast backdrop. Each visual style has its own construction. */
+const Backdrop: React.FC<{ styleTokens: StyleTokens; seed: string }> = ({ styleTokens, seed }) => {
+  const { width, height } = useVideoConfig();
+  const { surface_color: surface, text_primary: ink, brand_accent: accent } = styleTokens;
+  // Scenes alternate sides so the backdrop does not sit still for the whole episode.
+  const flip = [...seed].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 2 === 1;
+  const mirror = flip ? `translate(${width} 0) scale(-1 1)` : undefined;
+  const unit = Math.min(width, height);
+
+  let shapes: React.ReactNode;
+  switch (styleTokens.preset) {
+    case "clean_motion_graphics": {
+      const step = unit / 9;
+      const line = mixHex(surface, ink, 0.07);
+      shapes = (
+        <g stroke={line} strokeWidth={2}>
+          {Array.from({ length: Math.ceil(width / step) }, (_, i) => (
+            <line key={`v${i}`} x1={i * step} x2={i * step} y1={0} y2={height} />
+          ))}
+          {Array.from({ length: Math.ceil(height / step) }, (_, i) => (
+            <line key={`h${i}`} x1={0} x2={width} y1={i * step} y2={i * step} />
+          ))}
+        </g>
+      );
+      break;
+    }
+    case "paper_cutout":
+      shapes = (
+        <g transform={mirror}>
+          <path
+            d={`M0 ${height * 0.7} L${width * 0.42} ${height * 0.64} L${width} ${height * 0.75} V${height} H0Z`}
+            fill={mixHex(surface, ink, 0.07)}
+          />
+          <path
+            d={`M0 ${height * 0.83} L${width * 0.58} ${height * 0.79} L${width} ${height * 0.86} V${height} H0Z`}
+            fill={mixHex(surface, accent, 0.2)}
+          />
+        </g>
+      );
+      break;
+    case "cinematic_illustration":
+      shapes = (
+        <g transform={mirror}>
+          <rect
+            y={height * 0.58}
+            width={width}
+            height={height * 0.42}
+            fill={mixHex(surface, accent, 0.07)}
+          />
+          <circle
+            cx={width * 0.74}
+            cy={height * 0.58}
+            r={unit * 0.34}
+            fill={mixHex(surface, accent, 0.13)}
+          />
+          <rect
+            y={height * 0.58}
+            width={width}
+            height={height * 0.42}
+            fill={mixHex(surface, "#000000", 0.3)}
+          />
+        </g>
+      );
+      break;
+    default:
+      shapes = (
+        <g transform={mirror}>
+          <path
+            d={`M${width} ${height * 0.3} A${unit * 0.72} ${unit * 0.72} 0 0 0 ${width} ${height * 0.3 + unit * 1.44}Z`}
+            fill={mixHex(surface, ink, 0.045)}
+          />
+        </g>
+      );
+  }
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      <rect width={width} height={height} fill={surface} />
+      {shapes}
+    </svg>
   );
 };

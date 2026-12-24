@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { MotionElement, StyleTokens } from "@motivebox/contracts";
 
 export interface MotionCanvasProps {
@@ -48,7 +48,6 @@ export const MotionCanvas: React.FC<MotionCanvasProps> = ({ elements, styleToken
   }
 
   return (
-    <AbsoluteFill style={{ pointerEvents: "none" }}>
       <svg
         viewBox="0 0 1000 1000"
         preserveAspectRatio="xMidYMid meet"
@@ -242,7 +241,8 @@ export const MotionCanvas: React.FC<MotionCanvasProps> = ({ elements, styleToken
                   fill={fill}
                   fontFamily={styleTokens.font_display}
                   fontSize={el.font_size ?? 34}
-                  fontWeight={700}
+                  fontWeight={600}
+                  letterSpacing="-0.02em"
                   textAnchor="middle"
                   dominantBaseline="central"
                 >
@@ -284,6 +284,5 @@ export const MotionCanvas: React.FC<MotionCanvasProps> = ({ elements, styleToken
           );
         })}
       </svg>
-    </AbsoluteFill>
   );
 };

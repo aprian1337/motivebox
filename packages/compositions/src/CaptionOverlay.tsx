@@ -4,6 +4,7 @@ import type { CaptionTrack, SceneSpec, StyleTokens } from "@motivebox/contracts"
 import {
   getReadableInk,
   isCaptionsHiddenAtMs,
+  mixHex,
   resolveActiveCaptionWindow,
 } from "./motion.js";
 
@@ -39,7 +40,7 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
 
   const isVertical = width <= 1200;
   const scalePct = Math.min(130, Math.max(80, captions.font_scale_pct ?? 100));
-  const baseFontSize = isVertical ? 54 : 44;
+  const baseFontSize = isVertical ? 64 : 48;
   const fontSize = Math.round((baseFontSize * scalePct) / 100);
 
   const position = captions.position ?? "bottom";
@@ -62,47 +63,13 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
     zIndex: 40,
   };
 
-  if (captions.style === "clean_subtitle_bar") {
-    return (
-      <div style={containerStyle}>
-        <div
-          style={{
-            backgroundColor: "rgba(12, 14, 18, 0.84)",
-            border: "1px solid rgba(255, 255, 255, 0.14)",
-            borderRadius: 18,
-            padding: "16px 28px",
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            gap: "10px 14px",
-            maxWidth: "92%",
-            fontFamily: styleTokens.font_body,
-          }}
-        >
-          {activeWindow.words.map((cue, idx) => {
-            const isActive = idx === activeWindow.activeIndex;
-            const isEmphasized = Boolean(cue.emphasis);
-            return (
-              <span
-                key={`${cue.start_ms}-${idx}`}
-                style={{
-                  fontSize: isEmphasized ? Math.round(fontSize * 1.06) : fontSize,
-                  lineHeight: 1.25,
-                  fontWeight: isActive || isEmphasized ? 800 : 500,
-                  color:
-                    isActive || isEmphasized
-                      ? styleTokens.highlight_accent
-                      : styleTokens.text_primary,
-                }}
-              >
-                {cue.word}
-              </span>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
+  const { surface_color: surface, text_primary: ink } = styleTokens;
+  const isBar = captions.style === "clean_subtitle_bar";
+  // Tight outline in the surface colour: readable over any scene without boxing every word.
+  const outline: React.CSSProperties = {
+    WebkitTextStroke: `${Math.round(fontSize * 0.2)}px ${surface}`,
+    paintOrder: "stroke fill",
+  };
 
   return (
     <div style={containerStyle}>
@@ -112,57 +79,51 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
           flexWrap: "wrap",
           justifyContent: "center",
           alignItems: "center",
-          gap: "10px 14px",
           maxWidth: "94%",
-          fontFamily: styleTokens.font_display,
+          fontFamily: isBar ? styleTokens.font_body : styleTokens.font_display,
+          fontWeight: 600,
+          letterSpacing: "-0.02em",
+          lineHeight: 1.16,
+          ...(isBar ? { backgroundColor: surface, borderRadius: 6, padding: "14px 20px" } : {}),
         }}
       >
         {activeWindow.words.map((cue, idx) => {
           const isActive = idx === activeWindow.activeIndex;
           const isEmphasized = Boolean(cue.emphasis);
-          const wordStartFrame = Math.round((cue.start_ms / 1000) * fps);
+          const highlight = isActive && captions.style === "word_highlight_pill";
+          const fill = isEmphasized ? styleTokens.highlight_accent : styleTokens.brand_accent;
           const pop = spring({
-            frame: Math.max(0, frame - wordStartFrame),
+            frame: Math.max(0, frame - Math.round((cue.start_ms / 1000) * fps)),
             fps,
             config: { damping: 14, stiffness: 260, mass: 0.6 },
           });
           const scale =
             captions.style === "kinetic_pop" && isActive
-              ? interpolate(pop, [0, 1], [0.88, isEmphasized ? 1.14 : 1.08])
-              : isActive
-                ? isEmphasized
-                  ? 1.08
-                  : 1.03
-                : isEmphasized
-                  ? 1.04
-                  : 1;
-
-          const isActivePill = isActive && captions.style === "word_highlight_pill";
-          const pillFill = isEmphasized ? styleTokens.highlight_accent : styleTokens.brand_accent;
-          const activePillInk = getReadableInk(pillFill);
-
+              ? interpolate(pop, [0, 1], [0.86, 1.12])
+              : 1;
           return (
             <span
               key={`${cue.start_ms}-${idx}`}
               style={{
                 display: "inline-block",
                 fontSize,
-                lineHeight: 1.18,
-                fontWeight: 800,
-                letterSpacing: "-0.02em",
-                padding: isActivePill ? "6px 18px" : "6px 8px",
-                borderRadius: 14,
-                backgroundColor: isActivePill ? pillFill : "rgba(12, 14, 18, 0.76)",
-                color: isActivePill
-                  ? activePillInk
-                  : isEmphasized || (isActive && captions.style === "kinetic_pop")
+                // Same box in every state, so the line never reflows as the highlight moves.
+                padding: isBar ? "2px 9px" : "4px 14px",
+                borderRadius: 6,
+                backgroundColor: highlight ? fill : "transparent",
+                // The ring keeps the highlight visible on scenes painted in the accent itself.
+                boxShadow: highlight ? `0 0 0 6px ${surface}` : undefined,
+                position: "relative",
+                zIndex: highlight ? 1 : undefined,
+                color: highlight
+                  ? getReadableInk(fill)
+                  : isEmphasized || (isActive && !isBar)
                     ? styleTokens.highlight_accent
-                    : "#FFFFFF",
-                transform: `scale(${scale.toFixed(4)})`,
-                textShadow:
-                  isActivePill && activePillInk === "#07121C"
-                    ? "none"
-                    : "0 3px 16px rgba(0, 0, 0, 0.45)",
+                    : isBar && !isActive
+                      ? mixHex(surface, ink, 0.72)
+                      : ink,
+                transform: scale === 1 ? undefined : `scale(${scale.toFixed(4)})`,
+                ...(isBar || highlight ? {} : outline),
               }}
             >
               {cue.word}

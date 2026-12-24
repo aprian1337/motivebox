@@ -1,9 +1,12 @@
 import React from "react";
-import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { Easing, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { CharacterPosition, SceneSpec, StyleTokens } from "@motivebox/contracts";
+import { MotionCanvas } from "../MotionCanvas.js";
+import { countLines, fitFontSize, resolveStage, type Box } from "../layout.js";
 import {
   formatAnimatedStat,
   getReadableInk,
+  mixHex,
   parseStatValue,
   splitComparisonPair,
 } from "../motion.js";
@@ -15,636 +18,502 @@ export interface TemplateSceneProps {
   assetUrls: Record<string, string>;
 }
 
-const EditorialBadge: React.FC<{ text: string; accent: string; font: string }> = ({
-  text,
-  accent,
-  font,
-}) => (
-  <div
-    style={{
-      display: "inline-flex",
-      alignItems: "center",
-      gap: 10,
-      padding: "10px 22px",
-      borderRadius: 9999,
-      backgroundColor: accent,
-      color: getReadableInk(accent),
-      fontFamily: font,
-      fontSize: 28,
-      fontWeight: 700,
-      letterSpacing: "0.06em",
-      textTransform: "uppercase",
-      boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
-    }}
-  >
-    {text}
-  </div>
-);
+const TRACKING = "-0.035em";
+const LINE_HEIGHT = 1.04;
 
-function characterAlignment(position: CharacterPosition): React.CSSProperties {
-  switch (position) {
-    case "bottom_left":
-      return { justifyContent: "flex-start", alignItems: "flex-end", paddingLeft: 48 };
-    case "bottom_right":
-      return { justifyContent: "flex-end", alignItems: "flex-end", paddingRight: 48 };
-    case "center_stage":
-      return { justifyContent: "center", alignItems: "center" };
-    case "bottom_center":
-    default:
-      return { justifyContent: "center", alignItems: "flex-end" };
-  }
+function useScene({ scene, assetUrls }: TemplateSceneProps) {
+  const { width, height } = useVideoConfig();
+  return {
+    ...resolveStage(width, height),
+    width,
+    height,
+    backgroundUrl: scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined,
+    hasArt: (scene.motion_elements?.length ?? 0) > 0,
+    headline: scene.overlay?.headline?.trim() || "",
+    badge: scene.overlay?.badge?.trim() || "",
+  };
 }
 
-/**
- * 1. HookTitleCard — High-impact animated opening hook with kinetic typography and modular frame motif.
- */
-export const HookTitleCard: React.FC<TemplateSceneProps> = ({ scene, styleTokens, assetUrls }) => {
+const At: React.FC<{ box: Box; children: React.ReactNode; style?: React.CSSProperties }> = ({
+  box,
+  children,
+  style,
+}) => <div style={{ position: "absolute", ...box, ...style }}>{children}</div>;
+
+/** Words rise into place one after another, so the eye reads the line as it lands. */
+const Headline: React.FC<{
+  text: string;
+  size: number;
+  styleTokens: StyleTokens;
+  color?: string;
+  delay?: number;
+}> = ({ text, size, styleTokens, color, delay = 0 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  return (
+    <div
+      style={{
+        fontFamily: styleTokens.font_display,
+        fontSize: size,
+        fontWeight: 600,
+        lineHeight: LINE_HEIGHT,
+        letterSpacing: TRACKING,
+        color: color ?? styleTokens.text_primary,
+      }}
+    >
+      {text.split(/\s+/).map((word, i) => {
+        const enter = spring({
+          frame: Math.max(0, frame - delay - i * 2),
+          fps,
+          config: { damping: 22, stiffness: 190, mass: 0.7 },
+        });
+        return (
+          <React.Fragment key={i}>
+            <span
+              style={{
+                display: "inline-block",
+                opacity: Math.min(1, enter * 1.6),
+                transform: `translateY(${((1 - enter) * size * 0.45).toFixed(2)}px)`,
+              }}
+            >
+              {word}
+            </span>{" "}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
 
-  const enter = spring({ frame, fps, config: { damping: 16, stiffness: 180, mass: 0.8 } });
-  const badgeEnter = spring({
-    frame: Math.max(0, frame - 4),
-    fps,
-    config: { damping: 18, stiffness: 200 },
+const Kicker: React.FC<{ text: string; styleTokens: StyleTokens; size: number; color?: string }> = ({
+  text,
+  styleTokens,
+  size,
+  color,
+}) => {
+  const frame = useCurrentFrame();
+  return (
+    <div
+      style={{
+        fontFamily: styleTokens.font_display,
+        fontSize: size,
+        fontWeight: 600,
+        lineHeight: 1.2,
+        letterSpacing: "-0.01em",
+        marginBottom: size * 0.6,
+        color: color ?? styleTokens.highlight_accent,
+        opacity: interpolate(frame, [0, 8], [0, 1], { extrapolateRight: "clamp" }),
+      }}
+    >
+      {text}
+    </div>
+  );
+};
+
+/** Headline on top (or in a left column on wide frames) with the picture in what is left. */
+function splitTextAndArt(safe: Box, vertical: boolean, headline: string, maxFont: number) {
+  const textBox = vertical
+    ? { width: safe.width, height: safe.height * 0.3 }
+    : { width: safe.width * 0.42, height: safe.height * 0.8 };
+  const size = fitFontSize(headline || " ", textBox, { min: 56, max: maxFont });
+  const used = headline
+    ? countLines(headline, size, textBox.width) * size * LINE_HEIGHT
+    : 0;
+  if (!vertical) {
+    const side = safe.height;
+    return {
+      size,
+      text: { ...safe, width: textBox.width },
+      art: { left: safe.left + safe.width - side, top: safe.top, width: side, height: side },
+    };
+  }
+  const top = safe.top + used + (used > 0 ? 40 : 0);
+  return {
+    size,
+    text: { ...safe, height: used },
+    art: { left: safe.left, top, width: safe.width, height: safe.top + safe.height - top },
+  };
+}
+
+/** Opening line. Fills the frame on its own; makes room when the scene has a picture. */
+export const HookTitleCard: React.FC<TemplateSceneProps> = (props) => {
+  const { scene, styleTokens } = props;
+  const { safe, vertical, backgroundUrl, hasArt, headline, badge } = useScene(props);
+  const text = headline || scene.narration_segment;
+  const split = splitTextAndArt(safe, vertical, text, 132);
+  const soloSize = fitFontSize(text, { width: safe.width, height: safe.height * 0.72 }, {
+    min: 72,
+    max: vertical ? 176 : 188,
   });
-  const translateY = interpolate(enter, [0, 1], [48, 0]);
-
-  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
-  const headline = scene.overlay?.headline || scene.narration_segment;
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
-      <AbsoluteFill
-        style={{
-          padding: "140px 76px 360px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          gap: 32,
-        }}
-      >
-        {scene.overlay?.badge ? (
-          <div style={{ opacity: badgeEnter, transform: `translateY(${(1 - badgeEnter) * 20}px)` }}>
-            <EditorialBadge
-              text={scene.overlay.badge}
-              accent={styleTokens.brand_accent}
-              font={styleTokens.font_display}
-            />
-          </div>
-        ) : null}
-
-        <div
-          style={{
-            borderLeft: `8px solid ${styleTokens.highlight_accent}`,
-            paddingLeft: 32,
-            opacity: enter,
-            transform: `translateY(${translateY.toFixed(2)}px)`,
-          }}
-        >
-          <h1
-            style={{
-              margin: 0,
-              fontFamily: styleTokens.font_display,
-              fontSize: 82,
-              lineHeight: 1.08,
-              fontWeight: 800,
-              letterSpacing: "-0.03em",
-              color: styleTokens.text_primary,
-              textShadow: "0 6px 28px rgba(0, 0, 0, 0.45)",
-            }}
-          >
-            {headline}
-          </h1>
-        </div>
-      </AbsoluteFill>
+    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+      {hasArt ? (
+        <>
+          <At box={split.text} style={vertical ? undefined : centerColumn}>
+            <Headline text={text} size={split.size} styleTokens={styleTokens} />
+          </At>
+          <At box={split.art}>
+            <MotionCanvas elements={scene.motion_elements ?? []} styleTokens={styleTokens} />
+          </At>
+        </>
+      ) : (
+        <At box={safe} style={centerColumn}>
+          {badge ? <Kicker text={badge} styleTokens={styleTokens} size={40} /> : null}
+          <Headline text={text} size={soloSize} styleTokens={styleTokens} />
+        </At>
+      )}
     </SceneFrame>
   );
 };
 
-/**
- * 2. CharacterExplain — Layered character sprite with smooth entrance & subtle idle float.
- */
-export const CharacterExplain: React.FC<TemplateSceneProps> = ({
-  scene,
-  styleTokens,
-  assetUrls,
-}) => {
+/** The host stands in frame and talks; the headline and an optional picture sit beside them. */
+export const CharacterExplain: React.FC<TemplateSceneProps> = (props) => {
+  const { scene, styleTokens, assetUrls } = props;
+  const { safe, vertical, width, height, backgroundUrl, hasArt, headline } = useScene(props);
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const layer = scene.character_layer;
+  const spriteUrl = layer ? assetUrls[layer.sprite_asset_id] : undefined;
+  const enter = spring({ frame, fps, config: { damping: 20, stiffness: 120, mass: 0.9 } });
+  // Breathing, not bobbing: the feet stay planted.
+  const breathe = 1 + Math.sin((frame / fps) * Math.PI * 0.9) * 0.006;
 
-  const enter = spring({ frame, fps, config: { damping: 15, stiffness: 140, mass: 0.9 } });
-  const idleFloatPx = Math.sin((frame / fps) * Math.PI * 1.4) * 7;
-  const slideUp = interpolate(enter, [0, 1], [90, 0]);
-
-  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
-  const spriteUrl = scene.character_layer
-    ? assetUrls[scene.character_layer.sprite_asset_id]
-    : undefined;
-  const position = scene.character_layer?.position ?? "bottom_center";
+  const spriteHeight = height * (vertical ? (hasArt ? 0.46 : 0.6) : 0.84);
+  const position: CharacterPosition = layer?.position ?? "bottom_center";
+  const beside = !vertical;
+  const justify =
+    position === "bottom_left"
+      ? "flex-start"
+      : position === "bottom_right" || beside
+        ? "flex-end"
+        : "center";
+  const textWidth = vertical ? safe.width : safe.width * 0.46;
+  const size = fitFontSize(
+    headline || " ",
+    { width: textWidth, height: vertical ? height * 0.17 : safe.height * (hasArt ? 0.34 : 0.8) },
+    { min: 56, max: vertical ? 116 : 124 }
+  );
+  const headlineHeight = headline ? countLines(headline, size, textWidth) * size * LINE_HEIGHT : 0;
+  const textLeft =
+    !vertical && position === "bottom_left" ? safe.left + safe.width - textWidth : safe.left;
+  const artTop = safe.top + headlineHeight + (headline ? 32 : 0);
+  const artBottom = vertical ? height - spriteHeight - 24 : safe.top + safe.height;
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
-      {/* Top editorial header */}
-      {(scene.overlay?.badge || scene.overlay?.headline) && (
+    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+      {spriteUrl ? (
         <div
           style={{
             position: "absolute",
-            top: 112,
-            left: 68,
-            right: 68,
+            left: vertical ? 0 : safe.left,
+            width: vertical ? width : safe.width,
+            bottom: 0,
+            height: spriteHeight,
             display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-start",
-            gap: 18,
-            zIndex: 20,
+            justifyContent: justify,
+            alignItems: "flex-end",
           }}
         >
-          {scene.overlay?.badge ? (
-            <EditorialBadge
-              text={scene.overlay.badge}
-              accent={styleTokens.brand_accent}
-              font={styleTokens.font_display}
-            />
-          ) : null}
-          {scene.overlay?.headline ? (
-            <div
-              style={{
-                backgroundColor: "rgba(14, 16, 21, 0.72)",
-                border: "1px solid rgba(255,255,255,0.14)",
-                borderRadius: 20,
-                padding: "20px 28px",
-                fontFamily: styleTokens.font_display,
-                fontSize: 48,
-                fontWeight: 700,
-                lineHeight: 1.18,
-                color: styleTokens.text_primary,
-              }}
-            >
-              {scene.overlay.headline}
-            </div>
-          ) : null}
-        </div>
-      )}
-
-      {/* Character sprite stage */}
-      <AbsoluteFill
-        style={{
-          display: "flex",
-          paddingBottom: 240,
-          ...characterAlignment(position),
-        }}
-      >
-        {spriteUrl ? (
           <Img
             src={spriteUrl}
             style={{
-              maxHeight: "62%",
-              maxWidth: "82%",
+              height: "100%",
+              maxWidth: vertical ? "100%" : "52%",
               objectFit: "contain",
-              opacity: enter,
-              transform: `translateY(${(slideUp + idleFloatPx).toFixed(2)}px)`,
-              filter: "drop-shadow(0 18px 36px rgba(0, 0, 0, 0.45))",
+              objectPosition: "bottom",
+              transformOrigin: "50% 100%",
+              transform: `translateY(${((1 - enter) * 100).toFixed(2)}%) scale(${breathe.toFixed(5)})`,
             }}
           />
-        ) : (
-          <div
-            style={{
-              width: 340,
-              height: 420,
-              borderRadius: 28,
-              border: `2px dashed ${styleTokens.brand_accent}`,
-              backgroundColor: "rgba(14,16,21,0.55)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontFamily: styleTokens.font_display,
-              fontSize: 28,
-              color: styleTokens.text_primary,
-              opacity: enter,
-              transform: `translateY(${(slideUp + idleFloatPx).toFixed(2)}px)`,
-            }}
-          >
-            {scene.character_layer?.expression ?? "Character Stage"}
-          </div>
-        )}
-      </AbsoluteFill>
+        </div>
+      ) : null}
+      {headline ? (
+        <At
+          box={{
+            left: textLeft,
+            top: safe.top,
+            width: textWidth,
+            height: hasArt || vertical ? headlineHeight : safe.height,
+          }}
+          style={hasArt || vertical ? undefined : centerColumn}
+        >
+          <Headline text={headline} size={size} styleTokens={styleTokens} delay={4} />
+        </At>
+      ) : null}
+      {hasArt ? (
+        <At
+          box={{
+            left: textLeft,
+            top: artTop,
+            width: textWidth,
+            height: Math.max(0, artBottom - artTop),
+          }}
+        >
+          <MotionCanvas elements={scene.motion_elements ?? []} styleTokens={styleTokens} />
+        </At>
+      ) : null}
     </SceneFrame>
   );
 };
 
-/**
- * 3. SplitCompare — Side-by-side or stacked editorial comparison (Myth vs. Fact / Before vs. After).
- */
-export const SplitCompare: React.FC<TemplateSceneProps> = ({ scene, styleTokens, assetUrls }) => {
+/** Two claims split the whole frame. The accent half slides in as the answer to the first. */
+export const SplitCompare: React.FC<TemplateSceneProps> = (props) => {
+  const { scene, styleTokens } = props;
+  const { safe, vertical, width, height, backgroundUrl } = useScene(props);
   const frame = useCurrentFrame();
-  const { fps, width } = useVideoConfig();
-
-  const leftSpring = spring({ frame, fps, config: { damping: 16, stiffness: 170 } });
-  const rightSpring = spring({
-    frame: Math.max(0, frame - 8),
-    fps,
-    config: { damping: 16, stiffness: 170 },
-  });
-
-  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
+  const { fps } = useVideoConfig();
   const { left, right } = splitComparisonPair(scene);
-  const isVertical = width <= 1200;
-  const rightCardInk = getReadableInk(styleTokens.brand_accent);
-  const rightCardEyebrow =
-    rightCardInk === "#07121C" ? "rgba(7, 18, 28, 0.72)" : "rgba(255, 255, 255, 0.85)";
-
-  return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
-      <AbsoluteFill
-        style={{
-          padding: isVertical ? "140px 64px 360px" : "100px 96px 220px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          gap: 28,
-        }}
-      >
-        {scene.overlay?.badge ? (
-          <div>
-            <EditorialBadge
-              text={scene.overlay.badge}
-              accent={styleTokens.brand_accent}
-              font={styleTokens.font_display}
-            />
-          </div>
-        ) : null}
-
-        <div
-          style={{
-            display: "flex",
-            flexDirection: isVertical ? "column" : "row",
-            gap: 24,
-            alignItems: "stretch",
-          }}
-        >
-          <div
-            style={{
-              flex: 1,
-              backgroundColor: "rgba(12, 14, 18, 0.84)",
-              border: "1px solid rgba(255, 255, 255, 0.14)",
-              borderRadius: 24,
-              padding: "36px 32px",
-              opacity: leftSpring,
-              transform: `translateX(${interpolate(leftSpring, [0, 1], [-40, 0]).toFixed(2)}px)`,
-            }}
-          >
-            <div
-              style={{
-                fontFamily: styleTokens.font_display,
-                fontSize: 24,
-                fontWeight: 700,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "rgba(255,255,255,0.65)",
-                marginBottom: 14,
-              }}
-            >
-              01
-            </div>
-            <div
-              style={{
-                fontFamily: styleTokens.font_display,
-                fontSize: 48,
-                fontWeight: 700,
-                lineHeight: 1.18,
-                color: styleTokens.text_primary,
-              }}
-            >
-              {left}
-            </div>
-          </div>
-
-          <div
-            style={{
-              flex: 1,
-              backgroundColor: styleTokens.brand_accent,
-              border: `2px solid ${styleTokens.highlight_accent}`,
-              borderRadius: 24,
-              padding: "36px 32px",
-              opacity: rightSpring,
-              transform: `translateX(${interpolate(rightSpring, [0, 1], [40, 0]).toFixed(2)}px)`,
-              boxShadow: "0 20px 44px rgba(0, 0, 0, 0.35)",
-            }}
-          >
-            <div
-              style={{
-                fontFamily: styleTokens.font_display,
-                fontSize: 24,
-                fontWeight: 700,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: rightCardEyebrow,
-                marginBottom: 14,
-              }}
-            >
-              02
-            </div>
-            <div
-              style={{
-                fontFamily: styleTokens.font_display,
-                fontSize: 48,
-                fontWeight: 800,
-                lineHeight: 1.18,
-                color: rightCardInk,
-              }}
-            >
-              {right}
-            </div>
-          </div>
-        </div>
-      </AbsoluteFill>
-    </SceneFrame>
-  );
-};
-
-/**
- * 4. KineticStatCallout — Animated numeric counter with editorial highlight badge.
- */
-export const KineticStatCallout: React.FC<TemplateSceneProps> = ({
-  scene,
-  styleTokens,
-  assetUrls,
-}) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-
-  const countProgress = spring({
-    frame,
-    fps,
-    config: { damping: 20, stiffness: 120, mass: 1 },
+  // Let the first claim be read before the second one covers its half.
+  const delay = Math.min(Math.round(fps * 0.7), Math.round((scene.duration_ms / 1000) * fps * 0.25));
+  const slide = interpolate(frame, [delay, delay + 14], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.out(Easing.cubic),
   });
-  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
-  const parsed = parseStatValue(scene.overlay?.stat_value || "100%");
-  const displayStat = formatAnimatedStat(parsed, countProgress);
+  const ink = getReadableInk(styleTokens.brand_accent);
+  const middle = vertical ? safe.top + safe.height * 0.46 : width / 2;
+  const half = vertical
+    ? { width: safe.width, height: safe.height * 0.38 }
+    : { width: width / 2 - safe.left * 1.6, height: safe.height };
+
+  const claim = (raw: string, color: string, labelColor: string, wait: number) => {
+    const [, label, body] = /^([^:]{2,18}):\s*(.+)$/.exec(raw) ?? [null, "", raw];
+    return (
+      <>
+        {label ? (
+          <Kicker text={label} styleTokens={styleTokens} size={40} color={labelColor} />
+        ) : null}
+        <Headline
+          text={body}
+          size={fitFontSize(body, { width: half.width, height: half.height * 0.78 }, { min: 56, max: 136 })}
+          styleTokens={styleTokens}
+          color={color}
+          delay={wait}
+        />
+      </>
+    );
+  };
 
   return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
-      <AbsoluteFill
+    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+      <At
+        box={{ left: safe.left, top: safe.top, ...half }}
+        style={vertical ? undefined : centerColumn}
+      >
+        {claim(
+          left,
+          styleTokens.text_primary,
+          mixHex(styleTokens.surface_color, styleTokens.text_primary, 0.66),
+          0
+        )}
+      </At>
+      <div
         style={{
-          padding: "140px 72px 360px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "center",
-          textAlign: "center",
-          gap: 28,
+          position: "absolute",
+          left: vertical ? 0 : middle,
+          top: vertical ? middle : 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: styleTokens.brand_accent,
+          transform: vertical
+            ? `translateY(${((1 - slide) * 100).toFixed(2)}%)`
+            : `translateX(${((1 - slide) * 100).toFixed(2)}%)`,
         }}
       >
-        {scene.overlay?.badge ? (
-          <EditorialBadge
-            text={scene.overlay.badge}
-            accent={styleTokens.highlight_accent}
-            font={styleTokens.font_display}
-          />
-        ) : null}
+        <At
+          box={
+            vertical
+              ? { left: safe.left, top: height * 0.04, ...half }
+              : { left: safe.left * 0.8, top: safe.top, ...half }
+          }
+          style={vertical ? undefined : centerColumn}
+        >
+          {claim(right, ink, ink, delay + 6)}
+        </At>
+      </div>
+    </SceneFrame>
+  );
+};
 
+/** One number, as large as the frame allows. Percentages also draw their share of a full bar. */
+export const KineticStatCallout: React.FC<TemplateSceneProps> = (props) => {
+  const { scene, styleTokens } = props;
+  const { safe, vertical, backgroundUrl, hasArt, headline, badge } = useScene(props);
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const raw = scene.overlay?.stat_value?.trim() || headline || scene.narration_segment;
+  const parsed = parseStatValue(raw);
+  const progress = interpolate(frame, [0, fps * 0.9], [0, 1], {
+    extrapolateRight: "clamp",
+    easing: Easing.out(Easing.cubic),
+  });
+  const share =
+    parsed.targetNumber !== null && parsed.suffix.trim().startsWith("%")
+      ? Math.min(100, parsed.targetNumber) / 100
+      : null;
+  const caption = scene.overlay?.stat_value?.trim() ? headline : "";
+  const column = vertical || !hasArt ? safe.width : safe.width * 0.46;
+  const statSize = fitFontSize(raw, { width: column, height: safe.height * 0.36 }, {
+    min: 96,
+    max: vertical ? 420 : 400,
+    lineHeight: 0.95,
+  });
+  const capSize = fitFontSize(caption || " ", { width: column, height: safe.height * 0.24 }, {
+    min: 48,
+    max: 84,
+  });
+  const textHeight = safe.height * (hasArt && vertical ? 0.46 : 1);
+
+  return (
+    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+      <At
+        box={{ left: safe.left, top: safe.top, width: column, height: textHeight }}
+        style={centerColumn}
+      >
+        {badge ? <Kicker text={badge} styleTokens={styleTokens} size={40} /> : null}
         <div
           style={{
-            backgroundColor: "rgba(14, 16, 21, 0.80)",
-            border: `2px solid ${styleTokens.brand_accent}`,
-            borderRadius: 28,
-            padding: "44px 56px",
-            boxShadow: "0 24px 60px rgba(0,0,0,0.45)",
-            transform: `scale(${interpolate(countProgress, [0, 1], [0.9, 1]).toFixed(4)})`,
+            fontFamily: styleTokens.font_display,
+            fontSize: statSize,
+            fontWeight: 600,
+            lineHeight: 0.95,
+            letterSpacing: "-0.055em",
+            fontVariantNumeric: "tabular-nums",
+            color: styleTokens.brand_accent,
           }}
         >
+          {progress >= 1 ? raw : formatAnimatedStat(parsed, progress)}
+        </div>
+        {share !== null ? (
           <div
             style={{
-              fontFamily: styleTokens.font_display,
-              fontSize: 132,
-              fontWeight: 800,
-              lineHeight: 1,
-              letterSpacing: "-0.04em",
-              color: styleTokens.highlight_accent,
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {displayStat}
-          </div>
-          {scene.overlay?.headline ? (
-            <div
-              style={{
-                marginTop: 22,
-                fontFamily: styleTokens.font_body,
-                fontSize: 40,
-                fontWeight: 600,
-                lineHeight: 1.25,
-                color: styleTokens.text_primary,
-                maxWidth: 760,
-              }}
-            >
-              {scene.overlay.headline}
-            </div>
-          ) : null}
-        </div>
-      </AbsoluteFill>
-    </SceneFrame>
-  );
-};
-
-/**
- * 5. IllustratedPan — Full-bleed artwork with controlled camera motion and minimal editorial chrome.
- */
-export const IllustratedPan: React.FC<TemplateSceneProps> = ({ scene, styleTokens, assetUrls }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const fade = spring({ frame, fps, config: { damping: 20, stiffness: 160 } });
-  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
-
-  return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
-      {(scene.overlay?.badge || scene.overlay?.headline) && (
-        <div
-          style={{
-            position: "absolute",
-            top: 112,
-            left: 68,
-            right: 68,
-            opacity: fade,
-            transform: `translateY(${interpolate(fade, [0, 1], [16, 0]).toFixed(2)}px)`,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-start",
-            gap: 14,
-          }}
-        >
-          {scene.overlay?.badge ? (
-            <EditorialBadge
-              text={scene.overlay.badge}
-              accent={styleTokens.brand_accent}
-              font={styleTokens.font_display}
-            />
-          ) : null}
-          {scene.overlay?.headline ? (
-            <div
-              style={{
-                fontFamily: styleTokens.font_display,
-                fontSize: 46,
-                fontWeight: 700,
-                lineHeight: 1.2,
-                color: styleTokens.text_primary,
-                textShadow: "0 4px 20px rgba(0, 0, 0, 0.55)",
-              }}
-            >
-              {scene.overlay.headline}
-            </div>
-          ) : null}
-        </div>
-      )}
-    </SceneFrame>
-  );
-};
-
-/**
- * 6. OutroCta — Clean branded closing card with modular container frame motif.
- */
-export const OutroCta: React.FC<TemplateSceneProps> = ({ scene, styleTokens, assetUrls }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const reveal = spring({ frame, fps, config: { damping: 16, stiffness: 160 } });
-  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
-
-  return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
-      <AbsoluteFill
-        style={{
-          padding: "160px 76px 320px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "center",
-          textAlign: "center",
-        }}
-      >
-        <div
-          style={{
-            width: "100%",
-            maxWidth: 820,
-            borderRadius: 28,
-            border: `2px solid ${styleTokens.brand_accent}`,
-            backgroundColor: "rgba(14, 16, 21, 0.86)",
-            padding: "56px 48px",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 28,
-            opacity: reveal,
-            transform: `scale(${interpolate(reveal, [0, 1], [0.94, 1]).toFixed(4)})`,
-            boxShadow: "0 28px 72px rgba(0, 0, 0, 0.5)",
-          }}
-        >
-          {/* Modular nested-frame accent motif */}
-          <div
-            style={{
-              width: 68,
-              height: 68,
-              borderRadius: 18,
-              border: `4px solid ${styleTokens.brand_accent}`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
+              height: 28,
+              marginTop: 48,
+              backgroundColor: mixHex(styleTokens.surface_color, styleTokens.text_primary, 0.16),
             }}
           >
             <div
               style={{
-                width: 28,
-                height: 28,
-                borderRadius: 8,
-                backgroundColor: styleTokens.highlight_accent,
+                height: "100%",
+                width: `${(share * progress * 100).toFixed(2)}%`,
+                backgroundColor: styleTokens.brand_accent,
               }}
-            />
-          </div>
-
-          <h2
-            style={{
-              margin: 0,
-              fontFamily: styleTokens.font_display,
-              fontSize: 64,
-              fontWeight: 800,
-              lineHeight: 1.12,
-              letterSpacing: "-0.025em",
-              color: styleTokens.text_primary,
-            }}
-          >
-            {scene.overlay?.headline || scene.narration_segment}
-          </h2>
-
-          {scene.overlay?.badge ? (
-            <EditorialBadge
-              text={scene.overlay.badge}
-              accent={styleTokens.brand_accent}
-              font={styleTokens.font_display}
-            />
-          ) : null}
-        </div>
-      </AbsoluteFill>
-    </SceneFrame>
-  );
-};
-
-/**
- * 7. MotionCanvasScene — Full-stage LLM-authored declarative vector animation canvas
- * with clean top editorial badge & headline framing.
- */
-export const MotionCanvasScene: React.FC<TemplateSceneProps> = ({
-  scene,
-  styleTokens,
-  assetUrls,
-}) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const enter = spring({ frame, fps, config: { damping: 18, stiffness: 180 } });
-  const bgUrl = scene.background_asset_id ? assetUrls[scene.background_asset_id] : undefined;
-
-  return (
-    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={bgUrl}>
-      <AbsoluteFill
-        style={{
-          padding: "130px 72px 360px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-start",
-          alignItems: "flex-start",
-          gap: 18,
-          pointerEvents: "none",
-        }}
-      >
-        {scene.overlay?.badge ? (
-          <div style={{ opacity: enter }}>
-            <EditorialBadge
-              text={scene.overlay.badge}
-              accent={styleTokens.brand_accent}
-              font={styleTokens.font_display}
             />
           </div>
         ) : null}
-
-        {scene.overlay?.headline ? (
-          <h2
-            style={{
-              margin: 0,
-              fontFamily: styleTokens.font_display,
-              fontSize: 54,
-              fontWeight: 800,
-              lineHeight: 1.12,
-              letterSpacing: "-0.025em",
-              color: styleTokens.text_primary,
-              opacity: enter,
-              transform: `translateY(${((1 - enter) * 24).toFixed(2)}px)`,
-            }}
-          >
-            {scene.overlay.headline}
-          </h2>
+        {caption ? (
+          <div style={{ marginTop: 44 }}>
+            <Headline text={caption} size={capSize} styleTokens={styleTokens} delay={8} />
+          </div>
         ) : null}
-      </AbsoluteFill>
+      </At>
+      {hasArt ? (
+        <At
+          box={
+            vertical
+              ? {
+                  left: safe.left,
+                  top: safe.top + textHeight + 24,
+                  width: safe.width,
+                  height: safe.height - textHeight - 24,
+                }
+              : {
+                  left: safe.left + safe.width - safe.height,
+                  top: safe.top,
+                  width: safe.height,
+                  height: safe.height,
+                }
+          }
+        >
+          <MotionCanvas elements={scene.motion_elements ?? []} styleTokens={styleTokens} />
+        </At>
+      ) : null}
     </SceneFrame>
   );
+};
+
+/** The picture leads and the headline annotates it. Also used for diagrams (`motion_canvas`). */
+const PictureScene: React.FC<TemplateSceneProps & { maxFont: number }> = ({ maxFont, ...props }) => {
+  const { scene, styleTokens } = props;
+  const { safe, vertical, backgroundUrl, hasArt, headline } = useScene(props);
+  const text = headline || (hasArt || backgroundUrl ? "" : scene.narration_segment);
+  const split = splitTextAndArt(safe, vertical, text, maxFont);
+  const soloSize = fitFontSize(text || " ", { width: safe.width, height: safe.height * 0.7 }, {
+    min: 64,
+    max: 148,
+  });
+  const solo = !hasArt && !backgroundUrl;
+
+  return (
+    <SceneFrame scene={scene} styleTokens={styleTokens} backgroundUrl={backgroundUrl}>
+      {text ? (
+        <At box={solo ? safe : split.text} style={solo || !vertical ? centerColumn : undefined}>
+          <Headline text={text} size={solo ? soloSize : split.size} styleTokens={styleTokens} />
+        </At>
+      ) : null}
+      {hasArt ? (
+        <At box={split.art}>
+          <MotionCanvas elements={scene.motion_elements ?? []} styleTokens={styleTokens} />
+        </At>
+      ) : null}
+    </SceneFrame>
+  );
+};
+
+export const IllustratedPan: React.FC<TemplateSceneProps> = (props) => (
+  <PictureScene {...props} maxFont={88} />
+);
+
+export const MotionCanvasScene: React.FC<TemplateSceneProps> = (props) => (
+  <PictureScene {...props} maxFont={108} />
+);
+
+/** Closing card: the accent takes the whole frame, so the ending is unmistakable. */
+export const OutroCta: React.FC<TemplateSceneProps> = (props) => {
+  const { scene, styleTokens } = props;
+  const { safe, vertical, backgroundUrl, hasArt, headline, badge } = useScene(props);
+  const text = headline || scene.narration_segment;
+  const ink = getReadableInk(styleTokens.brand_accent);
+  const closing: StyleTokens = {
+    ...styleTokens,
+    preset: "editorial_2d",
+    surface_color: styleTokens.brand_accent,
+    text_primary: ink,
+    brand_accent: ink,
+    highlight_accent: ink,
+  };
+  const split = splitTextAndArt(safe, vertical, text, 132);
+  const size = hasArt
+    ? split.size
+    : fitFontSize(text, { width: safe.width, height: safe.height * 0.66 }, { min: 72, max: 168 });
+
+  return (
+    <SceneFrame scene={scene} styleTokens={closing} backgroundUrl={backgroundUrl}>
+      <At
+        box={hasArt ? split.text : safe}
+        style={hasArt && vertical ? undefined : centerColumn}
+      >
+        <Headline text={text} size={size} styleTokens={closing} />
+        {badge && !hasArt ? (
+          <div style={{ marginTop: 40 }}>
+            <Kicker text={badge} styleTokens={closing} size={48} />
+          </div>
+        ) : null}
+      </At>
+      {hasArt ? (
+        <At box={split.art}>
+          <MotionCanvas elements={scene.motion_elements ?? []} styleTokens={closing} />
+        </At>
+      ) : null}
+    </SceneFrame>
+  );
+};
+
+const centerColumn: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
 };
 
 export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (props) => {
