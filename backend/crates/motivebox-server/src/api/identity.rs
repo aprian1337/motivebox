@@ -1,0 +1,861 @@
+//! Projects, their identity versions and their cast.
+
+use std::collections::{BTreeMap, HashMap};
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use chrono::{DateTime, Utc};
+use motivebox_core::domain::{
+    AspectRatio, BillingMode, CapabilityKind, JobStage, LOCAL_ORGANIZATION_ID, ProviderVoiceRef,
+};
+use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::providers::TtsRequest;
+use motivebox_core::scene_dsl::StyleTokens;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::FromRow;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::{db_err, production};
+use crate::jobs::{EnqueueJobRequest, JobRecord};
+use crate::productions::{default_style_tokens, delete_videos, remove_files, sprite_map};
+use crate::storage::MediaStorage;
+use crate::{ApiError, AppState};
+
+const MAX_PREVIEW_CHARS: usize = 200;
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateProjectRequest {
+    pub name: String,
+    pub language: Option<String>,
+    pub default_aspect_ratio: Option<AspectRatio>,
+    /// The look of the first identity version. Omitted, it is the default one.
+    pub style: Option<StyleTokens>,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct ProjectResponse {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub name: String,
+    pub language: String,
+    pub default_aspect_ratio: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects",
+    request_body = CreateProjectRequest,
+    responses((status = 201, body = ProjectResponse), (status = 400, body = ErrorBody))
+)]
+pub(super) async fn create_project(
+    State(state): State<AppState>,
+    Json(req): Json<CreateProjectRequest>,
+) -> Result<(StatusCode, Json<ProjectResponse>), ApiError> {
+    let name = req.name.trim();
+    if name.is_empty() {
+        return Err(MotiveboxError::Validation("project name cannot be empty".to_string()).into());
+    }
+    let language = req.language.unwrap_or_else(|| "id".to_string());
+    let aspect = req
+        .default_aspect_ratio
+        .unwrap_or(AspectRatio::Vertical9x16)
+        .as_str();
+
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let project = sqlx::query_as::<_, ProjectResponse>(
+        r#"
+        INSERT INTO projects (id, organization_id, name, language, default_aspect_ratio)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING *
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(name)
+    .bind(&language)
+    .bind(aspect)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    let style = req.style.unwrap_or_else(default_style_tokens);
+    production::seed_project(&mut tx, project.id, &language, style).await?;
+    tx.commit().await.map_err(db_err)?;
+
+    Ok((StatusCode::CREATED, Json(project)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects",
+    responses((status = 200, body = [ProjectResponse]))
+)]
+pub(super) async fn list_projects(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<ProjectResponse>>, ApiError> {
+    let rows = sqlx::query_as::<_, ProjectResponse>(
+        "SELECT * FROM projects WHERE organization_id = $1 ORDER BY created_at DESC",
+    )
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+
+    Ok(Json(rows))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateIdentityVersionRequest {
+    pub style_bible_json: serde_json::Value,
+    pub voice_bible_json: serde_json::Value,
+    pub storytelling_bible_json: serde_json::Value,
+    pub content_rules_json: Option<serde_json::Value>,
+    pub locks_json: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct IdentityVersionResponse {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub project_id: Uuid,
+    pub version_num: i32,
+    pub style_bible_json: serde_json::Value,
+    pub voice_bible_json: serde_json::Value,
+    pub storytelling_bible_json: serde_json::Value,
+    pub content_rules_json: serde_json::Value,
+    pub locks_json: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{project_id}/identity",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    request_body = CreateIdentityVersionRequest,
+    responses((status = 201, body = IdentityVersionResponse), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn create_identity_version(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    Json(req): Json<CreateIdentityVersionRequest>,
+) -> Result<(StatusCode, Json<IdentityVersionResponse>), ApiError> {
+    // Episodes copy the look into their scenes, so a broken one must never be stored.
+    serde_json::from_value::<StyleTokens>(req.style_bible_json.clone())
+        .map_err(|err| MotiveboxError::Validation(format!("the look is incomplete: {err}")))?;
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+
+    // Lock the parent project row to verify tenant ownership and serialize version_num allocation.
+    let project_exists: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM projects WHERE id = $1 AND organization_id = $2 FOR UPDATE")
+            .bind(project_id)
+            .bind(LOCAL_ORGANIZATION_ID)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db_err)?;
+    if project_exists.is_none() {
+        return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
+    }
+
+    let next_ver: (i32,) = sqlx::query_as(
+        "SELECT COALESCE(MAX(version_num), 0) + 1 FROM project_identity_versions WHERE project_id = $1 AND organization_id = $2",
+    )
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+
+    let created = sqlx::query_as::<_, IdentityVersionResponse>(
+        r#"
+        INSERT INTO project_identity_versions (
+            id, organization_id, project_id, version_num,
+            style_bible_json, voice_bible_json, storytelling_bible_json,
+            content_rules_json, locks_json
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING *
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(project_id)
+    .bind(next_ver.0)
+    .bind(&req.style_bible_json)
+    .bind(&req.voice_bible_json)
+    .bind(&req.storytelling_bible_json)
+    .bind(req.content_rules_json.unwrap_or_else(|| json!({})))
+    .bind(req.locks_json.unwrap_or_else(|| json!({})))
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+
+    tx.commit().await.map_err(db_err)?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{project_id}/identity/latest",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    responses((status = 200, body = IdentityVersionResponse), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn get_latest_identity_version(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<IdentityVersionResponse>, ApiError> {
+    let row = sqlx::query_as::<_, IdentityVersionResponse>(
+        r#"
+        SELECT * FROM project_identity_versions
+        WHERE project_id = $1 AND organization_id = $2
+        ORDER BY version_num DESC
+        LIMIT 1
+        "#,
+    )
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| {
+        MotiveboxError::NotFound(format!("identity for project {project_id} not found"))
+    })?;
+
+    Ok(Json(row))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateCharacterRequest {
+    pub name: String,
+    pub role: Option<String>,
+    pub traits_json: serde_json::Value,
+    pub turnaround_asset_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct CharacterResponse {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub role: String,
+    pub traits_json: serde_json::Value,
+    pub turnaround_asset_id: Option<Uuid>,
+    pub approved_sprite_ids_json: serde_json::Value,
+    /// Short-lived image URL for each expression that has a sprite.
+    #[sqlx(skip)]
+    pub sprite_urls: BTreeMap<String, String>,
+    #[serde(skip)]
+    pub draft_sprite_ids_json: serde_json::Value,
+    /// Generated drawings that wait to be kept or discarded.
+    #[sqlx(skip)]
+    pub draft_sprite_urls: BTreeMap<String, String>,
+    /// The newest drawing job, while it runs or after it failed.
+    #[sqlx(skip)]
+    pub drawing: Option<DrawingJob>,
+    pub version_num: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{project_id}/characters",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    request_body = CreateCharacterRequest,
+    responses(
+        (status = 201, body = CharacterResponse),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn create_character(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    Json(req): Json<CreateCharacterRequest>,
+) -> Result<(StatusCode, Json<CharacterResponse>), ApiError> {
+    let name = req.name.trim();
+    if name.is_empty() {
+        return Err(
+            MotiveboxError::Validation("character name cannot be empty".to_string()).into(),
+        );
+    }
+
+    let project_exists: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM projects WHERE id = $1 AND organization_id = $2")
+            .bind(project_id)
+            .bind(LOCAL_ORGANIZATION_ID)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(db_err)?;
+    if project_exists.is_none() {
+        return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
+    }
+
+    if let Some(asset_id) = req.turnaround_asset_id {
+        let asset_exists: Option<(Uuid,)> =
+            sqlx::query_as("SELECT id FROM assets WHERE id = $1 AND organization_id = $2")
+                .bind(asset_id)
+                .bind(LOCAL_ORGANIZATION_ID)
+                .fetch_optional(&state.pool)
+                .await
+                .map_err(db_err)?;
+        if asset_exists.is_none() {
+            return Err(MotiveboxError::NotFound(format!("asset {asset_id} not found")).into());
+        }
+    }
+
+    let row = sqlx::query_as::<_, CharacterResponse>(
+        r#"
+        INSERT INTO characters (
+            id, organization_id, project_id, name, role, traits_json, turnaround_asset_id
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING *
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(project_id)
+    .bind(name)
+    .bind(req.role.unwrap_or_else(|| "main".to_string()))
+    .bind(&req.traits_json)
+    .bind(req.turnaround_asset_id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(row.with_sprite_urls(&state.storage)),
+    ))
+}
+
+impl CharacterResponse {
+    pub(super) fn with_sprite_urls(mut self, storage: &MediaStorage) -> Self {
+        let urls = |ids: &serde_json::Value| {
+            sprite_map(ids)
+                .into_iter()
+                .map(|(name, id)| (name, storage.signed_media_path(self.organization_id, id)))
+                .collect()
+        };
+        self.sprite_urls = urls(&self.approved_sprite_ids_json);
+        self.draft_sprite_urls = urls(&self.draft_sprite_ids_json);
+        self
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{project_id}/characters",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    responses((status = 200, body = [CharacterResponse]))
+)]
+pub(super) async fn list_characters(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<Vec<CharacterResponse>>, ApiError> {
+    let rows = sqlx::query_as::<_, CharacterResponse>(
+        "SELECT * FROM characters WHERE project_id = $1 AND organization_id = $2 ORDER BY (role = 'host') DESC, created_at ASC",
+    )
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+
+    let jobs: Vec<(Uuid, String, i16, Option<String>, Uuid)> = sqlx::query_as(
+        r#"
+        SELECT DISTINCT ON (payload_json->>'character_id')
+            id, status, progress_pct, last_error, (payload_json->>'character_id')::UUID
+        FROM jobs
+        WHERE organization_id = $1 AND stage = 'character_sheet'
+          AND payload_json->>'character_id' = ANY($2)
+        ORDER BY payload_json->>'character_id', created_at DESC
+        "#,
+    )
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(rows.iter().map(|c| c.id.to_string()).collect::<Vec<_>>())
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    let mut jobs: HashMap<Uuid, DrawingJob> = jobs
+        .into_iter()
+        .filter(|(_, status, ..)| status != "succeeded" && status != "canceled")
+        .map(|(id, status, progress_pct, last_error, character)| {
+            let job = DrawingJob {
+                id,
+                status,
+                progress_pct,
+                last_error,
+            };
+            (character, job)
+        })
+        .collect();
+
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let mut row = row.with_sprite_urls(&state.storage);
+            row.drawing = jobs.remove(&row.id);
+            row
+        })
+        .collect();
+    Ok(Json(rows))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DrawingJob {
+    pub id: Uuid,
+    pub status: String,
+    pub progress_pct: i16,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateProjectRequest {
+    pub name: Option<String>,
+    pub language: Option<String>,
+    pub default_aspect_ratio: Option<AspectRatio>,
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/projects/{project_id}",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    request_body = UpdateProjectRequest,
+    responses(
+        (status = 200, body = ProjectResponse),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn update_project(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    Json(req): Json<UpdateProjectRequest>,
+) -> Result<Json<ProjectResponse>, ApiError> {
+    if req.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
+        return Err(MotiveboxError::Validation("project name cannot be empty".to_string()).into());
+    }
+    let row = sqlx::query_as(
+        r#"
+        UPDATE projects
+        SET name = COALESCE($3, name),
+            language = COALESCE($4, language),
+            default_aspect_ratio = COALESCE($5, default_aspect_ratio),
+            updated_at = NOW()
+        WHERE id = $1 AND organization_id = $2
+        RETURNING *
+        "#,
+    )
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(req.name.as_deref().map(str::trim))
+    .bind(req.language)
+    .bind(req.default_aspect_ratio.map(|a| a.as_str()))
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
+    Ok(Json(row))
+}
+
+/// Deletes a project with its identity, cast, episodes and files. Costs already paid stay on record.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{project_id}",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    responses(
+        (status = 204),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody)
+    )
+)]
+pub(super) async fn delete_project(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    let org = LOCAL_ORGANIZATION_ID;
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let found: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM projects WHERE id = $1 AND organization_id = $2 FOR UPDATE",
+    )
+    .bind(project_id)
+    .bind(org)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    if found.is_none() {
+        return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
+    }
+    let videos: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM videos WHERE project_id = $1 AND organization_id = $2")
+            .bind(project_id)
+            .bind(org)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(db_err)?;
+    let mut files = delete_videos(&mut tx, org, &videos).await?;
+    let cast: Vec<String> = sqlx::query_scalar(
+        "DELETE FROM assets WHERE project_id = $1 AND organization_id = $2 RETURNING storage_key",
+    )
+    .bind(project_id)
+    .bind(org)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    files.extend(cast);
+    sqlx::query("DELETE FROM projects WHERE id = $1 AND organization_id = $2")
+        .bind(project_id)
+        .bind(org)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    tx.commit().await.map_err(db_err)?;
+    remove_files(&state.storage, files).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{project_id}/identity",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    responses((status = 200, body = [IdentityVersionResponse]))
+)]
+pub(super) async fn list_identity_versions(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<Vec<IdentityVersionResponse>>, ApiError> {
+    let rows = sqlx::query_as(
+        r#"
+        SELECT * FROM project_identity_versions
+        WHERE project_id = $1 AND organization_id = $2
+        ORDER BY version_num DESC
+        LIMIT 100
+        "#,
+    )
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(rows))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PreviewVoiceRequest {
+    /// At most 200 characters.
+    pub text: String,
+    /// Empty fields use the server's default voice.
+    pub provider: Option<String>,
+    pub model_id: Option<String>,
+    pub voice_id: Option<String>,
+    #[serde(default)]
+    pub pronunciation_rules: Vec<(String, String)>,
+}
+
+/// Speaks one short line, so a voice can be judged before an episode is recorded with it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{project_id}/voice-preview",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    request_body = PreviewVoiceRequest,
+    responses(
+        (status = 200, body = Vec<u8>, content_type = "audio/mpeg"),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 502, body = ErrorBody)
+    )
+)]
+pub(super) async fn preview_voice(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    Json(req): Json<PreviewVoiceRequest>,
+) -> Result<Response, ApiError> {
+    let text = req.text.trim();
+    if text.is_empty() || text.chars().count() > MAX_PREVIEW_CHARS {
+        return Err(MotiveboxError::Validation(format!(
+            "write between 1 and {MAX_PREVIEW_CHARS} characters to listen to"
+        ))
+        .into());
+    }
+    let language: String =
+        sqlx::query_scalar("SELECT language FROM projects WHERE id = $1 AND organization_id = $2")
+            .bind(project_id)
+            .bind(LOCAL_ORGANIZATION_ID)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(db_err)?
+            .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
+
+    let routing = &state.config.providers.routing.voice;
+    let or_default = |value: Option<String>, default: &str| {
+        value
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| default.to_string())
+    };
+    let provider = or_default(req.provider, &routing.provider);
+    let spoken = state
+        .providers
+        .voice_tts(&provider)?
+        .synthesize(TtsRequest {
+            voice: ProviderVoiceRef {
+                provider,
+                model_id: or_default(req.model_id, &routing.model),
+                voice_id: or_default(req.voice_id, &routing.voice_id),
+            },
+            text: text.to_string(),
+            language,
+            speed: None,
+            pronunciation_rules: req.pronunciation_rules,
+        })
+        .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO usage_cost_events (
+            id, organization_id, capability, provider, model, billing_mode, input_units, actual_usd_cost
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        "#,
+    )
+    .bind(Uuid::now_v7())
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(CapabilityKind::VoiceTts.as_str())
+    .bind(&spoken.provider)
+    .bind(&spoken.model)
+    .bind(BillingMode::Local.as_str())
+    .bind(spoken.char_count as i64)
+    .bind(spoken.usd_cost)
+    .execute(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok((
+        [(header::CONTENT_TYPE, spoken.mime_type)],
+        spoken.audio_bytes,
+    )
+        .into_response())
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateCharacterRequest {
+    pub name: Option<String>,
+    /// `host` or `supporting`. A project has one host, so this demotes the previous one.
+    pub role: Option<String>,
+    pub traits_json: Option<serde_json::Value>,
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/projects/{project_id}/characters/{character_id}",
+    params(
+        ("project_id" = Uuid, Path, description = "Project UUID"),
+        ("character_id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = UpdateCharacterRequest,
+    responses(
+        (status = 200, body = CharacterResponse),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn update_character(
+    State(state): State<AppState>,
+    Path((project_id, character_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdateCharacterRequest>,
+) -> Result<Json<CharacterResponse>, ApiError> {
+    if req.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
+        return Err(
+            MotiveboxError::Validation("character name cannot be empty".to_string()).into(),
+        );
+    }
+    if !matches!(req.role.as_deref(), None | Some("host" | "supporting")) {
+        return Err(
+            MotiveboxError::Validation("role is either host or supporting".to_string()).into(),
+        );
+    }
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let row: CharacterResponse = sqlx::query_as(
+        r#"
+        UPDATE characters
+        SET name = COALESCE($4, name),
+            role = COALESCE($5, role),
+            traits_json = COALESCE($6, traits_json),
+            version_num = version_num + 1,
+            updated_at = NOW()
+        WHERE id = $1 AND project_id = $2 AND organization_id = $3
+        RETURNING *
+        "#,
+    )
+    .bind(character_id)
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(req.name.as_deref().map(str::trim))
+    .bind(&req.role)
+    .bind(&req.traits_json)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound(format!("character {character_id} not found")))?;
+    if req.role.as_deref() == Some("host") {
+        sqlx::query(
+            "UPDATE characters SET role = 'supporting' WHERE project_id = $1 AND organization_id = $2 AND id <> $3 AND role = 'host'",
+        )
+        .bind(project_id)
+        .bind(LOCAL_ORGANIZATION_ID)
+        .bind(character_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    }
+    tx.commit().await.map_err(db_err)?;
+    Ok(Json(row.with_sprite_urls(&state.storage)))
+}
+
+/// Removes a character from the cast. Its drawings stay, because finished episodes still show them.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{project_id}/characters/{character_id}",
+    params(
+        ("project_id" = Uuid, Path, description = "Project UUID"),
+        ("character_id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses((status = 204), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn delete_character(
+    State(state): State<AppState>,
+    Path((project_id, character_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    let deleted = sqlx::query(
+        "DELETE FROM characters WHERE id = $1 AND project_id = $2 AND organization_id = $3",
+    )
+    .bind(character_id)
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .execute(&state.pool)
+    .await
+    .map_err(db_err)?;
+    if deleted.rows_affected() == 0 {
+        return Err(MotiveboxError::NotFound(format!("character {character_id} not found")).into());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Draws the character once per expression. The drawings wait as drafts until they are kept.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{project_id}/characters/{character_id}/drawings",
+    params(
+        ("project_id" = Uuid, Path, description = "Project UUID"),
+        ("character_id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 202, body = JobRecord),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody)
+    )
+)]
+pub(super) async fn draw_character(
+    State(state): State<AppState>,
+    Path((project_id, character_id)): Path<(Uuid, Uuid)>,
+) -> Result<(StatusCode, Json<JobRecord>), ApiError> {
+    let busy: Option<bool> = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM jobs
+            WHERE organization_id = c.organization_id AND stage = 'character_sheet'
+              AND status IN ('queued', 'running') AND payload_json->>'character_id' = c.id::TEXT
+        )
+        FROM characters c
+        WHERE c.id = $1 AND c.project_id = $2 AND c.organization_id = $3
+        "#,
+    )
+    .bind(character_id)
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?;
+    match busy {
+        None => {
+            return Err(
+                MotiveboxError::NotFound(format!("character {character_id} not found")).into(),
+            );
+        }
+        Some(true) => {
+            return Err(MotiveboxError::Conflict(
+                "this character is being drawn already".to_string(),
+            )
+            .into());
+        }
+        Some(false) => {}
+    }
+    let job = state
+        .jobs
+        .enqueue(EnqueueJobRequest {
+            organization_id: LOCAL_ORGANIZATION_ID,
+            video_id: None,
+            stage: JobStage::CharacterSheet,
+            priority: 0,
+            idempotency_key: format!("character:{character_id}:{}", Uuid::now_v7()),
+            payload_json: json!({ "character_id": character_id }),
+            max_attempts: 3,
+        })
+        .await?;
+    Ok((StatusCode::ACCEPTED, Json(job)))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct KeepDrawingsRequest {
+    /// Expressions to keep. The other drafts are discarded.
+    pub keep: Vec<String>,
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{project_id}/characters/{character_id}/drawings",
+    params(
+        ("project_id" = Uuid, Path, description = "Project UUID"),
+        ("character_id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = KeepDrawingsRequest,
+    responses((status = 200, body = CharacterResponse), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn keep_drawings(
+    State(state): State<AppState>,
+    Path((project_id, character_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<KeepDrawingsRequest>,
+) -> Result<Json<CharacterResponse>, ApiError> {
+    let row: CharacterResponse = sqlx::query_as(
+        r#"
+        UPDATE characters
+        SET approved_sprite_ids_json =
+                CASE WHEN jsonb_typeof(approved_sprite_ids_json) = 'object'
+                     THEN approved_sprite_ids_json ELSE '{}'::jsonb END
+                || COALESCE((
+                    SELECT jsonb_object_agg(key, value)
+                    FROM jsonb_each(draft_sprite_ids_json)
+                    WHERE key = ANY($4)
+                ), '{}'::jsonb),
+            draft_sprite_ids_json = '{}'::jsonb,
+            version_num = version_num + 1,
+            updated_at = NOW()
+        WHERE id = $1 AND project_id = $2 AND organization_id = $3
+        RETURNING *
+        "#,
+    )
+    .bind(character_id)
+    .bind(project_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(&req.keep)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound(format!("character {character_id} not found")))?;
+    Ok(Json(row.with_sprite_urls(&state.storage)))
+}

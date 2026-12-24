@@ -3,7 +3,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::domain::{AspectRatio, ProviderVoiceRef, WordCue};
+use crate::domain::{ProviderVoiceRef, WordCue};
 use crate::error::Result;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,8 +73,9 @@ pub trait SearchProvider: Send + Sync {
 pub struct ImageGenRequest {
     pub model: String,
     pub prompt: String,
-    pub negative_constraints: Option<String>,
-    pub aspect_ratio: AspectRatio,
+    /// `low`, `medium` or `high`. Providers that have no such setting ignore it.
+    pub quality: String,
+    /// Images to stay consistent with, as `https:` or `data:` URLs.
     pub reference_image_urls: Vec<String>,
     pub transparent_bg: bool,
 }
@@ -85,8 +86,8 @@ pub struct ImageGenResponse {
     pub model: String,
     pub image_bytes: Vec<u8>,
     pub mime_type: String,
-    pub width: u32,
-    pub height: u32,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
     pub usd_cost: Decimal,
 }
 

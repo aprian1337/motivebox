@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use base64::Engine;
 use motivebox_core::domain::WordCue;
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
-    CitedSource, SearchProvider, SearchRequest, SearchResponse, StructuredLlmRequest,
-    StructuredLlmResponse, SttAlignProvider, SttAlignRequest, SttAlignResponse, TextLlmProvider,
-    TtsRequest, TtsResponse, VoiceTtsProvider,
+    CitedSource, ImageGenProvider, ImageGenRequest, ImageGenResponse, SearchProvider,
+    SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse, SttAlignProvider,
+    SttAlignRequest, SttAlignResponse, TextLlmProvider, TtsRequest, TtsResponse, VoiceTtsProvider,
 };
 use reqwest::Client;
 use reqwest::multipart::{Form, Part};
@@ -191,6 +192,82 @@ impl TextLlmProvider for OpenRouterClient {
             cached_tokens,
             output_tokens: usage.completion_tokens,
             reported_usd_cost,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ImagesResponse {
+    data: Vec<ImageData>,
+    #[serde(default)]
+    usage: Option<ChatUsage>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ImageData {
+    b64_json: String,
+}
+
+#[async_trait]
+impl ImageGenProvider for OpenRouterClient {
+    fn provider_id(&self) -> &'static str {
+        "openrouter"
+    }
+
+    async fn generate(&self, req: ImageGenRequest) -> Result<ImageGenResponse> {
+        let mut body = json!({
+            "model": req.model,
+            "prompt": req.prompt,
+            "size": "1024x1024",
+            "quality": req.quality,
+            "output_format": "png",
+            "background": if req.transparent_bg { "transparent" } else { "opaque" },
+        });
+        if !req.reference_image_urls.is_empty() {
+            body["input_references"] = req
+                .reference_image_urls
+                .iter()
+                .map(|url| json!({ "type": "image_url", "image_url": { "url": url } }))
+                .collect();
+        }
+        let resp = self
+            .http
+            .post(format!("{}/images", self.base_url))
+            .bearer_auth(self.api_key.expose_secret())
+            .header("HTTP-Referer", "https://motivebox.app")
+            .header("X-Title", "Motivebox Studio")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string()))?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string()))?;
+        if !status.is_success() {
+            return Err(map_provider_http_error("openrouter", status, &text));
+        }
+        let parsed: ImagesResponse = serde_json::from_str(&text).map_err(|err| {
+            MotiveboxError::provider_permanent("openrouter", format!("invalid JSON: {err}"))
+        })?;
+        let image = parsed.data.first().ok_or_else(|| {
+            MotiveboxError::provider_transient("openrouter", "the model returned no image")
+        })?;
+        let image_bytes = base64::engine::general_purpose::STANDARD
+            .decode(&image.b64_json)
+            .map_err(|err| {
+                MotiveboxError::provider_permanent("openrouter", format!("invalid image: {err}"))
+            })?;
+        let usage = parsed.usage.unwrap_or_default();
+        Ok(ImageGenResponse {
+            provider: "openrouter".to_string(),
+            model: req.model,
+            image_bytes,
+            mime_type: "image/png".to_string(),
+            input_tokens: usage.prompt_tokens,
+            output_tokens: usage.completion_tokens,
+            usd_cost: usage.cost.unwrap_or(Decimal::ZERO),
         })
     }
 }

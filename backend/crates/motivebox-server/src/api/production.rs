@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use motivebox_core::domain::{AssetKind, LOCAL_ORGANIZATION_ID, WordCue};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
@@ -18,11 +19,13 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{CharacterResponse, VideoResponse, db_err};
+use super::identity::CharacterResponse;
+use super::{VideoResponse, db_err};
 use crate::bundled_assets::RAKA_SPRITES;
+use crate::learning;
 use crate::productions::{
-    asset_duration_ms, ensure_latest_version, latest_version, narration_matches, save_document,
-    sprite_map, validate_document,
+    asset_duration_ms, delete_videos, ensure_latest_version, latest_version, narration_matches,
+    remove_files, save_document, sprite_map, validate_document,
 };
 use crate::{ApiError, AppState};
 
@@ -200,6 +203,142 @@ pub(super) async fn update_video(
     Ok(Json(row))
 }
 
+/// Deletes an episode with its narration and exports. Costs already paid stay on record.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/videos/{video_id}",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    responses(
+        (status = 204),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody)
+    )
+)]
+pub(super) async fn delete_video(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    require_video(&state, video_id).await?;
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let files = delete_videos(&mut tx, LOCAL_ORGANIZATION_ID, &[video_id]).await?;
+    tx.commit().await.map_err(db_err)?;
+    remove_files(&state.storage, files).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetPublicationRequest {
+    pub published: bool,
+    /// Where the episode can be watched.
+    pub url: Option<String>,
+}
+
+/// Records that an episode went live, or takes that back.
+#[utoipa::path(
+    put,
+    path = "/api/v1/videos/{video_id}/publication",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    request_body = SetPublicationRequest,
+    responses(
+        (status = 200, body = VideoResponse),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn set_publication(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+    Json(req): Json<SetPublicationRequest>,
+) -> Result<Json<VideoResponse>, ApiError> {
+    let url = req.url.as_deref().map(str::trim).filter(|u| !u.is_empty());
+    let is_web = |u: &str| url::Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "https" | "http"));
+    if url.is_some_and(|u| !is_web(u)) {
+        return Err(MotiveboxError::Validation(
+            "paste the full link, starting with https://".to_string(),
+        )
+        .into());
+    }
+    let row = sqlx::query_as(
+        r#"
+        UPDATE videos
+        SET published_at = CASE WHEN $3 THEN COALESCE(published_at, NOW()) END,
+            published_url = CASE WHEN $3 THEN $4 END,
+            updated_at = NOW()
+        WHERE id = $1 AND organization_id = $2
+        RETURNING *
+        "#,
+    )
+    .bind(video_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(req.published)
+    .bind(url)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound(format!("video {video_id} not found")))?;
+    Ok(Json(row))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetVideoIdentityRequest {
+    pub identity_version_id: Uuid,
+}
+
+/// Moves an episode to another identity version of its project and gives its scenes that look.
+#[utoipa::path(
+    put,
+    path = "/api/v1/videos/{video_id}/identity",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    request_body = SetVideoIdentityRequest,
+    responses((status = 200, body = VideoResponse), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn set_video_identity(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+    Json(req): Json<SetVideoIdentityRequest>,
+) -> Result<Json<VideoResponse>, ApiError> {
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let row: VideoResponse = sqlx::query_as(
+        r#"
+        UPDATE videos v
+        SET identity_version_id = i.id, updated_at = NOW()
+        FROM project_identity_versions i
+        WHERE v.id = $1 AND v.organization_id = $2 AND i.id = $3 AND i.project_id = v.project_id
+        RETURNING v.*
+        "#,
+    )
+    .bind(video_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(req.identity_version_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| {
+        MotiveboxError::NotFound("this project has no such identity version".to_string())
+    })?;
+    sqlx::query(
+        r#"
+        UPDATE video_versions
+        SET scene_dsl_json = scene_dsl_json || jsonb_build_object(
+                'identity_version_id', i.id::TEXT, 'style_tokens', i.style_bible_json
+            ),
+            scene_dsl_revision = scene_dsl_revision + 1
+        FROM project_identity_versions i
+        WHERE video_id = $1 AND video_versions.organization_id = $2 AND i.id = $3
+          AND scene_dsl_json IS NOT NULL
+          AND video_versions.version_num = (SELECT MAX(version_num) FROM video_versions WHERE video_id = $1)
+        "#,
+    )
+    .bind(video_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .bind(req.identity_version_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    tx.commit().await.map_err(db_err)?;
+    Ok(Json(row))
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/videos/{video_id}/production",
@@ -365,7 +504,7 @@ pub(super) async fn save_script(
     State(state): State<AppState>,
     Path(video_id): Path<Uuid>,
     Json(req): Json<SaveScriptRequest>,
-) -> Result<axum::http::StatusCode, ApiError> {
+) -> Result<StatusCode, ApiError> {
     if req.script_text.chars().count() > MAX_SCRIPT_CHARS {
         return Err(MotiveboxError::Validation(format!(
             "script is longer than {MAX_SCRIPT_CHARS} characters"
@@ -374,13 +513,28 @@ pub(super) async fn save_script(
     }
     require_video(&state, video_id).await?;
     let version_id = ensure_latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id).await?;
+    let before = latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id)
+        .await?
+        .and_then(|v| v.script_text)
+        .filter(|text| !text.trim().is_empty());
+    if let Some(before) = before.filter(|text| *text != req.script_text) {
+        learning::record(
+            &state.pool,
+            LOCAL_ORGANIZATION_ID,
+            video_id,
+            "script",
+            &json!(before),
+            &json!(req.script_text),
+        )
+        .await?;
+    }
     sqlx::query("UPDATE video_versions SET script_text = $2 WHERE id = $1")
         .bind(version_id)
         .bind(&req.script_text)
         .execute(&state.pool)
         .await
         .map_err(db_err)?;
-    Ok(axum::http::StatusCode::NO_CONTENT)
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -416,6 +570,11 @@ pub(super) async fn save_scene_document(
     )
     .await?;
     let version_id = ensure_latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id).await?;
+    let before: Option<SceneDocumentV1> =
+        latest_version(&state.pool, LOCAL_ORGANIZATION_ID, video_id)
+            .await?
+            .and_then(|v| v.scene_dsl_json)
+            .and_then(|doc| serde_json::from_value(doc).ok());
     let scene_revision = save_document(
         &state.pool,
         version_id,
@@ -423,6 +582,16 @@ pub(super) async fn save_scene_document(
         &req.scene_document,
     )
     .await?;
+    if let Some(before) = before {
+        learning::record_scene_edits(
+            &state.pool,
+            LOCAL_ORGANIZATION_ID,
+            video_id,
+            &before,
+            &req.scene_document,
+        )
+        .await?;
+    }
     Ok(Json(SaveSceneDocumentResponse { scene_revision }))
 }
 

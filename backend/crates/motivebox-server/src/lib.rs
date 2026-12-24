@@ -3,6 +3,7 @@ pub mod bundled_assets;
 pub mod co_editor_service;
 pub mod config;
 pub mod jobs;
+pub mod learning;
 pub mod productions;
 pub mod providers;
 pub mod security;

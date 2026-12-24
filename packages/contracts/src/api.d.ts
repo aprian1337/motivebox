@@ -84,6 +84,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a project with its identity, cast, episodes and files. Costs already paid stay on record. */
+        delete: operations["delete_project"];
+        options?: never;
+        head?: never;
+        patch: operations["update_project"];
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/characters": {
         parameters: {
             query?: never;
@@ -94,6 +111,40 @@ export interface paths {
         get: operations["list_characters"];
         put?: never;
         post: operations["create_character"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/characters/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a character from the cast. Its drawings stay, because finished episodes still show them. */
+        delete: operations["delete_character"];
+        options?: never;
+        head?: never;
+        patch: operations["update_character"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/characters/{character_id}/drawings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["keep_drawings"];
+        /** Draws the character once per expression. The drawings wait as drafts until they are kept. */
+        post: operations["draw_character"];
         delete?: never;
         options?: never;
         head?: never;
@@ -123,7 +174,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["list_identity_versions"];
         put?: never;
         post: operations["create_identity_version"];
         delete?: never;
@@ -164,6 +215,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/voice-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Speaks one short line, so a voice can be judged before an episode is recorded with it. */
+        post: operations["preview_voice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reliability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_reliability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos": {
         parameters: {
             query?: never;
@@ -190,7 +274,8 @@ export interface paths {
         get: operations["get_video"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Deletes an episode with its narration and exports. Costs already paid stay on record. */
+        delete: operations["delete_video"];
         options?: never;
         head?: never;
         patch: operations["update_video"];
@@ -228,6 +313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Moves an episode to another identity version of its project and gives its scenes that look. */
+        put: operations["set_video_identity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/production": {
         parameters: {
             query?: never;
@@ -237,6 +339,23 @@ export interface paths {
         };
         get: operations["get_production"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Records that an episode went live, or takes that back. */
+        put: operations["set_publication"];
         post?: never;
         delete?: never;
         options?: never;
@@ -363,6 +482,11 @@ export interface components {
             approved_sprite_ids_json: unknown;
             /** Format: date-time */
             created_at: string;
+            /** @description Generated drawings that wait to be kept or discarded. */
+            draft_sprite_urls: {
+                [key: string]: string;
+            };
+            drawing?: null | components["schemas"]["DrawingJob"];
             /** Format: uuid */
             id: string;
             name: string;
@@ -458,6 +582,14 @@ export interface components {
         };
         /** @enum {string} */
         DeferredMediaKind: "scene_regen" | "voice_regen";
+        DrawingJob: {
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            /** Format: int32 */
+            progress_pct: number;
+            status: string;
+        };
         EnqueueStageRequest: {
             idempotency_key?: string | null;
             payload_json?: unknown;
@@ -568,6 +700,10 @@ export interface components {
         };
         /** @enum {string} */
         JsonPatchOperationKind: "replace" | "add" | "remove";
+        KeepDrawingsRequest: {
+            /** @description Expressions to keep. The other drafts are discarded. */
+            keep: string[];
+        };
         /**
          * @description Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically
          *     by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.
@@ -624,6 +760,18 @@ export interface components {
             url: string;
             words: components["schemas"]["WordCue"][];
         };
+        PreviewVoiceRequest: {
+            model_id?: string | null;
+            pronunciation_rules?: [
+                string,
+                string
+            ][];
+            /** @description Empty fields use the server's default voice. */
+            provider?: string | null;
+            /** @description At most 200 characters. */
+            text: string;
+            voice_id?: string | null;
+        };
         ProductionResponse: {
             /** @description Short-lived playable URL for every asset the scenes and the project cast reference. */
             asset_urls: {
@@ -666,6 +814,21 @@ export interface components {
             model: string;
             provider: string;
             total_usd_cost: string;
+        };
+        /** @description How dependable production was over the last 30 days. Canceled jobs are left out. */
+        ReliabilityResponse: {
+            /** Format: int64 */
+            exports: number;
+            /** Format: int64 */
+            failed_jobs: number;
+            /** Format: int64 */
+            finished_jobs: number;
+            /** Format: int64 */
+            median_export_ms?: number | null;
+            /** Format: int64 */
+            published_videos: number;
+            /** Format: int64 */
+            retried_jobs: number;
         };
         SaveSceneDocumentRequest: {
             /** Format: int32 */
@@ -716,6 +879,15 @@ export interface components {
         };
         /** @enum {string} */
         SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
+        SetPublicationRequest: {
+            published: boolean;
+            /** @description Where the episode can be watched. */
+            url?: string | null;
+        };
+        SetVideoIdentityRequest: {
+            /** Format: uuid */
+            identity_version_id: string;
+        };
         StageJobResponse: {
             /** Format: uuid */
             id: string;
@@ -740,6 +912,17 @@ export interface components {
         };
         /** @enum {string} */
         TransitionKind: "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
+        UpdateCharacterRequest: {
+            name?: string | null;
+            /** @description `host` or `supporting`. A project has one host, so this demotes the previous one. */
+            role?: string | null;
+            traits_json?: unknown;
+        };
+        UpdateProjectRequest: {
+            default_aspect_ratio?: null | components["schemas"]["AspectRatio"];
+            language?: string | null;
+            name?: string | null;
+        };
         UpdateVideoRequest: {
             /** Format: int32 */
             target_duration_sec?: number | null;
@@ -779,6 +962,9 @@ export interface components {
             organization_id: string;
             /** Format: uuid */
             project_id: string;
+            /** Format: date-time */
+            published_at?: string | null;
+            published_url?: string | null;
             /** Format: int32 */
             target_duration_sec: number;
             title: string;
@@ -954,6 +1140,84 @@ export interface operations {
             };
         };
     };
+    delete_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_characters: {
         parameters: {
             query?: never;
@@ -1018,6 +1282,156 @@ export interface operations {
             };
         };
     };
+    delete_character: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Character UUID */
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_character: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Character UUID */
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCharacterRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    keep_drawings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Character UUID */
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepDrawingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    draw_character: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+                /** @description Character UUID */
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRecord"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     upload_sprite: {
         parameters: {
             query?: never;
@@ -1061,6 +1475,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_identity_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityVersionResponse"][];
                 };
             };
         };
@@ -1151,6 +1587,75 @@ export interface operations {
             };
         };
     };
+    preview_voice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewVoiceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/mpeg": number[];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_reliability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReliabilityResponse"];
+                };
+            };
+        };
+    };
     create_video: {
         parameters: {
             query?: never;
@@ -1211,6 +1716,42 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1338,6 +1879,40 @@ export interface operations {
             };
         };
     };
+    set_video_identity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVideoIdentityRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_production: {
         parameters: {
             query?: never;
@@ -1356,6 +1931,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductionResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_publication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPublicationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

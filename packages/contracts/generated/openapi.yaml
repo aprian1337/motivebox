@@ -103,6 +103,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}:
+    delete:
+      summary: Deletes a project with its identity, cast, episodes and files. Costs already paid stay on record.
+      operationId: delete_project
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    patch:
+      operationId: update_project
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/characters:
     get:
       operationId: list_characters
@@ -153,6 +215,150 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/characters/{character_id}:
+    delete:
+      summary: Removes a character from the cast. Its drawings stay, because finished episodes still show them.
+      operationId: delete_character
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: character_id
+        in: path
+        description: Character UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    patch:
+      operationId: update_character
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: character_id
+        in: path
+        description: Character UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCharacterRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/characters/{character_id}/drawings:
+    put:
+      operationId: keep_drawings
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: character_id
+        in: path
+        description: Character UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeepDrawingsRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      summary: Draws the character once per expression. The drawings wait as drafts until they are kept.
+      operationId: draw_character
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: character_id
+        in: path
+        description: Character UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRecord'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
           description: ''
           content:
             application/json:
@@ -213,6 +419,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/identity:
+    get:
+      operationId: list_identity_versions
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IdentityVersionResponse'
     post:
       operationId: create_identity_version
       parameters:
@@ -286,6 +511,63 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/EpisodeSummary'
+  /api/v1/projects/{project_id}/voice-preview:
+    post:
+      summary: Speaks one short line, so a voice can be judged before an episode is recorded with it.
+      operationId: preview_voice
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewVoiceRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            audio/mpeg:
+              schema:
+                type: array
+                items:
+                  type: integer
+                  format: int32
+                  minimum: 0
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '502':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/reliability:
+    get:
+      operationId: get_reliability
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReliabilityResponse'
   /api/v1/videos:
     post:
       operationId: create_video
@@ -333,6 +615,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/VideoResponse'
         '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      summary: Deletes an episode with its narration and exports. Costs already paid stay on record.
+      operationId: delete_video
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
           description: ''
           content:
             application/json:
@@ -439,6 +747,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/identity:
+    put:
+      summary: Moves an episode to another identity version of its project and gives its scenes that look.
+      operationId: set_video_identity
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetVideoIdentityRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/production:
     get:
       operationId: get_production
@@ -457,6 +796,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductionResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/publication:
+    put:
+      summary: Records that an episode went live, or takes that back.
+      operationId: set_publication
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPublicationRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '404':
           description: ''
           content:
@@ -723,6 +1099,7 @@ components:
       - traits_json
       - approved_sprite_ids_json
       - sprite_urls
+      - draft_sprite_urls
       - version_num
       - created_at
       - updated_at
@@ -731,6 +1108,18 @@ components:
         created_at:
           type: string
           format: date-time
+        draft_sprite_urls:
+          type: object
+          description: Generated drawings that wait to be kept or discarded.
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+        drawing:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/DrawingJob'
+            description: The newest drawing job, while it runs or after it failed.
         id:
           type: string
           format: uuid
@@ -946,6 +1335,25 @@ components:
       enum:
       - scene_regen
       - voice_regen
+    DrawingJob:
+      type: object
+      required:
+      - id
+      - status
+      - progress_pct
+      properties:
+        id:
+          type: string
+          format: uuid
+        last_error:
+          type:
+          - string
+          - 'null'
+        progress_pct:
+          type: integer
+          format: int32
+        status:
+          type: string
     EnqueueStageRequest:
       type: object
       properties:
@@ -1200,6 +1608,16 @@ components:
       - replace
       - add
       - remove
+    KeepDrawingsRequest:
+      type: object
+      required:
+      - keep
+      properties:
+        keep:
+          type: array
+          items:
+            type: string
+          description: Expressions to keep. The other drafts are discarded.
     MotionElement:
       type: object
       description: |-
@@ -1352,6 +1770,35 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WordCue'
+    PreviewVoiceRequest:
+      type: object
+      required:
+      - text
+      properties:
+        model_id:
+          type:
+          - string
+          - 'null'
+        pronunciation_rules:
+          type: array
+          items:
+            type: array
+            items: false
+            prefixItems:
+            - type: string
+            - type: string
+        provider:
+          type:
+          - string
+          - 'null'
+          description: Empty fields use the server's default voice.
+        text:
+          type: string
+          description: At most 200 characters.
+        voice_id:
+          type:
+          - string
+          - 'null'
     ProductionResponse:
       type: object
       required:
@@ -1457,6 +1904,36 @@ components:
           type: string
         total_usd_cost:
           type: string
+    ReliabilityResponse:
+      type: object
+      description: How dependable production was over the last 30 days. Canceled jobs are left out.
+      required:
+      - finished_jobs
+      - failed_jobs
+      - retried_jobs
+      - exports
+      - published_videos
+      properties:
+        exports:
+          type: integer
+          format: int64
+        failed_jobs:
+          type: integer
+          format: int64
+        finished_jobs:
+          type: integer
+          format: int64
+        median_export_ms:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        published_videos:
+          type: integer
+          format: int64
+        retried_jobs:
+          type: integer
+          format: int64
     SaveSceneDocumentRequest:
       type: object
       required:
@@ -1594,6 +2071,26 @@ components:
       - illustrated_pan
       - outro_cta
       - motion_canvas
+    SetPublicationRequest:
+      type: object
+      required:
+      - published
+      properties:
+        published:
+          type: boolean
+        url:
+          type:
+          - string
+          - 'null'
+          description: Where the episode can be watched.
+    SetVideoIdentityRequest:
+      type: object
+      required:
+      - identity_version_id
+      properties:
+        identity_version_id:
+          type: string
+          format: uuid
     StageJobResponse:
       type: object
       required:
@@ -1658,6 +2155,34 @@ components:
       - crossfade
       - soft_wipe_left
       - soft_wipe_up
+    UpdateCharacterRequest:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+        role:
+          type:
+          - string
+          - 'null'
+          description: '`host` or `supporting`. A project has one host, so this demotes the previous one.'
+        traits_json: {}
+    UpdateProjectRequest:
+      type: object
+      properties:
+        default_aspect_ratio:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AspectRatio'
+        language:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
     UpdateVideoRequest:
       type: object
       properties:
@@ -1760,6 +2285,15 @@ components:
         project_id:
           type: string
           format: uuid
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        published_url:
+          type:
+          - string
+          - 'null'
         target_duration_sec:
           type: integer
           format: int32

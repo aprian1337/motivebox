@@ -1,14 +1,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine;
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, ProviderVoiceRef, VideoStage,
     WordCue,
 };
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
-    SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse, SttAlignRequest,
-    TtsRequest, TtsResponse,
+    ImageGenRequest, SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse,
+    SttAlignRequest, TtsRequest, TtsResponse,
 };
 use motivebox_core::scene_dsl::{
     CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
@@ -29,6 +30,7 @@ use crate::jobs::{
     DEFAULT_LEASE_SECONDS, HEARTBEAT_INTERVAL_SECONDS, JobQueue, JobRecord, LeaseStatus,
     REAPER_INTERVAL_SECONDS, RENDER_CALLBACK_LEASE_SECONDS, RENDER_DISPATCHED_PCT,
 };
+use crate::learning;
 use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
     load_host, replace_document, script_hash, set_scene_motion, validate_document,
@@ -226,9 +228,8 @@ async fn execute_stage(
         JobStage::Script => run_script_stage(ctx, job).await,
         JobStage::Voice => run_voice_stage(ctx, job).await,
         JobStage::ScenePlan => run_scene_plan_stage(ctx, job).await,
-        JobStage::CharacterSheet | JobStage::SceneVisuals | JobStage::SceneRegen => {
-            run_image_stage(ctx, job).await
-        }
+        JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
+        JobStage::SceneVisuals | JobStage::SceneRegen => run_image_stage(ctx, job).await,
         JobStage::Render => run_render_dispatch_stage(ctx, job).await,
     }
 }
@@ -459,8 +460,9 @@ async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageO
             model: routing.model.clone(),
             system_prompt: format!(
                 "You write narration for short animated explainer videos. Write in {language}, the way \
-                 a person talks, not the way an article reads. Editorial rules for this channel: {}",
-                video.tone_rules()
+                 a person talks, not the way an article reads. Editorial rules for this channel: {}{}",
+                video.tone_rules(),
+                video.content_rules()
             ),
             user_prompt: format!(
                 "Topic: {}\n\n{research}\n\nWrite 3 alternative opening hooks (one sentence each) and \
@@ -512,6 +514,7 @@ async fn run_script_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageO
         .execute(&ctx.pool)
         .await
         .map_err(|e| MotiveboxError::Internal(format!("failed to save script: {e}")))?;
+    learning::forget(&ctx.pool, job.organization_id, video_id, "script").await?;
     update_video_stage(
         &ctx.pool,
         job.organization_id,
@@ -697,7 +700,11 @@ async fn synthesize_narration(
     .bind(&res.mime_type)
     .bind(&stored.sha256)
     .bind(stored.bytes as i64)
-    .bind(json!({ "provider": &res.provider, "script_sha256": script_sha256 }))
+    .bind(json!({
+        "provider": &res.provider,
+        "script_sha256": script_sha256,
+        "video_id": job.video_id
+    }))
     .execute(&ctx.pool)
     .await
     .map_err(|err| MotiveboxError::Internal(format!("failed to persist voice asset: {err}")))?;
@@ -849,6 +856,7 @@ async fn run_scene_plan_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<St
     .await?;
 
     replace_document(&ctx.pool, version.id, &doc).await?;
+    learning::forget(&ctx.pool, job.organization_id, video_id, "scene.").await?;
     update_video_stage(
         &ctx.pool,
         job.organization_id,
@@ -883,6 +891,185 @@ async fn resolve_narration_duration_ms(
             )
         })
 }
+
+/// One finished drawing, saved so a retry does not pay for it again.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SavedDrawing {
+    asset_id: Uuid,
+    storage_key: String,
+}
+
+/// Draws a character once per expression. The first drawing is the reference for the others, so
+/// they stay the same person. Results wait as drafts until the creator keeps them.
+async fn run_character_sheet_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
+    let character_id: Uuid = job
+        .payload_json
+        .get("character_id")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .ok_or_else(|| MotiveboxError::Validation("drawing job has no character".to_string()))?;
+    let character: Option<(Uuid, serde_json::Value, serde_json::Value)> = sqlx::query_as(
+        r#"
+        SELECT c.project_id, c.traits_json, i.style_bible_json
+        FROM characters c
+        JOIN project_identity_versions i ON i.project_id = c.project_id
+        WHERE c.id = $1 AND c.organization_id = $2
+        ORDER BY i.version_num DESC
+        LIMIT 1
+        "#,
+    )
+    .bind(character_id)
+    .bind(job.organization_id)
+    .fetch_optional(&ctx.pool)
+    .await
+    .map_err(|e| MotiveboxError::Internal(format!("failed to load character: {e}")))?;
+    let (project_id, traits, style) =
+        character.ok_or_else(|| MotiveboxError::NotFound("character not found".to_string()))?;
+    let description = traits
+        .get("description")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| {
+            MotiveboxError::Validation("describe the character before drawing them".to_string())
+        })?;
+    let surface = style
+        .get("surface_color")
+        .and_then(|v| v.as_str())
+        .unwrap_or("#0C0E12");
+
+    let routing = &ctx.config.providers.routing.image;
+    let provider = ctx.providers.image_gen(&routing.provider)?;
+    let mut drawings = serde_json::Map::new();
+    let mut reference: Option<String> = None;
+    for (i, (expression, pose)) in EXPRESSION_POSES.iter().enumerate() {
+        let saved: Option<SavedDrawing> = ctx.jobs.load_checkpoint(job.id, expression).await?;
+        let drawing = match saved {
+            Some(saved) => saved,
+            None => {
+                let same = if reference.is_some() {
+                    "This is the person in the reference image: keep the face, hair, skin, clothes, \
+                     colors, line style and framing identical. Change only the expression and pose. "
+                } else {
+                    ""
+                };
+                let res = provider
+                    .generate(ImageGenRequest {
+                        model: routing.model.clone(),
+                        prompt: format!(
+                            "{same}Flat 2D character illustration for an animated explainer. \
+                             {description}\nExpression and pose: {pose}\nFraming: one person, front \
+                             view, from the waist up, cut off by the bottom edge, centered, both \
+                             shoulders and hands inside the frame. Clean shapes, even line weight, \
+                             soft two-tone shading. It is shown on the color {surface}, so keep the \
+                             outline readable against it. Transparent background: no scenery, shadow, \
+                             text, border or logo."
+                        ),
+                        quality: routing.quality.clone(),
+                        reference_image_urls: reference.clone().into_iter().collect(),
+                        transparent_bg: true,
+                    })
+                    .await?;
+                let asset_id = Uuid::now_v7();
+                let stored = ctx
+                    .storage
+                    .put_bytes(
+                        &format!("{}/sprites/{asset_id}.png", job.organization_id),
+                        res.image_bytes,
+                    )
+                    .await?;
+                sqlx::query(
+                    r#"
+                    INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    "#,
+                )
+                .bind(asset_id)
+                .bind(job.organization_id)
+                .bind(project_id)
+                .bind(AssetKind::Sprite.as_str())
+                .bind(&stored.storage_key)
+                .bind(&res.mime_type)
+                .bind(&stored.sha256)
+                .bind(stored.bytes as i64)
+                .bind(json!({ "expression": expression, "model": &res.model }))
+                .execute(&ctx.pool)
+                .await
+                .map_err(|e| MotiveboxError::Internal(format!("failed to save drawing: {e}")))?;
+                record_cost_event(
+                    &ctx.pool,
+                    job,
+                    CapabilityKind::ImageGen,
+                    &res.provider,
+                    &res.model,
+                    res.input_tokens as i64,
+                    res.output_tokens as i64,
+                    res.usd_cost,
+                )
+                .await;
+                let drawing = SavedDrawing {
+                    asset_id,
+                    storage_key: stored.storage_key,
+                };
+                ctx.jobs
+                    .save_checkpoint(job.id, expression, &drawing)
+                    .await?;
+                drawing
+            }
+        };
+        if reference.is_none() {
+            let bytes = ctx.storage.get_bytes(&drawing.storage_key).await?;
+            reference = Some(format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            ));
+        }
+        drawings.insert(expression.to_string(), json!(drawing.asset_id));
+        let done = (i + 1) * 100 / EXPRESSION_POSES.len();
+        ctx.jobs
+            .mark_progress(
+                job.id,
+                job.attempt,
+                done.min(99) as i16,
+                Some("drawing"),
+                None,
+            )
+            .await?;
+    }
+
+    sqlx::query(
+        "UPDATE characters SET draft_sprite_ids_json = $3, updated_at = NOW() WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(character_id)
+    .bind(job.organization_id)
+    .bind(json!(drawings))
+    .execute(&ctx.pool)
+    .await
+    .map_err(|e| MotiveboxError::Internal(format!("failed to save drawings: {e}")))?;
+    Ok(StageOutcome::Completed(json!({
+        "character_id": character_id,
+        "sprites": drawings
+    })))
+}
+
+/// The expressions a host needs, and how each is drawn. The first one is the reference.
+const EXPRESSION_POSES: [(&str, &str); 4] = [
+    (
+        "neutral",
+        "relaxed, friendly closed-mouth smile, arms at the sides",
+    ),
+    (
+        "explaining",
+        "talking with an open mouth, one hand raised with an open palm to the side",
+    ),
+    (
+        "curious",
+        "one eyebrow raised, head slightly tilted, a hand on the chin",
+    ),
+    (
+        "surprised",
+        "wide eyes, raised eyebrows, small round open mouth, both hands lifted",
+    ),
+];
 
 async fn run_image_stage(ctx: &WorkerContext, job: &JobRecord) -> Result<StageOutcome> {
     let routing = &ctx.config.providers.routing.motion;

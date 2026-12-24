@@ -143,6 +143,17 @@ impl MediaStorage {
         Ok(bytes.to_vec())
     }
 
+    /// Removes an object. One that is already gone counts as removed.
+    pub async fn delete(&self, storage_key: &str) -> Result<()> {
+        let path = ObjectPath::parse(storage_key).map_err(|err| {
+            MotiveboxError::Storage(format!("invalid storage key '{storage_key}': {err}"))
+        })?;
+        match self.store.delete(&path).await {
+            Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
+            Err(err) => Err(map_store_error(storage_key, err)),
+        }
+    }
+
     /// Streams object bytes directly without buffering large exports into RAM.
     pub async fn get_stream(&self, storage_key: &str) -> Result<MediaByteStream> {
         let path = ObjectPath::parse(storage_key).map_err(|err| {
@@ -272,5 +283,14 @@ mod tests {
 
         let missing = storage.get_bytes("org1/assets/does-not-exist.mp3").await;
         assert!(matches!(missing, Err(MotiveboxError::NotFound(_))));
+
+        for _ in 0..2 {
+            storage
+                .delete("org1/assets/test.mp3")
+                .await
+                .expect("delete");
+        }
+        let deleted = storage.get_bytes("org1/assets/test.mp3").await;
+        assert!(matches!(deleted, Err(MotiveboxError::NotFound(_))));
     }
 }

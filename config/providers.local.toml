@@ -27,6 +27,12 @@ model = "anthropic/claude-sonnet-5.5"
 fallback_provider = "openrouter"
 fallback_model = "openai/gpt-5.6-sol"
 
+[routing.image]
+# Draws characters. Needs transparent backgrounds and reference images.
+provider = "openrouter"
+model = "openai/gpt-image-2.6-sunburst"
+quality = "medium"
+
 [routing.voice]
 # Option A (Zero monthly ElevenLabs subscription): OpenRouter TTS + OpenRouter Scribe STT alignment
 # Option B (Single-call character timestamps): provider = "elevenlabs_direct", model = "eleven_v4"

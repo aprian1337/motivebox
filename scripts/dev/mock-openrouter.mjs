@@ -134,6 +134,24 @@ async function transcription(audio) {
   }
 }
 
+/** A head and shoulders on a transparent background, tinted by the expression asked for. */
+async function drawing(prompt) {
+  const tint = { smile: 200, talking: 150, eyebrow: 100, "wide eyes": 50 };
+  const blue = Object.entries(tint).find(([word]) => prompt.includes(word))?.[1] ?? 220;
+  const head = "lte(hypot(X-512\\,Y-360)\\,190)";
+  const body = "lte(hypot((X-512)/1.1\\,Y-1024)\\,400)";
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mock-image-"));
+  try {
+    const out = path.join(dir, "out.png");
+    const pick = (inHead, inBody) => `if(${head}\\,${inHead}\\,${inBody})`;
+    await run("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=1024x1024,format=rgba", "-vf",
+      `geq=r=${pick(224, 40)}:g=${pick(172, 90)}:b=${pick(140, blue)}:a=if(${head}+${body}\\,255\\,0)`, "-frames:v", "1", out]);
+    return await readFile(out);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 http
   .createServer(async (req, res) => {
     const chunks = [];
@@ -159,6 +177,16 @@ http
         const start = raw.indexOf("\r\n\r\n", head) + 4;
         const boundary = raw.subarray(0, raw.indexOf("\r\n"));
         return json(200, await transcription(raw.subarray(start, raw.indexOf(boundary, start) - 2)));
+      }
+      if (req.url === "/images") {
+        calls.images = (calls.images ?? 0) + 1;
+        const body = JSON.parse(raw.toString());
+        const image = await drawing(body.prompt);
+        return json(200, {
+          created: 0,
+          data: [{ b64_json: image.toString("base64"), media_type: "image/png" }],
+          usage: { prompt_tokens: 300, completion_tokens: 1100, total_tokens: 1400, cost: 0.036 },
+        });
       }
       if (req.url === "/chat/completions") {
         const body = JSON.parse(raw.toString());

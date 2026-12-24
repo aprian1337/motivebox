@@ -9,8 +9,10 @@ use motivebox_core::scene_dsl::{
 use motivebox_core::scene_planner::HostCast;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
+
+use crate::storage::MediaStorage;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct VideoVersionRow {
@@ -38,9 +40,24 @@ pub struct VideoContext {
     pub style_bible_json: serde_json::Value,
     pub voice_bible_json: serde_json::Value,
     pub storytelling_bible_json: serde_json::Value,
+    pub content_rules_json: serde_json::Value,
 }
 
 impl VideoContext {
+    /// What every script of this project must avoid and how it must end, as prompt lines.
+    pub fn content_rules(&self) -> String {
+        let rule = |key: &str, label: &str| {
+            self.content_rules_json
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(|v| format!("\n{label}: {v}"))
+                .unwrap_or_default()
+        };
+        rule("avoid", "Never say or claim") + &rule("sign_off", "Close every script with")
+    }
+
     pub fn language_name(&self) -> &str {
         match self.language.as_str() {
             "id" => "Bahasa Indonesia",
@@ -79,7 +96,8 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
         r#"
         SELECT v.project_id, v.identity_version_id, v.title, v.topic_brief, v.aspect_ratio,
                v.target_duration_sec, p.language,
-               i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json
+               i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json,
+               i.content_rules_json
         FROM videos v
         JOIN projects p ON p.id = v.project_id
         JOIN project_identity_versions i ON i.id = v.identity_version_id
@@ -314,15 +332,82 @@ pub async fn set_scene_motion(
     Ok(true)
 }
 
+/// Deletes episodes and what was made for them, and returns the storage keys to remove once the
+/// transaction is committed. Refused while an export is running, because its file would arrive later.
+pub async fn delete_videos(
+    conn: &mut PgConnection,
+    org: Uuid,
+    video_ids: &[Uuid],
+) -> Result<Vec<String>> {
+    let exporting: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM jobs WHERE organization_id = $1 AND video_id = ANY($2) AND stage = 'render' AND status IN ('queued', 'running'))",
+    )
+    .bind(org)
+    .bind(video_ids)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(internal)?;
+    if exporting {
+        return Err(MotiveboxError::Conflict(
+            "an export is running; cancel it or let it finish first".to_string(),
+        ));
+    }
+    let exports: Vec<Uuid> = sqlx::query_scalar(
+        "DELETE FROM render_artifacts WHERE organization_id = $1 AND video_id = ANY($2) RETURNING asset_id",
+    )
+    .bind(org)
+    .bind(video_ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(internal)?;
+    let narrations: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT voice_asset_id FROM video_versions WHERE organization_id = $1 AND video_id = ANY($2)",
+    )
+    .bind(org)
+    .bind(video_ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(internal)?;
+    sqlx::query("DELETE FROM videos WHERE organization_id = $1 AND id = ANY($2)")
+        .bind(org)
+        .bind(video_ids)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
+    let made_for_them: Vec<Uuid> = exports
+        .into_iter()
+        .chain(narrations.into_iter().flatten())
+        .collect();
+    let names: Vec<String> = video_ids.iter().map(Uuid::to_string).collect();
+    sqlx::query_scalar(
+        "DELETE FROM assets WHERE organization_id = $1 AND (id = ANY($2) OR metadata_json->>'video_id' = ANY($3)) RETURNING storage_key",
+    )
+    .bind(org)
+    .bind(made_for_them)
+    .bind(names)
+    .fetch_all(conn)
+    .await
+    .map_err(internal)
+}
+
+/// Files whose rows are gone. A file that cannot be removed only wastes space, so it is logged.
+pub async fn remove_files(storage: &MediaStorage, storage_keys: Vec<String>) {
+    for key in storage_keys {
+        if let Err(err) = storage.delete(&key).await {
+            tracing::warn!(storage_key = %key, error = %err, "could not remove a deleted file");
+        }
+    }
+}
+
 /// Sprites are stored as `{ "expression": "asset uuid" }`; older rows hold an empty array.
 pub fn sprite_map(value: &serde_json::Value) -> HashMap<String, Uuid> {
     serde_json::from_value(value.clone()).unwrap_or_default()
 }
 
-/// The first character in the project that has at least one sprite.
+/// The project's host, or else the first character that has at least one sprite.
 pub async fn load_host(pool: &PgPool, org: Uuid, project_id: Uuid) -> Result<Option<HostCast>> {
     let rows: Vec<(Uuid, serde_json::Value)> = sqlx::query_as(
-        "SELECT id, approved_sprite_ids_json FROM characters WHERE project_id = $1 AND organization_id = $2 ORDER BY created_at ASC",
+        "SELECT id, approved_sprite_ids_json FROM characters WHERE project_id = $1 AND organization_id = $2 ORDER BY (role = 'host') DESC, created_at ASC",
     )
     .bind(project_id)
     .bind(org)

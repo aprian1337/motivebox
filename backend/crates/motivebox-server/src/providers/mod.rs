@@ -106,6 +106,8 @@ impl ProviderRegistry {
                 .insert("openrouter".to_string(), Arc::new(or_client.clone()));
             reg.searches
                 .insert("openrouter_exa".to_string(), Arc::new(search));
+            reg.images
+                .insert("openrouter".to_string(), Arc::new(or_client.clone()));
             reg.tts
                 .insert("openrouter_tts".to_string(), Arc::new(or_client.clone()));
             reg.stt

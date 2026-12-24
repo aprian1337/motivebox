@@ -211,7 +211,27 @@ pub struct RoutingConfig {
     pub co_editor: ScriptRouting,
     #[serde(default = "default_motion_routing")]
     pub motion: MotionRouting,
+    #[serde(default)]
+    pub image: ImageRouting,
     pub voice: VoiceRouting,
+}
+
+/// Draws characters. The model must support transparent backgrounds and reference images.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImageRouting {
+    pub provider: String,
+    pub model: String,
+    pub quality: String,
+}
+
+impl Default for ImageRouting {
+    fn default() -> Self {
+        Self {
+            provider: "openrouter".to_string(),
+            model: "openai/gpt-image-2.6-sunburst".to_string(),
+            quality: "medium".to_string(),
+        }
+    }
 }
 
 fn default_motion_routing() -> MotionRouting {
@@ -253,6 +273,7 @@ impl Default for RoutingConfig {
                 fallback_provider: Some("openrouter".to_string()),
                 fallback_model: Some("openai/gpt-5.6-sol".to_string()),
             },
+            image: ImageRouting::default(),
             voice: VoiceRouting {
                 provider: "openrouter_tts".to_string(),
                 model: "elevenlabs/eleven-v4".to_string(),

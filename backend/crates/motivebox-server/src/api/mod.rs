@@ -1,6 +1,6 @@
+mod identity;
 mod production;
 
-use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -44,10 +44,11 @@ use uuid::Uuid;
 
 use crate::co_editor_service;
 use crate::jobs::{EnqueueJobRequest, JobProgressEvent, JobRecord, RenderCompletionParams};
-use crate::productions::default_style_tokens;
-use crate::productions::sprite_map;
-use crate::storage::MediaStorage;
 use crate::{ApiError, AppState};
+use identity::{
+    CharacterResponse, CreateCharacterRequest, CreateIdentityVersionRequest, CreateProjectRequest,
+    IdentityVersionResponse, ProjectResponse,
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -114,12 +115,33 @@ pub struct ApiDoc;
 pub fn api_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(health))
-        .routes(routes!(create_project, list_projects))
-        .routes(routes!(create_identity_version))
-        .routes(routes!(get_latest_identity_version))
-        .routes(routes!(create_character, list_characters))
+        .routes(routes!(identity::create_project, identity::list_projects))
+        .routes(routes!(identity::update_project, identity::delete_project))
+        .routes(routes!(
+            identity::create_identity_version,
+            identity::list_identity_versions
+        ))
+        .routes(routes!(identity::get_latest_identity_version))
+        .routes(routes!(identity::preview_voice))
+        .routes(routes!(
+            identity::create_character,
+            identity::list_characters
+        ))
+        .routes(routes!(
+            identity::update_character,
+            identity::delete_character
+        ))
+        .routes(routes!(identity::draw_character))
+        .routes(routes!(identity::keep_drawings))
         .routes(routes!(create_video))
-        .routes(routes!(get_video, production::update_video))
+        .routes(routes!(
+            get_video,
+            production::update_video,
+            production::delete_video
+        ))
+        .routes(routes!(production::set_publication))
+        .routes(routes!(production::set_video_identity))
+        .routes(routes!(get_reliability))
         .routes(routes!(production::list_videos))
         .routes(routes!(production::get_production))
         .routes(routes!(production::save_script))
@@ -178,339 +200,6 @@ async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
-pub struct CreateProjectRequest {
-    pub name: String,
-    pub language: Option<String>,
-    pub default_aspect_ratio: Option<AspectRatio>,
-    /// The look of the first identity version. Omitted, it is the default one.
-    pub style: Option<StyleTokens>,
-}
-
-#[derive(Debug, Serialize, FromRow, ToSchema)]
-pub struct ProjectResponse {
-    pub id: Uuid,
-    pub organization_id: Uuid,
-    pub name: String,
-    pub language: String,
-    pub default_aspect_ratio: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/projects",
-    request_body = CreateProjectRequest,
-    responses((status = 201, body = ProjectResponse), (status = 400, body = ErrorBody))
-)]
-async fn create_project(
-    State(state): State<AppState>,
-    Json(req): Json<CreateProjectRequest>,
-) -> Result<(StatusCode, Json<ProjectResponse>), ApiError> {
-    let name = req.name.trim();
-    if name.is_empty() {
-        return Err(MotiveboxError::Validation("project name cannot be empty".to_string()).into());
-    }
-    let language = req.language.unwrap_or_else(|| "id".to_string());
-    let aspect = req
-        .default_aspect_ratio
-        .unwrap_or(AspectRatio::Vertical9x16)
-        .as_str();
-
-    let mut tx = state.pool.begin().await.map_err(db_err)?;
-    let project = sqlx::query_as::<_, ProjectResponse>(
-        r#"
-        INSERT INTO projects (id, organization_id, name, language, default_aspect_ratio)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING *
-        "#,
-    )
-    .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
-    .bind(name)
-    .bind(&language)
-    .bind(aspect)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(db_err)?;
-    let style = req.style.unwrap_or_else(default_style_tokens);
-    production::seed_project(&mut tx, project.id, &language, style).await?;
-    tx.commit().await.map_err(db_err)?;
-
-    Ok((StatusCode::CREATED, Json(project)))
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/projects",
-    responses((status = 200, body = [ProjectResponse]))
-)]
-async fn list_projects(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<ProjectResponse>>, ApiError> {
-    let rows = sqlx::query_as::<_, ProjectResponse>(
-        "SELECT * FROM projects WHERE organization_id = $1 ORDER BY created_at DESC",
-    )
-    .bind(LOCAL_ORGANIZATION_ID)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(db_err)?;
-
-    Ok(Json(rows))
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct CreateIdentityVersionRequest {
-    pub style_bible_json: serde_json::Value,
-    pub voice_bible_json: serde_json::Value,
-    pub storytelling_bible_json: serde_json::Value,
-    pub content_rules_json: Option<serde_json::Value>,
-    pub locks_json: Option<serde_json::Value>,
-}
-
-#[derive(Debug, Serialize, FromRow, ToSchema)]
-pub struct IdentityVersionResponse {
-    pub id: Uuid,
-    pub organization_id: Uuid,
-    pub project_id: Uuid,
-    pub version_num: i32,
-    pub style_bible_json: serde_json::Value,
-    pub voice_bible_json: serde_json::Value,
-    pub storytelling_bible_json: serde_json::Value,
-    pub content_rules_json: serde_json::Value,
-    pub locks_json: serde_json::Value,
-    pub created_at: DateTime<Utc>,
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/projects/{project_id}/identity",
-    params(("project_id" = Uuid, Path, description = "Project UUID")),
-    request_body = CreateIdentityVersionRequest,
-    responses((status = 201, body = IdentityVersionResponse), (status = 404, body = ErrorBody))
-)]
-async fn create_identity_version(
-    State(state): State<AppState>,
-    Path(project_id): Path<Uuid>,
-    Json(req): Json<CreateIdentityVersionRequest>,
-) -> Result<(StatusCode, Json<IdentityVersionResponse>), ApiError> {
-    let mut tx = state.pool.begin().await.map_err(db_err)?;
-
-    // Lock the parent project row to verify tenant ownership and serialize version_num allocation.
-    let project_exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM projects WHERE id = $1 AND organization_id = $2 FOR UPDATE")
-            .bind(project_id)
-            .bind(LOCAL_ORGANIZATION_ID)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(db_err)?;
-    if project_exists.is_none() {
-        return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
-    }
-
-    let next_ver: (i32,) = sqlx::query_as(
-        "SELECT COALESCE(MAX(version_num), 0) + 1 FROM project_identity_versions WHERE project_id = $1 AND organization_id = $2",
-    )
-    .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(db_err)?;
-
-    let created = sqlx::query_as::<_, IdentityVersionResponse>(
-        r#"
-        INSERT INTO project_identity_versions (
-            id, organization_id, project_id, version_num,
-            style_bible_json, voice_bible_json, storytelling_bible_json,
-            content_rules_json, locks_json
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        RETURNING *
-        "#,
-    )
-    .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
-    .bind(project_id)
-    .bind(next_ver.0)
-    .bind(&req.style_bible_json)
-    .bind(&req.voice_bible_json)
-    .bind(&req.storytelling_bible_json)
-    .bind(req.content_rules_json.unwrap_or_else(|| json!({})))
-    .bind(req.locks_json.unwrap_or_else(|| json!({})))
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(db_err)?;
-
-    tx.commit().await.map_err(db_err)?;
-    Ok((StatusCode::CREATED, Json(created)))
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/projects/{project_id}/identity/latest",
-    params(("project_id" = Uuid, Path, description = "Project UUID")),
-    responses((status = 200, body = IdentityVersionResponse), (status = 404, body = ErrorBody))
-)]
-async fn get_latest_identity_version(
-    State(state): State<AppState>,
-    Path(project_id): Path<Uuid>,
-) -> Result<Json<IdentityVersionResponse>, ApiError> {
-    let row = sqlx::query_as::<_, IdentityVersionResponse>(
-        r#"
-        SELECT * FROM project_identity_versions
-        WHERE project_id = $1 AND organization_id = $2
-        ORDER BY version_num DESC
-        LIMIT 1
-        "#,
-    )
-    .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| {
-        MotiveboxError::NotFound(format!("identity for project {project_id} not found"))
-    })?;
-
-    Ok(Json(row))
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct CreateCharacterRequest {
-    pub name: String,
-    pub role: Option<String>,
-    pub traits_json: serde_json::Value,
-    pub turnaround_asset_id: Option<Uuid>,
-}
-
-#[derive(Debug, Serialize, FromRow, ToSchema)]
-pub struct CharacterResponse {
-    pub id: Uuid,
-    pub organization_id: Uuid,
-    pub project_id: Uuid,
-    pub name: String,
-    pub role: String,
-    pub traits_json: serde_json::Value,
-    pub turnaround_asset_id: Option<Uuid>,
-    pub approved_sprite_ids_json: serde_json::Value,
-    /// Short-lived image URL for each expression that has a sprite.
-    #[sqlx(skip)]
-    pub sprite_urls: BTreeMap<String, String>,
-    pub version_num: i32,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/projects/{project_id}/characters",
-    params(("project_id" = Uuid, Path, description = "Project UUID")),
-    request_body = CreateCharacterRequest,
-    responses(
-        (status = 201, body = CharacterResponse),
-        (status = 400, body = ErrorBody),
-        (status = 404, body = ErrorBody)
-    )
-)]
-async fn create_character(
-    State(state): State<AppState>,
-    Path(project_id): Path<Uuid>,
-    Json(req): Json<CreateCharacterRequest>,
-) -> Result<(StatusCode, Json<CharacterResponse>), ApiError> {
-    let name = req.name.trim();
-    if name.is_empty() {
-        return Err(
-            MotiveboxError::Validation("character name cannot be empty".to_string()).into(),
-        );
-    }
-
-    let project_exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM projects WHERE id = $1 AND organization_id = $2")
-            .bind(project_id)
-            .bind(LOCAL_ORGANIZATION_ID)
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(db_err)?;
-    if project_exists.is_none() {
-        return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
-    }
-
-    if let Some(asset_id) = req.turnaround_asset_id {
-        let asset_exists: Option<(Uuid,)> =
-            sqlx::query_as("SELECT id FROM assets WHERE id = $1 AND organization_id = $2")
-                .bind(asset_id)
-                .bind(LOCAL_ORGANIZATION_ID)
-                .fetch_optional(&state.pool)
-                .await
-                .map_err(db_err)?;
-        if asset_exists.is_none() {
-            return Err(MotiveboxError::NotFound(format!("asset {asset_id} not found")).into());
-        }
-    }
-
-    let row = sqlx::query_as::<_, CharacterResponse>(
-        r#"
-        INSERT INTO characters (
-            id, organization_id, project_id, name, role, traits_json, turnaround_asset_id
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING *
-        "#,
-    )
-    .bind(Uuid::now_v7())
-    .bind(LOCAL_ORGANIZATION_ID)
-    .bind(project_id)
-    .bind(name)
-    .bind(req.role.unwrap_or_else(|| "main".to_string()))
-    .bind(&req.traits_json)
-    .bind(req.turnaround_asset_id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(db_err)?;
-
-    Ok((
-        StatusCode::CREATED,
-        Json(row.with_sprite_urls(&state.storage)),
-    ))
-}
-
-impl CharacterResponse {
-    fn with_sprite_urls(mut self, storage: &MediaStorage) -> Self {
-        self.sprite_urls = sprite_map(&self.approved_sprite_ids_json)
-            .into_iter()
-            .map(|(name, id)| (name, storage.signed_media_path(self.organization_id, id)))
-            .collect();
-        self
-    }
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/projects/{project_id}/characters",
-    params(("project_id" = Uuid, Path, description = "Project UUID")),
-    responses((status = 200, body = [CharacterResponse]))
-)]
-async fn list_characters(
-    State(state): State<AppState>,
-    Path(project_id): Path<Uuid>,
-) -> Result<Json<Vec<CharacterResponse>>, ApiError> {
-    let rows = sqlx::query_as::<_, CharacterResponse>(
-        "SELECT * FROM characters WHERE project_id = $1 AND organization_id = $2 ORDER BY created_at ASC",
-    )
-    .bind(project_id)
-    .bind(LOCAL_ORGANIZATION_ID)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(db_err)?;
-
-    let rows = rows
-        .into_iter()
-        .map(|row| row.with_sprite_urls(&state.storage))
-        .collect();
-    Ok(Json(rows))
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateVideoRequest {
     pub project_id: Uuid,
     pub identity_version_id: Uuid,
@@ -531,6 +220,8 @@ pub struct VideoResponse {
     pub aspect_ratio: String,
     pub target_duration_sec: i32,
     pub current_stage: String,
+    pub published_at: Option<DateTime<Utc>>,
+    pub published_url: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -723,8 +414,27 @@ async fn enqueue_video_stage(
 async fn propose_co_editor_edit(
     State(state): State<AppState>,
     Path(video_id): Path<Uuid>,
-    Json(req): Json<CoEditorProposeRequest>,
+    Json(mut req): Json<CoEditorProposeRequest>,
 ) -> Result<Json<CoEditorProposeResponse>, ApiError> {
+    // The project's own locks always hold, whatever the client sent.
+    let locks: Option<serde_json::Value> = sqlx::query_scalar(
+        r#"
+        SELECT i.locks_json FROM videos v
+        JOIN project_identity_versions i ON i.id = v.identity_version_id
+        WHERE v.id = $1 AND v.organization_id = $2
+        "#,
+    )
+    .bind(video_id)
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?;
+    if let Some(saved) = locks.and_then(|value| serde_json::from_value::<IdentityLocks>(value).ok())
+    {
+        req.identity_locks.enforce_palette |= saved.enforce_palette;
+        req.identity_locks.require_character_reference |= saved.require_character_reference;
+    }
+
     let route = &state.config.providers.routing.co_editor;
     let primary = state.providers.text_llm(&route.provider)?;
     let fallback_provider = route
@@ -884,6 +594,47 @@ async fn get_cost_summary(
         total_usd_cost,
         breakdown,
     }))
+}
+
+/// How dependable production was over the last 30 days. Canceled jobs are left out.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct ReliabilityResponse {
+    pub finished_jobs: i64,
+    pub failed_jobs: i64,
+    pub retried_jobs: i64,
+    pub exports: i64,
+    pub median_export_ms: Option<i64>,
+    pub published_videos: i64,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/reliability",
+    responses((status = 200, body = ReliabilityResponse))
+)]
+async fn get_reliability(
+    State(state): State<AppState>,
+) -> Result<Json<ReliabilityResponse>, ApiError> {
+    let row = sqlx::query_as(
+        r#"
+        SELECT
+            COUNT(*) FILTER (WHERE status IN ('succeeded', 'failed', 'dead_letter')) AS finished_jobs,
+            COUNT(*) FILTER (WHERE status IN ('failed', 'dead_letter')) AS failed_jobs,
+            COUNT(*) FILTER (WHERE status = 'succeeded' AND attempt > 1) AS retried_jobs,
+            COUNT(*) FILTER (WHERE status = 'succeeded' AND stage = 'render') AS exports,
+            (PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY (result_json->>'render_duration_ms')::FLOAT8)
+                FILTER (WHERE status = 'succeeded' AND stage = 'render'))::BIGINT AS median_export_ms,
+            (SELECT COUNT(*) FROM videos
+                WHERE organization_id = $1 AND published_at > NOW() - INTERVAL '30 days') AS published_videos
+        FROM jobs
+        WHERE organization_id = $1 AND created_at > NOW() - INTERVAL '30 days'
+        "#,
+    )
+    .bind(LOCAL_ORGANIZATION_ID)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(row))
 }
 
 #[derive(Debug, Deserialize)]
