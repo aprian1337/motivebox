@@ -126,7 +126,8 @@ jobs:
           bash scripts/install-server.sh
           test "$before" = "$(sha256sum .env.cloud)"
           bash scripts/backup-local.sh --database-only
-          test -s backups/*/motivebox.sql
+          # The daily backup may have run meanwhile, so there can be several.
+          test -s "$(ls -d backups/*/ | tail -1)motivebox.sql"
       - name: Behind a tunnel nothing is open, and visitors keep their address
         run: |
           TUNNEL_TOKEN=none bash scripts/install-server.sh
