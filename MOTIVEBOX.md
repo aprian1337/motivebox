@@ -28,12 +28,12 @@ Motivebox serves two sequential purposes:
 | Brand Entity | Role | Current Status |
 |---|---|---|
 | **Motivebox** | Parent company and creative platform brand | **Active Foundation** |
-| **Motivebox Studio** | Flagship creative production workspace (initially animated storytelling & explainer video) | **MVP — Active Scope (Phases 0–3)** |
-| **Motivebox Labs** | Experimental R&D tools, novel creative workflows, and early prototypes | **Future Extension (Not in MVP)** |
-| **Motivebox Cloud** | Managed rendering infrastructure, storage, and scalable cloud production services | **Future Extension (Phase 4+)** |
-| **Motivebox API** | Programmable developer API, webhooks, and headless creative automation | **Future Extension (Phase 5+)** |
+| **Motivebox Studio** | Flagship creative production workspace (initially animated storytelling & explainer video) | **Built (Phases 0–5)** |
+| **Motivebox Labs** | Experimental R&D tools, novel creative workflows, and early prototypes | **Foundation built:** a Labs page in Studio where a workspace turns each experiment on for itself |
+| **Motivebox Cloud** | Managed rendering infrastructure, storage, and scalable cloud production services | **Foundation built:** the export workers and storage that Studio uses, open to other programs through the API |
+| **Motivebox API** | Programmable developer API, webhooks, and headless creative automation | **Foundation built:** workspace keys, whole-episode runs, signed webhooks and a guide at `/developers` |
 
-> **Scope Discipline:** Only **Motivebox Studio** (plus its dedicated internal **Motivebox Admin** operations console) is built in Phases 0–3. Labs, Cloud, and API exist strictly as brand-architecture placeholders so naming, domains, and code boundaries remain coherent long-term without premature engineering.
+> **Scope Discipline (Phases 0–3):** Only **Motivebox Studio** (plus its dedicated internal **Motivebox Admin** operations console) is built in Phases 0–3. Labs, Cloud, and API exist strictly as brand-architecture placeholders so naming, domains, and code boundaries remain coherent long-term without premature engineering.
 
 ### 1.3 Positioning & Core Differentiation
 - **Parent Brand Tagline:** *"A home for creative possibilities."*

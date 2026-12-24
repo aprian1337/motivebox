@@ -4,6 +4,9 @@ Canonical domain vocabulary shared across product, design, backend, frontend, re
 
 ---
 
+### API Key
+A secret that lets another program work in one Workspace, with at most the rights of an editor. It is shown once.
+
 ### Asset
 A stored media file (image, character turnaround sheet, transparent character sprite, narration audio, background music, sound effect, or exported video) owned by an Organization and optionally scoped to a Project.
 
@@ -24,6 +27,9 @@ Credits set aside in the wallet when a Job starts, at the price the creator saw.
 
 ### Credit Pack
 A one-time purchase of Credits by QRIS, bank transfer or card (Starter, Creator, Pro or Studio Pack).
+
+### Experiment
+A tool in Labs that a Workspace turns on for itself and that may still change.
 
 ### Identity Suggestion
 A proposed change to a Project Identity, made when a creator made the same edit in at least three recent episodes. Accepting it creates a new identity version; dismissing it hides it until newer episodes show the same edit.
@@ -52,6 +58,9 @@ An address that shows one episode as it is saved now to people without an accoun
 ### Review Note
 What a client or colleague says about a moment of an episode, or their approval of it.
 
+### Run
+One order that makes everything an Episode still needs, Stage by Stage.
+
 ### Scene Clip
 A short silent video made by a video model that fills the frame behind one scene, in place of its drawing.
 
@@ -69,6 +78,9 @@ An individual production inside a Project, linked to an immutable Project Identi
 
 ### Video Version
 An immutable snapshot of a Video's working creative materials: cited research, script, narration audio with word timestamps, and validated Scene Document.
+
+### Webhook
+An address of a customer that gets a signed message when a Job or a Run ends.
 
 ### YouTube Channel
 The channel a Project uploads its exports to, connected with the creator's own Google permission. A project has at most one.

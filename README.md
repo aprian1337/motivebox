@@ -66,13 +66,16 @@ the media folder that was there next to the restored one.
 | `pnpm test:e2e` | Idea to mastered MP4 on the running app (start it with `pnpm dev:mock`) |
 | `MOCK_FAIL_RATE=0.1 pnpm dev:mock`, then `node scripts/dev/soak.mjs` | 30 episodes at once with a provider that refuses one request in ten. Fewer than 5% of steps may fail |
 | `PG_ADMIN_URL=... pnpm test:cloud` | Cloud mode with two workspaces: neither can reach the other through any route or table, and the console needs an operator with an authenticator |
+| `PG_ADMIN_URL=... pnpm test:api` | Another program makes an episode with an API key and gets signed webhooks |
 | `xvfb-run python3 scripts/dev/check-memory.py <url>` | Memory of every page in Safari's engine at iPhone size |
 | `PG_ADMIN_URL=... pnpm test:recovery` | Kills the server during paid work and during an export, then restores a backup. Nothing may be lost or paid for twice |
 
 ## Status
 
-Phases 0, 1 and 2 of the [roadmap](./MOTIVEBOX.md) are built: idea to mastered 1080p export, a versioned Project
+All six phases of the [roadmap](./MOTIVEBOX.md) are built: idea to mastered 1080p export, a versioned Project
 Identity (look, cast, voice, script rules), AI character drawings, a publishing log, crash recovery, backups, and
-the cloud mode with accounts, isolated workspaces, encrypted provider keys and an operations console. All of it is
-tested against stand-ins for the AI provider and R2. The exit gates still need real videos and invited creators
+the cloud mode with accounts, isolated workspaces, encrypted provider keys and an operations console, credits and
+passes paid in rupiah or dollars, suggestions learned from edits, YouTube uploads, AI video clips, review links,
+12 languages, own recordings, and an API with webhooks. All of it is tested against stand-ins for the AI provider,
+R2, the payment gateways and YouTube. The exit gates still need real accounts, videos and paying customers
 ([criteria](./docs/PHASE_0_SPEC.md#8-measurable-phase-0-acceptance-criteria-gono-go-exit-gate)).
