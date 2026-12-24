@@ -19,34 +19,48 @@ Motivebox is a creative production platform that helps creators and small studio
 - **[docs/PHASE_0_SPEC.md](./docs/PHASE_0_SPEC.md)** — 3-week Phase 0 validation plan, 9-table schema, `SceneDocumentV1` spec, Docker Compose topology, and 8 Go/No-Go acceptance criteria.
 - **[DESIGN.md](./DESIGN.md)** — Design system: references, color and type tokens, motion, components + vector assets in [assets/brand/](./assets/brand/).
 
-## Local-First Quick Start (Phase 0)
+## Run it on your computer
+
+You need Docker (for PostgreSQL), Node.js 22 with pnpm, Rust, FFmpeg, and Chrome or Chromium.
 
 ```bash
-# 1. Start PostgreSQL 18 (migrations apply automatically on server boot)
-docker compose up -d postgres
-
-# 2. Copy local environment template and add your provider API keys
-cp .env.example .env
-
-# 3. Install & build workspace packages
 pnpm install
-pnpm --filter @motivebox/contracts run build
-pnpm --filter @motivebox/compositions run build
-pnpm --filter @motivebox/renderer run build
-
-# 4. Run the 3 local services (separate terminals)
-PORT=4001 RENDERER_HMAC_SECRET=<match-.env> pnpm --filter @motivebox/renderer run start
-cargo run --manifest-path backend/Cargo.toml --bin motivebox-server -- --mode all
-pnpm --filter @motivebox/studio run dev
+docker compose up -d postgres
+pnpm dev:mock
 ```
 
-Backup & restore local PostgreSQL + `./data/media`:
+Open http://localhost:5173. `dev:mock` replaces the AI provider with a stand-in on your computer, so you
+can go from an idea to a finished MP4 without a key and without paying. The first start compiles the
+server and takes a few minutes.
+
+For real videos, put your `OPENROUTER_API_KEY` in `.env` (the first start creates it, with fresh local
+secrets) and run `pnpm dev`. Every paid step records its cost in the Costs view.
+
+If Chrome is not in a standard place, set `CHROME_EXECUTABLE_PATH` in `.env`. If you have PostgreSQL already,
+skip Docker and set `DATABASE_URL`.
+
+### Back up and restore
 
 ```bash
 bash scripts/backup-local.sh
-bash scripts/restore-local.sh backups/<timestamp>
+bash scripts/restore-local.sh backups/<timestamp>   # stop the server first
 ```
 
-## Current Status
+A backup holds the database and all media. Restoring replaces the database in one transaction and keeps
+the media folder that was there next to the restored one.
 
-**Stage:** Phase 0 End-to-End Local Stack Verified (Rust modular monolith + PostgreSQL 18 + Node.js Remotion Renderer with LLM-authored `MotionCanvas` vector animations + FFmpeg `-14 LUFS` mastering + Motivebox Studio Finishing Suite & `Cmd+K` AI Co-Editor). Zero fal.ai required — only `OPENROUTER_API_KEY` (and optional `ELEVENLABS_API_KEY`) is needed for live AI production.
+### Check that it works
+
+| Command | What it checks |
+|---|---|
+| `pnpm check` | Lint, Rust tests, and types |
+| `pnpm test:ts` | Contracts, video templates, and renderer |
+| `pnpm test:e2e` | Idea to mastered MP4 on the running app (start it with `pnpm dev:mock`) |
+| `PG_ADMIN_URL=... pnpm test:recovery` | Kills the server during paid work and during an export, then restores a backup. Nothing may be lost or paid for twice |
+
+## Status
+
+Phase 0 of the [roadmap](./MOTIVEBOX.md) is built: research with sources, script, narration with word
+timings, scenes, editing, and a mastered 1080p export, with crash recovery and backups tested against the
+stand-in provider. Its exit gate still needs real videos: three published ones, measured for cost, effort,
+caption drift, and character consistency ([criteria](./docs/PHASE_0_SPEC.md#8-measurable-phase-0-acceptance-criteria-gono-go-exit-gate)).
