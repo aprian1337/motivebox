@@ -661,6 +661,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/api-keys:
+    get:
+      operationId: list_api_keys
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiKeyResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      operationId: create_api_key
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApiKeyRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedApiKey'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/api-keys/{key_id}:
+    delete:
+      summary: The key stops working at once.
+      operationId: delete_api_key
+      parameters:
+      - name: key_id
+        in: path
+        description: API key UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/auth/forgot-password:
     post:
       summary: Sends a link to choose a new password, if the address has an account.
@@ -1065,6 +1137,44 @@ paths:
               schema:
                 $ref: '#/components/schemas/JobRecord'
         '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/labs:
+    get:
+      summary: The experiments this workspace has turned on.
+      operationId: list_experiments
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Experiment'
+  /api/v1/labs/{experiment}:
+    put:
+      operationId: set_experiment
+      parameters:
+      - name: experiment
+        in: path
+        description: Which experiment
+        required: true
+        schema:
+          $ref: '#/components/schemas/Experiment'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetExperimentRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '403':
           description: ''
           content:
             application/json:
@@ -2544,6 +2654,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/runs:
+    post:
+      summary: Makes everything an episode still needs, one step after the other.
+      operationId: start_run
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRunRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/runs/latest:
+    get:
+      summary: The newest run of an episode.
+      operationId: get_run
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: 'null'
+                - $ref: '#/components/schemas/RunResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      summary: Stops after the current step, which is canceled as well.
+      operationId: cancel_run
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/scene-document:
     put:
       operationId: save_scene_document
@@ -2742,6 +2942,108 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/webhook-endpoints:
+    get:
+      operationId: list_webhooks
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WebhookEndpoint'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      operationId: create_webhook
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhookRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedWebhook'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/webhook-endpoints/{endpoint_id}:
+    delete:
+      operationId: delete_webhook
+      parameters:
+      - name: endpoint_id
+        in: path
+        description: Webhook endpoint UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/webhook-endpoints/{endpoint_id}/test:
+    post:
+      summary: Sends a `test` event, to see whether the other side listens.
+      operationId: test_webhook
+      parameters:
+      - name: endpoint_id
+        in: path
+        description: Webhook endpoint UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -3182,6 +3484,30 @@ components:
           - 'null'
           format: int32
           description: The identity version that took it over.
+    ApiKeyResponse:
+      type: object
+      required:
+      - id
+      - name
+      - prefix
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        name:
+          type: string
+        prefix:
+          type: string
+          description: How the key starts.
     ArchiveProjectRequest:
       type: object
       required:
@@ -3559,6 +3885,13 @@ components:
             $ref: '#/components/schemas/ProviderCostRow'
         total_usd_cost:
           type: string
+    CreateApiKeyRequest:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
     CreateCharacterRequest:
       type: object
       required:
@@ -3675,6 +4008,34 @@ components:
           type: string
         topic_brief:
           type: string
+    CreateWebhookRequest:
+      type: object
+      required:
+      - url
+      properties:
+        url:
+          type: string
+    CreatedApiKey:
+      allOf:
+      - $ref: '#/components/schemas/ApiKeyResponse'
+      - type: object
+        required:
+        - secret
+        properties:
+          secret:
+            type: string
+            description: The whole key. It is shown this once.
+    CreatedWebhook:
+      type: object
+      required:
+      - endpoint
+      - secret
+      properties:
+        endpoint:
+          $ref: '#/components/schemas/WebhookEndpoint'
+        secret:
+          type: string
+          description: Checks the signature of every request. It is shown this once.
     CreditEntry:
       type: object
       required:
@@ -3859,6 +4220,10 @@ components:
           type: string
         message:
           type: string
+    Experiment:
+      type: string
+      enum:
+      - hands_off
     ExportResponse:
       type: object
       required:
@@ -5459,6 +5824,51 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReviewNote'
+    RunResponse:
+      type: object
+      required:
+      - id
+      - video_id
+      - status
+      - stages
+      - created_at
+      - updated_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+        id:
+          type: string
+          format: uuid
+        job_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        stages:
+          type: array
+          items:
+            type: string
+          description: What is left to do, the current step first.
+        status:
+          type: string
+          description: '`running`, `succeeded`, `failed` or `canceled`.'
+        updated_at:
+          type: string
+          format: date-time
+        video_id:
+          type: string
+          format: uuid
+    RunUntil:
+      type: string
+      description: Where a run stops.
+      enum:
+      - scenes
+      - export
     SaveProviderKeyRequest:
       type: object
       required:
@@ -5691,6 +6101,13 @@ components:
           items:
             $ref: '#/components/schemas/WorkspaceResponse'
           description: Every workspace this person belongs to.
+    SetExperimentRequest:
+      type: object
+      required:
+      - on
+      properties:
+        on:
+          type: boolean
     SetPassRequest:
       type: object
       required:
@@ -5847,6 +6264,11 @@ components:
         updated_at:
           type: string
           format: date-time
+    StartRunRequest:
+      type: object
+      properties:
+        until:
+          $ref: '#/components/schemas/RunUntil'
     StyleTokens:
       type: object
       required:
@@ -6105,6 +6527,7 @@ components:
       - scene_visual
       - scene_clips
       - ai_edit
+      - whole_episode
       - trial_export
       properties:
         ai_edit:
@@ -6141,6 +6564,9 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Price'
             description: Unknown until there is a script.
+        whole_episode:
+          $ref: '#/components/schemas/Price'
+          description: Everything up to planned scenes in one go. An estimate while there is no script.
     VideoResponse:
       type: object
       required:
@@ -6235,6 +6661,56 @@ components:
           type: integer
           format: int64
           description: Held by jobs that are still running.
+    WebhookDelivery:
+      type: object
+      description: One piece of news and whether it arrived.
+      required:
+      - id
+      - event
+      - status
+      - attempts
+      - created_at
+      properties:
+        answer:
+          type:
+          - string
+          - 'null'
+          description: What the address answered last.
+        attempts:
+          type: integer
+          format: int32
+        created_at:
+          type: string
+          format: date-time
+        event:
+          type: string
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: '`waiting`, `delivered` or `failed`.'
+    WebhookEndpoint:
+      type: object
+      required:
+      - id
+      - url
+      - created_at
+      - deliveries
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        deliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+          description: The newest ten.
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
     WordCue:
       type: object
       required:

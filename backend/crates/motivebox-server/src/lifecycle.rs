@@ -22,7 +22,9 @@ use crate::payments::{self, Gateways, billing_emails, day};
 use crate::productions::remove_files;
 use crate::storage::MediaStorage;
 use crate::tenancy::as_system;
+use crate::webhooks::{self, Webhooks};
 
+/// Between two rounds of email and webhooks.
 const EMAIL_INTERVAL: Duration = Duration::from_secs(5);
 /// Rounds of email between two rounds of everything else.
 const HOUSEKEEPING_EVERY: u32 = 12;
@@ -35,6 +37,7 @@ pub struct Lifecycle {
     pub storage: MediaStorage,
     pub gateways: Gateways,
     pub mailer: Option<Mailer>,
+    pub webhooks: Option<Webhooks>,
 }
 
 impl Lifecycle {
@@ -55,6 +58,9 @@ impl Lifecycle {
             if let Some(mailer) = &self.mailer {
                 report("email", as_system(mailer.send_due(&self.pool)).await);
             }
+            if let Some(webhooks) = &self.webhooks {
+                report("webhooks", as_system(webhooks.send_due()).await);
+            }
             round = round.wrapping_add(1);
         }
     }
@@ -74,6 +80,7 @@ impl Lifecycle {
         report("credit reminders", self.remind_about_credits().await);
         report("passes", self.follow_passes().await);
         report("retention", self.keep_retention().await);
+        report("old webhooks", webhooks::forget_old(&self.pool).await);
         let app = &self.config.public_base_url;
         report(
             "payments",

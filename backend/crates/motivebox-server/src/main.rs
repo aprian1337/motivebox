@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use motivebox_server::api::runs::follow_runs;
 use motivebox_server::config::{AppConfig, DeploymentMode};
 use motivebox_server::email::Mailer;
 use motivebox_server::jobs::JobQueue;
@@ -13,6 +14,7 @@ use motivebox_server::providers::ProviderAccess;
 use motivebox_server::security::{HmacSigner, build_http_client};
 use motivebox_server::storage::MediaStorage;
 use motivebox_server::vault::Vault;
+use motivebox_server::webhooks::Webhooks;
 use motivebox_server::worker::{WorkerContext, run_worker_loop};
 use motivebox_server::youtube::YouTube;
 use motivebox_server::{AppState, build_router, tenancy};
@@ -140,6 +142,8 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
     let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
     let progress = Progress::new(pool.clone(), config.valkey_url.as_ref())
         .context("VALKEY_URL is not an address of a Valkey server")?;
+    let webhooks = Webhooks::new(&config, pool.clone(), storage.clone(), vault.clone())
+        .context("failed to initialize webhooks")?;
     let jobs = JobQueue::new(pool.clone(), progress.clone());
     // The renderer sits on our own private network, which the cloud rules for outside hosts block.
     let http = build_http_client(DeploymentMode::Local, Duration::from_secs(60))
@@ -171,6 +175,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 storage: storage.clone(),
                 gateways: gateways.clone(),
                 mailer,
+                webhooks,
             };
             let rx = shutdown_rx.clone();
             let lifecycle_rx = shutdown_rx.clone();
@@ -182,6 +187,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
     };
 
     let mut relay_handle = None;
+    let mut runs_handle = None;
     if matches!(mode, RunMode::All | RunMode::Api) {
         let (job_events_tx, _) = broadcast::channel(256);
         relay_handle = Some(tokio::spawn(
@@ -202,6 +208,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
             job_events_tx,
             shutdown: shutdown_rx.clone(),
         };
+        runs_handle = Some(tokio::spawn(follow_runs(state.clone())));
         let app = build_router(state);
         let listener = tokio::net::TcpListener::bind(&config.bind_addr)
             .await
@@ -224,6 +231,9 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
     }
 
     if let Some(handle) = worker_handle {
+        let _ = handle.await;
+    }
+    if let Some(handle) = runs_handle {
         let _ = handle.await;
     }
     if let Some(handle) = relay_handle {

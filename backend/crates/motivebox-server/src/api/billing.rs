@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use chrono::{DateTime, Utc};
 use motivebox_core::commerce::{Limits, PassPlan, PassState};
 use motivebox_core::credits::BillableOperation;
-use motivebox_core::domain::JobStage;
+use motivebox_core::domain::{JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::scene_dsl::SceneDocumentV1;
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,8 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::db_err;
-use crate::billing::{Allowance, Plan, Price, Quote, allowance, voice_tier};
+use super::runs::{RunUntil, missing_stages};
+use crate::billing::{Allowance, Charge, Plan, Price, Quote, allowance, voice_tier};
 use crate::productions::{VideoContext, VideoVersionRow, latest_version, load_context};
 use crate::providers::KeyProvider;
 use crate::tenancy::current_org;
@@ -203,11 +204,15 @@ fn voice_quote(state: &AppState, plan: &Plan, video: &VideoContext, script: &str
     let voice = video.voice(&state.config.providers.routing.voice);
     plan.quote(
         KeyProvider::of_adapter(&voice.provider),
-        BillableOperation::VoiceTts {
-            tier: voice_tier(&voice.model_id),
-            char_count: script.chars().count() as u32,
-        },
+        voice_operation(&voice, script.chars().count() as u32),
     )
+}
+
+fn voice_operation(voice: &ProviderVoiceRef, char_count: u32) -> BillableOperation {
+    BillableOperation::VoiceTts {
+        tier: voice_tier(&voice.model_id),
+        char_count,
+    }
 }
 
 fn listening_quote(state: &AppState, plan: &Plan, duration_sec: u32) -> Quote {
@@ -278,6 +283,8 @@ pub struct VideoPrices {
     pub ai_edit: Price,
     /// Unknown until the scenes are planned.
     pub export: Option<Price>,
+    /// Everything up to planned scenes in one go. An estimate while there is no script.
+    pub whole_episode: Price,
     /// The trial exports once, in 720p with a watermark.
     pub trial_export: bool,
 }
@@ -304,9 +311,42 @@ pub(super) async fn get_video_prices(
         }) => (script_text, scene_dsl_json),
         None => (None, None),
     };
+    let routing = &state.config.providers.routing;
+    let voice = video.voice(&routing.voice);
+    let spoken_chars = match script.as_deref().map(str::trim) {
+        Some(text) if !text.is_empty() => text.chars().count() as u32,
+        // Speech runs at about 15 letters a second.
+        _ => video.target_duration_sec.unsigned_abs() * 15,
+    };
+    let whole_episode = missing_stages(&state, video_id, RunUntil::Scenes)
+        .await?
+        .into_iter()
+        .map(|stage| match stage {
+            JobStage::Research => (
+                &routing.research.search_provider,
+                BillableOperation::TopicResearch,
+            ),
+            JobStage::Voice => (&voice.provider, voice_operation(&voice, spoken_chars)),
+            JobStage::ScenePlan => (
+                &routing.script_and_scene.provider,
+                BillableOperation::ScenePlan,
+            ),
+            JobStage::Translate => (
+                &routing.script_and_scene.provider,
+                BillableOperation::Translation,
+            ),
+            _ => (
+                &routing.script_and_scene.provider,
+                BillableOperation::ScriptAndHooks,
+            ),
+        })
+        .map(|(provider, operation)| {
+            let quote = plan.quote(KeyProvider::of_adapter(provider), operation);
+            Price::of(quote.charge, None).credits
+        })
+        .sum();
     let left = allowance(&state.pool, org).await?;
     let price = |quote: Quote| Price::of(quote.charge, left.as_ref());
-    let routing = &state.config.providers.routing;
     let llm =
         |provider: &str, operation| price(plan.quote(KeyProvider::of_adapter(provider), operation));
     Ok(Json(VideoPrices {
@@ -347,6 +387,10 @@ pub(super) async fn get_video_prices(
         export: document
             .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
             .map(|doc| price(plan.quote_export(length_ms(&doc)))),
+        whole_episode: Price {
+            credits: whole_episode,
+            ..Price::of(Charge::Free, None)
+        },
         trial_export: plan.is_trial(),
     }))
 }

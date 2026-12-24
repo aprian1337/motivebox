@@ -2,13 +2,16 @@ mod account;
 mod admin;
 mod admin_money;
 mod billing;
+mod developers;
 mod identity;
+mod labs;
 mod learning;
 mod members;
 mod orders;
 mod production;
 mod recordings;
 mod reviews;
+pub mod runs;
 mod translations;
 mod youtube;
 
@@ -206,6 +209,21 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(estimate_video_cost))
         .routes(routes!(enqueue_video_stage))
         .routes(routes!(translations::translate_video))
+        .routes(routes!(runs::start_run))
+        .routes(routes!(runs::get_run, runs::cancel_run))
+        .routes(routes!(labs::list_experiments))
+        .routes(routes!(labs::set_experiment))
+        .routes(routes!(
+            developers::list_api_keys,
+            developers::create_api_key
+        ))
+        .routes(routes!(developers::delete_api_key))
+        .routes(routes!(
+            developers::list_webhooks,
+            developers::create_webhook
+        ))
+        .routes(routes!(developers::delete_webhook))
+        .routes(routes!(developers::test_webhook))
         .routes(
             routes!(recordings::upload_narration)
                 .layer(DefaultBodyLimit::max(recordings::MAX_BYTES + 1024)),
@@ -224,8 +242,18 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(orders::get_order_qr))
 }
 
+async fn get_developer_spec() -> Json<&'static serde_json::Value> {
+    static SPEC: std::sync::LazyLock<serde_json::Value> =
+        std::sync::LazyLock::new(crate::developer_spec);
+    Json(&SPEC)
+}
+
 pub fn internal_router() -> axum::Router<AppState> {
     axum::Router::new()
+        .route(
+            "/api/v1/openapi.json",
+            axum::routing::get(get_developer_spec),
+        )
         .route(
             "/api/v1/webhooks/midtrans",
             axum::routing::post(orders::midtrans_webhook),

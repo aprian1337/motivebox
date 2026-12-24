@@ -1,7 +1,9 @@
 //! Sign-in for cloud mode: passwords, session cookies, authenticator codes, and the gate every
 //! request passes before it reaches a handler.
 
-use std::sync::LazyLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use argon2::Argon2;
 use argon2::password_hash::rand_core::{OsRng, RngCore};
@@ -26,6 +28,9 @@ pub const ADMIN_COOKIE: &str = "__Host-motivebox_admin";
 pub const SESSION_DAYS: i64 = 30;
 pub const ADMIN_SESSION_HOURS: i64 = 24;
 const ADMIN_IDLE_HOURS: i32 = 8;
+/// So that leaked keys can be found by searching for them.
+pub const API_KEY_PREFIX: &str = "mbx_";
+const KEY_REQUESTS_PER_MINUTE: u32 = 120;
 const MIN_PASSWORD_CHARS: usize = 10;
 const MAX_PASSWORD_CHARS: usize = 200;
 
@@ -248,7 +253,9 @@ pub fn db_error(err: sqlx::Error) -> MotiveboxError {
 pub async fn gate(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
     let path = request.uri().path();
     // Signed URLs, renderer callbacks and payment notifications carry their own proof.
-    if path.starts_with("/internal/") || path.starts_with("/api/v1/webhooks/") || path == "/health"
+    if path.starts_with("/internal/")
+        || path.starts_with("/api/v1/webhooks/")
+        || matches!(path, "/health" | "/api/v1/openapi.json")
     {
         return as_system(next.run(request)).await;
     }
@@ -260,6 +267,17 @@ pub async fn gate(State(state): State<AppState>, mut request: Request, next: Nex
             .into_response();
         }
         return as_tenant(org, next.run(request)).await;
+    }
+    // A browser never adds a key by itself, so requests with one may come from anywhere.
+    if let Some(key) = api_key(request.headers()) {
+        let checked = match key_may_use(request.method(), path) {
+            Ok(()) => as_system(find_key_account(&state.pool, &key)).await,
+            Err(err) => Err(err),
+        };
+        return match checked {
+            Ok(account) => as_member(&state, account, request, next).await,
+            Err(err) => ApiError(err).into_response(),
+        };
     }
     if let Err(err) = check_origin(&state, &request) {
         return ApiError(err).into_response();
@@ -303,27 +321,131 @@ pub async fn gate(State(state): State<AppState>, mut request: Request, next: Nex
     }
 
     match as_system(find_account(&state.pool, request.headers())).await {
-        Ok(Some(account)) => {
-            let writes = !request.method().is_safe();
-            if writes && account.role == OrgRole::Viewer {
-                return ApiError(MotiveboxError::Forbidden(
-                    "you can view this workspace but not change it".to_string(),
-                ))
-                .into_response();
-            }
-            let org = account.organization_id;
-            let (method, path) = (request.method().clone(), request.uri().path().to_string());
-            if writes && let Err(err) = check_not_archived(&state.pool, &method, &path).await {
-                return ApiError(err).into_response();
-            }
-            request.extensions_mut().insert(account);
-            as_tenant(org, next.run(request)).await
-        }
+        Ok(Some(account)) => as_member(&state, account, request, next).await,
         Ok(None) => {
             ApiError(MotiveboxError::Unauthorized("sign in first".to_string())).into_response()
         }
         Err(err) => ApiError(err).into_response(),
     }
+}
+
+async fn as_member(
+    state: &AppState,
+    account: Account,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let writes = !request.method().is_safe();
+    if writes && account.role == OrgRole::Viewer {
+        return ApiError(MotiveboxError::Forbidden(
+            "you can view this workspace but not change it".to_string(),
+        ))
+        .into_response();
+    }
+    let org = account.organization_id;
+    let (method, path) = (request.method().clone(), request.uri().path().to_string());
+    if writes && let Err(err) = check_not_archived(&state.pool, &method, &path).await {
+        return ApiError(err).into_response();
+    }
+    request.extensions_mut().insert(account);
+    as_tenant(org, next.run(request)).await
+}
+
+fn api_key(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let key = value.strip_prefix("Bearer ")?.trim();
+    key.starts_with(API_KEY_PREFIX).then(|| key.to_string())
+}
+
+/// Whether other programs may use a route. Money, people, passwords and keys stay with people.
+pub fn is_developer_route(method: &Method, path: &str) -> bool {
+    let Some(route) = path.strip_prefix("/api/v1/") else {
+        return false;
+    };
+    match route.split('/').next() {
+        Some("projects" | "videos" | "jobs" | "events" | "costs") => true,
+        Some("billing") => *method == Method::GET && route == "billing",
+        _ => false,
+    }
+}
+
+fn key_may_use(method: &Method, path: &str) -> Result<()> {
+    if is_developer_route(method, path) {
+        return Ok(());
+    }
+    Err(MotiveboxError::Forbidden(
+        "an API key cannot do this, sign in to Studio".to_string(),
+    ))
+}
+
+/// The person behind a key, never with more than the rights of an editor.
+async fn find_key_account(pool: &PgPool, key: &str) -> Result<Account> {
+    let token_hash = hash_token(key);
+    let row: Option<(Uuid, Uuid, Uuid, String, String, bool)> = sqlx::query_as(
+        r#"
+        SELECT k.id, k.created_by, k.organization_id, m.role, o.status,
+               k.last_used_at IS NULL OR k.last_used_at < NOW() - INTERVAL '5 minutes'
+        FROM api_keys k
+        JOIN organization_members m
+          ON m.organization_id = k.organization_id AND m.user_id = k.created_by
+        JOIN organizations o ON o.id = k.organization_id
+        WHERE k.key_hash = $1
+        "#,
+    )
+    .bind(&token_hash)
+    .fetch_optional(pool)
+    .await
+    .map_err(db_error)?;
+    let Some((key_id, user_id, organization_id, role, status, stale)) = row else {
+        return Err(MotiveboxError::Unauthorized(
+            "this API key does not work, it may have been deleted".to_string(),
+        ));
+    };
+    if status != "active" {
+        return Err(suspended());
+    }
+    count_key_request(key_id)?;
+    if stale {
+        sqlx::query("UPDATE api_keys SET last_used_at = NOW() WHERE id = $1")
+            .bind(key_id)
+            .execute(pool)
+            .await
+            .map_err(db_error)?;
+    }
+    let role = OrgRole::parse(&role)
+        .ok_or_else(|| MotiveboxError::Internal(format!("unknown role '{role}'")))?;
+    Ok(Account {
+        user_id,
+        organization_id,
+        role: role.min(OrgRole::Editor),
+        token_hash,
+    })
+}
+
+/// Each server counts for itself: this only stops a program that runs wild.
+fn count_key_request(key_id: Uuid) -> Result<()> {
+    static MINUTES: LazyLock<Mutex<HashMap<Uuid, (Instant, u32)>>> = LazyLock::new(Mutex::default);
+    let now = Instant::now();
+    let over = |since: Instant| now.duration_since(since) >= Duration::from_secs(60);
+    let mut minutes = MINUTES.lock().unwrap_or_else(PoisonError::into_inner);
+    if minutes.len() > 1000 {
+        minutes.retain(|_, (since, _)| !over(*since));
+    }
+    let (since, count) = minutes.entry(key_id).or_insert((now, 0));
+    if over(*since) {
+        (*since, *count) = (now, 0);
+    }
+    *count += 1;
+    if *count > KEY_REQUESTS_PER_MINUTE {
+        return Err(MotiveboxError::TooManyRequests(format!(
+            "a key can make {KEY_REQUESTS_PER_MINUTE} requests a minute, slow down"
+        )));
+    }
+    Ok(())
+}
+
+fn suspended() -> MotiveboxError {
+    MotiveboxError::Forbidden("this workspace is suspended, contact Motivebox support".to_string())
 }
 
 /// An archived project can be opened, downloaded, deleted and brought back, but not changed.
@@ -405,9 +527,7 @@ async fn find_account(pool: &PgPool, headers: &HeaderMap) -> Result<Option<Accou
         return Ok(None);
     };
     if status != "active" {
-        return Err(MotiveboxError::Forbidden(
-            "this workspace is suspended, contact Motivebox support".to_string(),
-        ));
+        return Err(suspended());
     }
     if stale {
         sqlx::query("UPDATE sessions SET last_seen_at = NOW() WHERE token_hash = $1")
