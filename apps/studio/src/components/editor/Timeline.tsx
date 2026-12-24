@@ -50,6 +50,47 @@ const Clock: React.FC<{ player: PlayerRef | null; fps: number; total: number }> 
   </span>
 );
 
+/** Scrubs by pointer or arrow keys, and tells assistive technology where the playhead is. */
+const Ruler: React.FC<{
+  player: PlayerRef | null;
+  fps: number;
+  total: number;
+  scale: number;
+  onSeek: (ms: number) => void;
+  children: React.ReactNode;
+}> = ({ player, fps, total, scale, onSeek, children }) => {
+  const ms = (usePlayerFrame(player) / fps) * 1000;
+  const scrub = (e: React.PointerEvent) =>
+    onSeek(((e.clientX - e.currentTarget.getBoundingClientRect().left) / scale) * 1000);
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label="Playhead"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(total)}
+      aria-valuenow={Math.round(ms)}
+      aria-valuetext={formatTimecode(ms)}
+      className="tl-ruler"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        scrub(e);
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) scrub(e);
+      }}
+      onKeyDown={(e) => {
+        const step = { ArrowRight: 500, ArrowLeft: -500 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        onSeek(ms + step);
+      }}
+    >
+      {children}
+    </div>
+  );
+};
+
 /** The playhead. While the video plays it also keeps itself in view. */
 const Needle: React.FC<{
   player: PlayerRef | null;
@@ -99,7 +140,6 @@ export const Timeline: React.FC<TimelineProps> = ({
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [width, setWidth] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
-  const ruler = useRef<HTMLDivElement>(null);
   const playing = usePlaying(player);
   const peaks = useWaveform(narration?.asset_id, narration?.url);
 
@@ -126,10 +166,6 @@ export const Timeline: React.FC<TimelineProps> = ({
   const interval = RULER_INTERVALS.find((s) => s * scale >= 80) ?? 60;
   const thumbWidth = (72 * canvas.width) / canvas.height;
 
-  const scrub = (e: React.PointerEvent) => {
-    const left = ruler.current?.getBoundingClientRect().left ?? 0;
-    onSeek(((e.clientX - left) / scale) * 1000);
-  };
   const playheadMs = () => ((player?.getCurrentFrame() ?? 0) / canvas.fps) * 1000;
 
   const tools = [
@@ -244,36 +280,13 @@ export const Timeline: React.FC<TimelineProps> = ({
 
       <div ref={scroller} className="tl-scroll">
         <div className="tl-track" style={{ width: px(total) }}>
-          <div
-            ref={ruler}
-            role="slider"
-            tabIndex={0}
-            aria-label="Playhead"
-            aria-valuemin={0}
-            aria-valuemax={Math.round(total)}
-            aria-valuenow={Math.round(playheadMs())}
-            aria-valuetext={formatTimecode(playheadMs())}
-            className="tl-ruler"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              scrub(e);
-            }}
-            onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) scrub(e);
-            }}
-            onKeyDown={(e) => {
-              const step = { ArrowRight: 500, ArrowLeft: -500 }[e.key];
-              if (!step) return;
-              e.preventDefault();
-              onSeek(playheadMs() + step);
-            }}
-          >
+          <Ruler player={player} fps={canvas.fps} total={total} scale={scale} onSeek={onSeek}>
             {Array.from({ length: Math.ceil(total / 1000 / interval) }, (_, i) => (
               <span key={i} style={{ left: px(i * interval * 1000) }}>
                 {i * interval}s
               </span>
             ))}
-          </div>
+          </Ruler>
 
           <div className="tl-scenes">
             {scenes.map((scene, i) => (
