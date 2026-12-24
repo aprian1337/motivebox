@@ -164,20 +164,22 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 |---|---|---|---|---|---|
 | **Topic Research** (1 topic) | OpenRouter Exa (USD 0.007) + Flash synthesis | USD 0.015 / Rp 278 | **4 cr** | Rp 800 | **65%** |
 | **Topic Ideas** (5 ideas with their research) | 3 Exa searches with synthesis (USD 0.045) + Haiku plan + Sonnet 5.5 (est. USD 0.065) | USD 0.11 / Rp 2,035 | **24 cr** | Rp 4,800 | **58%** |
-| **Script + Hooks** (1 pass) | Claude Sonnet 5.5 w/ prompt cache | USD 0.032 / Rp 592 | **8 cr** | Rp 1,600 | **63%** |
-| **Scene Planning** (`SceneDocumentV1`) | Claude Sonnet 5.5 w/ prompt cache | USD 0.033 / Rp 610 | **8 cr** | Rp 1,600 | **62%** |
+| **Script + Hooks** (1 pass) | Claude Sonnet 5.5 w/ prompt cache | USD 0.032 / Rp 592 | **8 cr**, +3 a minute after 2:00 | Rp 1,600 | **63%** |
+| **Scene Planning** (`SceneDocumentV1`) | Claude Sonnet 5.5 w/ prompt cache | USD 0.033 / Rp 610 | **8 cr**, +6 a minute after 2:00 | Rp 1,600 | **62%** |
+| **Translation** (a whole episode) | Claude Sonnet 5.5, scene by scene (est.) | USD 0.033 / Rp 610 | **8 cr**, +4 a minute after 2:00 | Rp 1,600 | **62%** |
 | **AI Co-Editor Patch** (1 fast JSON edit) | Claude Haiku 5.5 / Gemini 3.5 Flash-Lite *(never Sonnet 5.5)* | USD 0.0004–0.0012 / Rp 8–22 | **1 cr** | Rp 200 | **89%–95.5%** |
 | **Voice TTS — Fast** (per 500 chars / ~30s) | ElevenLabs Flash v2.5 (USD 0.04/1k chars; direct or OpenRouter) | USD 0.020 / Rp 370 | **5 cr** | Rp 1,000 | **63%** |
 | **Voice TTS — Studio** (per 500 chars / ~30s) | ElevenLabs v4 / Multilingual v2 (USD 0.08/1k; direct or OpenRouter) | USD 0.040 / Rp 740 | **10 cr** | Rp 2,000 | **63%** |
 | **Scene Image / Regen** (1 image) | fal.ai FLUX.2 / FLUX 3.1 Multi-Ref (est.) | USD 0.035 / Rp 648 | **8 cr** | Rp 1,600 | **60%** |
 | **Character Turnaround Sheet** (1 char) | Multi-view sheet + BG removal (once/char) | USD 0.100 / Rp 1,850 | **20 cr** | Rp 4,000 | **54%** |
 | **Scene Clip** (4, 6 or 8 s, silent, 720p) | Google Veo 3.1 Lite via OpenRouter | USD 0.12 to 0.24 / Rp 2,220 to 4,440 | **28, 42 or 56 cr** | Rp 5,600 to 11,200 | **60%** |
-| **Camera Footage** (a whole episode; one clip by hand is free) | Haiku search plan and one look at up to 6 stills per scene (est. USD 0.05). The clips from Pexels and Pixabay cost nothing | USD 0.05 / Rp 925 | **12 cr** | Rp 2,400 | **61%** |
+| **Camera Footage** (a whole episode; one clip by hand is free) | Haiku search plan and one look at up to 6 stills per scene (est. USD 0.05). The clips from Pexels and Pixabay cost nothing | USD 0.05 / Rp 925 | **12 cr**, +8 a minute after 2:00 | Rp 2,400 | **61%** |
 | **Image Vision Check** (1 image) | Gemini Flash / Sonnet Vision | USD 0.005 / Rp 93 | **1 cr** | Rp 200 | **54%** |
 | **STT + Alignment** (OpenRouter audio / Phase 3 uploads, /min) | ElevenLabs Scribe v2 on OpenRouter (USD 0.22/hr ≈ USD 0.0037/min) | USD 0.004–0.006 / Rp 74–111 | **2 cr** *(0 cr when bundled w/ OpenRouter TTS)* | Rp 400 | **72%+** |
 | **1080p MP4 Export** (per 30s — PAYG only) | Remotion CPU + FFmpeg + R2 storage slice | USD 0.025 / Rp 463 | **6 cr** | Rp 1,200 | **61%** |
 | **Live `@remotion/player` Preview & Manual Edits** | Client browser CPU | USD 0 / Rp 0 | **0 cr (FREE)** | Rp 0 | N/A |
 
+- **Long episodes (2 to 10 minutes):** the script, the scene plan, the translation and the choice of footage are made chapter by chapter, so they cost more per started minute after the first two. The amounts per minute are estimates until they are measured with real models. Voice and export were already priced by length. An episode has at most 240 scenes.
 - **Complete 60s Video Retail Cost (PAYG):** **90–95 credits (Rp 18,000–Rp 19,000)** in Sprite-Reuse + Fast Voice Mode including ~5 AI Co-Editor edits (**62.4% GM**) up to **148–153 credits (Rp 29,600–Rp 30,600)** in Full Illustrated + Studio Voice Mode with 4 scene regenerations (**60.2% GM**). *(Note: If an optional "Deep Multi-Scene Rewrite" routed to Sonnet 5.5 is added later, price it at **3 cr = Rp 600** for ~61% GM—never at 1 cr.)*
 
 ### 5.2 Transparent Execution Rules & Financial Governance

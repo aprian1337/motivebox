@@ -6706,6 +6706,11 @@ components:
             description: Takes the place of the drawing while it is set.
         camera_motion:
           $ref: '#/components/schemas/CameraMotion'
+        chapter:
+          type:
+          - string
+          - 'null'
+          description: The title of the chapter that starts with this scene.
         character_layer:
           oneOf:
           - type: 'null'

@@ -137,6 +137,14 @@ The install script saves the database every day in `backups` and keeps two weeks
 place. To save it now, run `bash scripts/backup-local.sh --database-only`. Files in R2 are not part of it. To
 restore, stop `motivebox-server`, then run `bash scripts/restore-local.sh --database-only <folder>`.
 
+## Long videos
+
+The renderer makes an episode in parts of about 15 seconds and keeps finished parts on disk, in the volume
+`renderer_work`. After a small change only the parts that changed are made again, and an export that was
+interrupted goes on where it stopped. `RENDER_PARTS_MB` says how much room they may take: 1024 is about 30
+minutes of video, and 0 keeps none. Exports take turns between parts, so a short one does not wait for a long
+one to end.
+
 ## Several servers
 
 One server is enough for a long time: exports are the heavy part, and they run in the renderer. For

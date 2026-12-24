@@ -105,6 +105,8 @@ services:
       RENDERER_HMAC_SECRET: ${RENDERER_HMAC_SECRET}
       RENDER_TABS: ${RENDER_TABS:-}
       RENDER_CACHE_MB: ${RENDER_CACHE_MB:-}
+      RENDER_WORK_DIR: /work
+      RENDER_PARTS_MB: ${RENDER_PARTS_MB:-1024}
     mem_limit: ${RENDERER_MEMORY:-4g}
     # When memory runs out, an export is stopped and tried again, not another program on this server.
     oom_score_adj: 800
@@ -113,6 +115,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=2g
+    # Video in the making, on disk. /tmp counts as memory.
+    volumes:
+      - renderer_work:/work
     networks: [render]
 
   # HTTPS certificates, Studio and the operations console. The only service open to the internet.
@@ -143,6 +148,7 @@ volumes:
   pg_data:
   caddy_data:
   caddy_config:
+  renderer_work:
 
 networks:
   data:

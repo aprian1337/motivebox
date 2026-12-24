@@ -24,7 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-core \
     ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
-  && useradd -m -u 10002 renderer
+  && useradd -m -u 10002 renderer \
+  && mkdir /work && chown renderer /work
 
 WORKDIR /app
 # Owned by root, so the renderer cannot change its own code.

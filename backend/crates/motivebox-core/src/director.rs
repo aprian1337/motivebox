@@ -169,7 +169,8 @@ impl Direction {
 
 /// How many scenes suit a narration of this length.
 fn scene_count(direction: Direction, narration_ms: u32) -> u32 {
-    (narration_ms / direction.scene_ms()).clamp(3, 36)
+    let least = (narration_ms / 5_000).clamp(1, 3);
+    (narration_ms / direction.scene_ms()).max(least)
 }
 
 /// What the scene planner reads about directing. Without a choice it makes one that suits the

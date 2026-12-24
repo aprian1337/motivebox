@@ -30,7 +30,7 @@ export interface SceneDocumentV1 {
   identity_version_id: string;
   /**
    * @minItems 1
-   * @maxItems 40
+   * @maxItems 240
    */
   scenes: [SceneSpec, ...SceneSpec[]];
   schema_version: string;
@@ -69,6 +69,10 @@ export interface SceneSpec {
    */
   background_clip?: BackgroundClip | null;
   camera_motion: CameraMotion;
+  /**
+   * The title of the chapter that starts with this scene.
+   */
+  chapter?: string | null;
   character_layer?: CharacterLayer | null;
   duration_ms: number;
   hide_captions?: boolean;

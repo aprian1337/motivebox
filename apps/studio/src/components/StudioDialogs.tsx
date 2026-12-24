@@ -5,7 +5,9 @@ import { Modal } from "@motivebox/ui";
 import { localLanguage } from "../lib/currency.js";
 import type { NewEpisode, NewProject } from "../lib/useStudio.js";
 import { LOOKS } from "../lib/looks.js";
+import { LONG_EPISODE_SEC } from "../lib/chapters.js";
 import { useSubmit } from "../lib/useSubmit.js";
+import { LengthField } from "./LengthField.js";
 import { LookPicker } from "./LookPicker.js";
 
 type AspectRatio = "9:16" | "16:9";
@@ -14,8 +16,6 @@ const ASPECTS: Array<{ value: AspectRatio; label: string }> = [
   { value: "9:16", label: "Vertical 9:16" },
   { value: "16:9", label: "Wide 16:9" },
 ];
-
-const DURATIONS = [30, 45, 60, 90];
 
 export const AspectField: React.FC<{
   value: AspectRatio;
@@ -79,7 +79,7 @@ const NewProjectForm: React.FC<{
         default_aspect_ratio: aspect,
         style,
       }),
-    onDone,
+    onDone
   );
   return (
     <form onSubmit={form.onSubmit}>
@@ -141,6 +141,8 @@ const NewEpisodeForm: React.FC<{
   const [topic, setTopic] = useState("");
   const [duration, setDuration] = useState(60);
   const [aspect, setAspect] = useState<AspectRatio>(defaultAspect);
+  const [aspectChosen, setAspectChosen] = useState(false);
+  const long = duration >= LONG_EPISODE_SEC;
   const form = useSubmit(
     () =>
       onCreate({
@@ -149,7 +151,7 @@ const NewEpisodeForm: React.FC<{
         target_duration_sec: duration,
         aspect_ratio: aspect,
       }),
-    onDone,
+    onDone
   );
   return (
     <form onSubmit={form.onSubmit}>
@@ -183,20 +185,28 @@ const NewEpisodeForm: React.FC<{
         <label className="mb-label" htmlFor="episode-duration">
           Target length
         </label>
-        <select
+        <LengthField
           id="episode-duration"
-          className="mb-select"
           value={duration}
-          onChange={(e) => setDuration(Number(e.target.value))}
-        >
-          {DURATIONS.map((sec) => (
-            <option key={sec} value={sec}>
-              {sec} seconds
-            </option>
-          ))}
-        </select>
+          onChange={(seconds) => {
+            setDuration(seconds);
+            // Long videos are watched on a wide screen, unless somebody decides otherwise.
+            if (!aspectChosen) setAspect(seconds >= LONG_EPISODE_SEC ? "16:9" : defaultAspect);
+          }}
+        />
+        {long ? (
+          <p className="mt-2 text-sm text-ink-secondary">
+            Written in chapters, which viewers can jump to on YouTube.
+          </p>
+        ) : null}
       </div>
-      <AspectField value={aspect} onChange={setAspect} />
+      <AspectField
+        value={aspect}
+        onChange={(next) => {
+          setAspect(next);
+          setAspectChosen(true);
+        }}
+      />
       <FormFooter {...form} disabled={!title.trim() || !topic.trim()} label="Create episode" />
     </form>
   );

@@ -510,6 +510,7 @@ mod tests {
             scenes: vec![
                 SceneSpec {
                     scene_id: "sc_01".to_string(),
+                    chapter: None,
                     template: SceneTemplate::HookTitleCard,
                     start_ms: 0,
                     duration_ms: 3000,
@@ -531,6 +532,7 @@ mod tests {
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
+                    chapter: None,
                     template: SceneTemplate::IllustratedPan,
                     start_ms: 3000,
                     duration_ms: 3000,

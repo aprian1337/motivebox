@@ -1,4 +1,5 @@
 pub mod alignment;
+pub mod chapters;
 pub mod co_editor;
 pub mod commerce;
 pub mod credits;

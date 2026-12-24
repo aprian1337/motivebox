@@ -233,6 +233,7 @@ mod tests {
                 direction: None,
                 scenes: vec![SceneSpec {
                     scene_id: "sc_01".to_string(),
+                    chapter: None,
                     template: SceneTemplate::HookTitleCard,
                     start_ms: 0,
                     duration_ms: 3000,

@@ -42,7 +42,7 @@
       "items": {
         "$ref": "#/definitions/SceneSpec"
       },
-      "maxItems": 40,
+      "maxItems": 240,
       "minItems": 1
     },
     "schema_version": {
@@ -522,6 +522,15 @@
         },
         "camera_motion": {
           "$ref": "#/definitions/CameraMotion"
+        },
+        "chapter": {
+          "description": "The title of the chapter that starts with this scene.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80,
+          "minLength": 1
         },
         "character_layer": {
           "anyOf": [

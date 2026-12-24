@@ -81,7 +81,7 @@ pub fn build_router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
         // No CORS layer on purpose: Studio and Admin reach this server through their own origins,
         // and the local API is unauthenticated, so other websites must not spend API credits.
-        .layer(RequestBodyLimitLayer::new(256 * 1024 * 1024)) // allow up to 256MB rendered MP4 upload
+        .layer(RequestBodyLimitLayer::new(1024 * 1024 * 1024)) // a rendered MP4 of ten minutes
         .layer(axum::middleware::from_fn(limit_time))
 }
 

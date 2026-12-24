@@ -8,6 +8,7 @@ use motivebox_core::domain::{AssetKind, LOCAL_ORGANIZATION_ID};
 use motivebox_core::error::{MotiveboxError, Result};
 use serde::Deserialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -50,7 +51,7 @@ struct BgmEntry {
     duration_sec: u32,
 }
 
-/// Idempotent: assets already registered are left untouched.
+/// Idempotent. A file that is new in this version takes the place of the old one.
 pub async fn register(pool: &PgPool, storage: &MediaStorage, assets_dir: &Path) -> Result<()> {
     let catalog_path = assets_dir.join("audio/catalog.json");
     let raw = match tokio::fs::read(&catalog_path).await {
@@ -111,29 +112,32 @@ async fn register_one(
     mime_type: &str,
     metadata: serde_json::Value,
 ) -> Result<u64> {
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM assets WHERE id = $1)")
-        .bind(asset_id)
-        .fetch_one(pool)
-        .await
-        .map_err(|err| MotiveboxError::Internal(format!("failed to check asset: {err}")))?;
-    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("bin");
-    let key = format!("{LOCAL_ORGANIZATION_ID}/bundled/{asset_id}.{extension}");
-    // The database can outlive the files, for instance after moving to another bucket.
-    if exists && storage.exists(&key).await? {
-        return Ok(0);
-    }
     let bytes = tokio::fs::read(path).await.map_err(|err| {
         MotiveboxError::Storage(format!(
             "cannot read bundled asset '{}': {err}",
             path.display()
         ))
     })?;
+    let same: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM assets WHERE id = $1 AND sha256 = $2)")
+            .bind(asset_id)
+            .bind(hex::encode(Sha256::digest(&bytes)))
+            .fetch_one(pool)
+            .await
+            .map_err(|err| MotiveboxError::Internal(format!("failed to check asset: {err}")))?;
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+    let key = format!("{LOCAL_ORGANIZATION_ID}/bundled/{asset_id}.{extension}");
+    // The database can outlive the files, for instance after moving to another bucket.
+    if same && storage.exists(&key).await? {
+        return Ok(0);
+    }
     let stored = storage.put_bytes(&key, bytes).await?;
     let inserted = sqlx::query(
         r#"
         INSERT INTO assets (id, organization_id, kind, storage_key, mime_type, sha256, bytes, metadata_json, bundled)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)
-        ON CONFLICT (id) DO NOTHING
+        ON CONFLICT (id) DO UPDATE
+        SET sha256 = EXCLUDED.sha256, bytes = EXCLUDED.bytes, metadata_json = EXCLUDED.metadata_json
         "#,
     )
     .bind(asset_id)

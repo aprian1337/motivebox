@@ -6,6 +6,7 @@ import {
   type YoutubeDetails,
   type YoutubeStatus,
 } from "../lib/api.js";
+import { chapterLines, readChapters } from "../lib/chapters.js";
 import { creditLines } from "../lib/footage.js";
 import type { Studio } from "../lib/useStudio.js";
 
@@ -27,12 +28,13 @@ const tomorrowEvening = () => {
   return localInput(date);
 };
 
-/** The opening of the script, then the sources, so viewers can check the claims. */
+/** The opening of the script, the chapters, then the sources, so viewers can check the claims. */
 function draftDescription(production: ProductionResponse): string {
-  const { script_text, research } = production;
+  const { script_text, research, scene_document, video } = production;
   const footage = creditLines(production).join("\n");
-  const opening = (script_text ?? "")
-    .split(/(?<=[.!?])\s+/)
+  const chapters = scene_document ? chapterLines(scene_document, video.title).join("\n") : "";
+  const opening = readChapters(script_text ?? "")[0]
+    .text.split(/(?<=[.!?])\s+/)
     .slice(0, 2)
     .join(" ");
   const sources = (
@@ -41,7 +43,7 @@ function draftDescription(production: ProductionResponse): string {
     .map((source) => `${source.title || source.url}\n${source.url}`)
     .join("\n\n");
   return plain(
-    [opening, sources && `Sources\n\n${sources}`, footage && `Footage\n\n${footage}`]
+    [opening, chapters, sources && `Sources\n\n${sources}`, footage && `Footage\n\n${footage}`]
       .filter(Boolean)
       .join("\n\n")
   );

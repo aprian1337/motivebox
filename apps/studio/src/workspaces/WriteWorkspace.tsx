@@ -5,10 +5,20 @@ import { SceneThumb } from "../components/editor/SceneThumb.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import { DirectionPicker } from "../components/DirectionPicker.js";
 import { DIRECTIONS } from "../lib/directions.js";
+import { LengthField } from "../components/LengthField.js";
 import { LanguageVersions } from "../components/LanguageVersions.js";
 import { RecordingUpload } from "../components/RecordingUpload.js";
+import { ScriptEditor } from "../components/ScriptEditor.js";
 import { WholeEpisode } from "../components/WholeEpisode.js";
 import { Cost } from "../components/billing/Cost.js";
+import {
+  LONG_EPISODE_SEC,
+  lengthText,
+  readChapters,
+  spokenSeconds,
+  spokenWords,
+  writeChapters,
+} from "../lib/chapters.js";
 import type { JobStage } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
 
@@ -19,7 +29,6 @@ interface ResearchSource {
 }
 
 const DEMO_SCRIPT = STARTER_SCENE_DOCUMENT.scenes.map((s) => s.narration_segment).join(" ");
-const WORDS_PER_MINUTE = 150;
 
 function domainOf(url: string): string {
   try {
@@ -31,10 +40,12 @@ function domainOf(url: string): string {
 
 /** Swaps the opening of a script: a known hook when it starts with one, else its first sentence. */
 export function replaceOpening(script: string, hook: string, hooks: string[]): string {
-  const body = script.trimStart();
+  const [first, ...rest] = readChapters(script);
+  const body = first.text.trimStart();
   const current =
     hooks.find((option) => body.startsWith(option)) ?? body.match(/^[^.!?]*[.!?]+/)?.[0] ?? "";
-  return `${hook} ${body.slice(current.length).trimStart()}`.trim();
+  const text = `${hook} ${body.slice(current.length).trimStart()}`.trim();
+  return writeChapters([{ ...first, text }, ...rest]);
 }
 
 type StepId = "brief" | "sources" | "script" | "narration" | "scenes" | "languages";
@@ -98,8 +109,9 @@ export const WriteWorkspace: React.FC<{
     studio.hasScenes &&
     studio.history.document.audio.narration_asset_id !== narration?.asset_id;
 
-  const words = useMemo(() => script.trim().split(/\s+/).filter(Boolean).length, [script]);
-  const spokenMs = (words / WORDS_PER_MINUTE) * 60_000;
+  const words = useMemo(() => spokenWords(script), [script]);
+  const opening = useMemo(() => readChapters(script)[0].text.trimStart(), [script]);
+  const targetSec = production?.video.target_duration_sec ?? 60;
 
   const hasLanguages = !demo && studio.hasScenes && (translated || Boolean(narration));
 
@@ -213,7 +225,7 @@ export const WriteWorkspace: React.FC<{
             title="Brief"
             hint={
               production
-                ? `What the episode has to explain, in ${production.video.target_duration_sec} seconds.`
+                ? `What the episode has to explain, in ${lengthText(targetSec)}.`
                 : "What the episode has to explain."
             }
             progress={running("research")?.progressPct}
@@ -232,6 +244,23 @@ export const WriteWorkspace: React.FC<{
               onChange={(e) => setTopic(e.target.value)}
               onBlur={() => void saveTopic()}
             />
+            {production ? (
+              <div className="mt-5 max-w-[240px]">
+                <label className="mb-label" htmlFor="episode-length">
+                  Length
+                </label>
+                <LengthField
+                  id="episode-length"
+                  value={targetSec}
+                  disabled={studio.readOnly}
+                  onChange={(seconds) =>
+                    void studio
+                      .updateEpisode({ target_duration_sec: seconds })
+                      .then(() => studio.reloadBilling())
+                  }
+                />
+              </div>
+            ) : null}
           </Step>
         )}
 
@@ -277,7 +306,7 @@ export const WriteWorkspace: React.FC<{
           title="Script"
           hint={
             script.trim()
-              ? `${words} words, about ${Math.round(spokenMs / 1000)} seconds spoken.`
+              ? `${words.toLocaleString("en")} words, about ${lengthText(spokenSeconds(words))} spoken.`
               : translated
                 ? "Being translated from the original."
                 : "Written from the brief and its sources, or by you."
@@ -306,15 +335,11 @@ export const WriteWorkspace: React.FC<{
               <legend className="mb-3 text-[15px] font-bold">Opening line</legend>
               <div className="grid gap-2">
                 {hooks.map((hook) => (
-                  <label
-                    key={hook}
-                    className="mb-hook"
-                    data-selected={script.trimStart().startsWith(hook)}
-                  >
+                  <label key={hook} className="mb-hook" data-selected={opening.startsWith(hook)}>
                     <input
                       type="radio"
                       name="opening-hook"
-                      checked={script.trimStart().startsWith(hook)}
+                      checked={opening.startsWith(hook)}
                       onChange={() => studio.setScript(replaceOpening(script, hook, hooks))}
                     />
                     <span>{hook}</span>
@@ -323,13 +348,11 @@ export const WriteWorkspace: React.FC<{
               </div>
             </fieldset>
           ) : null}
-          <textarea
-            aria-label="Script"
-            className={`mb-textarea mb-script ${script.trim() ? "" : "!min-h-16"}`}
-            value={script}
+          <ScriptEditor
+            script={script}
             readOnly={demo || studio.readOnly}
-            placeholder="Write exactly what should be said."
-            onChange={(e) => studio.setScript(e.target.value)}
+            long={targetSec >= LONG_EPISODE_SEC}
+            onChange={studio.setScript}
           />
         </Step>
 

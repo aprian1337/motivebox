@@ -18,7 +18,7 @@ export const CC0_BGM_TRACKS: BgmTrackItem[] = [
     title: "Editorial Warmth",
     mood: "Explainer",
     url: "/audio/bgm/editorial-warm.mp3",
-    durationSec: 12,
+    durationSec: 137,
   },
   {
     assetId: "01950100-0000-7000-8000-000000000012",
@@ -26,7 +26,7 @@ export const CC0_BGM_TRACKS: BgmTrackItem[] = [
     title: "Curious Pulse",
     mood: "Science",
     url: "/audio/bgm/curious-pulse.mp3",
-    durationSec: 12,
+    durationSec: 129,
   },
   {
     assetId: "01950100-0000-7000-8000-000000000013",
@@ -34,7 +34,7 @@ export const CC0_BGM_TRACKS: BgmTrackItem[] = [
     title: "Midnight Focus",
     mood: "Documentary",
     url: "/audio/bgm/midnight-focus.mp3",
-    durationSec: 12,
+    durationSec: 133,
   },
   {
     assetId: "01950100-0000-7000-8000-000000000014",
@@ -42,7 +42,7 @@ export const CC0_BGM_TRACKS: BgmTrackItem[] = [
     title: "Bright Clarity",
     mood: "Educational",
     url: "/audio/bgm/bright-clarity.mp3",
-    durationSec: 12,
+    durationSec: 120,
   },
   {
     assetId: "01950100-0000-7000-8000-000000000015",
@@ -50,7 +50,7 @@ export const CC0_BGM_TRACKS: BgmTrackItem[] = [
     title: "Calm Horizon",
     mood: "Storytelling",
     url: "/audio/bgm/calm-horizon.mp3",
-    durationSec: 12,
+    durationSec: 116,
   },
   {
     assetId: "01950100-0000-7000-8000-000000000016",
@@ -58,7 +58,7 @@ export const CC0_BGM_TRACKS: BgmTrackItem[] = [
     title: "Subtle Tension",
     mood: "Mystery",
     url: "/audio/bgm/subtle-tension.mp3",
-    durationSec: 12,
+    durationSec: 123,
   },
 ];
 

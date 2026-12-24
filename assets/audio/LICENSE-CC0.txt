@@ -6,3 +6,5 @@ synthesized studio audio assets dedicated to the public domain under CC0 1.0 Uni
 
 They are cleared for commercial monetization across YouTube Shorts, TikTok, Instagram Reels,
 and client productions with zero attribution required and zero Content ID claims.
+
+The music in `bgm/` is computed from scratch, without samples, by `scripts/dev/make-music.mjs`.

@@ -374,6 +374,44 @@ assert.ok((await call("GET", `/api/v1/videos/${hands.id}/production`)).scene_doc
 await call("POST", runs, {}, 400);
 step("one request made an episode up to its scenes");
 
+const long = await call("POST", "/api/v1/videos", {
+  project_id: project.id,
+  identity_version_id: (await call("GET", `${at}/identity/latest`)).id,
+  title: "Three minutes about muscles",
+  topic_brief: "Why muscles ache two days later",
+  aspect_ratio: "16:9",
+  target_duration_sec: 180,
+});
+const onLong = `/api/v1/videos/${long.id}`;
+const stage = (path, name) => call("POST", `${path}/stages/${name}`, {}).then(finish);
+for (const name of ["script", "voice", "scene_plan"]) await stage(onLong, name);
+let inChapters = await call("GET", `${onLong}/production`);
+const titles = [...inChapters.script_text.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+assert.equal(titles.length, 2);
+const chapters = (made) => made.scene_document.scenes.filter((scene) => scene.chapter);
+assert.deepEqual(chapters(inChapters).map((scene) => scene.chapter), titles);
+const heardWords = inChapters.narration.words.map((cue) => cue.word).join(" ");
+assert.ok(!heardWords.includes("#") && !heardWords.includes(titles[0]), "a title was read aloud");
+assert.equal(heardWords.split(" ").length, inChapters.script_text.replace(/^## .+$/gm, "").split(/\s+/).filter(Boolean).length);
+for (const scene of chapters(inChapters)) {
+  const before = inChapters.scene_document.scenes[inChapters.scene_document.scenes.indexOf(scene) - 1];
+  assert.equal(before.transition_out, "cut");
+  const text = inChapters.script_text.split(`## ${scene.chapter}\n\n`)[1];
+  assert.ok(text.startsWith(scene.narration_segment.slice(0, 20)), "a chapter starts somewhere else");
+}
+await call("PUT", `${onLong}/script`, { script_text: inChapters.script_text.replace(titles[0], "A new title") });
+inChapters = await call("GET", `${onLong}/production`);
+assert.ok(inChapters.narration.matches_script, "a new title asks for a new recording");
+const { video: longIndonesian } = await call("POST", `${onLong}/translations`, { language: "id" });
+let longDub;
+do {
+  await wait(300);
+  longDub = await call("GET", `/api/v1/videos/${longIndonesian.id}/production`);
+} while (longDub.jobs.some((job) => ["queued", "running"].includes(job.status)));
+assert.deepEqual(chapters(longDub).map((scene) => scene.chapter), titles);
+assert.equal([...longDub.script_text.matchAll(/^## /gm)].length, titles.length);
+step("a long episode was written, spoken, planned and translated in chapters");
+
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);
 await call("DELETE", on, undefined, 204);

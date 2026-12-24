@@ -139,7 +139,41 @@ function topicIdeas(user) {
   };
 }
 
+/** Sentences for a chapter of any length. */
+const LINES = [
+  "Every step you take leaves a mark that you cannot see.",
+  "In the first hour, almost nothing happens.",
+  "Then the body sends water to the place that needs it.",
+  "That water is why your legs feel heavy on the stairs.",
+  "A team of 12 runners once slept in a lab to show it.",
+  "Their pain did not follow the effort, it followed the clock.",
+  "Nobody expected that.",
+  "Think of a road crew that only works at night.",
+  "You hear the noise, and in the morning the road is stronger.",
+  "Your muscles do the same thing with protein and time.",
+  "Rest is not the opposite of training.",
+  "It is the part where the training pays out.",
+];
+const titles = ["The myth in every gym", "A night in the lab", "The road crew", "Why the clock wins", "What rest really does", "The 48 hour wall", "When pain is a warning", "Walk it off"];
+
+function chapterText(user) {
+  const [, number] = user.match(/Write chapter (\d+) of/);
+  const wanted = Number(user.match(/in about (\d+) words/)[1]);
+  const lines = [];
+  for (let i = Number(number); lines.join(" ").split(" ").length < wanted; i += 1) lines.push(LINES[(i * 5) % LINES.length]);
+  return lines.join(" ");
+}
+
 function structured(name, user, asked) {
+  if (name === "LongScriptOutlineV1") {
+    const count = Number(user.match(/chapters: (\d+)/)[1]);
+    return {
+      hook_options: HOOKS,
+      opening: SCRIPT,
+      chapters: titles.slice(0, count).map((title) => ({ title, covers: `What the mock knows about ${title}.` })),
+    };
+  }
+  if (name === "ScriptChapterV1") return { text: `## A title that must go\n${chapterText(user)}` };
   if (name === "TopicSearchPlanV1") {
     return {
       asked: "why does my body do that common questions",

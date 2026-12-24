@@ -7,7 +7,7 @@
       "title": "Editorial Warmth",
       "mood": "explainer",
       "file": "bgm/editorial-warm.mp3",
-      "duration_sec": 12,
+      "duration_sec": 137,
       "loopable": true
     },
     {
@@ -16,7 +16,7 @@
       "title": "Curious Pulse",
       "mood": "science",
       "file": "bgm/curious-pulse.mp3",
-      "duration_sec": 12,
+      "duration_sec": 129,
       "loopable": true
     },
     {
@@ -25,7 +25,7 @@
       "title": "Midnight Focus",
       "mood": "documentary",
       "file": "bgm/midnight-focus.mp3",
-      "duration_sec": 12,
+      "duration_sec": 133,
       "loopable": true
     },
     {
@@ -34,7 +34,7 @@
       "title": "Bright Clarity",
       "mood": "educational",
       "file": "bgm/bright-clarity.mp3",
-      "duration_sec": 12,
+      "duration_sec": 120,
       "loopable": true
     },
     {
@@ -43,7 +43,7 @@
       "title": "Calm Horizon",
       "mood": "storytelling",
       "file": "bgm/calm-horizon.mp3",
-      "duration_sec": 12,
+      "duration_sec": 116,
       "loopable": true
     },
     {
@@ -52,7 +52,7 @@
       "title": "Subtle Tension",
       "mood": "mystery",
       "file": "bgm/subtle-tension.mp3",
-      "duration_sec": 12,
+      "duration_sec": 123,
       "loopable": true
     }
   ],

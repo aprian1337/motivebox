@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use chrono::{DateTime, Utc};
+use motivebox_core::chapters::spoken;
 use motivebox_core::commerce::{Limits, PassPlan, PassState};
 use motivebox_core::credits::BillableOperation;
 use motivebox_core::domain::{JobStage, ProviderVoiceRef};
@@ -18,12 +19,16 @@ use super::db_err;
 use super::ideas::ideas_quote;
 use super::runs::{RunUntil, missing_stages};
 use crate::billing::{Allowance, Charge, Plan, Price, Quote, allowance, voice_tier};
-use crate::productions::{VideoContext, VideoVersionRow, latest_version, load_context};
+use crate::productions::{
+    VideoContext, VideoVersionRow, asset_duration_ms, latest_version, load_context,
+};
 use crate::providers::KeyProvider;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 
 const MAX_VISUAL_PROMPT_CHARS: usize = 2_000;
+/// How fast speech runs, about.
+const CHARS_PER_SECOND: u32 = 15;
 const HISTORY_PAGE: i64 = 50;
 
 /// Prices one step of an episode. What the price depends on is copied into the job's payload, so
@@ -120,15 +125,21 @@ pub(super) async fn stage_quote(
         }
         JobStage::Translate => plan.quote(
             KeyProvider::of_adapter(&routing.script_and_scene.provider),
-            BillableOperation::Translation,
+            BillableOperation::Translation {
+                seconds: episode_seconds(state, org, video_id, &video).await?,
+            },
         ),
         JobStage::Script => plan.quote(
             KeyProvider::of_adapter(&routing.script_and_scene.provider),
-            BillableOperation::ScriptAndHooks,
+            BillableOperation::ScriptAndHooks {
+                seconds: video.target_duration_sec.unsigned_abs(),
+            },
         ),
         JobStage::ScenePlan => plan.quote(
             KeyProvider::of_adapter(&routing.script_and_scene.provider),
-            BillableOperation::ScenePlan,
+            BillableOperation::ScenePlan {
+                seconds: episode_seconds(state, org, video_id, &video).await?,
+            },
         ),
         JobStage::SceneVisuals | JobStage::SceneRegen => {
             check_visual_prompt(payload)?;
@@ -169,7 +180,8 @@ pub(super) async fn stage_quote(
                 .into());
             }
             check_limit(state, plan, Resource::File).await?;
-            let mut quote = footage_quote(state, plan);
+            let seconds = episode_seconds(state, org, video_id, &video).await?;
+            let mut quote = footage_quote(state, plan, seconds);
             // The libraries are free. Only the choosing costs something.
             if stage == JobStage::SceneFootage {
                 quote.charge = Charge::Free;
@@ -221,10 +233,39 @@ fn clip_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
     )
 }
 
-fn footage_quote(state: &AppState, plan: &Plan) -> Quote {
+/// How long an episode is, as well as it is known now: its recording, or else its script read aloud,
+/// or else what was asked for.
+async fn episode_seconds(
+    state: &AppState,
+    org: Uuid,
+    video_id: Uuid,
+    video: &VideoContext,
+) -> Result<u32, ApiError> {
+    // A translation follows the scenes of its original until it has a voice of its own.
+    let own = latest_version(&state.pool, org, video_id).await?;
+    let version = match (own, video.translated_from) {
+        (Some(version), _) if version.voice_asset_id.is_some() => Some(version),
+        (_, Some(source)) => latest_version(&state.pool, org, source).await?,
+        (own, None) => own,
+    };
+    let Some(version) = version else {
+        return Ok(video.target_duration_sec.unsigned_abs());
+    };
+    if let Some(voice) = version.voice_asset_id
+        && let Some(ms) = asset_duration_ms(&state.pool, org, voice).await?
+    {
+        return Ok(ms.div_ceil(1000));
+    }
+    Ok(match version.script_text.map(|text| spoken(&text)) {
+        Some(text) if !text.trim().is_empty() => text.chars().count() as u32 / CHARS_PER_SECOND,
+        _ => video.target_duration_sec.unsigned_abs(),
+    })
+}
+
+fn footage_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
     plan.quote(
         KeyProvider::of_adapter(&state.config.providers.routing.co_editor.provider),
-        BillableOperation::FootageMatch,
+        BillableOperation::FootageMatch { seconds },
     )
 }
 
@@ -239,7 +280,7 @@ fn voice_quote(state: &AppState, plan: &Plan, video: &VideoContext, script: &str
     let voice = video.voice(&state.config.providers.routing.voice);
     plan.quote(
         KeyProvider::of_adapter(&voice.provider),
-        voice_operation(&voice, script.chars().count() as u32),
+        voice_operation(&voice, spoken(script).chars().count() as u32),
     )
 }
 
@@ -268,10 +309,10 @@ pub(super) async fn run_credits(
     let voice = video.voice(&routing.voice);
     let seconds = video.target_duration_sec.unsigned_abs();
     let spoken_chars = match script {
-        Some(text) => text.chars().count() as u32,
-        // Speech runs at about 15 letters a second.
-        None => seconds * 15,
+        Some(text) => spoken(&text).chars().count() as u32,
+        None => seconds * CHARS_PER_SECOND,
     };
+    let length = episode_seconds(state, org, video_id, &video).await?;
     let writer = &routing.script_and_scene.provider;
     let of = |provider: &str, operation| plan.quote(KeyProvider::of_adapter(provider), operation);
     Ok(stages
@@ -282,10 +323,10 @@ pub(super) async fn run_credits(
                 BillableOperation::TopicResearch,
             ),
             JobStage::Voice => of(&voice.provider, voice_operation(&voice, spoken_chars)),
-            JobStage::ScenePlan => of(writer, BillableOperation::ScenePlan),
-            JobStage::Translate => of(writer, BillableOperation::Translation),
+            JobStage::ScenePlan => of(writer, BillableOperation::ScenePlan { seconds: length }),
+            JobStage::Translate => of(writer, BillableOperation::Translation { seconds: length }),
             JobStage::Render => plan.quote_export(seconds * 1000),
-            _ => of(writer, BillableOperation::ScriptAndHooks),
+            _ => of(writer, BillableOperation::ScriptAndHooks { seconds }),
         })
         .map(|quote| Price::of(quote.charge, left.as_ref()).credits)
         .sum())
@@ -393,6 +434,7 @@ pub(super) async fn get_video_prices(
     let missing = missing_stages(&state, video_id, RunUntil::Scenes).await?;
     let whole_episode = run_credits(&state, video_id, &missing).await?;
     let left = allowance(&state.pool, org).await?;
+    let length = episode_seconds(&state, org, video_id, &video).await?;
     let price = |quote: Quote| Price::of(quote.charge, left.as_ref());
     let llm =
         |provider: &str, operation| price(plan.quote(KeyProvider::of_adapter(provider), operation));
@@ -403,7 +445,9 @@ pub(super) async fn get_video_prices(
         ),
         script: llm(
             &routing.script_and_scene.provider,
-            BillableOperation::ScriptAndHooks,
+            BillableOperation::ScriptAndHooks {
+                seconds: video.target_duration_sec.unsigned_abs(),
+            },
         ),
         voice: script
             .filter(|text| !text.trim().is_empty())
@@ -411,11 +455,11 @@ pub(super) async fn get_video_prices(
         recording_minute: price(listening_quote(&state, &plan, 60)),
         scene_plan: llm(
             &routing.script_and_scene.provider,
-            BillableOperation::ScenePlan,
+            BillableOperation::ScenePlan { seconds: length },
         ),
         translate: llm(
             &routing.script_and_scene.provider,
-            BillableOperation::Translation,
+            BillableOperation::Translation { seconds: length },
         ),
         scene_visual: llm(&routing.motion.provider, BillableOperation::SceneImage),
         scene_clips: routing
@@ -427,7 +471,7 @@ pub(super) async fn get_video_prices(
                 price: price(clip_quote(&state, &plan, seconds)),
             })
             .collect(),
-        footage: price(footage_quote(&state, &plan)),
+        footage: price(footage_quote(&state, &plan, length)),
         ai_edit: llm(
             &routing.co_editor.provider,
             BillableOperation::AiCoEditorPatch,

@@ -1,19 +1,23 @@
-import { createReadStream } from "node:fs";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createReadStream, openAsBlob } from "node:fs";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { validateSceneDocumentV1, type SceneDocumentV1 } from "@motivebox/contracts";
 import { convertClip, UnreadableClip, type ClipRequest } from "./clip.js";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "./audio-master.js";
+import { Turns } from "./turns.js";
 import { signWebhookHeader, verifyWebhookHeader } from "./hmac.js";
-import { detectBrowserExecutable, renderSilentVideo } from "./remotion-render.js";
+import { clearAbandonedWork, tidyParts, WORK_ROOT } from "./parts.js";
+import { detectBrowserExecutable, renderSilentParts } from "./remotion-render.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/** Exports that take turns, for each one that can run at once. */
+const SHARED_BY = 3;
 const PROGRESS_INTERVAL_MS = 5000;
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB max SceneDocumentV1 dispatch payload
+/** Ten minutes of scenes with their drawings, every word and a link to every file. */
+const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 const RENDER_PRESETS = ["1080p_mp4", "720p_watermark"] as const;
 type RenderPreset = (typeof RENDER_PRESETS)[number];
@@ -41,6 +45,7 @@ export interface RendererServerConfig {
 
 export function createRendererServer(config: RendererServerConfig) {
   let activeRenders = 0;
+  const turns = new Turns(config.maxConcurrentRenders);
 
   const server = http.createServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
@@ -67,7 +72,7 @@ export function createRendererServer(config: RendererServerConfig) {
           return;
         }
 
-        if (activeRenders >= config.maxConcurrentRenders) {
+        if (activeRenders >= config.maxConcurrentRenders * SHARED_BY) {
           sendJson(res, 429, {
             code: "busy",
             message: "renderer at max concurrency; retry shortly",
@@ -78,7 +83,7 @@ export function createRendererServer(config: RendererServerConfig) {
         if (req.url === "/clip") {
           activeRenders += 1;
           try {
-            await answerClip(rawBody, res);
+            await answerClip(rawBody, res, turns);
           } finally {
             activeRenders = Math.max(0, activeRenders - 1);
           }
@@ -110,7 +115,7 @@ export function createRendererServer(config: RendererServerConfig) {
         activeRenders += 1;
         sendJson(res, 202, { status: "accepted", job_id: payload.job_id });
 
-        void executeRenderPipeline(payload, config)
+        void executeRenderPipeline(payload, config, turns)
           .catch((err: unknown) => {
             console.error("[renderer] unhandled pipeline error:", err);
           })
@@ -131,13 +136,13 @@ export function createRendererServer(config: RendererServerConfig) {
 }
 
 /** Answers with the converted file. Stops working when the server hangs up. */
-async function answerClip(rawBody: Buffer, res: ServerResponse): Promise<void> {
+async function answerClip(rawBody: Buffer, res: ServerResponse, turns: Turns): Promise<void> {
   const gone = new AbortController();
   res.on("close", () => gone.abort());
-  const workDir = await mkdtemp(path.join(os.tmpdir(), "motivebox-clip-"));
+  const workDir = await mkdtemp(path.join(WORK_ROOT, "motivebox-clip-"));
   try {
     const request = JSON.parse(rawBody.toString("utf8")) as ClipRequest;
-    const clip = await convertClip(request, workDir, gone.signal);
+    const clip = await turns.take(() => convertClip(request, workDir, gone.signal), gone.signal);
     const { size } = await stat(clip);
     res.writeHead(200, { "content-type": "video/mp4", "content-length": size });
     await pipeline(createReadStream(clip), res);
@@ -152,10 +157,11 @@ async function answerClip(rawBody: Buffer, res: ServerResponse): Promise<void> {
 
 async function executeRenderPipeline(
   payload: RenderJobPayload,
-  config: RendererServerConfig
+  config: RendererServerConfig,
+  turns: Turns
 ): Promise<void> {
   const startedAt = Date.now();
-  const workDir = await mkdtemp(path.join(os.tmpdir(), "motivebox-render-"));
+  const workDir = await mkdtemp(path.join(WORK_ROOT, "motivebox-render-"));
   const heartbeat = startHeartbeat(payload, config.hmacSecret);
 
   try {
@@ -174,40 +180,42 @@ async function executeRenderPipeline(
       await downloadToFile(payload.asset_urls[doc.audio.bgm_asset_id], bgmPath);
     }
 
-    const silentVideoPath = path.join(workDir, "silent.mp4");
     const finalMp4Path = path.join(workDir, "final.mp4");
 
-    await renderSilentVideo({
+    const videoParts = await renderSilentParts({
       sceneDocument: doc,
       assetUrls: payload.asset_urls,
-      outputPath: silentVideoPath,
+      outputDir: workDir,
       trial: payload.preset === "720p_watermark",
       signal: heartbeat.signal,
+      turns,
       // Mastering and upload take the last stretch.
       onProgress: (fraction) => heartbeat.report(fraction * 90),
     });
     heartbeat.report(92);
 
-    const mastered = await masterVideoWithAudio({
-      silentVideoPath,
-      narrationPath,
-      bgmPath,
-      audioAssetsDir: config.audioAssetsDir,
-      sceneDocument: doc,
-      outputMp4Path: finalMp4Path,
-    });
+    const master = () =>
+      masterVideoWithAudio({
+        videoParts,
+        narrationPath,
+        bgmPath,
+        audioAssetsDir: config.audioAssetsDir,
+        sceneDocument: doc,
+        outputMp4Path: finalMp4Path,
+      });
+    const mastered = await turns.take(master, heartbeat.signal);
 
     heartbeat.signal.throwIfAborted();
     heartbeat.report(97);
 
-    const finalBytes = await readFile(finalMp4Path);
-    const fileInfo = await stat(finalMp4Path);
+    // Read from disk while it is sent, because a long episode does not fit in memory.
+    const finalFile = await openAsBlob(finalMp4Path, { type: "video/mp4" });
 
     await deliver("upload of the final MP4", () =>
       fetch(payload.output_upload_url, {
         method: "PUT",
         headers: { "content-type": "video/mp4" },
-        body: finalBytes,
+        body: finalFile,
       })
     );
 
@@ -222,7 +230,7 @@ async function executeRenderPipeline(
         resolution: payload.preset ?? "1080p_mp4",
         duration_ms: mastered.durationMs,
         render_duration_ms: Date.now() - startedAt,
-        bytes: fileInfo.size,
+        bytes: finalFile.size,
       },
       config.hmacSecret
     );
@@ -251,6 +259,7 @@ async function executeRenderPipeline(
   } finally {
     heartbeat.stop();
     await rm(workDir, { recursive: true, force: true });
+    await tidyParts();
   }
 }
 
@@ -383,6 +392,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const audioAssetsDir =
     process.env.AUDIO_ASSETS_DIR ?? path.resolve(__dirname, "../../../assets/audio");
+
+  await mkdir(WORK_ROOT, { recursive: true });
+  await clearAbandonedWork();
 
   const server = createRendererServer({
     port,

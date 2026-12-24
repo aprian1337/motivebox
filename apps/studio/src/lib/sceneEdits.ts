@@ -2,7 +2,7 @@ import { shotsOf } from "@motivebox/compositions";
 import type { BackgroundClip, SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
 import { validateSceneDocumentV1 } from "@motivebox/contracts";
 
-export const MAX_SCENES = 40;
+export const MAX_SCENES = 240;
 export const MIN_SCENE_MS = 500;
 export const MAX_SHOTS = 5;
 /** How far the scenes may run past or short of the narration before an export is refused. */
@@ -16,7 +16,8 @@ export interface SceneEdit {
 export function withScenes(document: SceneDocumentV1, scenes: SceneSpec[]): SceneDocumentV1 {
   let cursor = 0;
   const placed = scenes.map((scene) => {
-    const next = { ...scene, start_ms: cursor };
+    // A scene that stays as it is keeps its identity, so nothing about it is drawn again.
+    const next = scene.start_ms === cursor ? scene : { ...scene, start_ms: cursor };
     cursor += Math.max(MIN_SCENE_MS, scene.duration_ms);
     return next;
   });
@@ -73,7 +74,11 @@ export function moveScene(document: SceneDocumentV1, index: number, delta: -1 | 
 }
 
 export function duplicateScene(document: SceneDocumentV1, index: number): SceneEdit {
-  const copy = { ...document.scenes[index], scene_id: nextSceneId(document.scenes) };
+  const copy = {
+    ...document.scenes[index],
+    scene_id: nextSceneId(document.scenes),
+    chapter: undefined,
+  };
   const scenes = [...document.scenes];
   scenes.splice(index + 1, 0, copy);
   return { document: withScenes(document, scenes), selectedId: copy.scene_id };
@@ -111,6 +116,7 @@ export function splitScene(document: SceneDocumentV1, index: number, offsetMs: n
     ...source,
     ...secondShots,
     scene_id: nextSceneId(document.scenes),
+    chapter: undefined,
     duration_ms: source.duration_ms - offsetMs,
     narration_segment: words.slice(cutAt).join(" ") || source.narration_segment,
   };
@@ -131,7 +137,12 @@ export function splitScene(document: SceneDocumentV1, index: number, offsetMs: n
 }
 
 export function deleteScene(document: SceneDocumentV1, index: number): SceneEdit {
+  const { chapter } = document.scenes[index];
   const scenes = document.scenes.filter((_, i) => i !== index);
+  // The chapter goes on with its next scene.
+  if (chapter && scenes[index] && !scenes[index].chapter) {
+    scenes[index] = { ...scenes[index], chapter };
+  }
   return {
     document: withScenes(document, scenes),
     selectedId: scenes[Math.min(index, scenes.length - 1)].scene_id,

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { SceneDocumentV1, TransitionKind } from "@motivebox/contracts";
@@ -7,7 +8,8 @@ import type { SceneDocumentV1, TransitionKind } from "@motivebox/contracts";
 const execFileAsync = promisify(execFile);
 
 export interface AudioMasterOptions {
-  silentVideoPath: string;
+  /** Silent files with the picture, in order. */
+  videoParts: string[];
   narrationPath: string;
   bgmPath?: string;
   audioAssetsDir?: string;
@@ -72,7 +74,8 @@ export async function measureLoudness(
   filePath: string,
   targetI = -14,
   targetTp = -1.5,
-  targetLra = 11
+  targetLra = 11,
+  timeout = 60_000
 ): Promise<LoudnessMeasurement> {
   const { stderr } = await execFileAsync(
     "ffmpeg",
@@ -86,7 +89,7 @@ export async function measureLoudness(
       "null",
       "-",
     ],
-    { timeout: 60_000, maxBuffer: 10 * 1024 * 1024 }
+    { timeout, maxBuffer: 10 * 1024 * 1024 }
   );
 
   const jsonMatch = stderr.match(/\{[\s\S]*?"input_i"[\s\S]*?\}/);
@@ -103,10 +106,30 @@ export async function measureLoudness(
   };
 }
 
+/** How loud a finished file is. It only listens, which is much faster than planning a correction. */
+async function integratedLoudness(filePath: string, timeout: number): Promise<number> {
+  const { stderr } = await execFileAsync(
+    "ffmpeg",
+    ["-hide_banner", "-nostats", "-i", filePath].concat([
+      "-map",
+      "0:a",
+      "-af",
+      "ebur128=framelog=quiet",
+      "-f",
+      "null",
+      "-",
+    ]),
+    { timeout, maxBuffer: 10 * 1024 * 1024 }
+  );
+  const lufs = stderr.match(/Summary:[\s\S]*?I:\s+(-?[\d.]+) LUFS/);
+  if (!lufs) throw new Error("Failed to measure the loudness of the finished video");
+  return Number(lufs[1]);
+}
+
 /**
  * Mixes narration (0 dB), sidechain-ducked loopable BGM (e.g. -22 dB), and transition SFX,
  * then applies 2-pass EBU R128 loudness normalization (`I=-14:TP=-1.5:LRA=11`) and muxes
- * with the silent H.264 Remotion video into the final publish-ready MP4.
+ * with the silent H.264 parts from Remotion into the final publish-ready MP4.
  */
 export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
   integratedLufs: number;
@@ -122,6 +145,7 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
     )
   );
 
+  const allowed = 120_000 + durationSec * 1000;
   const sfxCues = resolveTransitionSfxCues(opts.sceneDocument, opts.audioAssetsDir);
   const premixWavPath = `${opts.outputMp4Path}.premix.wav`;
 
@@ -136,7 +160,9 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
   if (opts.bgmPath && existsSync(opts.bgmPath)) {
     mixInputs.push("-stream_loop", "-1", "-i", opts.bgmPath);
     const bgmIdx = nextInputIdx++;
-    filterParts.push("[0:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=2[narr][narr_sc]");
+    filterParts.push(
+      "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=2[narr][narr_sc]"
+    );
     filterParts.push(
       `[${bgmIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durationSec.toFixed(3)},volume=${bgmDuckDb}dB[bgm_lvl]`
     );
@@ -149,19 +175,26 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
     mixLabels.push("[narr]");
   }
 
-  for (let i = 0; i < sfxCues.length; i += 1) {
-    const cue = sfxCues[i];
-    mixInputs.push("-i", cue.filePath);
+  // A long episode has a sound at a hundred places, but only from a few files.
+  for (const filePath of new Set(sfxCues.map((cue) => cue.filePath))) {
+    const cues = sfxCues.filter((cue) => cue.filePath === filePath);
+    mixInputs.push("-i", filePath);
     const sfxIdx = nextInputIdx++;
-    const label = `[sfx_${i}]`;
+    const copies = cues.map((_, i) => `[sfx_${sfxIdx}_${i}]`);
     filterParts.push(
-      `[${sfxIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=-10dB,adelay=${cue.delayMs}|${cue.delayMs}${label}`
+      `[${sfxIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=-10dB,asplit=${cues.length}${copies.join("")}`
     );
-    mixLabels.push(label);
+    for (const [i, { delayMs }] of cues.entries()) {
+      const label = `[cue_${sfxIdx}_${i}]`;
+      filterParts.push(`${copies[i]}adelay=${delayMs}|${delayMs}${label}`);
+      mixLabels.push(label);
+    }
   }
 
   if (mixLabels.length === 1) {
-    filterParts.push(`${mixLabels[0]}apad=whole_dur=${durationSec.toFixed(3)},atrim=0:${durationSec.toFixed(3)}[premix]`);
+    filterParts.push(
+      `${mixLabels[0]}apad=whole_dur=${durationSec.toFixed(3)},atrim=0:${durationSec.toFixed(3)}[premix]`
+    );
   } else {
     filterParts.push(
       `${mixLabels.join("")}amix=inputs=${mixLabels.length}:duration=first:normalize=0,apad=whole_dur=${durationSec.toFixed(3)},atrim=0:${durationSec.toFixed(3)}[premix]`
@@ -184,15 +217,21 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
       "pcm_s16le",
       premixWavPath,
     ],
-    { timeout: 120_000 }
+    { timeout: allowed }
   );
 
   // Stage 2: Pass-1 EBU R128 measurement + Pass-2 linear loudnorm muxed with silent H.264 video.
-  const measured = await measureLoudness(premixWavPath, targetLufs, -1.5, 11);
-  const loudnormFilter = Number.isFinite(measured.input_i) && measured.input_i > -60
-    ? `loudnorm=I=${targetLufs}:TP=-1.5:LRA=11:measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}:linear=true`
-    : `loudnorm=I=${targetLufs}:TP=-1.5:LRA=11`;
+  const measured = await measureLoudness(premixWavPath, targetLufs, -1.5, 11, allowed);
+  const loudnormFilter =
+    Number.isFinite(measured.input_i) && measured.input_i > -60
+      ? `loudnorm=I=${targetLufs}:TP=-1.5:LRA=11:measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}:linear=true`
+      : `loudnorm=I=${targetLufs}:TP=-1.5:LRA=11`;
 
+  const listPath = `${opts.outputMp4Path}.parts.txt`;
+  await writeFile(
+    listPath,
+    opts.videoParts.map((file) => `file '${file.replaceAll("'", "'\\''")}'\n`).join("")
+  );
   await execFileAsync(
     "ffmpeg",
     [
@@ -200,8 +239,12 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
       "-hide_banner",
       "-loglevel",
       "error",
+      "-f",
+      "concat",
+      "-safe",
+      "0",
       "-i",
-      opts.silentVideoPath,
+      listPath,
       "-i",
       premixWavPath,
       "-map",
@@ -223,12 +266,11 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
       "-shortest",
       opts.outputMp4Path,
     ],
-    { timeout: 180_000 }
+    { timeout: allowed }
   );
 
-  const verified = await measureLoudness(opts.outputMp4Path, targetLufs, -1.5, 11);
   return {
-    integratedLufs: verified.input_i,
+    integratedLufs: await integratedLoudness(opts.outputMp4Path, allowed),
     durationMs: Math.round(durationSec * 1000),
   };
 }

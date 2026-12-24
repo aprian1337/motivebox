@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowsClockwise, FilmStrip, VideoCamera } from "@phosphor-icons/react";
 import { shotsOf, templateUsesArt } from "@motivebox/compositions";
 import type { FootageCredit, Price } from "../../lib/api.js";
+import { MAX_CHAPTER_TITLE } from "../../lib/chapters.js";
 import { LIBRARIES } from "../../lib/footage.js";
 import { Cost } from "../billing/Cost.js";
 import { placeShot, removeShot } from "../../lib/sceneEdits.js";
@@ -121,6 +122,8 @@ function Pick<T extends string>({ id, label, value, options, onChange }: PickPro
 export const SceneSettings: React.FC<{
   scene: SceneSpec;
   number: number;
+  /** Whether this episode is long enough for chapters. */
+  chapters: boolean;
   host: Host | undefined;
   drawing: boolean;
   canDraw: boolean;
@@ -143,6 +146,7 @@ export const SceneSettings: React.FC<{
 }> = ({
   scene,
   number,
+  chapters,
   host,
   drawing,
   canDraw,
@@ -440,6 +444,21 @@ export const SceneSettings: React.FC<{
           />
         </div>
       </div>
+      {chapters ? (
+        <div className="mb-field">
+          <label className="mb-label" htmlFor="scene-chapter">
+            Chapter that starts here
+          </label>
+          <input
+            id="scene-chapter"
+            className="mb-input"
+            value={scene.chapter ?? ""}
+            maxLength={MAX_CHAPTER_TITLE}
+            placeholder="No new chapter"
+            onChange={(e) => onChange({ chapter: e.target.value.trimStart() || undefined })}
+          />
+        </div>
+      ) : null}
       <label className="mb-check">
         <input
           type="checkbox"

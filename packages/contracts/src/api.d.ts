@@ -3155,6 +3155,8 @@ export interface components {
             background_asset_id?: string | null;
             background_clip?: null | components["schemas"]["BackgroundClip"];
             camera_motion: components["schemas"]["CameraMotion"];
+            /** @description The title of the chapter that starts with this scene. */
+            chapter?: string | null;
             character_layer?: null | components["schemas"]["CharacterLayer"];
             /** Format: int32 */
             duration_ms: number;

@@ -11,7 +11,7 @@ use crate::domain::WordCue;
 
 pub const SCENE_DOCUMENT_V1_SCHEMA_VERSION: &str = "1.0";
 pub const MIN_SCENE_DURATION_MS: u32 = 500;
-pub const MAX_SCENES_PER_DOCUMENT: usize = 40;
+pub const MAX_SCENES_PER_DOCUMENT: usize = 240;
 /// A photo has no length. The document needs a number.
 pub const PHOTO_MS: u32 = 5_000;
 pub const MAX_AUDIO_DURATION_DRIFT_MS: i64 = 250;
@@ -30,7 +30,7 @@ pub struct SceneDocumentV1 {
     /// How the scenes were directed. Absent in documents from before there was a choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
-    #[schemars(length(min = 1, max = 40))]
+    #[schemars(length(min = 1, max = 240))]
     pub scenes: Vec<SceneSpec>,
 }
 
@@ -304,6 +304,10 @@ pub enum TransitionKind {
 #[serde(deny_unknown_fields)]
 pub struct SceneSpec {
     pub scene_id: String,
+    /// The title of the chapter that starts with this scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 80))]
+    pub chapter: Option<String>,
     pub template: SceneTemplate,
     pub start_ms: u32,
     #[schemars(range(min = 500))]
@@ -347,7 +351,7 @@ pub enum SceneValidationError {
     #[error("unsupported schema_version '{0}'; expected '1.0'")]
     InvalidSchemaVersion(String),
 
-    #[error("scene count {0} out of bounds (allowed: 1..=40)")]
+    #[error("scene count {0} out of bounds (allowed: 1..=240)")]
     InvalidSceneCount(usize),
 
     #[error("duplicate scene_id '{0}'")]
@@ -739,6 +743,7 @@ mod tests {
             scenes: vec![
                 SceneSpec {
                     scene_id: "sc_01".to_string(),
+                    chapter: None,
                     template: SceneTemplate::HookTitleCard,
                     start_ms: 0,
                     duration_ms: 3000,
@@ -787,6 +792,7 @@ mod tests {
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
+                    chapter: None,
                     template: SceneTemplate::OutroCta,
                     start_ms: 3000,
                     duration_ms: 2100,

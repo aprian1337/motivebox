@@ -30,6 +30,7 @@ import { Timeline } from "../components/editor/Timeline.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { SafeZoneOverlay, type SafeZonePlatform } from "../components/SafeZoneOverlay.js";
 import { studioApi, type CoEditorProposeResponse, type OwnMedia } from "../lib/api.js";
+import { LONG_EPISODE_SEC } from "../lib/chapters.js";
 import { proposeLocalCoEditorEdit } from "../lib/localCoEditor.js";
 import { STARTER_SPRITES } from "../lib/sampleProject.js";
 import { MAX_SHOTS, patchScene, placeShot, totalMs, type SceneEdit } from "../lib/sceneEdits.js";
@@ -268,6 +269,9 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     <SceneSettings
       scene={scene}
       number={selectedIndex + 1}
+      chapters={
+        totalMs(shown) >= LONG_EPISODE_SEC * 1000 || shown.scenes.some((s) => Boolean(s.chapter))
+      }
       host={host}
       drawing={drawing(scene.scene_id)}
       canDraw={!demo && !studio.readOnly}

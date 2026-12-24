@@ -59,6 +59,7 @@ Light is the default. A visitor's switch is remembered. No gradients, no glass, 
 - Radius: 8 for fields and icon buttons, 14 for cards and picked rows, 24 for dialogs, covers and clips, 32 for large panels, full for pills. Marks smaller than 20px may use 4.
 - Page width 1280px with 32px gutters, 20px on phones.
 - Editor columns: dock 76, panel 316, stage, settings 300. The timeline spans the bottom. Below 960px the dock becomes a bottom bar and one panel shows under the timeline.
+- An episode with chapters gets a strip with their names above the scenes and a list of them next to the clock. On phones that list is an icon.
 - Checked widths: 390, 768, 1024, 1440. No sideways page scroll at any of them.
 
 ## 6. Motion

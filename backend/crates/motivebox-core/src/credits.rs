@@ -17,10 +17,16 @@ pub enum BillableOperation {
     TopicResearch,
     /// Three searches and the ideas made from them, each with its own research.
     TopicIdeas,
-    ScriptAndHooks,
-    ScenePlan,
+    ScriptAndHooks {
+        seconds: u32,
+    },
+    ScenePlan {
+        seconds: u32,
+    },
     /// The words of a whole episode in another language.
-    Translation,
+    Translation {
+        seconds: u32,
+    },
     AiCoEditorPatch,
     VoiceTts {
         tier: VoiceQualityTier,
@@ -36,7 +42,9 @@ pub enum BillableOperation {
         seconds: u32,
     },
     /// Camera footage for a whole episode: what to look for, and a look at the finds for each scene.
-    FootageMatch,
+    FootageMatch {
+        seconds: u32,
+    },
     CharacterTurnaroundSheet,
     ImageVisionCheck,
     SttAlignment {
@@ -73,14 +81,22 @@ pub struct VideoEstimateInput {
     pub duration_sec: u32,
 }
 
+/// Up to this length an episode costs the base price. Longer ones take more questions.
+const INCLUDED_SEC: u32 = 120;
+
+/// The base price, and `per_minute` for every started minute above what is included.
+fn by_length(base: i64, per_minute: i64, seconds: u32) -> i64 {
+    base + per_minute * i64::from(seconds.saturating_sub(INCLUDED_SEC).div_ceil(60))
+}
+
 /// Deterministic credit pricing matching MOTIVEBOX.md Section 5.1.
 pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
     match op {
         BillableOperation::TopicResearch => 4,
         BillableOperation::TopicIdeas => 24,
-        BillableOperation::ScriptAndHooks => 8,
-        BillableOperation::ScenePlan => 8,
-        BillableOperation::Translation => 8,
+        BillableOperation::ScriptAndHooks { seconds } => by_length(8, 3, seconds),
+        BillableOperation::ScenePlan { seconds } => by_length(8, 6, seconds),
+        BillableOperation::Translation { seconds } => by_length(8, 4, seconds),
         BillableOperation::AiCoEditorPatch => 1,
         BillableOperation::VoiceTts { tier, char_count } => {
             if char_count == 0 {
@@ -99,7 +115,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         },
         BillableOperation::SceneImage => 8,
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
-        BillableOperation::FootageMatch => 12,
+        BillableOperation::FootageMatch { seconds } => by_length(12, 8, seconds),
         BillableOperation::CharacterTurnaroundSheet => 20,
         BillableOperation::ImageVisionCheck => 1,
         BillableOperation::SttAlignment { duration_sec } => {
@@ -138,13 +154,17 @@ pub fn estimate_video_credits(input: &VideoEstimateInput) -> VideoCreditEstimate
     if input.include_script {
         push(
             "Script & Hook Variations",
-            estimate_operation_credits(BillableOperation::ScriptAndHooks),
+            estimate_operation_credits(BillableOperation::ScriptAndHooks {
+                seconds: input.duration_sec,
+            }),
         );
     }
     if input.include_scene_plan {
         push(
             "Scene Plan (SceneDocumentV1)",
-            estimate_operation_credits(BillableOperation::ScenePlan),
+            estimate_operation_credits(BillableOperation::ScenePlan {
+                seconds: input.duration_sec,
+            }),
         );
     }
     if let Some(tier) = input.voice_tier {
@@ -221,5 +241,16 @@ mod tests {
 
         assert_eq!(est.total_credits, 148);
         assert_eq!(est.total_retail_idr, 29_600);
+    }
+
+    #[test]
+    fn long_episodes_pay_by_the_minute_and_short_ones_as_before() {
+        let plan = |seconds| estimate_operation_credits(BillableOperation::ScenePlan { seconds });
+        assert_eq!([plan(0), plan(60), plan(120)], [8, 8, 8]);
+        assert_eq!([plan(121), plan(180), plan(600)], [14, 14, 56]);
+        let script = BillableOperation::ScriptAndHooks { seconds: 600 };
+        assert_eq!(estimate_operation_credits(script), 32);
+        let footage = BillableOperation::FootageMatch { seconds: 480 };
+        assert_eq!(estimate_operation_credits(footage), 60);
     }
 }

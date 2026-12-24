@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "../dist/audio-master.js";
 import { signWebhookHeader, verifyWebhookHeader } from "../dist/hmac.js";
+import { splitIntoParts } from "../dist/parts.js";
+import { Turns } from "../dist/turns.js";
 import { createRendererServer, deliver } from "../dist/server.js";
 
 const execFileAsync = promisify(execFile);
@@ -167,7 +169,7 @@ test("Golden FFmpeg mastering smoke test produces valid H.264/AAC MP4 at -14 ± 
     };
 
     const result = await masterVideoWithAudio({
-      silentVideoPath: silentMp4,
+      videoParts: [silentMp4],
       narrationPath: narrationWav,
       bgmPath: path.join(AUDIO_ASSETS_DIR, "bgm/editorial-warm.mp3"),
       audioAssetsDir: AUDIO_ASSETS_DIR,
@@ -259,9 +261,12 @@ test("An uploaded phone clip becomes a silent, upright H.264 file, and other fil
   };
   try {
     assert.equal((await convert("/phone", "another-secret-of-32-characters-")).status, 401);
-    const [first, second] = [convert("/phone"), new Promise((r) => setTimeout(r, 200)).then(() => convert("/phone"))];
-    assert.equal((await second).status, 429, "one at a time");
-    const made = await first;
+    // One at a time, and a few may wait for their turn.
+    const asked = [];
+    for (let i = 0; i < 4; i += 1) asked.push(convert("/phone"));
+    const statuses = (await Promise.all(asked)).map((reply) => reply.status);
+    assert.deepEqual(statuses.sort(), [200, 200, 200, 429]);
+    const made = await convert("/phone");
     assert.equal(made.status, 200);
     const out = path.join(dir, "out.mp4");
     await writeFile(out, Buffer.from(await made.arrayBuffer()));
@@ -284,4 +289,67 @@ test("An uploaded phone clip becomes a silent, upright H.264 file, and other fil
     server.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("A change in one scene leaves the other parts as they were", () => {
+  const scenes = Array.from({ length: 24 }, (_, i) => ({
+    scene_id: `sc_${i}`,
+    template: "motion_canvas",
+    start_ms: i * 5000,
+    duration_ms: 5000,
+    narration_segment: `Sentence ${i}.`,
+    visual_prompt: "",
+    camera_motion: "static",
+    transition_out: "crossfade",
+  }));
+  const words = scenes.flatMap((s, i) => [
+    { word: "Sentence", start_ms: s.start_ms + 100, end_ms: s.start_ms + 2000 },
+    { word: `${i}.`, start_ms: s.start_ms + 2100, end_ms: s.start_ms + 4500 },
+  ]);
+  const doc = {
+    canvas: { width: 1920, height: 1080, fps: 30 },
+    style_tokens: {},
+    captions: { style: "kinetic_pop", max_words_per_chunk: 4, words },
+    scenes,
+  };
+  const keys = (d) => splitIntoParts(d, 3600, "v1").map((part) => part.key);
+  const parts = splitIntoParts(doc, 3600, "v1");
+  assert.equal(parts.length, 8);
+  assert.equal(parts[0].from, 0);
+  assert.equal(parts.at(-1).to, 3600);
+  parts.slice(1).forEach((part, i) => assert.equal(part.from, parts[i].to));
+  assert.equal(new Set(keys(doc)).size, 8);
+
+  const changed = (index, patch) => {
+    const next = scenes.map((s, i) => (i === index ? { ...s, ...patch } : s));
+    const now = keys({ ...doc, scenes: next });
+    return now.flatMap((key, i) => (key === parts[i].key ? [] : [i]));
+  };
+  assert.deepEqual(changed(10, { overlay: { headline: "New" } }), [3]);
+  // The last scene of a part is still leaving when the next part starts.
+  assert.deepEqual(changed(11, { overlay: { headline: "New" } }), [3, 4]);
+  assert.deepEqual(changed(10, { visual_prompt: "not on screen" }), []);
+  const said = words.map((w, i) => (i === 20 ? { ...w, emphasis: true } : w));
+  const now = keys({ ...doc, captions: { ...doc.captions, words: said } });
+  assert.deepEqual(now.flatMap((key, i) => (key === parts[i].key ? [] : [i])), [3]);
+  assert.notEqual(splitIntoParts(doc, 3600, "v2")[0].key, parts[0].key);
+});
+
+test("A short export gets its turn between the parts of a long one", async () => {
+  const turns = new Turns(1);
+  const order = [];
+  const work = async (name, parts) => {
+    for (let i = 0; i < parts; i += 1) {
+      await turns.take(async () => {
+        order.push(name);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      });
+    }
+  };
+  await Promise.all([work("long", 4), work("short", 1)]);
+  assert.deepEqual(order, ["long", "short", "long", "long", "long"]);
+
+  const gone = AbortSignal.abort();
+  await assert.rejects(turns.take(async () => "never", gone));
+  assert.equal(await turns.take(async () => "next"), "next");
 });

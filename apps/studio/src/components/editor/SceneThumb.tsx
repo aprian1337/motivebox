@@ -32,6 +32,11 @@ export const SceneThumb: React.FC<SceneThumbProps> = React.memo(
       atMs={Math.min(2200, scene.duration_ms * 0.7)}
     />
   ),
-  (prev, next) => signature(prev) === signature(next)
+  (prev, next) =>
+    (prev.scene === next.scene &&
+      prev.assetUrls === next.assetUrls &&
+      prev.document.style_tokens === next.document.style_tokens &&
+      prev.document.canvas === next.document.canvas) ||
+    signature(prev) === signature(next)
 );
 SceneThumb.displayName = "SceneThumb";

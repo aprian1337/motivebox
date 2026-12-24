@@ -26,6 +26,9 @@ pub const CHARACTER_EXPRESSIONS: [&str; 4] = ["neutral", "curious", "explaining"
 pub struct PlannedScene {
     /// Index of the last narration word spoken in this scene.
     pub last_word_index: usize,
+    /// Set by [`crate::chapters::join_plans`], never by the model.
+    #[serde(skip)]
+    pub chapter: Option<String>,
     pub template: SceneTemplate,
     pub headline: Option<String>,
     pub stat_value: Option<String>,
@@ -197,12 +200,15 @@ impl ScenePlan {
             .take(MAX_SCENES_PER_DOCUMENT)
             .collect::<Vec<_>>();
         let planned_len = planned.len();
+        let mut chapter = None;
 
         for (i, plan) in planned.into_iter().enumerate() {
             if first_word > last_index {
                 break;
             }
             let is_last = i + 1 == planned_len;
+            // A scene that is folded into the next one hands on its title.
+            chapter = plan.chapter.or(chapter);
             let mut last_word = if is_last {
                 last_index
             } else {
@@ -235,6 +241,7 @@ impl ScenePlan {
 
             scenes.push(SceneSpec {
                 scene_id: format!("sc_{:02}", scenes.len() + 1),
+                chapter: chapter.take(),
                 template,
                 start_ms,
                 duration_ms: end_ms - start_ms,
@@ -395,6 +402,7 @@ pub(crate) mod tests {
     fn scene(last_word_index: usize, template: SceneTemplate) -> PlannedScene {
         PlannedScene {
             last_word_index,
+            chapter: None,
             template,
             headline: Some("Judul".into()),
             stat_value: None,

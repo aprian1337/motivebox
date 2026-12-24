@@ -115,6 +115,16 @@ pub fn spelled_as_written(script: &str, heard: &[WordCue]) -> Option<Vec<WordCue
     Some(words)
 }
 
+/// Where these words of a text begin in its recording. `at` counts the words of the text.
+pub(crate) fn word_positions(text: &str, heard: &[WordCue], at: &[usize]) -> Vec<usize> {
+    let written: Vec<String> = text.split_whitespace().map(spoken_form).collect();
+    let said: Vec<String> = heard.iter().map(|w| spoken_form(&w.word)).collect();
+    let pairs = same_words(&written, &said);
+    at.iter()
+        .map(|&cut| moved_cut(&pairs, cut, written.len(), said.len()))
+        .collect()
+}
+
 /// Spreads words over a span in proportion to their length, for text nobody has spoken yet.
 pub fn estimated_words(text: &str, start_ms: u32, duration_ms: u32) -> Vec<WordCue> {
     let words: Vec<&str> = text.split_whitespace().collect();

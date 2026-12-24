@@ -656,7 +656,10 @@ mod tests {
     }
 
     fn script(plan: &Plan) -> (BillingMode, Charge) {
-        let quote = plan.quote(KeyProvider::Openrouter, BillableOperation::ScriptAndHooks);
+        let quote = plan.quote(
+            KeyProvider::Openrouter,
+            BillableOperation::ScriptAndHooks { seconds: 60 },
+        );
         (quote.billing_mode, quote.charge)
     }
 

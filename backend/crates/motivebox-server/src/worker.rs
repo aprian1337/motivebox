@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use base64::Engine;
 use chrono::{DateTime, TimeDelta, Utc};
-use futures_util::TryStreamExt;
+use futures_util::{StreamExt, TryStreamExt};
+use motivebox_core::chapters::{
+    LONG_SCRIPT_SEC, Section, chapter_count, chapters, join_plans, sections, spoken, takes,
+};
 use motivebox_core::director::{Direction, directing_rules};
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
@@ -35,6 +38,7 @@ use tokio::task::JoinSet;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
+use crate::audio;
 use crate::bundled_assets::DEFAULT_BGM_ASSET_ID;
 use crate::config::AppConfig;
 use crate::footage::Footage;
@@ -60,6 +64,11 @@ use crate::youtube::{
 
 /// In cloud mode, so that one busy workspace leaves room for the others.
 const MAX_RUNNING_JOBS_PER_ORG: i64 = 2;
+/// How many parts of one long episode are worked on together.
+const QUESTIONS_AT_ONCE: usize = 4;
+/// Scenes in one question. Longer lists come back with scenes missing.
+const TRANSLATED_AT_ONCE: usize = 40;
+const SEARCHED_AT_ONCE: usize = 60;
 
 #[derive(Clone)]
 pub struct WorkerContext {
@@ -468,22 +477,46 @@ fn require_video(job: &JobRecord) -> Result<Uuid> {
         .ok_or_else(|| MotiveboxError::Validation(format!("{} job has no video", job.stage)))
 }
 
-/// Script and scene planning on the configured route. See [`checkpointed_routed_llm`].
-async fn checkpointed_llm(
+/// One question to the model that writes and plans. An answer from an earlier attempt is used
+/// again. Only answers that can be read are kept.
+async fn ask<T: serde::de::DeserializeOwned>(
     ctx: &StageContext<'_>,
     job: &JobRecord,
+    step: &str,
     req: StructuredLlmRequest,
-) -> Result<(StructuredLlmResponse, bool)> {
+) -> Result<T> {
+    if let Some(saved) = ctx.jobs.load_checkpoint(job.id, step).await? {
+        return parsed(&saved);
+    }
     let routing = &ctx.config.providers.routing.script_and_scene;
-    checkpointed_routed_llm(
+    let res = complete_llm_with_fallback(
         ctx,
-        job,
         &routing.provider,
         routing.fallback_provider.as_deref(),
         routing.fallback_model.as_deref(),
         req,
     )
-    .await
+    .await?;
+    record_llm_cost(ctx, job, &res).await;
+    let answer = parsed(&res)?;
+    ctx.jobs.save_checkpoint(job.id, step, &res).await?;
+    Ok(answer)
+}
+
+/// Several questions of [`ask`] a few at a time, with the answers in the same order.
+async fn ask_all<T: serde::de::DeserializeOwned>(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    questions: Vec<(String, StructuredLlmRequest)>,
+) -> Result<Vec<T>> {
+    let mut waiting = Vec::with_capacity(questions.len());
+    for (step, request) in questions {
+        waiting.push(async move { ask(ctx, job, &step, request).await });
+    }
+    futures_util::stream::iter(waiting)
+        .buffered(QUESTIONS_AT_ONCE)
+        .try_collect()
+        .await
 }
 
 /// Runs one structured completion per job, reusing the saved answer when an earlier attempt
@@ -805,21 +838,33 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
     // Conversational narration runs at roughly 150 words per minute.
     let word_target = (video.target_duration_sec * 150 / 60).max(20);
     let language = video.language_name();
+    if video.target_duration_sec.unsigned_abs() >= LONG_SCRIPT_SEC {
+        let (hooks, script) = write_long_script(ctx, job, &video, &research, &hook).await?;
+        save_new_script(ctx, job, video_id, &script, json!(hooks)).await?;
+        return Ok(StageOutcome::Completed(
+            json!({ "chapters": chapters(&script).len() }),
+        ));
+    }
 
     let schema = json!({
         "type": "object",
         "properties": {
             "hook_options": { "type": "array", "items": { "type": "string" } },
-            "selected_script": { "type": "string" },
-            "estimated_duration_sec": { "type": "integer" }
+            "selected_script": { "type": "string" }
         },
-        "required": ["hook_options", "selected_script", "estimated_duration_sec"],
+        "required": ["hook_options", "selected_script"],
         "additionalProperties": false
     });
 
-    let (res, reused) = checkpointed_llm(
+    #[derive(Deserialize)]
+    struct Draft {
+        hook_options: Vec<String>,
+        selected_script: String,
+    }
+    let draft: Draft = ask(
         ctx,
         job,
+        "llm",
         StructuredLlmRequest {
             model: routing.model.clone(),
             system_prompt: format!(
@@ -843,38 +888,31 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
     )
     .await?;
 
-    record_cost_event_unless(
-        reused,
-        ctx,
-        job,
-        CapabilityKind::TextLlm,
-        &res.provider,
-        &res.model,
-        res.input_tokens as i64,
-        res.output_tokens as i64,
-        res.reported_usd_cost,
-    )
-    .await;
+    let script = draft.selected_script.trim();
+    if script.is_empty() {
+        return Err(MotiveboxError::provider_transient(
+            "script",
+            "the model returned an empty script",
+        ));
+    }
+    save_new_script(ctx, job, video_id, script, json!(draft.hook_options)).await?;
+    Ok(StageOutcome::Completed(
+        json!({ "words": script.split_whitespace().count() }),
+    ))
+}
 
-    let script_text = res
-        .json_output
-        .get("selected_script")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .ok_or_else(|| {
-            MotiveboxError::provider_transient(&res.provider, "the model returned an empty script")
-        })?;
-    let hooks = res
-        .json_output
-        .get("hook_options")
-        .cloned()
-        .unwrap_or_else(|| json!([]));
-    let ver_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
+async fn save_new_script(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    video_id: Uuid,
+    script: &str,
+    hooks: serde_json::Value,
+) -> Result<()> {
+    let version_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
     sqlx::query("UPDATE video_versions SET script_text = $1, hook_options_json = $2 WHERE id = $3")
-        .bind(script_text)
+        .bind(script)
         .bind(hooks)
-        .bind(ver_id)
+        .bind(version_id)
         .execute(&ctx.pool)
         .await
         .map_err(|e| MotiveboxError::Internal(format!("failed to save script: {e}")))?;
@@ -885,9 +923,174 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         video_id,
         VideoStage::ScriptReady,
     )
-    .await?;
+    .await
+}
 
-    Ok(StageOutcome::Completed(res.json_output))
+/// Decides the whole argument first and then writes one chapter after the other, each with the
+/// words before it in view. One answer of ten minutes would run dry halfway.
+async fn write_long_script(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    video: &VideoContext,
+    research: &str,
+    hook: &str,
+) -> Result<(Vec<String>, String)> {
+    #[derive(Deserialize, Serialize)]
+    struct PlannedChapter {
+        title: String,
+        covers: String,
+    }
+    #[derive(Deserialize)]
+    struct Outline {
+        hook_options: Vec<String>,
+        opening: String,
+        chapters: Vec<PlannedChapter>,
+    }
+    #[derive(Deserialize)]
+    struct Written {
+        text: String,
+    }
+    /// The opening is one short promise, whatever the length of the episode.
+    const OPENING_WORDS: u32 = 70;
+
+    let model = &ctx.config.providers.routing.script_and_scene.model;
+    let seconds = video.target_duration_sec.unsigned_abs();
+    let count = chapter_count(seconds);
+    let chapter_words = (seconds * 150 / 60).saturating_sub(OPENING_WORDS) / count;
+    let voice = format!(
+        "You write narration for factual videos of several minutes that people watch to the end. \
+         Write in {}, the way a person talks, not the way an article reads. The script is spoken \
+         aloud, so return plain sentences only: no headings, stage directions, emoji or markdown. \
+         Editorial rules for this channel, where a rule about the ending is only for the last \
+         chapter: {}{}",
+        video.language_name(),
+        video.tone_rules(),
+        video.content_rules()
+    );
+    let question = |name: &str, user_prompt: String, json_schema| StructuredLlmRequest {
+        model: model.clone(),
+        system_prompt: voice.clone(),
+        user_prompt,
+        json_schema_name: name.to_string(),
+        json_schema,
+        temperature: Some(0.6),
+        images: vec![],
+    };
+    let text = json!({ "type": "string" });
+
+    let outline: Outline = ask(
+        ctx,
+        job,
+        "outline",
+        question(
+            "LongScriptOutlineV1",
+            format!(
+                "Topic: {}\n\n{research}\n\nPlan a video of {} minutes. Return:\n\
+                     - hook_options: 3 alternative first sentences.\n\
+                     - opening: about {OPENING_WORDS} words. It opens with the first hook, shows \
+                     why the question matters to the viewer and promises an answer without giving \
+                     it away. No greeting and no list of what is coming.\n\
+                     - chapters: {count}, each with a title of 2 to 6 words that makes someone \
+                     want to see it, and covers: the facts and the one question it answers, in 1 \
+                     to 3 sentences. Every chapter needs something that is not in the others, \
+                     follows from the one before it and leaves a question open for the next. The \
+                     strongest surprise comes after the middle. The last one answers the opening.\
+                     {hook}",
+                video.topic_brief,
+                seconds.div_ceil(60),
+            ),
+            json!({
+                "type": "object",
+                "properties": {
+                    "hook_options": { "type": "array", "items": text },
+                    "opening": text,
+                    "chapters": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": { "title": text, "covers": text },
+                            "required": ["title", "covers"],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "required": ["hook_options", "opening", "chapters"],
+                "additionalProperties": false
+            }),
+        ),
+    )
+    .await?;
+    let empty = |what: &str| {
+        MotiveboxError::provider_transient("script", format!("the model returned no {what}"))
+    };
+    if outline.chapters.is_empty() || outline.opening.trim().is_empty() {
+        return Err(empty("outline"));
+    }
+
+    let plan = json!(outline.chapters);
+    let total = outline.chapters.len();
+    let mut script = plain_lines(&outline.opening);
+    for (i, chapter) in outline.chapters.iter().enumerate() {
+        ctx.jobs
+            .mark_progress(
+                job.id,
+                job.attempt,
+                (15 + 80 * i / total) as i16,
+                Some("writing_chapters"),
+                None,
+            )
+            .await?;
+        let so_far = script.chars().count();
+        let before: String = script.chars().skip(so_far.saturating_sub(1_500)).collect();
+        let ending = if i + 1 == total {
+            "This is the last chapter: answer the question of the opening and end the video."
+        } else {
+            "End on the open question that leads to the next chapter, without announcing it."
+        };
+        let written: Written = ask(
+            ctx,
+            job,
+            &format!("chapter_{i}"),
+            question(
+                "ScriptChapterV1",
+                format!(
+                    "Topic: {}\n\n{research}\n\nThe chapters of this video:\n{plan}\n\n\
+                         The script so far ends with:\n{before}\n\nWrite chapter {} of {total}, \
+                         \"{}\", in about {chapter_words} words. Go on from the last sentence \
+                         without repeating what was said, and do not say the title. Use short \
+                         paragraphs, concrete people, places and figures, and now and then a very \
+                         short sentence. {ending}",
+                    video.topic_brief,
+                    i + 1,
+                    chapter.title,
+                ),
+                json!({
+                    "type": "object",
+                    "properties": { "text": text },
+                    "required": ["text"],
+                    "additionalProperties": false
+                }),
+            ),
+        )
+        .await?;
+        let words = plain_lines(&written.text);
+        if words.is_empty() {
+            return Err(empty("chapter"));
+        }
+        let title = chapter.title.trim().trim_start_matches('#').trim();
+        script.push_str(&format!("\n\n## {title}\n\n{words}"));
+    }
+    Ok((outline.hook_options, script))
+}
+
+/// Without lines that would be read as the title of a chapter.
+fn plain_lines(text: &str) -> String {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
 }
 
 /// Synthesized narration saved between attempts; the audio itself is already in storage.
@@ -917,7 +1120,7 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
     let narration: SavedNarration = match ctx.jobs.load_checkpoint(job.id, "narration").await? {
         Some(saved) => saved,
         None => {
-            let narration = synthesize_narration(ctx, job, &video, script_text.clone()).await?;
+            let narration = synthesize_narration(ctx, job, &video, &script_text).await?;
             ctx.jobs
                 .save_checkpoint(job.id, "narration", &narration)
                 .await?;
@@ -936,15 +1139,9 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
             .unwrap_or(0);
         (cues, dur)
     } else {
-        let heard = listen(
-            ctx,
-            job,
-            &video,
-            &narration.storage_key,
-            &narration.mime_type,
-        )
-        .await?;
-        let words = spelled_as_written(&script_text, &heard.words).unwrap_or(heard.words);
+        let recording = ctx.storage.get_bytes(&narration.storage_key).await?;
+        let heard = listen(ctx, job, &video, recording, &narration.mime_type).await?;
+        let words = spelled_as_written(&spoken(&script_text), &heard.words).unwrap_or(heard.words);
         (words, heard.duration_ms)
     };
     if word_cues.is_empty() || duration_ms == 0 {
@@ -983,7 +1180,7 @@ async fn listen(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     video: &VideoContext,
-    storage_key: &str,
+    recording: Vec<u8>,
     mime_type: &str,
 ) -> Result<Heard> {
     let voice_cfg = &ctx.config.providers.routing.voice;
@@ -1001,7 +1198,7 @@ async fn listen(
         .stt_align(provider)?
         .transcribe_and_align(SttAlignRequest {
             model: model.to_string(),
-            audio_bytes: ctx.storage.get_bytes(storage_key).await?,
+            audio_bytes: recording,
             mime_type: mime_type.to_string(),
             language: video.language.clone(),
         })
@@ -1048,7 +1245,10 @@ async fn run_transcribe_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
     let heard: Heard = match ctx.jobs.load_checkpoint(job.id, "heard").await? {
         Some(heard) => heard,
         None => {
-            let heard = listen(ctx, job, &video, &storage_key, &mime_type).await?;
+            let heard = {
+                let recording = ctx.storage.get_bytes(&storage_key).await?;
+                listen(ctx, job, &video, recording, &mime_type).await?
+            };
             ctx.jobs.save_checkpoint(job.id, "heard", &heard).await?;
             heard
         }
@@ -1069,7 +1269,7 @@ async fn run_transcribe_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
     }
 
     let script = job.payload_json["script"].as_str().unwrap_or("");
-    let (words, new_script) = match spelled_as_written(script, &heard.words) {
+    let (words, new_script) = match spelled_as_written(&spoken(script), &heard.words) {
         Some(words) => (words, None),
         None => (heard.words, Some(transcript)),
     };
@@ -1172,32 +1372,32 @@ async fn save_narration(
     .await
 }
 
-/// Calls the voice provider and stores the audio. The project's Voice Bible decides the voice.
+/// Records the script and stores the audio. The project's Voice Bible decides the voice.
 async fn synthesize_narration(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     video: &VideoContext,
-    text: String,
+    script: &str,
 ) -> Result<SavedNarration> {
-    let voice = video.voice(&ctx.config.providers.routing.voice);
-    let provider = voice.provider.clone();
-    let script_sha256 = script_hash(&text);
-    let req = TtsRequest {
-        voice,
-        text,
-        language: video.language.clone(),
-        speed: None,
-        pronunciation_rules: video
-            .voice_bible_json
-            .get("pronunciation_rules")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default(),
+    let takes = takes(script);
+    let (audio, words, duration_ms) = match takes.as_slice() {
+        [text] => {
+            let mut res = speak(ctx, job, video, text).await?;
+            let (words, duration_ms) = (res.word_timestamps.take(), res.duration_ms);
+            (res, words, duration_ms)
+        }
+        _ => {
+            let (res, words, duration_ms) = record_takes(ctx, job, video, &takes).await?;
+            (res, Some(words), Some(duration_ms))
+        }
     };
-    let res = synthesize_voice_with_fallback(ctx, &provider, req).await?;
 
     let asset_id = Uuid::now_v7();
     let storage_key = format!("{}/narration/{}.mp3", job.organization_id, asset_id);
-    let stored = ctx.storage.put_bytes(&storage_key, res.audio_bytes).await?;
+    let stored = ctx
+        .storage
+        .put_bytes(&storage_key, audio.audio_bytes)
+        .await?;
     sqlx::query(
         r#"
         INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
@@ -1209,17 +1409,48 @@ async fn synthesize_narration(
     .bind(video.project_id)
     .bind(AssetKind::Narration.as_str())
     .bind(&stored.storage_key)
-    .bind(&res.mime_type)
+    .bind(&audio.mime_type)
     .bind(&stored.sha256)
     .bind(stored.bytes as i64)
     .bind(json!({
-        "provider": &res.provider,
-        "script_sha256": script_sha256,
+        "provider": &audio.provider,
+        "script_sha256": script_hash(script),
         "video_id": job.video_id
     }))
     .execute(&ctx.pool)
     .await
     .map_err(|err| MotiveboxError::Internal(format!("failed to persist voice asset: {err}")))?;
+
+    Ok(SavedNarration {
+        asset_id,
+        storage_key,
+        provider: audio.provider,
+        mime_type: audio.mime_type,
+        duration_ms,
+        word_timestamps: words,
+    })
+}
+
+async fn speak(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    video: &VideoContext,
+    text: &str,
+) -> Result<TtsResponse> {
+    let voice = video.voice(&ctx.config.providers.routing.voice);
+    let provider = voice.provider.clone();
+    let req = TtsRequest {
+        voice,
+        text: text.to_string(),
+        language: video.language.clone(),
+        speed: None,
+        pronunciation_rules: video
+            .voice_bible_json
+            .get("pronunciation_rules")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default(),
+    };
+    let res = synthesize_voice_with_fallback(ctx, &provider, req).await?;
     record_cost_event(
         ctx,
         job,
@@ -1231,15 +1462,107 @@ async fn synthesize_narration(
         res.usd_cost,
     )
     .await;
+    Ok(res)
+}
 
-    Ok(SavedNarration {
-        asset_id,
-        storage_key,
-        provider: res.provider,
-        mime_type: res.mime_type,
-        duration_ms: res.duration_ms,
-        word_timestamps: res.word_timestamps,
-    })
+/// Records a long script piece by piece and joins it. What is recorded is kept, so another attempt
+/// goes on where this one stopped.
+async fn record_takes(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    video: &VideoContext,
+    takes: &[String],
+) -> Result<(TtsResponse, Vec<WordCue>, u32)> {
+    #[derive(Serialize, Deserialize)]
+    struct Take {
+        provider: String,
+        model: String,
+        words: Vec<WordCue>,
+    }
+    /// The breath between two takes.
+    const PAUSE_MS: u32 = 400;
+
+    let key = |i: usize| format!("{}/narration/{}-{i}.mp3", job.organization_id, job.id);
+    let mut done: Vec<Take> = Vec::with_capacity(takes.len());
+    let mut recordings = Vec::with_capacity(takes.len());
+    for (i, text) in takes.iter().enumerate() {
+        ctx.jobs
+            .mark_progress(
+                job.id,
+                job.attempt,
+                (10 + 45 * i / takes.len()) as i16,
+                Some("recording"),
+                None,
+            )
+            .await?;
+        let step = format!("take_{i}");
+        // The files are gone when an earlier attempt got as far as joining them.
+        if let Some(take) = ctx.jobs.load_checkpoint(job.id, &step).await?
+            && let Ok(recording) = ctx.storage.get_bytes(&key(i)).await
+        {
+            recordings.push(recording);
+            done.push(take);
+            continue;
+        }
+        let res = speak(ctx, job, video, text).await?;
+        let words = match res.word_timestamps {
+            Some(words) => words,
+            None => {
+                let heard =
+                    listen(ctx, job, video, res.audio_bytes.clone(), &res.mime_type).await?;
+                spelled_as_written(text, &heard.words).unwrap_or(heard.words)
+            }
+        };
+        let take = Take {
+            provider: res.provider,
+            model: res.model,
+            words,
+        };
+        ctx.storage
+            .put_bytes(&key(i), res.audio_bytes.clone())
+            .await?;
+        ctx.jobs.save_checkpoint(job.id, &step, &take).await?;
+        recordings.push(res.audio_bytes);
+        done.push(take);
+    }
+
+    let joined = audio::join_mp3(&recordings, PAUSE_MS).ok_or_else(|| {
+        MotiveboxError::provider_permanent(
+            "voice",
+            "the parts of the narration do not fit together, record it again",
+        )
+    })?;
+    let words = done
+        .iter()
+        .zip(&joined.starts_ms)
+        .flat_map(|(take, start)| {
+            take.words.iter().map(move |word| WordCue {
+                start_ms: word.start_ms + start,
+                end_ms: word.end_ms + start,
+                ..word.clone()
+            })
+        })
+        .collect();
+    for i in 0..takes.len() {
+        if let Err(err) = ctx.storage.delete(&key(i)).await {
+            warn!(error = %err, "a take of the narration was not cleaned up");
+        }
+    }
+    let first = done.swap_remove(0);
+    Ok((
+        TtsResponse {
+            provider: first.provider,
+            model: first.model,
+            audio_bytes: joined.bytes,
+            mime_type: "audio/mpeg".to_string(),
+            duration_ms: Some(joined.duration_ms),
+            word_timestamps: None,
+            char_count: 0,
+            usd_cost: Decimal::ZERO,
+        },
+        words,
+        joined.duration_ms,
+    ))
 }
 
 /// Says and writes another episode in the language of this one, over the same scenes.
@@ -1259,52 +1582,58 @@ async fn run_translate_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<
         .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))?;
     let words = EpisodeWords::of(&source.title, &source_scenes);
 
-    let (res, reused) = checkpointed_llm(
-        ctx,
-        job,
-        StructuredLlmRequest {
+    let system_prompt = format!(
+        "You localize short animated explainers from {} into {}. Rules:\n\
+             - Return the same number of scenes in the same order.\n\
+             - narration is spoken aloud. Write what a native speaker would say, not a literal \
+             translation, and about as long as the original so it fits the picture. Plain \
+             sentences only.\n\
+             - chapter is the title of a chapter that starts with the scene, or null.\n\
+             - headline, stat_value, badge and labels are on screen: keep them as short as the \
+             original. Return null where the original is null, and one label for each label.\n\
+             - Keep every fact and figure. Write numbers and units the way {} readers expect.\n\
+             - Keep names of people, products and channels.\n\
+             - Where a headline compares two things with ' vs ', keep ' vs ' between them.\n\
+             Tone of this channel: {}",
+        source.language_name(),
+        video.language_name(),
+        video.language_name(),
+        video.tone_rules()
+    );
+    // A long episode is translated in parts, each with the title.
+    let mut questions = Vec::new();
+    for (i, scenes) in words.scenes.chunks(TRANSLATED_AT_ONCE).enumerate() {
+        let part = EpisodeWords {
+            title: words.title.clone(),
+            scenes: scenes.to_vec(),
+        };
+        let request = StructuredLlmRequest {
             model: routing.model.clone(),
-            system_prompt: format!(
-                "You localize short animated explainers from {} into {}. Rules:\n\
-                 - Return the same number of scenes in the same order.\n\
-                 - narration is spoken aloud. Write what a native speaker would say, not a literal \
-                 translation, and about as long as the original so it fits the picture. Plain \
-                 sentences only.\n\
-                 - headline, stat_value, badge and labels are on screen: keep them as short as the \
-                 original. Return null where the original is null, and one label for each label.\n\
-                 - Keep every fact and figure. Write numbers and units the way {} readers expect.\n\
-                 - Keep names of people, products and channels.\n\
-                 - Where a headline compares two things with ' vs ', keep ' vs ' between them.\n\
-                 Tone of this channel: {}",
-                source.language_name(),
-                video.language_name(),
-                video.language_name(),
-                video.tone_rules()
-            ),
-            user_prompt: json!(words).to_string(),
+            system_prompt: system_prompt.clone(),
+            user_prompt: json!(part).to_string(),
             json_schema_name: "EpisodeWordsV1".to_string(),
             json_schema: EpisodeWords::llm_schema(),
             temperature: Some(0.3),
             images: vec![],
-        },
-    )
-    .await?;
-    record_cost_event_unless(
-        reused,
-        ctx,
-        job,
-        CapabilityKind::TextLlm,
-        &res.provider,
-        &res.model,
-        res.input_tokens as i64,
-        res.output_tokens as i64,
-        res.reported_usd_cost,
-    )
-    .await;
-
-    let translated: EpisodeWords = serde_json::from_value(res.json_output).map_err(|err| {
-        MotiveboxError::Validation(format!("the model returned an unusable translation: {err}"))
-    })?;
+        };
+        questions.push((format!("words_{i}"), request));
+    }
+    let parts: Vec<EpisodeWords> = ask_all(ctx, job, questions).await?;
+    let asked = words.scenes.chunks(TRANSLATED_AT_ONCE);
+    if parts
+        .iter()
+        .zip(asked)
+        .any(|(part, scenes)| part.scenes.len() != scenes.len())
+    {
+        return Err(MotiveboxError::provider_transient(
+            "translation",
+            "the model left out part of the episode",
+        ));
+    }
+    let translated = EpisodeWords {
+        title: parts.first().map(|p| p.title.clone()).unwrap_or_default(),
+        scenes: parts.into_iter().flat_map(|part| part.scenes).collect(),
+    };
     let title = translated.title.trim().to_string();
     let script = translated.script();
     let mut document = translated.into_document(&source_scenes)?;
@@ -1374,12 +1703,6 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         .scene_dsl_json
         .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
 
-    let indexed_words = words
-        .iter()
-        .enumerate()
-        .map(|(i, w)| format!("{i}:{}", w.word))
-        .collect::<Vec<_>>()
-        .join(" ");
     let expressions = host
         .as_ref()
         .map(|h| {
@@ -1396,9 +1719,48 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         }
     };
 
-    let (res, reused) = checkpointed_llm(
-        ctx,
-        job,
+    let sections = sections(version.script_text.as_deref().unwrap_or_default(), &words);
+    let titles: Vec<&str> = sections.iter().filter_map(|s| s.title.as_deref()).collect();
+    let count = sections.len();
+    let question = |i: usize, section: &Section, chosen: Option<Direction>| {
+        let said = &words[section.first..section.end];
+        let length_ms = match said {
+            _ if count == 1 => narration_duration_ms,
+            [first, .., last] => last.end_ms - first.start_ms,
+            _ => 0,
+        };
+        let indexed_words = (section.first..)
+            .zip(said)
+            .map(|(i, w)| format!("{i}:{}", w.word))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let place = if count == 1 {
+            "hook_title_card opens, outro_cta closes.".to_string()
+        } else {
+            let opens = match (&section.title, i) {
+                (Some(title), 1..) => format!(
+                    "It opens the chapter \"{title}\": start with a short hook_title_card that \
+                     has this title as its headline."
+                ),
+                (_, 0) => "It opens the video, so start with hook_title_card.".to_string(),
+                _ => "It goes on in the middle of a chapter, so do not use hook_title_card."
+                    .to_string(),
+            };
+            let closes = if i + 1 == count {
+                "It ends the video, so close with outro_cta."
+            } else {
+                "The video goes on after it, so do not use outro_cta."
+            };
+            format!(
+                "This is part {} of {count} of a long video. {opens} {closes}",
+                i + 1
+            )
+        };
+        let chapters = if titles.is_empty() {
+            String::new()
+        } else {
+            format!("\nChapters of the video: {}", titles.join("; "))
+        };
         StructuredLlmRequest {
             model: routing.model.clone(),
             system_prompt: format!(
@@ -1408,7 +1770,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  the final scene ends on the last word. Break at sentence or clause ends.\n\
                  - headline: at most 7 words that add to the narration instead of repeating it. \
                  badge: 1 to 3 words, or null; use it rarely.\n\
-                 - hook_title_card opens, outro_cta closes. split_compare needs a headline shaped \
+                 - {place} split_compare needs a headline shaped \
                  'A vs B'. kinetic_stat_callout needs stat_value with a figure from the narration; \
                  never invent one. motion_canvas and illustrated_pan show a diagram or metaphor.\n\
                  - Do not use the same template twice in a row, unless the direction asks for it.\n\
@@ -1417,39 +1779,44 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  - expression: only for character_explain, otherwise null. {expressions}\n\
                  - emphasis_word_indices: the few words worth stressing in captions.{}",
                 video.language_name(),
-                directing_rules(chosen, &recent, narration_duration_ms),
+                directing_rules(chosen, &recent, length_ms),
                 video.scene_rules()
             ),
             user_prompt: format!(
-                "Title: {}\nNarration length: {:.1} seconds.\n\
+                "Title: {}{chapters}\nNarration length: {:.1} seconds.\n\
                  Words with their index:\n{indexed_words}",
                 video.title,
-                f64::from(narration_duration_ms) / 1000.0
+                f64::from(length_ms) / 1000.0
             ),
             json_schema_name: "ScenePlanV1".to_string(),
             json_schema: ScenePlan::llm_schema(chosen),
             temperature: Some(0.4),
             images: vec![],
-        },
-    )
-    .await?;
-
-    record_cost_event_unless(
-        reused,
-        ctx,
-        job,
-        CapabilityKind::TextLlm,
-        &res.provider,
-        &res.model,
-        res.input_tokens as i64,
-        res.output_tokens as i64,
-        res.reported_usd_cost,
-    )
-    .await;
-
-    let plan: ScenePlan = serde_json::from_value(res.json_output).map_err(|err| {
-        MotiveboxError::Validation(format!("the model returned an unusable scene plan: {err}"))
-    })?;
+        }
+    };
+    let Some(opening) = sections.first() else {
+        return Err(MotiveboxError::Validation(
+            "narration has no word timings; synthesize the voice again".to_string(),
+        ));
+    };
+    // The first part decides how the whole episode is directed.
+    let first: ScenePlan = ask(ctx, job, "llm", question(0, opening, chosen)).await?;
+    let direction = Some(first.direction);
+    let mut plans = vec![(opening.clone(), first)];
+    if count > 1 {
+        ctx.jobs
+            .mark_progress(job.id, job.attempt, 100 / count as i16, None, None)
+            .await?;
+        let questions = sections
+            .iter()
+            .enumerate()
+            .skip(1)
+            .map(|(i, section)| (format!("part_{i}"), question(i, section, direction)))
+            .collect();
+        let answers = ask_all(ctx, job, questions).await?;
+        plans.extend(sections.iter().skip(1).cloned().zip(answers));
+    }
+    let plan = join_plans(plans)?;
     let (width, height) = if video.aspect_ratio == AspectRatio::Horizontal16x9.as_str() {
         AspectRatio::Horizontal16x9.dimensions()
     } else {
@@ -2304,9 +2671,9 @@ async fn run_own_clip_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<S
     let duration_ms = match ready_ms {
         Some(ms) => ms as u32,
         None => {
-            let source = ctx
-                .storage
-                .signed_media_url("GET", org, uploaded.asset_id, 3600);
+            let source =
+                ctx.storage
+                    .signed_media_url("GET", org, uploaded.asset_id, RENDER_URL_SECONDS);
             let Some(bytes) = convert_clip(ctx, &source, &mime_type).await? else {
                 return Ok(StageOutcome::TryLater { seconds: 5 });
             };
@@ -2421,16 +2788,25 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
     let wishes: Vec<FootageWish> = match ctx.jobs.load_checkpoint(job.id, "wishes").await? {
         Some(wishes) => wishes,
         None => {
-            let res = complete_llm_with_fallback(
-                ctx,
-                &routing.provider,
-                routing.fallback_provider.as_deref(),
-                routing.fallback_model.as_deref(),
-                footage_plan_request(&routing.model, &video.title, &doc),
-            )
-            .await?;
-            record_llm_cost(ctx, job, &res).await;
-            let wishes = parsed::<FootagePlan>(&res)?.for_document(&doc);
+            let open: Vec<&SceneSpec> = doc
+                .scenes
+                .iter()
+                .filter(|s| footage::wants_footage(s))
+                .collect();
+            let mut plan = FootagePlan::default();
+            for scenes in open.chunks(SEARCHED_AT_ONCE) {
+                let res = complete_llm_with_fallback(
+                    ctx,
+                    &routing.provider,
+                    routing.fallback_provider.as_deref(),
+                    routing.fallback_model.as_deref(),
+                    footage_plan_request(&routing.model, &video.title, &doc, scenes),
+                )
+                .await?;
+                record_llm_cost(ctx, job, &res).await;
+                plan.scenes.extend(parsed::<FootagePlan>(&res)?.scenes);
+            }
+            let wishes = plan.for_document(&doc);
             ctx.jobs.save_checkpoint(job.id, "wishes", &wishes).await?;
             wishes
         }
@@ -2505,11 +2881,14 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
     ))
 }
 
-fn footage_plan_request(model: &str, title: &str, doc: &SceneDocumentV1) -> StructuredLlmRequest {
-    let scenes: Vec<serde_json::Value> = doc
-        .scenes
+fn footage_plan_request(
+    model: &str,
+    title: &str,
+    doc: &SceneDocumentV1,
+    scenes: &[&SceneSpec],
+) -> StructuredLlmRequest {
+    let scenes: Vec<serde_json::Value> = scenes
         .iter()
-        .filter(|s| footage::wants_footage(s))
         .map(|s| {
             json!({
                 "scene_id": s.scene_id,
@@ -2633,6 +3012,9 @@ async fn choose_footage<'a>(
     Ok(picked.into_iter().map(|i| &choices[i]).collect())
 }
 
+/// Ten minutes of video take a small server more than an hour, and the upload comes last.
+const RENDER_URL_SECONDS: i64 = 6 * 3600;
+
 async fn run_render_dispatch_stage(
     ctx: &StageContext<'_>,
     job: &JobRecord,
@@ -2674,17 +3056,22 @@ async fn run_render_dispatch_stage(
     for (_, asset_id) in scene_doc.referenced_assets() {
         asset_urls.insert(
             asset_id.to_string(),
-            json!(
-                ctx.storage
-                    .signed_media_url("GET", job.organization_id, asset_id, 3600)
-            ),
+            json!(ctx.storage.signed_media_url(
+                "GET",
+                job.organization_id,
+                asset_id,
+                RENDER_URL_SECONDS
+            )),
         );
     }
 
     let output_asset_id = Uuid::now_v7();
-    let output_upload_url =
-        ctx.storage
-            .signed_media_url("PUT", job.organization_id, output_asset_id, 3600);
+    let output_upload_url = ctx.storage.signed_media_url(
+        "PUT",
+        job.organization_id,
+        output_asset_id,
+        RENDER_URL_SECONDS,
+    );
     let callback_url = format!(
         "{}/internal/callbacks/render",
         ctx.config.internal_base_url.trim_end_matches('/')

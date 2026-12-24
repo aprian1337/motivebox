@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use motivebox_core::chapters::spoken;
 use motivebox_core::director::Direction;
 use motivebox_core::domain::{Language, ProviderVoiceRef};
 use motivebox_core::error::{MotiveboxError, Result};
@@ -242,8 +243,9 @@ pub async fn asset_duration_ms(pool: &PgPool, org: Uuid, asset_id: Uuid) -> Resu
         .filter(|ms| *ms > 0))
 }
 
+/// Names what the script says. New titles for its chapters change nothing for the voice.
 pub fn script_hash(script: &str) -> String {
-    hex::encode(Sha256::digest(script.trim()))
+    hex::encode(Sha256::digest(spoken(script).trim()))
 }
 
 /// Whether the narration was recorded from exactly this script.

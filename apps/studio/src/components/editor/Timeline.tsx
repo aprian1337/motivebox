@@ -12,8 +12,9 @@ import {
   Scissors,
   Trash,
 } from "@phosphor-icons/react";
-import type { SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
+import type { SceneDocumentV1, SceneSpec, WordCue } from "@motivebox/contracts";
 import { formatTimecode } from "../../lib/api.js";
+import { chaptersOf, clockText } from "../../lib/chapters.js";
 import {
   MAX_SCENES,
   MIN_SCENE_MS,
@@ -31,11 +32,12 @@ import {
 } from "../../lib/sceneEdits.js";
 import { usePlayerFrame, usePlaying } from "../../lib/usePlayer.js";
 import { useWaveform } from "../../lib/useWaveform.js";
+import { ChapterMenu } from "./ChapterMenu.js";
 import { SceneThumb } from "./SceneThumb.js";
 
 const ZOOM_STEPS = [0, 40, 70, 110, 170];
 const DEFAULT_ZOOM = 3;
-const RULER_INTERVALS = [1, 2, 5, 10, 20, 30];
+const RULER_INTERVALS = [1, 2, 5, 10, 20, 30, 60];
 
 const Clock: React.FC<{ player: PlayerRef | null; fps: number; total: number }> = ({
   player,
@@ -110,6 +112,47 @@ const Needle: React.FC<{
   return <div className="tl-needle" style={{ transform: `translateX(${x}px)` }} />;
 };
 
+/** The recording with its words. There can be thousands, so it is only drawn again when they change. */
+const Voice: React.FC<{
+  peaks: number[] | null;
+  durationMs: number;
+  words: WordCue[];
+  total: number;
+  scale: number;
+}> = React.memo(({ peaks, durationMs, words, total, scale }) => {
+  const px = (ms: number) => (ms / 1000) * scale;
+  return (
+    <div className="tl-voice" aria-hidden="true">
+      {peaks && durationMs ? (
+        <svg width={px(durationMs)} viewBox={`0 -12 ${peaks.length} 24`} preserveAspectRatio="none">
+          <path
+            d={peaks
+              .map((peak, i) => {
+                const h = Math.max(1, peak * 11.5).toFixed(1);
+                return `M${i + 0.5} -${h}V${h}`;
+              })
+              .join("")}
+            stroke="currentColor"
+            strokeWidth={0.55}
+          />
+        </svg>
+      ) : null}
+      {words.map((cue, i) => {
+        const room = (words[i + 1]?.start_ms ?? total) - cue.start_ms;
+        return px(room) >= 18 ? (
+          <span
+            key={`${cue.start_ms}-${i}`}
+            style={{ left: px(cue.start_ms) + 3, width: px(room) - 3 }}
+          >
+            {cue.word}
+          </span>
+        ) : null;
+      })}
+    </div>
+  );
+});
+Voice.displayName = "Voice";
+
 export interface TimelineProps {
   document: SceneDocumentV1;
   assetUrls: Record<string, string>;
@@ -150,6 +193,15 @@ export const Timeline: React.FC<TimelineProps> = ({
   const drift = narrationDrift(document, narration?.duration_ms);
   const selected = scenes[selectedIndex];
   const full = scenes.length >= MAX_SCENES;
+  const titled = chaptersOf(document);
+  const chapters =
+    titled.length > 0 && titled[0].startMs > 0
+      ? [{ title: "Opening", sceneId: scenes[0].scene_id, startMs: 0 }, ...titled]
+      : titled;
+  const open = (sceneId: string) => {
+    const scene = scenes.find((s) => s.scene_id === sceneId);
+    if (scene) onSelect(scene);
+  };
 
   useEffect(() => {
     const el = scroller.current;
@@ -163,7 +215,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   const fit = width / (total / 1000);
   const scale = Math.max(fit, ZOOM_STEPS[zoom]);
   const px = (ms: number) => (ms / 1000) * scale;
-  const interval = RULER_INTERVALS.find((s) => s * scale >= 80) ?? 60;
+  const interval = RULER_INTERVALS.find((s) => s * scale >= 80) ?? 120;
   const thumbWidth = (72 * canvas.width) / canvas.height;
 
   const playheadMs = () => ((player?.getCurrentFrame() ?? 0) / canvas.fps) * 1000;
@@ -174,8 +226,7 @@ export const Timeline: React.FC<TimelineProps> = ({
       label: "Split scene at the playhead",
       icon: Scissors,
       off: full || selected.duration_ms < 2 * MIN_SCENE_MS,
-      run: () =>
-        onEdit(splitScene(document, selectedIndex, splitOffset(selected, playheadMs()))),
+      run: () => onEdit(splitScene(document, selectedIndex, splitOffset(selected, playheadMs()))),
     },
     {
       label: "Duplicate scene",
@@ -232,6 +283,17 @@ export const Timeline: React.FC<TimelineProps> = ({
             {playing ? <Pause size={18} weight="fill" /> : <Play size={18} weight="fill" />}
           </button>
           <Clock player={player} fps={canvas.fps} total={total} />
+          {chapters.length > 0 ? (
+            <ChapterMenu
+              chapters={chapters}
+              player={player}
+              fps={canvas.fps}
+              onPick={(chapter) => {
+                open(chapter.sceneId);
+                scroller.current?.scrollTo({ left: px(chapter.startMs) - 40, behavior: "smooth" });
+              }}
+            />
+          ) : null}
         </div>
 
         <div className="flex items-center justify-end">
@@ -283,10 +345,28 @@ export const Timeline: React.FC<TimelineProps> = ({
           <Ruler player={player} fps={canvas.fps} total={total} scale={scale} onSeek={onSeek}>
             {Array.from({ length: Math.ceil(total / 1000 / interval) }, (_, i) => (
               <span key={i} style={{ left: px(i * interval * 1000) }}>
-                {i * interval}s
+                {total > 100_000 ? clockText(i * interval * 1000) : `${i * interval}s`}
               </span>
             ))}
           </Ruler>
+
+          {chapters.length > 0 ? (
+            <div className="tl-chapters">
+              {chapters.map(({ title, sceneId, startMs }, i) => (
+                <button
+                  key={sceneId}
+                  type="button"
+                  style={{
+                    left: px(startMs) + 1,
+                    width: px((chapters[i + 1]?.startMs ?? total) - startMs) - 2,
+                  }}
+                  onClick={() => open(sceneId)}
+                >
+                  <span>{title}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <div className="tl-scenes">
             {scenes.map((scene, i) => (
@@ -356,37 +436,13 @@ export const Timeline: React.FC<TimelineProps> = ({
                 ))}
           </div>
 
-          <div className="tl-voice" aria-hidden="true">
-            {peaks && narration ? (
-              <svg
-                width={px(narration.duration_ms)}
-                viewBox={`0 -12 ${peaks.length} 24`}
-                preserveAspectRatio="none"
-              >
-                <path
-                  d={peaks
-                    .map((peak, i) => {
-                      const h = Math.max(1, peak * 11.5).toFixed(1);
-                      return `M${i + 0.5} -${h}V${h}`;
-                    })
-                    .join("")}
-                  stroke="currentColor"
-                  strokeWidth={0.55}
-                />
-              </svg>
-            ) : null}
-            {captions.words.map((cue, i) => {
-              const room = (captions.words[i + 1]?.start_ms ?? total) - cue.start_ms;
-              return px(room) >= 18 ? (
-                <span
-                  key={`${cue.start_ms}-${i}`}
-                  style={{ left: px(cue.start_ms) + 3, width: px(room) - 3 }}
-                >
-                  {cue.word}
-                </span>
-              ) : null;
-            })}
-          </div>
+          <Voice
+            peaks={peaks}
+            durationMs={narration?.duration_ms ?? 0}
+            words={captions.words}
+            total={total}
+            scale={scale}
+          />
 
           <Needle
             player={player}

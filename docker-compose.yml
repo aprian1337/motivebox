@@ -68,6 +68,9 @@ services:
       PORT: "4001"
       MAX_CONCURRENT_RENDERS: "1"
       RENDERER_HMAC_SECRET: ${RENDERER_HMAC_SECRET:-dev-local-renderer-hmac-secret-32c}
+      RENDER_WORK_DIR: /work
+    volumes:
+      - motivebox_renderer_work:/work
     mem_limit: 4g
     read_only: true
     tmpfs:
@@ -95,6 +98,7 @@ services:
 volumes:
   motivebox_pg_data:
   motivebox_media_data:
+  motivebox_renderer_work:
 
 networks:
   motivebox_internal:

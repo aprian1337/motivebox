@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::chapters::MAX_TITLE_CHARS;
 use crate::error::{MotiveboxError, Result};
 use crate::retime::estimated_words;
 use crate::scene_dsl::SceneDocumentV1;
@@ -10,6 +11,8 @@ use crate::scene_dsl::SceneDocumentV1;
 /// Everything that is said or written in one scene.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SceneWords {
+    /// The title of the chapter that starts here.
+    pub chapter: Option<String>,
     pub narration: String,
     pub headline: Option<String>,
     pub stat_value: Option<String>,
@@ -34,6 +37,7 @@ impl EpisodeWords {
                 .map(|scene| {
                     let overlay = scene.overlay.as_ref();
                     SceneWords {
+                        chapter: scene.chapter.clone(),
                         narration: scene.narration_segment.clone(),
                         headline: overlay.and_then(|o| o.headline.clone()),
                         stat_value: overlay.and_then(|o| o.stat_value.clone()),
@@ -62,13 +66,16 @@ impl EpisodeWords {
                     "items": {
                         "type": "object",
                         "properties": {
+                            "chapter": optional,
                             "narration": text,
                             "headline": optional,
                             "stat_value": optional,
                             "badge": optional,
                             "labels": { "type": "array", "items": text }
                         },
-                        "required": ["narration", "headline", "stat_value", "badge", "labels"],
+                        "required": [
+                            "chapter", "narration", "headline", "stat_value", "badge", "labels"
+                        ],
                         "additionalProperties": false
                     }
                 }
@@ -79,11 +86,17 @@ impl EpisodeWords {
     }
 
     pub fn script(&self) -> String {
-        self.scenes
-            .iter()
-            .map(|scene| scene.narration.trim())
-            .collect::<Vec<_>>()
-            .join(" ")
+        let mut script = String::new();
+        for scene in &self.scenes {
+            let title = scene.chapter.as_deref().map(str::trim).unwrap_or_default();
+            if !title.is_empty() {
+                script.push_str(&format!("\n\n## {title}\n\n"));
+            } else if !script.is_empty() {
+                script.push(' ');
+            }
+            script.push_str(scene.narration.trim());
+        }
+        script.trim().to_string()
     }
 
     /// Puts these words into the scenes they were translated from. The lengths stay as they are
@@ -106,6 +119,8 @@ impl EpisodeWords {
                 scene.start_ms,
                 scene.duration_ms,
             ));
+            scene.chapter = replaced(scene.chapter.take(), words.chapter)
+                .map(|title| title.chars().take(MAX_TITLE_CHARS).collect());
             if let Some(overlay) = &mut scene.overlay {
                 // Only what was there is translated, so a scene never gains or loses a text.
                 overlay.headline = replaced(overlay.headline.take(), words.headline);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import type { PlayerRef } from "@remotion/player";
 import type { SceneDocumentV1, SceneSpec, WordCue } from "@motivebox/contracts";
 import { formatTimecode } from "../../lib/api.js";
@@ -52,7 +52,23 @@ export const ScriptPanel: React.FC<{
 }> = ({ document, player, selectedIndex, drawing, onSelect, onSeek }) => {
   const playingWord = usePlayingWord(document, player);
   const blocks = useRef<HTMLDivElement>(null);
-  const cues = document.captions.words.map((cue, index) => ({ cue, index }));
+  const { scenes, captions } = document;
+  // This renders on every frame. In a long episode only the scene that changed is worked out again.
+  const spokenIn = useMemo(() => {
+    const cues = captions.words.map((cue, index) => ({ cue, index }));
+    const known = new WeakMap<SceneSpec, typeof cues>();
+    return (scene: SceneSpec) => {
+      const end = scene.start_ms + scene.duration_ms;
+      const words =
+        known.get(scene) ??
+        cues.filter(({ cue }) => cue.start_ms >= scene.start_ms && cue.start_ms < end);
+      known.set(scene, words);
+      return words;
+    };
+  }, [captions.words]);
+  const seek = useRef(onSeek);
+  seek.current = onSeek;
+  const jump = useCallback((cue: WordCue) => seek.current(cue.start_ms), []);
 
   useEffect(() => {
     const block = blocks.current?.children[selectedIndex];
@@ -64,11 +80,11 @@ export const ScriptPanel: React.FC<{
 
   return (
     <div ref={blocks} className="grid gap-1">
-      {document.scenes.map((scene, i) => {
-        const end = scene.start_ms + scene.duration_ms;
-        const words = cues.filter(({ cue }) => cue.start_ms >= scene.start_ms && cue.start_ms < end);
+      {scenes.map((scene, i) => {
+        const words = spokenIn(scene);
         return (
           <div key={scene.scene_id} className="ed-block" data-selected={i === selectedIndex}>
+            {scene.chapter ? <h3 className="ed-chapter">{scene.chapter}</h3> : null}
             <button
               type="button"
               className="flex min-h-8 w-full items-center justify-between gap-3 text-left text-[13px] text-ink-secondary hover:text-ink"
@@ -87,7 +103,7 @@ export const ScriptPanel: React.FC<{
                     ? playingWord
                     : null
                 }
-                onPick={(cue) => onSeek(cue.start_ms)}
+                onPick={jump}
               />
             ) : (
               <p className="text-sm text-ink-muted">
