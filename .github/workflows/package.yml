@@ -69,6 +69,9 @@ jobs:
     timeout-minutes: 45
     env:
       SMALL_SERVER: "yes"
+      # The runner uses 443 itself.
+      HTTP_PORT: 8080
+      HTTPS_PORT: 8443
       APP_DOMAIN: studio.localhost
       ADMIN_DOMAIN: ops.localhost
       R2_ENDPOINT: https://account.r2.cloudflarestorage.com
@@ -89,12 +92,12 @@ jobs:
           bash scripts/operator-link.sh ops@example.com | grep -q "https://ops.localhost/setup/"
       - name: Studio, console and API answer over HTTPS
         run: |
-          get() { curl -fsSk --retry 10 --retry-all-errors --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+          get() { curl -fsSk --retry 10 --retry-all-errors --connect-to "$1:443:127.0.0.1:8443" "https://$1$2"; }
           get studio.localhost /health
           get studio.localhost /studio | grep -q '<div id="root">'
           get ops.localhost / | grep -q '<div id="root">'
           get studio.localhost /api/v1/openapi.json | grep -q "/api/v1/videos"
-          test "$(curl -sk -o /dev/null -w '%{http_code}' --resolve studio.localhost:443:127.0.0.1 https://studio.localhost/api/v1/projects)" = 401
+          test "$(curl -sk -o /dev/null -w '%{http_code}' --connect-to studio.localhost:443:127.0.0.1:8443 https://studio.localhost/api/v1/projects)" = 401
       - name: The renderer makes a minute of video with little memory
         run: |
           nproc; free -m
