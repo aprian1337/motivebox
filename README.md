@@ -42,6 +42,11 @@ secrets) and run `pnpm dev`. Every paid step records its cost in the Costs view.
 If Chrome is not in a standard place, set `CHROME_EXECUTABLE_PATH` in `.env`. If you have PostgreSQL already,
 skip Docker and set `DATABASE_URL`.
 
+### Run it for other people
+
+`pnpm dev:cloud` starts the cloud mode on your computer: accounts, workspaces, creators' own provider keys, and
+the operations console at http://localhost:5174. [docs/DEPLOY_CLOUD.md](./docs/DEPLOY_CLOUD.md) puts it on a server.
+
 ### Back up and restore
 
 ```bash
@@ -60,12 +65,14 @@ the media folder that was there next to the restored one.
 | `pnpm test:ts` | Contracts, video templates, and renderer |
 | `pnpm test:e2e` | Idea to mastered MP4 on the running app (start it with `pnpm dev:mock`) |
 | `MOCK_FAIL_RATE=0.1 pnpm dev:mock`, then `node scripts/dev/soak.mjs` | 30 episodes at once with a provider that refuses one request in ten. Fewer than 5% of steps may fail |
+| `PG_ADMIN_URL=... pnpm test:cloud` | Cloud mode with two workspaces: neither can reach the other through any route or table, and the console needs an operator with an authenticator |
+| `xvfb-run python3 scripts/dev/check-memory.py <url>` | Memory of every page in Safari's engine at iPhone size |
 | `PG_ADMIN_URL=... pnpm test:recovery` | Kills the server during paid work and during an export, then restores a backup. Nothing may be lost or paid for twice |
 
 ## Status
 
-Phases 0 and 1 of the [roadmap](./MOTIVEBOX.md) are built: idea to mastered 1080p export, a versioned Project
-Identity (look, cast, voice, script rules), AI character drawings, a publishing log, crash recovery, and
-backups. All of it is tested against the stand-in provider. The exit gates still need real videos,
-measured for cost, effort, caption drift, and character consistency
+Phases 0, 1 and 2 of the [roadmap](./MOTIVEBOX.md) are built: idea to mastered 1080p export, a versioned Project
+Identity (look, cast, voice, script rules), AI character drawings, a publishing log, crash recovery, backups, and
+the cloud mode with accounts, isolated workspaces, encrypted provider keys and an operations console. All of it is
+tested against stand-ins for the AI provider and R2. The exit gates still need real videos and invited creators
 ([criteria](./docs/PHASE_0_SPEC.md#8-measurable-phase-0-acceptance-criteria-gono-go-exit-gate)).

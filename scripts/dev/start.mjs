@@ -2,6 +2,7 @@
 // Builds and runs everything Motivebox needs: the server, the renderer and Studio.
 //   pnpm dev         uses the provider keys in .env
 //   pnpm dev:mock    uses a stand-in provider on this computer; nothing is paid
+//   pnpm dev:cloud   the same with accounts, workspaces and the operations console, as in production
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,9 +11,11 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const mock = process.argv.includes("--mock");
+const cloud = process.argv.includes("--cloud");
+const mock = cloud || process.argv.includes("--mock");
 const envFile = path.join(root, ".env");
 const MOCK_PORT = "4010";
+const S3_PORT = "4020";
 
 function fail(message) {
   console.error(`\n${message}`);
@@ -33,6 +36,21 @@ if (mock) {
   env.OPENROUTER_BASE_URL = `http://127.0.0.1:${MOCK_PORT}`;
 } else if (!env.OPENROUTER_API_KEY) {
   fail("Add your OPENROUTER_API_KEY to .env, or run `pnpm dev:mock` to try Motivebox without one.");
+}
+
+if (cloud) {
+  Object.assign(env, {
+    MOTIVEBOX_MODE: "cloud",
+    MOTIVEBOX_PUBLIC_BASE_URL: "http://localhost:5173",
+    MOTIVEBOX_ADMIN_BASE_URL: "http://localhost:5174",
+    MOTIVEBOX_INTERNAL_BASE_URL: "http://127.0.0.1:8080",
+    MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS: "1",
+    R2_ENDPOINT: `http://127.0.0.1:${S3_PORT}`,
+    R2_BUCKET: "motivebox",
+    R2_ACCESS_KEY_ID: "local",
+    R2_SECRET_ACCESS_KEY: "local",
+  });
+  env.VAULT_KEY ||= Buffer.from(env.MEDIA_SIGNING_SECRET.padEnd(32)).subarray(0, 32).toString("base64");
 }
 
 if (spawnSync("ffmpeg", ["-version"]).error) fail("FFmpeg is not installed. Exports need it.");
@@ -77,16 +95,23 @@ process.on("SIGTERM", () => stop(0));
 
 if (mock) run("mock", "node", ["scripts/dev/mock-openrouter.mjs"], { PORT: MOCK_PORT });
 run("renderer", "node", ["workers/renderer/dist/server.js"], { PORT: "4001" });
+if (cloud) run("storage", "node", ["scripts/dev/mock-s3.mjs"], { PORT: S3_PORT, S3_DIR: path.join(root, "data/mock-r2") });
 run("server", "backend/target/debug/motivebox-server", []);
 run("studio", "node", ["node_modules/vite/bin/vite.js", "--port", "5173", "--strictPort"], {}, path.join(root, "apps/studio"));
+if (cloud) run("admin", "node", ["node_modules/vite/bin/vite.js", "--port", "5174", "--strictPort"], {}, path.join(root, "apps/admin"));
 
 const deadline = Date.now() + 60_000;
 while (!stopping) {
-  const up = await fetch(new URL("/health", env.MOTIVEBOX_PUBLIC_BASE_URL ?? "http://127.0.0.1:8080"))
+  const up = await fetch("http://127.0.0.1:8080/health")
     .then((resp) => resp.ok)
     .catch(() => false);
   if (up) {
     console.log(`\nMotivebox is running at http://localhost:5173${mock ? " with a stand-in AI provider" : ""}\n`);
+    if (cloud) {
+      const args = ["admin-link", "--email", "you@example.com", "--name", "You"];
+      const link = spawnSync("backend/target/debug/motivebox-server", args, { cwd: root, env: { ...env, RUST_LOG: "error" }, encoding: "utf8" });
+      console.log(`Set up your operator account at ${link.stdout}`);
+    }
     break;
   }
   if (Date.now() > deadline) {

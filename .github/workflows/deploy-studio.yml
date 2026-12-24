@@ -44,6 +44,11 @@ jobs:
           pnpm --filter @motivebox/studio run typecheck
           pnpm --filter @motivebox/studio run build
 
+      - name: Typecheck & build the operations console
+        run: |
+          pnpm --filter @motivebox/admin run typecheck
+          pnpm --filter @motivebox/admin run build
+
       - name: Deploy to Cloudflare Workers (motivebox.aprian1337.dev)
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
         working-directory: apps/studio

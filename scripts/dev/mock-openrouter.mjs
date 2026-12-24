@@ -165,6 +165,12 @@ http
     };
     try {
       if (req.url === "/calls") return json(200, calls);
+      const key = req.headers.authorization?.replace("Bearer ", "") ?? "";
+      if (req.url === "/key") {
+        return key.includes("wrong") ? json(401, { error: { message: "No auth credentials found" } }) : json(200, { data: { label: "mock" } });
+      }
+      calls.byKey ??= {};
+      calls.byKey[key] = (calls.byKey[key] ?? 0) + 1;
       if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
       if (Math.random() < failRate) {
         calls.failed = (calls.failed ?? 0) + 1;

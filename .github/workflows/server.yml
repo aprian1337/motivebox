@@ -1,0 +1,67 @@
+name: Server
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "config/**"
+      - "packages/contracts/**"
+      - "scripts/dev/**"
+      - "workers/**"
+      - ".github/workflows/server.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint, tests and workspace isolation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "5432:5432"
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      PG_ADMIN_URL: postgres://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Install FFmpeg and the PostgreSQL 18 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-18
+      - name: Lint
+        run: |
+          rustup component add clippy rustfmt
+          cd backend
+          cargo fmt --all --check
+          cargo clippy --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --manifest-path backend/Cargo.toml
+      - name: Build
+        run: |
+          cargo build --manifest-path backend/Cargo.toml
+          pnpm install --frozen-lockfile
+          pnpm --filter "@motivebox/renderer..." run build
+      - name: Workspaces cannot reach each other
+        run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-cloud.mjs
+      - name: Nothing is lost in a crash
+        run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/recovery-drill.mjs

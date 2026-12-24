@@ -124,7 +124,7 @@ motivebox/
 | Layer | Crate / Tool | Rationale & Gotchas Handled |
 |---|---|---|
 | **Web & Async** | `axum` 0.8 · `tokio` · `tower` · `tower-http` 0.7 | De-facto Tokio HTTP framework; native SSE; composable middleware. *(Use `TimeoutLayer::with_status_code` in `tower-http` 0.7.)* |
-| **Database** | `sqlx` 0.8 (`postgres`, `uuid`, `chrono`, `rust_decimal`, `json`) | Direct SQL control for `FOR UPDATE SKIP LOCKED`, PostgreSQL RLS (`SET LOCAL`), and atomic financial ledger transactions without ORM leakage. |
+| **Database** | `sqlx` 0.8 (`postgres`, `uuid`, `chrono`, `rust_decimal`, `json`) | Direct SQL control for `FOR UPDATE SKIP LOCKED`, PostgreSQL RLS (role and setting per connection), and atomic financial ledger transactions without ORM leakage. |
 | **Storage** | `object_store` 0.14.2 (`local` + `aws` features) | Unified Apache Arrow trait supporting `LocalFileSystem` and Cloudflare R2 (including R2 jurisdiction buckets, presigned PUT/GET with `Content-Type`, and multipart uploads). |
 | **TLS Pinning** | `rustls` (`ring` default provider) | Explicitly call `rustls::crypto::ring::default_provider().install_default()` at startup to prevent `ring` (`sqlx`) vs `aws-lc-rs` (`object_store`/`reqwest`) CryptoProvider collisions. |
 | **HTTP & SSRF** | `reqwest` (`rustls`, `json`, `stream`) | Thin typed REST adapters (~150 LOC/provider) instead of churn-prone Rust LLM agent frameworks; custom DNS resolver enforces private-IP SSRF blocking in Cloud Mode. |
@@ -237,7 +237,7 @@ OpenRouter excels as an LLM, Vision, Search, and **now also Speech (TTS + STT)**
 ## 10. Security, Observability & CI/CD
 
 ### 10.1 Security Invariants (Non-Negotiable from Cloud Beta Day 1)
-- **PostgreSQL Row-Level Security (RLS):** Every authenticated cloud request opens a `TenantTx` setting `SET LOCAL app.current_org_id = $1`. Automated integration tests verify User A cannot read, mutate, or render User B's rows or R2 keys.
+- **PostgreSQL Row-Level Security (RLS):** Requests and jobs run inside `tenancy::as_tenant(org, …)`. Every connection they take switches to the role `motivebox_tenant`, which does not own the tables, and sets `app.current_org_id`. Code without a scope gets that role with no workspace, so it sees nothing. Only `tenancy::as_system` (sign-in, the console, the job queue) uses the owner role. A task started with `tokio::spawn` loses its scope and must set it again. `pnpm test:cloud` checks every route and table with two workspaces.
 - **Separate Admin Security Boundary:** `admin.motivebox.*` authenticates against `platform_admins` with distinct `__Host-motivebox_admin` cookies, mandatory TOTP/WebAuthn MFA, 8-hour idle timeout, and immutable `audit_logs` on every privileged mutation.
 - **Renderer Sandbox:** `workers/renderer` runs non-root with read-only rootfs, memory cgroups (`4 GB`), 5-minute wall-clock timeout, no DB/AI secrets, and egress restricted strictly to storage endpoints. User-uploaded assets are MIME-validated, re-encoded/EXIF-stripped, and stored in Motivebox storage before ever reaching Chromium.
 - **SSRF Protection:** Custom `reqwest` DNS resolver in Cloud Mode blocks all loopback, RFC1918 private, link-local (`169.254.169.254`), and ULA IPv6 ranges on custom BYOK base URLs and disables redirects.

@@ -10,6 +10,7 @@ build/
 # Local environment & secrets
 .env
 .env.local
+.env.cloud
 .env.*.local
 config/providers.secret.toml
 
