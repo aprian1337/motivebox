@@ -45,7 +45,7 @@ jobs:
       - name: Install FFmpeg and the PostgreSQL 18 client
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg postgresql-common
+          sudo apt-get install -y --no-install-recommends ffmpeg postgresql-common redis-server
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y --no-install-recommends postgresql-client-18
           # The runner's own version 16 would win otherwise.
@@ -65,6 +65,8 @@ jobs:
           pnpm --filter "@motivebox/renderer..." run build
       - name: Workspaces cannot reach each other
         run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-cloud.mjs
+      - name: Two servers work as one
+        run: node scripts/dev/e2e-replicas.mjs
       - name: Every credit and payment adds up
         run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-commerce.mjs
       - name: Nothing is lost in a crash

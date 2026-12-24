@@ -108,6 +108,19 @@ bash scripts/backup-local.sh --database-only
 Run it every day with cron and copy the folder to another place. Files in R2 are not part of it. To
 restore, stop `motivebox-server`, then run `bash scripts/restore-local.sh --database-only <folder>`.
 
+## Several servers
+
+One server is enough for a long time: exports are the heavy part, and they run in the renderer. For
+more room, or so that a crash of one server goes unnoticed, set `MOTIVEBOX_SERVERS=2` and start again.
+The web container finds all of them by itself. Each works on up to `MOTIVEBOX_WORKER_CONCURRENCY` jobs
+and holds ten more connections to PostgreSQL than that, which allows 100 in all.
+
+Valkey tells every server about the progress of jobs. It stores nothing. When it is down, PostgreSQL
+does the same work.
+
+To use more than one machine, point `DATABASE_URL` and `VALKEY_URL` (`rediss://` for TLS) at shared
+services and give all servers the same secrets, the same `.env.cloud` and the same R2 bucket.
+
 ## Updates
 
 ```bash

@@ -11,6 +11,7 @@ pub mod learning;
 pub mod lifecycle;
 pub mod payments;
 pub mod productions;
+pub mod progress;
 pub mod providers;
 pub mod security;
 pub mod storage;
@@ -27,12 +28,10 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use sqlx::PgPool;
-use sqlx::postgres::PgListener;
 use tokio::sync::{broadcast, watch};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
-use tracing::warn;
 
 use crate::config::AppConfig;
 use crate::jobs::{JobProgressEvent, JobQueue};
@@ -58,62 +57,8 @@ pub struct AppState {
     pub media_signer: HmacSigner,
     pub renderer_signer: HmacSigner,
     pub job_events_tx: broadcast::Sender<JobProgressEvent>,
-}
-
-/// Spawns a single shared PostgreSQL `LISTEN job_progress` background relay into a broadcast channel
-/// so multiple SSE clients do not consume dedicated Postgres connections.
-pub fn spawn_job_event_relay(
-    pool: PgPool,
-    tx: broadcast::Sender<JobProgressEvent>,
-    mut shutdown: watch::Receiver<bool>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(tenancy::as_system(async move {
-        loop {
-            if *shutdown.borrow() {
-                break;
-            }
-            let mut listener = match PgListener::connect_with(&pool).await {
-                Ok(l) => l,
-                Err(err) => {
-                    warn!(error = %err, "PG listener connect failed; retrying in 2s");
-                    tokio::select! {
-                        _ = tokio::time::sleep(Duration::from_secs(2)) => continue,
-                        _ = shutdown.changed() => break,
-                    }
-                }
-            };
-            if let Err(err) = listener.listen("job_progress").await {
-                warn!(error = %err, "PG LISTEN job_progress failed; retrying in 2s");
-                tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_secs(2)) => continue,
-                    _ = shutdown.changed() => break,
-                }
-            }
-
-            loop {
-                tokio::select! {
-                    notif = listener.recv() => {
-                        match notif {
-                            Ok(n) => {
-                                if let Ok(ev) = serde_json::from_str::<JobProgressEvent>(n.payload()) {
-                                    let _ = tx.send(ev);
-                                }
-                            }
-                            Err(err) => {
-                                warn!(error = %err, "PG listener interrupted; reconnecting");
-                                break;
-                            }
-                        }
-                    }
-                    _ = shutdown.changed() => {
-                        if *shutdown.borrow() {
-                            return;
-                        }
-                    }
-                }
-            }
-        }
-    }))
+    /// Turns true when this server is about to stop.
+    pub shutdown: watch::Receiver<bool>,
 }
 
 /// Builds the full Axum router with standard middleware.

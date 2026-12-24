@@ -617,6 +617,11 @@ async fn stream_job_events(
             .map(|data| Ok(Event::default().event("job_progress").data(data))),
         _ => None,
     });
+    // An open stream would hold up a server that wants to stop. Studio connects again, to another one.
+    let mut shutdown = state.shutdown.clone();
+    let stream = futures_util::StreamExt::take_until(stream, async move {
+        let _ = shutdown.wait_for(|stop| *stop).await;
+    });
 
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
 }

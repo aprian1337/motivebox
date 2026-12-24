@@ -20,14 +20,27 @@ services:
       retries: 10
     networks: [data]
 
+  # Carries live progress between the servers. It stores nothing, so it needs no volume.
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--maxmemory", "64mb"]
+    networks: [data]
+
   motivebox-server:
     build:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
+    # A server that stops finishes the jobs it is working on.
+    stop_grace_period: 2m
+    deploy:
+      replicas: ${MOTIVEBOX_SERVERS:-1}
     depends_on:
       postgres:
         condition: service_healthy
+      valkey:
+        condition: service_started
     environment:
       MOTIVEBOX_MODE: cloud
       MOTIVEBOX_RUN_MODE: all
@@ -38,6 +51,7 @@ services:
       MOTIVEBOX_PROVIDERS_CONFIG: /app/config/providers.local.toml
       MOTIVEBOX_WORKER_CONCURRENCY: ${MOTIVEBOX_WORKER_CONCURRENCY:-4}
       DATABASE_URL: postgres://motivebox:${POSTGRES_PASSWORD}@postgres:5432/motivebox
+      VALKEY_URL: redis://valkey:6379
       R2_ENDPOINT: ${R2_ENDPOINT:?set it in .env.cloud}
       R2_BUCKET: ${R2_BUCKET:?set it in .env.cloud}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set it in .env.cloud}
@@ -88,7 +102,8 @@ services:
     environment:
       APP_ADDRESS: ${APP_DOMAIN}
       ADMIN_ADDRESS: ${ADMIN_DOMAIN}
-      API_UPSTREAM: motivebox-server:8080
+      API_HOST: motivebox-server
+      API_PORT: "8080"
     ports:
       - "80:80"
       - "443:443"

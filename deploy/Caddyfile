@@ -1,3 +1,14 @@
+# Every server that runs, found again each few seconds. One that just went away is skipped.
+(api) {
+	reverse_proxy {
+		dynamic a {$API_HOST} {$API_PORT} {
+			refresh 5s
+		}
+		lb_try_duration 10s
+		fail_duration 10s
+	}
+}
+
 (app) {
 	encode zstd gzip
 
@@ -10,7 +21,7 @@
 	}
 
 	handle /api/* {
-		reverse_proxy {$API_UPSTREAM}
+		import api
 	}
 
 	# Callbacks of the renderer stay on the private network.
@@ -34,7 +45,7 @@
 
 {$APP_ADDRESS} {
 	handle /health {
-		reverse_proxy {$API_UPSTREAM}
+		import api
 	}
 	root * {$STUDIO_ROOT:/srv/studio}
 	import app

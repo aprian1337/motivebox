@@ -86,6 +86,8 @@ pub struct AppConfig {
     pub google_base_url: Option<String>,
     /// Lets a debug build in cloud mode talk to a provider stand-in on this machine.
     allow_private_providers: bool,
+    /// Carries live progress between several servers. Without it PostgreSQL does.
+    pub valkey_url: Option<SecretString>,
     /// Jobs worked on at the same time.
     pub worker_concurrency: usize,
 }
@@ -187,6 +189,7 @@ impl AppConfig {
             dodo_product_id: non_empty_env("DODO_PRODUCT_ID"),
             dodo_live: non_empty_env("DODO_LIVE").as_deref() == Some("true"),
             dodo_base_url: non_empty_env("DODO_BASE_URL"),
+            valkey_url: non_empty_env("VALKEY_URL").map(SecretString::from),
             resend_api_key: non_empty_env("RESEND_API_KEY").map(SecretString::from),
             resend_base_url: non_empty_env("RESEND_BASE_URL"),
             email_from: non_empty_env("EMAIL_FROM").unwrap_or_default(),

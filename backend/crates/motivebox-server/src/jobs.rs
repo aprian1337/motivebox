@@ -5,11 +5,12 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection, PgPool};
-use tracing::warn;
+
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::billing::{Hold, Quote, hold};
+use crate::progress::Progress;
 use crate::tenancy::as_system;
 
 const MAX_JOBS_PER_HOUR: i64 = 120;
@@ -92,15 +93,16 @@ pub struct RenderCompletionParams {
 }
 
 /// PostgreSQL-backed durable job queue using `FOR UPDATE SKIP LOCKED`,
-/// attempt-fenced leases, crash recovery reaping, and `PG NOTIFY` progress streaming.
+/// attempt-fenced leases and crash recovery reaping. Every change goes out through `Progress`.
 #[derive(Clone)]
 pub struct JobQueue {
     pool: PgPool,
+    progress: Progress,
 }
 
 impl JobQueue {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, progress: Progress) -> Self {
+        Self { pool, progress }
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -742,14 +744,7 @@ impl JobQueue {
             // NOTIFY payloads are capped at 8000 bytes; the full error stays in last_error.
             message: message.map(|m| m.chars().take(500).collect()),
         };
-        if let Ok(payload) = serde_json::to_string(&event)
-            && let Err(err) = sqlx::query("SELECT pg_notify('job_progress', $1)")
-                .bind(payload)
-                .execute(&self.pool)
-                .await
-        {
-            warn!(job_id = %job.id, error = %err, "failed to emit pg_notify job_progress");
-        }
+        self.progress.publish(&event).await;
     }
 }
 

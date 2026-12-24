@@ -8,13 +8,14 @@ use motivebox_server::email::Mailer;
 use motivebox_server::jobs::JobQueue;
 use motivebox_server::lifecycle::Lifecycle;
 use motivebox_server::payments::Gateways;
+use motivebox_server::progress::Progress;
 use motivebox_server::providers::ProviderAccess;
 use motivebox_server::security::{HmacSigner, build_http_client};
 use motivebox_server::storage::MediaStorage;
 use motivebox_server::vault::Vault;
 use motivebox_server::worker::{WorkerContext, run_worker_loop};
 use motivebox_server::youtube::YouTube;
-use motivebox_server::{AppState, build_router, spawn_job_event_relay, tenancy};
+use motivebox_server::{AppState, build_router, tenancy};
 use secrecy::ExposeSecret;
 use sqlx::{Connection, PgConnection, PgPool};
 use tokio::sync::{broadcast, watch};
@@ -104,6 +105,20 @@ async fn main() -> anyhow::Result<()> {
     tenancy::as_system(serve(cli.mode, config, pool)).await
 }
 
+/// Ctrl+C in a terminal, or SIGTERM from Docker before a new version takes over.
+async fn stop_requested() {
+    #[cfg(unix)]
+    if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
 async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::Result<()> {
     let media_signer = HmacSigner::new(config.media_signing_secret.clone());
     let renderer_signer = HmacSigner::new(config.renderer_hmac_secret.clone());
@@ -123,14 +138,16 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
     let youtube = YouTube::from_config(&config).context("failed to initialize YouTube")?;
     let gateways = Gateways::from_config(&config).context("failed to initialize payments")?;
     let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
-    let jobs = JobQueue::new(pool.clone());
+    let progress = Progress::new(pool.clone(), config.valkey_url.as_ref())
+        .context("VALKEY_URL is not an address of a Valkey server")?;
+    let jobs = JobQueue::new(pool.clone(), progress.clone());
     // The renderer sits on our own private network, which the cloud rules for outside hosts block.
     let http = build_http_client(DeploymentMode::Local, Duration::from_secs(60))
         .context("failed to initialize the renderer client")?;
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     tokio::spawn(async move {
-        let _ = tokio::signal::ctrl_c().await;
+        stop_requested().await;
         info!("shutdown signal received");
         let _ = shutdown_tx.send(true);
     });
@@ -167,10 +184,8 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
     let mut relay_handle = None;
     if matches!(mode, RunMode::All | RunMode::Api) {
         let (job_events_tx, _) = broadcast::channel(256);
-        relay_handle = Some(spawn_job_event_relay(
-            pool.clone(),
-            job_events_tx.clone(),
-            shutdown_rx.clone(),
+        relay_handle = Some(tokio::spawn(
+            progress.relay(job_events_tx.clone(), shutdown_rx.clone()),
         ));
 
         let state = AppState {
@@ -185,6 +200,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
             media_signer,
             renderer_signer,
             job_events_tx,
+            shutdown: shutdown_rx.clone(),
         };
         let app = build_router(state);
         let listener = tokio::net::TcpListener::bind(&config.bind_addr)

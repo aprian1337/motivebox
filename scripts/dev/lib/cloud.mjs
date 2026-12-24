@@ -67,9 +67,11 @@ const env = {
 };
 const binary = "backend/target/debug/motivebox-server";
 
-function start(name, command, args, extra) {
+export function start(name, command, args, extra) {
   const log = openSync(path.join(work, `${name}.log`), "a");
-  children.push(spawn(command, args, { cwd: root, env: { ...process.env, ...extra }, stdio: ["ignore", log, log] }));
+  const child = spawn(command, args, { cwd: root, env: { ...process.env, ...extra }, stdio: ["ignore", log, log] });
+  children.push(child);
+  return child;
 }
 
 export async function until(what, check, timeoutMs = 60_000) {
@@ -82,15 +84,25 @@ export async function until(what, check, timeoutMs = 60_000) {
   throw new Error(`timed out waiting for ${what}; logs are in ${work}`);
 }
 
+/** One more server on the same database. */
+export async function startServer(name, port, extra) {
+  const url = `http://127.0.0.1:${port}`;
+  const child = start(name, binary, [], { ...env, MOTIVEBOX_BIND_ADDR: `127.0.0.1:${port}`, ...extra });
+  await until(`${name} to start`, async () => (await fetch(`${url}/health`)).ok);
+  return { child, url };
+}
+
 /** A browser of its own: it keeps cookies and sends its page's origin. */
 export class Browser {
+  /** The server that answers. */
+  server = base;
   constructor(origin, address) {
     this.origin = origin;
     this.address = address;
     this.cookies = new Map();
   }
   async raw(method, route, body, headers = {}) {
-    const resp = await fetch(base + route, {
+    const resp = await fetch(this.server + route, {
       method,
       redirect: "manual",
       headers: {
@@ -194,7 +206,7 @@ export async function newEpisode(browser, name) {
 }
 
 /** Starts everything and returns the link that sets up the first operator. */
-export async function startCloud() {
+export async function startCloud(extra = {}) {
   sql(pg, `CREATE ROLE ${id} LOGIN CREATEROLE PASSWORD 'cloud-test'`);
   sql(pg, `CREATE DATABASE ${id} OWNER ${id}`);
   // The role is shared by all databases of a server, and another one may have made it.
@@ -211,14 +223,13 @@ export async function startCloud() {
   start("renderer", "node", ["workers/renderer/dist/server.js"], { PORT: rendererPort, RENDERER_HMAC_SECRET: env.RENDERER_HMAC_SECRET });
   await until("the stand-ins", async () => (await objects()) && (await calls()));
   start("services", "node", ["scripts/dev/mock-services.mjs"], { PORT: servicesPort, WEBHOOK_URL: `${base}/api/v1/webhooks/midtrans` });
-  start("server", binary, [], env);
-  await until("the server", async () => (await fetch(`${base}/health`)).ok);
+  await startServer("server", serverPort, extra);
   step("cloud mode is up with a plain database user");
   return firstLink;
 }
 
 export async function stopCloud() {
-  for (const child of children) child.kill("SIGTERM");
+  for (const child of children) child.kill("SIGKILL");
   await sleep(500);
   sql(pg, `DROP DATABASE IF EXISTS ${id} WITH (FORCE)`);
   sql(pg, `DROP ROLE IF EXISTS ${id}`);

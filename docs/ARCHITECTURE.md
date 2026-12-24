@@ -188,7 +188,8 @@ Interactive creative production is **human-in-the-loop (HITL)** and non-linear (
 - **Dequeue:** `SELECT ... FROM jobs WHERE status = 'queued' AND run_after <= NOW() ORDER BY priority DESC, created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1`.
 - **Lease & Crash Recovery:** Worker sets `status = 'running'`, `lease_until = NOW() + interval '90 seconds'`, and spawns a 30-second heartbeat task extending `lease_until`. On process crash/restart, a reaper loop re-queues any `running` job whose `lease_until < NOW()` (up to `max_attempts`, then moves to `dead_letter` and refunds reserved credits).
 - **Idempotency:** Every job carries a deterministic `idempotency_key` (`UNIQUE`) preventing duplicate execution or double-charging on retries.
-- **Live Progress (SSE):** Workers emit `NOTIFY job_progress, '<json>'`; Axum's SSE handler streams real-time progress events to Studio without polling or Redis.
+- **Live Progress (SSE):** `progress.rs` announces every change of a job with `NOTIFY job_progress`, or through Valkey when `VALKEY_URL` is set, and falls back to PostgreSQL when Valkey does not answer. Every server listens to both and streams the events to its open Studios.
+- **Several servers:** A server keeps nothing of its own. Sessions, sign-in limits, jobs and leases live in PostgreSQL, media in R2. On SIGTERM a server finishes its jobs, closes its event streams and stops; `scripts/dev/e2e-replicas.mjs` checks all of this.
 - **Human Approval Gates:** Pipeline stages complete cleanly and update `videos.current_stage` (e.g., `script_ready`, `timeline_ready`), waiting indefinitely at zero compute cost until the user edits and explicitly triggers the next stage.
 
 ---
