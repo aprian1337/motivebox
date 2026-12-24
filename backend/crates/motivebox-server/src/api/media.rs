@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use futures_util::StreamExt;
 use motivebox_core::domain::{AssetKind, JobStage};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::scene_dsl::PHOTO_MS;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::FromRow;
@@ -29,8 +30,6 @@ const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
 const MAX_PHOTO_PIXELS: usize = 40_000_000;
 const MAX_NAME_CHARS: usize = 120;
 const MAX_LISTED: i64 = 300;
-/// A photo has no length. The document needs a number.
-const PHOTO_MS: i32 = 5_000;
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]

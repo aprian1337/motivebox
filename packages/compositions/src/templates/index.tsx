@@ -403,7 +403,22 @@ export const KineticStatCallout: React.FC<TemplateSceneProps> = (props) => {
             color: styleTokens.brand_accent,
           }}
         >
-          {progress >= 1 ? raw : formatAnimatedStat(parsed, progress)}
+          {progress >= 1 || parsed.targetNumber === null ? (
+            raw
+          ) : (
+            <>
+              {/* Holds the room of the last figure, so the lines do not break anew while it counts. */}
+              <span style={{ display: "inline-grid" }}>
+                <span style={{ gridArea: "1 / 1", visibility: "hidden" }}>
+                  {formatAnimatedStat({ ...parsed, suffix: "" }, 1)}
+                </span>
+                <span style={{ gridArea: "1 / 1" }}>
+                  {formatAnimatedStat({ ...parsed, suffix: "" }, progress)}
+                </span>
+              </span>
+              {parsed.suffix}
+            </>
+          )}
         </div>
         {share !== null ? (
           <div

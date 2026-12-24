@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-// Renders the short clips on the home page with the same templates and renderer Studio uses.
+// Renders the short clips on the home page, and one for each way to direct an episode, with the same
+// templates and renderer Studio uses.
 //
-//   pnpm build && node scripts/dev/render-showcase.mjs [clip-id ...]
+//   pnpm -r build && node scripts/dev/render-showcase.mjs [clip-id ...]
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DIRECTIONS, directionDocument, PICTURES } from "./showcase/directions.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const require = createRequire(path.join(root, "workers/renderer/package.json"));
@@ -118,21 +120,33 @@ const serveUrl = await bundle({
     resolve: { ...config.resolve, extensionAlias: { ".js": [".ts", ".tsx", ".js"] } },
   }),
 });
-for (const [id, clip] of Object.entries(clips)) {
-  if (wanted.length > 0 && !wanted.includes(id)) continue;
+
+async function render(id, folder, inputProps, { scale, crf, still }) {
+  const composition = await selectComposition({ serveUrl, id: "MotiveboxVideo", inputProps, browserExecutable });
+  const raw = path.join(work, `${id}.mp4`);
+  const out = path.join(root, "apps/studio/public", folder, id);
+  await renderMedia({
+    composition, serveUrl, inputProps, codec: "h264", crf: 14, muted: true, outputLocation: raw,
+    scale, browserExecutable,
+  });
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", raw, "-c:v", "libx264", "-preset", "slow", "-crf", `${crf}`, "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${out}.mp4`]);
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", `${still}`, "-i", raw, "-frames:v", "1", "-quality", "80", `${out}.webp`]);
+  console.log(id);
+}
+
+const isWanted = (id) => wanted.length === 0 || wanted.includes(id);
+for (const [id, clip] of Object.entries(clips).filter(([id]) => isWanted(id))) {
   const assetUrls = {};
   if (clip.photo) assetUrls[ART] = photo(clip.photo);
   if (clip.host) assetUrls[HOST] = raka(clip.host);
-  const inputProps = { document: documentFor(id, clip), assetUrls };
-  const composition = await selectComposition({ serveUrl, id: "MotiveboxVideo", inputProps, browserExecutable });
-  const raw = path.join(work, `${id}.mp4`);
-  const out = path.join(root, "apps/studio/public/showcase", id);
-  await renderMedia({
-    composition, serveUrl, inputProps, codec: "h264", crf: 14, muted: true, outputLocation: raw,
-    scale: 0.5, browserExecutable,
-  });
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", raw, "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${out}.mp4`]);
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", "2.4", "-i", raw, "-frames:v", "1", "-quality", "80", `${out}.webp`]);
-  console.log(id);
+  await render(id, "showcase", { document: documentFor(id, clip), assetUrls }, { scale: 0.5, crf: 27, still: 2.4 });
+}
+const pictures = Object.fromEntries(
+  Object.entries(PICTURES).map(([id, name]) => [
+    id, name.endsWith(".svg") ? file(`assets/cast/${name}`, "image/svg+xml") : photo(name),
+  ])
+);
+for (const [id, still] of DIRECTIONS.filter(([id]) => isWanted(id))) {
+  await render(id, "directions", { document: directionDocument(id), assetUrls: pictures }, { scale: 1 / 3, crf: 29, still });
 }
 rmSync(work, { recursive: true });

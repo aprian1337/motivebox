@@ -125,6 +125,28 @@ assert.equal(made.scene_document.identity_version_id, v2.id);
 await call("PUT", `${on}/identity`, { identity_version_id: (await call("GET", `/api/v1/projects/${other.id}/identity/latest`)).id }, 404);
 step("episode moved to a newer identity, another project's identity refused");
 
+const { direction } = made.scene_document;
+assert.ok(direction, "a plan says how it was directed");
+const next = await call("POST", "/api/v1/videos", {
+  project_id: project.id, identity_version_id: v2.id, title: "Next", topic_brief: "Why do muscles ache?", target_duration_sec: 30,
+}, 201);
+const onNext = `/api/v1/videos/${next.id}`;
+for (const stage of ["script", "voice", "scene_plan"]) await finish(await call("POST", `${onNext}/stages/${stage}`, {}));
+const chosenFor = (await call("GET", `${onNext}/production`)).scene_document;
+assert.notEqual(chosenFor.direction, direction, "the next episode is directed another way");
+const unknown = await fetch(base + onNext, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ direction: "vlog" }) });
+assert.equal(unknown.status, 422);
+assert.equal((await call("PATCH", onNext, { direction: "quick_cuts" })).direction, "quick_cuts");
+assert.equal((await call("PATCH", onNext, { title: "Fast" })).direction, "quick_cuts", "other changes leave it alone");
+await finish(await call("POST", `${onNext}/stages/scene_plan`, {}));
+const fast = (await call("GET", `${onNext}/production`)).scene_document;
+assert.equal(fast.direction, "quick_cuts");
+assert.ok(fast.scenes.every((s) => s.transition_out === "cut"));
+assert.deepEqual([fast.captions.style, fast.captions.max_words_per_chunk], ["kinetic_pop", 2]);
+assert.equal((await call("PATCH", onNext, { direction: null })).direction, null);
+await call("DELETE", onNext);
+step("directed one way by itself, another way for the next episode, and in quick cuts on request");
+
 const [first] = made.scene_document.scenes;
 const film = (prompt, expected) => call("POST", `${on}/stages/scene_clip`, { payload_json: { scene_id: first.scene_id, prompt, seconds: 1 } }, expected);
 await film("  ", 400);
@@ -181,6 +203,15 @@ let background = filmed.scene_document.scenes.find((s) => s.scene_id === first.s
 assert.deepEqual([background.filmed, background.duration_ms <= chosen.duration_ms], [true, true]);
 assert.equal(filmed.footage_credits[background.asset_id].page_url, chosen.page_url);
 assert.equal((await fetch(base + filmed.asset_urls[background.asset_id])).headers.get("content-type"), "video/mp4");
+const photos = await call("GET", `${on}/footage?q=waves&photos=true`);
+assert.ok(photos.clips.length > 6 && photos.clips.every((c) => c.still && c.duration_ms === 0), "photos from both libraries");
+const second = filmed.scene_document.scenes.find((s) => s.scene_id !== first.scene_id && s.template !== "split_compare");
+await finish(await place({ scene_id: second.scene_id, source: photos.clips[0].source, source_id: photos.clips[0].source_id, photo: true }));
+filmed = await call("GET", `${on}/production`);
+const pictured = filmed.scene_document.scenes.find((s) => s.scene_id === second.scene_id).background_clip;
+assert.deepEqual([pictured.filmed, pictured.still], [true, true]);
+assert.equal(filmed.footage_credits[pictured.asset_id].page_url, photos.clips[0].page_url);
+assert.equal((await fetch(base + filmed.asset_urls[pictured.asset_id])).headers.get("content-type"), "image/jpeg");
 await finish(await call("POST", `${on}/stages/footage`, {}));
 filmed = await call("GET", `${on}/production`);
 const withClips = filmed.scene_document.scenes.filter((s) => s.background_clip);

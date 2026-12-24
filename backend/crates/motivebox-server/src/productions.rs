@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use motivebox_core::director::Direction;
 use motivebox_core::domain::{Language, ProviderVoiceRef};
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::learning;
@@ -42,6 +43,8 @@ pub struct VideoContext {
     pub target_duration_sec: i32,
     pub language: String,
     pub translated_from: Option<Uuid>,
+    /// Absent when the scene planner may choose.
+    pub direction: Option<String>,
     pub style_bible_json: serde_json::Value,
     pub voice_bible_json: serde_json::Value,
     pub storytelling_bible_json: serde_json::Value,
@@ -133,7 +136,7 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
         r#"
         SELECT v.project_id, v.identity_version_id, v.title, v.topic_brief, v.aspect_ratio,
                v.target_duration_sec, COALESCE(v.language, p.language) AS language,
-               v.translated_from,
+               v.translated_from, v.direction,
                i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json,
                i.content_rules_json
         FROM videos v
@@ -148,6 +151,37 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
     .await
     .map_err(internal)?
     .ok_or_else(|| MotiveboxError::NotFound(format!("video {video_id} not found")))
+}
+
+/// How the other episodes of a project were directed, the last planned first.
+pub async fn recent_directions(
+    pool: &PgPool,
+    org: Uuid,
+    project_id: Uuid,
+    except: Uuid,
+) -> Result<Vec<Direction>> {
+    let names: Vec<String> = sqlx::query_scalar(
+        r#"
+        SELECT direction FROM (
+            SELECT DISTINCT ON (v.id) x.scene_dsl_json->>'direction' AS direction, v.created_at
+            FROM videos v
+            JOIN video_versions x ON x.video_id = v.id AND x.organization_id = v.organization_id
+            WHERE v.organization_id = $1 AND v.project_id = $2 AND v.id <> $3
+                AND v.translated_from IS NULL
+            ORDER BY v.id, x.version_num DESC
+        ) latest
+        WHERE direction IS NOT NULL
+        ORDER BY created_at DESC
+        LIMIT 3
+        "#,
+    )
+    .bind(org)
+    .bind(project_id)
+    .bind(except)
+    .fetch_all(pool)
+    .await
+    .map_err(internal)?;
+    Ok(names.iter().filter_map(|n| Direction::parse(n)).collect())
 }
 
 pub async fn latest_version(

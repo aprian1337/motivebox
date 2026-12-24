@@ -6,11 +6,14 @@ use thiserror::Error;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::director::Direction;
 use crate::domain::WordCue;
 
 pub const SCENE_DOCUMENT_V1_SCHEMA_VERSION: &str = "1.0";
 pub const MIN_SCENE_DURATION_MS: u32 = 500;
 pub const MAX_SCENES_PER_DOCUMENT: usize = 40;
+/// A photo has no length. The document needs a number.
+pub const PHOTO_MS: u32 = 5_000;
 pub const MAX_AUDIO_DURATION_DRIFT_MS: i64 = 250;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -24,6 +27,9 @@ pub struct SceneDocumentV1 {
     pub style_tokens: StyleTokens,
     pub audio: AudioSpec,
     pub captions: CaptionTrack,
+    /// How the scenes were directed. Absent in documents from before there was a choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
     #[schemars(length(min = 1, max = 40))]
     pub scenes: Vec<SceneSpec>,
 }
@@ -729,6 +735,7 @@ mod tests {
                     emphasis: false,
                 }],
             },
+            direction: None,
             scenes: vec![
                 SceneSpec {
                     scene_id: "sc_01".to_string(),

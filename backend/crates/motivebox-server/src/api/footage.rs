@@ -30,6 +30,8 @@ pub struct FootageQuery {
     pub scene_ms: Option<u32>,
     /// From 1 to 10.
     pub page: Option<u32>,
+    /// Photos instead of clips.
+    pub photos: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -66,7 +68,9 @@ pub(super) async fn search_footage(
     }
     let wide = video.aspect_ratio == AspectRatio::Horizontal16x9.as_str();
     let page = query.page.unwrap_or(1).clamp(1, MAX_PAGE);
-    let found = library.search(words, wide, page).await?;
+    let found = library
+        .search(words, query.photos.unwrap_or(false), wide, page)
+        .await?;
     Ok(Json(FootageResults {
         sources: library.sources(),
         clips: rank(found, wide, query.scene_ms.unwrap_or(0)),

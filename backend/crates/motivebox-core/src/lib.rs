@@ -2,6 +2,7 @@ pub mod alignment;
 pub mod co_editor;
 pub mod commerce;
 pub mod credits;
+pub mod director;
 pub mod domain;
 pub mod error;
 pub mod footage;

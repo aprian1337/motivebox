@@ -1,4 +1,4 @@
-// Stand-ins for the Pexels and Pixabay video libraries. The clips are drawn by FFmpeg when they are first
+// Stand-ins for the Pexels and Pixabay libraries. The clips are drawn by FFmpeg when they are first
 // asked for. Put MP4 files in MOCK_FOOTAGE_DIR to browse those instead.
 import { execFile } from "node:child_process";
 import { createReadStream, existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
@@ -18,10 +18,10 @@ function file(name) {
   const at = path.join(dir, name);
   if (!making.has(name)) {
     making.set(name, (async () => {
-      const [, shape, n, kind] = /^(tall|wide)-(\d+)\.(mp4|jpg)$/.exec(name);
+      const [, shape, n, photo, kind] = /^(tall|wide)-(\d+)(-photo)?\.(mp4|jpg)$/.exec(name);
       const source = files.length ? path.join(own, files[n % files.length]) : null;
       if (kind === "jpg") {
-        await run("ffmpeg", ["-v", "error", "-y", "-ss", "1", "-i", await file(`${shape}-${n}.mp4`), "-frames:v", "1", "-vf", "scale=360:-2", at]);
+        await run("ffmpeg", ["-v", "error", "-y", "-ss", "1", "-i", await file(`${shape}-${n}.mp4`), "-frames:v", "1", ...(photo ? [] : ["-vf", "scale=360:-2"]), at]);
       } else if (source) {
         return source;
       } else {
@@ -38,6 +38,8 @@ function file(name) {
 const TITLES = ["waves at dusk", "city street at night", "hands holding a cup", "forest from above", "runner in the rain", "clock on a wall"];
 const found = (query, offset) => (/nothing/.test(query) ? [] : TITLES.map((_, i) => i + offset));
 
+const PEOPLE = ["Ana Reyes", "Tomas Lind", "Mei Sato"];
+
 /** Answers for both libraries. Returns false for anything else. */
 export async function answerFootage(req, res, url) {
   const json = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
@@ -47,7 +49,7 @@ export async function answerFootage(req, res, url) {
     const name = path.basename(url.pathname);
     // Pexels has sent downloads through another address before.
     if (name.startsWith("moved-")) return res.writeHead(302, { location: `/_footage/${name.slice(6)}` }).end();
-    if (!/^(tall|wide)-\d+\.(mp4|jpg)$/.test(name)) return json(404, {});
+    if (!/^(tall|wide)-\d+(-photo)?\.(mp4|jpg)$/.test(name)) return json(404, {});
     const at = await file(name);
     const { size } = statSync(at);
     const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
@@ -71,7 +73,7 @@ export async function answerFootage(req, res, url) {
         id, width, height, duration: 3 + (id % 6), full_res: null, tags: [],
         url: `https://www.pexels.com/video/${TITLES[id % 6].replaceAll(" ", "-")}-${id}/`,
         image: `${here}/${name}.jpg`,
-        user: { id: 1, name: ["Ana Reyes", "Tomas Lind", "Mei Sato"][id % 3], url: "https://www.pexels.com/@stand-in" },
+        user: { id: 1, name: PEOPLE[id % 3], url: "https://www.pexels.com/@stand-in" },
         video_files: [{ id: 1, quality: "hd", file_type: "video/mp4", width, height, fps: 30, link: `${here}/moved-${name}.mp4` }],
         video_pictures: [],
       };
@@ -81,7 +83,23 @@ export async function answerFootage(req, res, url) {
       const page = Number(url.searchParams.get("page") ?? 1);
       return json(200, { page, per_page: 24, videos: found(url.searchParams.get("query"), offset + (page - 1) * 6).map(video) });
     }
+    const photo = (id) => {
+      const [width, height] = id < 200 ? [4000, 6000] : [6000, 4000];
+      const at = `${here}/${id < 200 ? "tall" : "wide"}-${id % 100}-photo.jpg`;
+      return {
+        id, width, height, url: `https://www.pexels.com/photo/${TITLES[id % 6].replaceAll(" ", "-")}-${id}/`,
+        photographer: PEOPLE[id % 3], photographer_url: "https://www.pexels.com/@stand-in", photographer_id: 1,
+        avg_color: "#978E82", alt: `A photo of ${TITLES[id % 6]}`, liked: false,
+        src: { original: at, large2x: at, large: at, medium: at, small: at, portrait: at, landscape: at, tiny: at },
+      };
+    };
+    if (url.pathname === "/pexels/v1/search") {
+      const offset = url.searchParams.get("orientation") === "landscape" ? 200 : 100;
+      const page = Number(url.searchParams.get("page") ?? 1);
+      return json(200, { page, per_page: 24, photos: found(url.searchParams.get("query"), offset + (page - 1) * 6).map(photo) });
+    }
     const id = Number(url.pathname.split("/").at(-1));
+    if (url.pathname.startsWith("/pexels/v1/photos/")) return id >= 100 && id < 300 ? json(200, photo(id)) : json(404, { error: "Not Found" });
     return id >= 100 && id < 300 ? json(200, video(id)) : json(404, { error: "Not Found" });
   }
   if (first === "pixabay") {
@@ -89,6 +107,16 @@ export async function answerFootage(req, res, url) {
     const id = url.searchParams.get("id");
     const page = Number(url.searchParams.get("page") ?? 1);
     const ids = id ? [Number(id)] : found(url.searchParams.get("q"), 500 + (page - 1) * 6);
+    if (url.pathname === "/pixabay/api/") {
+      const hits = ids.map((n) => {
+        const at = `${here}/wide-${n % 100}-photo.jpg`;
+        return {
+          id: n, pageURL: `https://pixabay.com/photos/id-${n}/`, type: "photo", tags: TITLES[n % 6].split(" ").join(", "),
+          previewURL: at, webformatURL: at, largeImageURL: at, imageWidth: 6000, imageHeight: 4000, user_id: 7, user: "standin",
+        };
+      });
+      return json(200, { total: hits.length, totalHits: hits.length, hits });
+    }
     const hits = ids.map((n) => {
       const size = (width, height) => ({ url: `${here}/wide-${n % 100}.mp4`, width, height, size: 1, thumbnail: `${here}/wide-${n % 100}.jpg` });
       return {

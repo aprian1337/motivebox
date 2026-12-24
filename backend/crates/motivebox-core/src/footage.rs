@@ -1,4 +1,4 @@
-//! Filmed clips from free stock libraries: which ones fit a scene, and what to say about them.
+//! Filmed clips and photos from free stock libraries: which ones fit a scene, and what to say about them.
 
 use std::collections::HashSet;
 
@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
 
+use crate::director::Direction;
 use crate::scene_dsl::{SceneDocumentV1, SceneSpec, SceneTemplate};
 
 /// A clip outside these lengths is too short to use or too heavy to keep.
@@ -59,7 +60,7 @@ impl FootageFile {
     }
 }
 
-/// A clip in a stock library.
+/// A clip or a photo in a stock library.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct FootageClip {
     pub source: FootageSource,
@@ -72,10 +73,13 @@ pub struct FootageClip {
     pub author_url: String,
     pub width: u32,
     pub height: u32,
+    /// Zero for a photo.
     pub duration_ms: u32,
-    /// A still of the clip.
+    /// A photo instead of a clip.
+    pub still: bool,
+    /// A still of the clip, or a small version of the photo.
     pub poster_url: String,
-    /// A small file to watch it before choosing.
+    /// A small file to watch it before choosing. A photo repeats its small version here.
     pub preview_url: String,
     #[serde(skip)]
     #[schema(ignore)]
@@ -128,15 +132,18 @@ pub struct FootageCredit {
     pub licence_url: String,
 }
 
-/// How many shots the automatic search gives a scene, about one for every four seconds.
-pub fn shots_for(scene_ms: u32) -> usize {
-    (scene_ms / 3_500).clamp(1, 3) as usize
+/// How many shots the automatic search gives a scene.
+pub fn shots_for(scene_ms: u32, direction: Direction) -> usize {
+    (scene_ms / direction.shot_ms()).clamp(1, 3) as usize
 }
 
 /// Puts the clips that need no loop, no hard crop and no upscaling first. The library's own order,
 /// which follows the search words, decides between equals.
 pub fn rank(mut clips: Vec<FootageClip>, wide: bool, scene_ms: u32) -> Vec<FootageClip> {
-    clips.retain(|c| (MIN_CLIP_MS..=MAX_CLIP_MS).contains(&c.duration_ms) && !c.files.is_empty());
+    clips.retain(|c| {
+        let usable = c.still || (MIN_CLIP_MS..=MAX_CLIP_MS).contains(&c.duration_ms);
+        usable && !c.files.is_empty()
+    });
     clips.sort_by_key(|c| {
         let wrong_way = c.is_wide() != wide;
         // A wide clip cut to an upright frame keeps a third of its width.
@@ -145,7 +152,7 @@ pub fn rank(mut clips: Vec<FootageClip>, wide: bool, scene_ms: u32) -> Vec<Foota
         } else {
             c.width.min(c.height)
         } >= SHARP_PX;
-        u8::from(wrong_way) * 2 + u8::from(c.duration_ms < scene_ms) + u8::from(!sharp)
+        u8::from(wrong_way) * 2 + u8::from(!c.still && c.duration_ms < scene_ms) + u8::from(!sharp)
     });
     clips
 }
@@ -177,6 +184,9 @@ pub struct FootagePlan {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FootageWish {
     pub scene_id: String,
+    /// A photo suits it better than a clip.
+    #[serde(default)]
+    pub photo: bool,
     /// The first is exact, the second simpler.
     pub queries: Vec<String>,
 }
@@ -190,9 +200,10 @@ impl FootagePlan {
             "properties": { "scenes": { "type": "array", "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["scene_id", "queries"],
+                "required": ["scene_id", "photo", "queries"],
                 "properties": {
                     "scene_id": { "type": "string" },
+                    "photo": { "type": "boolean" },
                     "queries": { "type": "array", "items": { "type": "string" } }
                 }
             } } }
@@ -217,12 +228,8 @@ impl FootagePlan {
                     .filter(|q| !q.is_empty())
                     .take(2)
                     .collect();
-                (!queries.is_empty() && open.remove(wish.scene_id.as_str())).then_some(
-                    FootageWish {
-                        scene_id: wish.scene_id,
-                        queries,
-                    },
-                )
+                (!queries.is_empty() && open.remove(wish.scene_id.as_str()))
+                    .then_some(FootageWish { queries, ..wish })
             })
             .collect()
     }
@@ -243,6 +250,7 @@ mod tests {
             width,
             height,
             duration_ms,
+            still: false,
             poster_url: String::new(),
             preview_url: String::new(),
             files: vec![FootageFile {
@@ -272,6 +280,16 @@ mod tests {
             ids(&rank(found, false, 5_000)),
             ["fits", "fits too", "short", "wide", "wide and soft"]
         );
+    }
+
+    #[test]
+    fn a_photo_has_no_length_to_be_judged_by() {
+        let photo = |id, width, height| FootageClip {
+            still: true,
+            ..clip(id, width, height, 0)
+        };
+        let found = vec![photo("wide", 2560, 1700), photo("upright", 1700, 2560)];
+        assert_eq!(ids(&rank(found, false, 5_000)), ["upright", "wide"]);
     }
 
     #[test]

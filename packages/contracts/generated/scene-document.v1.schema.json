@@ -22,6 +22,17 @@
     "captions": {
       "$ref": "#/definitions/CaptionTrack"
     },
+    "direction": {
+      "description": "How the scenes were directed. Absent in documents from before there was a choice.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Direction"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "identity_version_id": {
       "type": "string",
       "format": "uuid"
@@ -246,6 +257,17 @@
         "bottom_left",
         "bottom_right",
         "center_stage"
+      ]
+    },
+    "Direction": {
+      "type": "string",
+      "enum": [
+        "explainer",
+        "documentary",
+        "case_file",
+        "quick_cuts",
+        "story",
+        "numbers"
       ]
     },
     "MotionElement": {

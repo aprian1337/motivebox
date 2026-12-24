@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowSquareOut, MagicWand, MagnifyingGlass } from "@phosphor-icons/react";
+import { ArrowSquareOut, ImageSquare, MagicWand, MagnifyingGlass } from "@phosphor-icons/react";
 import { shotsOf } from "@motivebox/compositions";
 import type { SceneSpec } from "@motivebox/contracts";
 import {
@@ -18,7 +18,7 @@ import { OwnMediaPanel } from "./OwnMediaPanel.js";
 import { ShotStrip } from "./ShotStrip.js";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
-const keyOf = (clip: FootageClip) => `${clip.source}:${clip.source_id}`;
+const keyOf = (clip: FootageClip) => clip.page_url;
 
 const Library: React.FC<{ source: FootageSource }> = ({ source }) => (
   <a
@@ -31,7 +31,7 @@ const Library: React.FC<{ source: FootageSource }> = ({ source }) => (
   </a>
 );
 
-/** A still that plays while a pointer or the keyboard is on it. */
+/** A photo, or a still that plays while a pointer or the keyboard is on it. */
 const Tile: React.FC<{
   clip: FootageClip;
   wide: boolean;
@@ -49,7 +49,9 @@ const Tile: React.FC<{
       data-wide={wide}
       data-picked={picked}
       disabled={disabled}
-      aria-label={`Use ${clip.title || "this clip"}, ${seconds} seconds, by ${clip.author}`}
+      aria-label={`Use ${clip.title || (clip.still ? "this photo" : "this clip")}, ${
+        clip.still ? "photo" : `${seconds} seconds`
+      }, by ${clip.author}`}
       onClick={onPick}
       onPointerEnter={() => setPlaying(!calm)}
       onPointerLeave={() => setPlaying(false)}
@@ -57,8 +59,18 @@ const Tile: React.FC<{
       onBlur={() => setPlaying(false)}
     >
       <img src={clip.poster_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
-      {playing ? <video src={clip.preview_url} autoPlay muted loop playsInline /> : null}
-      <span className="mb-take-time">{picked ? "Fetching..." : `${seconds} s`}</span>
+      {playing && !clip.still ? (
+        <video src={clip.preview_url} autoPlay muted loop playsInline />
+      ) : null}
+      <span className="mb-take-time">
+        {picked ? (
+          "Fetching..."
+        ) : clip.still ? (
+          <ImageSquare size={14} aria-hidden="true" />
+        ) : (
+          `${seconds} s`
+        )}
+      </span>
     </button>
   );
 };
@@ -96,6 +108,7 @@ const FreeFootage: React.FC<{
   const [words, setWords] = useState("");
   const [asked, setAsked] = useState("");
   const [clips, setClips] = useState<FootageClip[] | null>(null);
+  const [photos, setPhotos] = useState(false);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -109,14 +122,20 @@ const FreeFootage: React.FC<{
   }, [fetching]);
 
   const search = useCallback(
-    async (query: string, nextPage: number) => {
+    async (query: string, photos: boolean, nextPage: number) => {
       const q = query.trim();
       if (!videoId || !q) return;
       const turn = ++latest.current;
       setBusy(true);
       setError(null);
       try {
-        const found = await studioApi.searchFootage(videoId, q, scene.duration_ms, nextPage);
+        const found = await studioApi.searchFootage(
+          videoId,
+          q,
+          photos,
+          scene.duration_ms,
+          nextPage
+        );
         if (turn !== latest.current) return;
         setClips((prev) => {
           const kept = nextPage > 1 && prev ? prev : [];
@@ -181,7 +200,7 @@ const FreeFootage: React.FC<{
         className="mt-6"
         onSubmit={(e) => {
           e.preventDefault();
-          void search(words, 1);
+          void search(words, photos, 1);
         }}
       >
         <label className="mb-label" htmlFor="footage-words">
@@ -206,6 +225,23 @@ const FreeFootage: React.FC<{
             <MagnifyingGlass size={18} aria-hidden="true" />
           </button>
         </div>
+        <div role="group" aria-label="Kind" className="mb-segmented mt-2">
+          {[false, true].map((kind) => (
+            <button
+              key={String(kind)}
+              type="button"
+              aria-pressed={photos === kind}
+              onClick={() => {
+                if (kind === photos) return;
+                setPhotos(kind);
+                setClips(null);
+                if (words.trim()) void search(words, kind, 1);
+              }}
+            >
+              {kind ? "Photos" : "Clips"}
+            </button>
+          ))}
+        </div>
       </form>
 
       {error ? (
@@ -214,7 +250,11 @@ const FreeFootage: React.FC<{
         </p>
       ) : null}
       <p role="status" className="sr-only">
-        {busy ? "Searching" : clips ? `${clips.length} clips for ${asked}` : ""}
+        {busy
+          ? "Searching"
+          : clips
+            ? `${clips.length} ${photos ? "photos" : "clips"} for ${asked}`
+            : ""}
       </p>
 
       {clips === null ? (
@@ -247,7 +287,7 @@ const FreeFootage: React.FC<{
               type="button"
               className="mb-btn mt-3 w-full"
               disabled={busy}
-              onClick={() => void search(asked, page + 1)}
+              onClick={() => void search(asked, photos, page + 1)}
             >
               {busy ? "Searching..." : "More"}
             </button>
@@ -255,7 +295,7 @@ const FreeFootage: React.FC<{
         </>
       )}
       <p className="mt-3 text-[13px] text-ink-secondary">
-        Free videos from{" "}
+        Free clips and photos from{" "}
         {sources.map((source, i) => (
           <React.Fragment key={source}>
             {i > 0 ? " and " : ""}

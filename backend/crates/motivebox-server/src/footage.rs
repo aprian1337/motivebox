@@ -1,4 +1,4 @@
-//! Camera footage from Pexels and Pixabay: searching, and fetching one chosen clip.
+//! Camera footage and photos from Pexels and Pixabay: searching, and fetching one chosen find.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -24,6 +24,9 @@ const KEEP_ENTRIES: usize = 500;
 const PER_PAGE: u32 = 24;
 const MAX_QUERY_CHARS: usize = 100;
 const MAX_CLIP_BYTES: usize = 60 * 1024 * 1024;
+const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
+/// The long side of a photo as it is kept. Enough for a slow zoom in a 1080p export.
+const PHOTO_PX: u32 = 2560;
 
 type Found = Arc<Vec<FootageClip>>;
 
@@ -88,14 +91,24 @@ impl Footage {
         self.libraries.iter().map(|l| l.source).collect()
     }
 
-    /// Asks every library at once. One that fails is left out unless all of them do.
-    pub async fn search(&self, query: &str, wide: bool, page: u32) -> Result<Vec<FootageClip>> {
+    /// Asks every library at once, for clips or for photos. One that fails is left out unless all of
+    /// them do.
+    pub async fn search(
+        &self,
+        query: &str,
+        photos: bool,
+        wide: bool,
+        page: u32,
+    ) -> Result<Vec<FootageClip>> {
         let query: String = query.trim().chars().take(MAX_QUERY_CHARS).collect();
-        let answers = join_all(
-            self.libraries
-                .iter()
-                .map(|library| self.ask(library, Ask::Search(&query, wide, page))),
-        )
+        let answers = join_all(self.libraries.iter().map(|library| {
+            let ask = Ask::Search {
+                words: &query,
+                wide,
+                page,
+            };
+            self.ask(library, photos, ask)
+        }))
         .await;
         let mut lists = Vec::new();
         let mut problem = None;
@@ -115,8 +128,16 @@ impl Footage {
     }
 
     /// Looks a clip up again by its id, so that a download address never comes from a browser.
-    pub async fn clip(&self, source: FootageSource, source_id: &str) -> Result<FootageClip> {
-        let gone = || MotiveboxError::Validation("this clip is no longer available".to_string());
+    pub async fn clip(
+        &self,
+        source: FootageSource,
+        source_id: &str,
+        photo: bool,
+    ) -> Result<FootageClip> {
+        let gone = || {
+            let what = if photo { "photo" } else { "clip" };
+            MotiveboxError::Validation(format!("this {what} is no longer available"))
+        };
         if source_id.is_empty()
             || source_id.len() > 20
             || !source_id.bytes().all(|b| b.is_ascii_digit())
@@ -128,20 +149,20 @@ impl Footage {
             .iter()
             .find(|l| l.source == source)
             .ok_or_else(gone)?;
-        let found = self.ask(library, Ask::Clip(source_id)).await?;
+        let found = self.ask(library, photo, Ask::One(source_id)).await?;
         found.first().cloned().ok_or_else(gone)
     }
 
-    async fn ask(&self, library: &Library, ask: Ask<'_>) -> Result<Found> {
-        let key = format!("{}:{ask:?}", library.source.as_str());
+    async fn ask(&self, library: &Library, photos: bool, ask: Ask<'_>) -> Result<Found> {
+        let key = format!("{}:{photos}:{ask:?}", library.source.as_str());
         if let Some((at, found)) = self.kept().get(&key)
             && at.elapsed() < KEEP_FOR
         {
             return Ok(found.clone());
         }
         let found = Arc::new(match library.source {
-            FootageSource::Pexels => self.ask_pexels(library, ask).await?,
-            FootageSource::Pixabay => self.ask_pixabay(library, ask).await?,
+            FootageSource::Pexels => self.ask_pexels(library, photos, ask).await?,
+            FootageSource::Pixabay => self.ask_pixabay(library, photos, ask).await?,
         });
         let mut kept = self.kept();
         if kept.len() >= KEEP_ENTRIES {
@@ -164,56 +185,92 @@ impl Footage {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    async fn ask_pexels(&self, library: &Library, ask: Ask<'_>) -> Result<Vec<FootageClip>> {
+    async fn ask_pexels(
+        &self,
+        library: &Library,
+        photos: bool,
+        ask: Ask<'_>,
+    ) -> Result<Vec<FootageClip>> {
         let request = |path: &str| {
             self.http
-                .get(format!("{}/v1/videos/{path}", library.base_url))
+                .get(format!("{}/v1/{path}", library.base_url))
                 .header(header::AUTHORIZATION, library.key.expose_secret())
         };
         match ask {
-            Ask::Clip(id) => {
+            Ask::One(id) if photos => {
+                let photo: Option<PexelsPhoto> =
+                    fetch("pexels", request(&format!("photos/{id}"))).await?;
+                Ok(photo.map(FootageClip::from).into_iter().collect())
+            }
+            Ask::One(id) => {
                 let video: Option<PexelsVideo> =
-                    fetch("pexels", request(&format!("videos/{id}"))).await?;
+                    fetch("pexels", request(&format!("videos/videos/{id}"))).await?;
                 Ok(video.map(FootageClip::from).into_iter().collect())
             }
-            Ask::Search(query, wide, page) => {
+            Ask::Search { words, wide, page } => {
+                let path = if photos { "search" } else { "videos/search" };
                 let orientation = if wide { "landscape" } else { "portrait" };
                 let answer: Option<PexelsPage> = fetch(
                     "pexels",
-                    request("search").query(&[
-                        ("query", query),
+                    request(path).query(&[
+                        ("query", words),
                         ("orientation", orientation),
                         ("per_page", &PER_PAGE.to_string()),
                         ("page", &page.to_string()),
                     ]),
                 )
                 .await?;
-                let videos = answer.map(|a| a.videos).unwrap_or_default();
-                Ok(videos.into_iter().map(FootageClip::from).collect())
+                let PexelsPage { videos, photos } = answer.unwrap_or_default();
+                Ok(videos
+                    .into_iter()
+                    .map(FootageClip::from)
+                    .chain(photos.into_iter().map(FootageClip::from))
+                    .collect())
             }
         }
     }
 
-    async fn ask_pixabay(&self, library: &Library, ask: Ask<'_>) -> Result<Vec<FootageClip>> {
+    async fn ask_pixabay(
+        &self,
+        library: &Library,
+        photos: bool,
+        ask: Ask<'_>,
+    ) -> Result<Vec<FootageClip>> {
         let mut params = vec![
             ("key", library.key.expose_secret().to_string()),
             ("safesearch", "true".to_string()),
         ];
+        // Drawings are what Motivebox makes by itself.
+        let (path, kind) = if photos {
+            ("api/", ("image_type", "photo"))
+        } else {
+            ("api/videos/", ("video_type", "film"))
+        };
         match ask {
-            Ask::Clip(id) => params.push(("id", id.to_string())),
-            Ask::Search(query, _, page) => params.extend([
-                ("q", query.to_string()),
-                // Drawn loops are what Motivebox makes by itself.
-                ("video_type", "film".to_string()),
-                ("per_page", PER_PAGE.to_string()),
-                ("page", page.to_string()),
-            ]),
+            Ask::One(id) => params.push(("id", id.to_string())),
+            Ask::Search { words, wide, page } => {
+                params.extend([
+                    ("q", words.to_string()),
+                    (kind.0, kind.1.to_string()),
+                    ("per_page", PER_PAGE.to_string()),
+                    ("page", page.to_string()),
+                ]);
+                if photos {
+                    let orientation = if wide { "horizontal" } else { "vertical" };
+                    params.push(("orientation", orientation.to_string()));
+                }
+            }
         }
         let request = self
             .http
-            .get(format!("{}/api/videos/", library.base_url))
+            .get(format!("{}/{path}", library.base_url))
             .query(&params);
-        let answer: Option<PixabayPage> = fetch("pixabay", request).await?;
+        if photos {
+            let answer: Option<PixabayPage<PixabayPhoto>> = fetch("pixabay", request).await?;
+            let hits = answer.map(|a| a.hits).unwrap_or_default();
+            return Ok(hits.into_iter().map(FootageClip::from).collect());
+        }
+        let answer: Option<PixabayPage<PixabayVideo>> = fetch("pixabay", request).await?;
         let hits = answer.map(|a| a.hits).unwrap_or_default();
         Ok(hits.into_iter().map(FootageClip::from).collect())
     }
@@ -221,22 +278,28 @@ impl Footage {
     /// Downloads the lightest sharp file, or a smaller one when that is too heavy.
     pub async fn download(&self, clip: &FootageClip) -> Result<Vec<u8>> {
         for file in clip.files_to_try() {
-            if let Some(bytes) = self.fetch_file(clip.source, file).await? {
+            if let Some(bytes) = self.fetch_file(clip, file).await? {
                 return Ok(bytes);
             }
         }
         Err(MotiveboxError::Validation(
-            "this clip is too heavy, choose a shorter one".to_string(),
+            if clip.still {
+                "this photo is too heavy, choose another one"
+            } else {
+                "this clip is too heavy, choose a shorter one"
+            }
+            .to_string(),
         ))
     }
 
     /// None when the file is too heavy.
-    async fn fetch_file(
-        &self,
-        source: FootageSource,
-        file: &FootageFile,
-    ) -> Result<Option<Vec<u8>>> {
-        let name = source.as_str();
+    async fn fetch_file(&self, clip: &FootageClip, file: &FootageFile) -> Result<Option<Vec<u8>>> {
+        let name = clip.source.as_str();
+        let most = if clip.still {
+            MAX_PHOTO_BYTES
+        } else {
+            MAX_CLIP_BYTES
+        };
         let lost = |err: reqwest::Error| MotiveboxError::provider_transient(name, describe(err));
         let mut url = validate_external_base_url(&file.url, self.mode)?;
         // The shared client follows no redirects, so that each new address can be checked first.
@@ -258,23 +321,25 @@ impl Footage {
             if !status.is_success() {
                 return Err(map_provider_http_error(name, status, ""));
             }
-            if resp
-                .content_length()
-                .is_some_and(|n| n > MAX_CLIP_BYTES as u64)
-            {
+            if resp.content_length().is_some_and(|n| n > most as u64) {
                 return Ok(None);
             }
             let mut bytes = Vec::new();
             while let Some(chunk) = resp.chunk().await.map_err(lost)? {
-                if bytes.len() + chunk.len() > MAX_CLIP_BYTES {
+                if bytes.len() + chunk.len() > most {
                     return Ok(None);
                 }
                 bytes.extend_from_slice(&chunk);
             }
-            if bytes.get(4..8) != Some(b"ftyp") {
+            let expected = if clip.still {
+                photo_type(&bytes).is_some()
+            } else {
+                bytes.get(4..8) == Some(b"ftyp")
+            };
+            if !expected {
                 return Err(MotiveboxError::provider_permanent(
                     name,
-                    "the clip is not an MP4",
+                    "the file is not what the library said",
                 ));
             }
             return Ok(Some(bytes));
@@ -283,6 +348,16 @@ impl Footage {
             name,
             "the clip moved too many times",
         ))
+    }
+}
+
+/// The MIME type and file extension of a photo, from its first bytes.
+pub fn photo_type(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    match imagesize::image_type(bytes).ok()? {
+        imagesize::ImageType::Jpeg => Some(("image/jpeg", "jpg")),
+        imagesize::ImageType::Png => Some(("image/png", "png")),
+        imagesize::ImageType::Webp => Some(("image/webp", "webp")),
+        _ => None,
     }
 }
 
@@ -327,9 +402,14 @@ pub fn mp4_length_ms(bytes: &[u8]) -> Option<u32> {
 
 #[derive(Debug, Clone, Copy)]
 enum Ask<'a> {
-    /// Words, whether the frame is wide, and the page.
-    Search(&'a str, bool, u32),
-    Clip(&'a str),
+    Search {
+        words: &'a str,
+        /// Whether the frame of the episode is wide.
+        wide: bool,
+        page: u32,
+    },
+    /// The find with this id.
+    One(&'a str),
 }
 
 /// An error without its address, because Pixabay takes the key as part of it.
@@ -359,9 +439,78 @@ async fn fetch<T: DeserializeOwned>(
     resp.json().await.map(Some).map_err(lost)
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct PexelsPage {
+    #[serde(default)]
     videos: Vec<PexelsVideo>,
+    #[serde(default)]
+    photos: Vec<PexelsPhoto>,
+}
+
+#[derive(Deserialize)]
+struct PexelsPhoto {
+    id: u64,
+    width: u32,
+    height: u32,
+    url: String,
+    photographer: String,
+    photographer_url: String,
+    #[serde(default)]
+    alt: Option<String>,
+    src: PexelsSizes,
+}
+
+#[derive(Deserialize)]
+struct PexelsSizes {
+    original: String,
+    large2x: String,
+    medium: String,
+}
+
+/// The size of a photo once it fits in a box, never larger than it was.
+fn fit(width: u32, height: u32, box_width: u32, box_height: u32) -> (u32, u32) {
+    let scale = (f64::from(box_width) / f64::from(width.max(1)))
+        .min(f64::from(box_height) / f64::from(height.max(1)))
+        .min(1.0);
+    let side = |px: u32| (f64::from(px) * scale).round() as u32;
+    (side(width), side(height))
+}
+
+impl From<PexelsPhoto> for FootageClip {
+    fn from(photo: PexelsPhoto) -> Self {
+        let sized = |url: String, (width, height): (u32, u32)| FootageFile { url, width, height };
+        // The original can be 50 MB. Its address takes the sizes that Pexels uses in its own links.
+        let kept = format!(
+            "{}?auto=compress&cs=tinysrgb&h={PHOTO_PX}&w={PHOTO_PX}",
+            photo.src.original
+        );
+        let title = photo.alt.unwrap_or_default().trim().to_string();
+        Self {
+            source: FootageSource::Pexels,
+            source_id: photo.id.to_string(),
+            title: if title.is_empty() {
+                title_from_page(&photo.url)
+            } else {
+                title
+            },
+            page_url: photo.url,
+            author: photo.photographer,
+            author_url: photo.photographer_url,
+            width: photo.width,
+            height: photo.height,
+            duration_ms: 0,
+            still: true,
+            poster_url: photo.src.medium.clone(),
+            preview_url: photo.src.medium,
+            files: vec![
+                sized(kept, fit(photo.width, photo.height, PHOTO_PX, PHOTO_PX)),
+                sized(
+                    photo.src.large2x,
+                    fit(photo.width, photo.height, 1880, 1300),
+                ),
+            ],
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -414,6 +563,7 @@ impl From<PexelsVideo> for FootageClip {
             width: video.width,
             height: video.height,
             duration_ms: video.duration.saturating_mul(1000),
+            still: false,
             poster_url: video.image,
             preview_url: smallest(&files),
             files,
@@ -452,8 +602,52 @@ fn smallest(files: &[FootageFile]) -> String {
 }
 
 #[derive(Deserialize)]
-struct PixabayPage {
-    hits: Vec<PixabayVideo>,
+struct PixabayPage<T> {
+    hits: Vec<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PixabayPhoto {
+    id: u64,
+    #[serde(rename = "pageURL")]
+    page_url: String,
+    tags: String,
+    #[serde(rename = "webformatURL")]
+    small_url: String,
+    /// At most 1280 pixels. Larger files need an approval from Pixabay.
+    #[serde(rename = "largeImageURL")]
+    large_url: String,
+    image_width: u32,
+    image_height: u32,
+    #[serde(rename = "user_id")]
+    user_id: u64,
+    user: String,
+}
+
+impl From<PixabayPhoto> for FootageClip {
+    fn from(photo: PixabayPhoto) -> Self {
+        let (width, height) = fit(photo.image_width, photo.image_height, 1280, 1280);
+        Self {
+            source: FootageSource::Pixabay,
+            source_id: photo.id.to_string(),
+            title: capitalized(&photo.tags),
+            page_url: photo.page_url,
+            author_url: format!("https://pixabay.com/users/{}/", photo.user_id),
+            author: photo.user,
+            width,
+            height,
+            duration_ms: 0,
+            still: true,
+            poster_url: photo.small_url.clone(),
+            preview_url: photo.small_url,
+            files: vec![FootageFile {
+                url: photo.large_url,
+                width,
+                height,
+            }],
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -523,6 +717,7 @@ impl From<PixabayVideo> for FootageClip {
             width,
             height,
             duration_ms: video.duration.saturating_mul(1000),
+            still: false,
             poster_url,
             preview_url: smallest(&files),
             files,
@@ -560,6 +755,40 @@ mod tests {
             "https://videos.pexels.com/hd.mp4"
         );
         assert_eq!(clip.duration_ms, 32_000);
+    }
+
+    #[test]
+    fn reads_photos_and_keeps_a_size_that_stays_sharp() {
+        let photo: PexelsPhoto = serde_json::from_value(json!({
+            "id": 2014422, "width": 4000, "height": 6000,
+            "url": "https://www.pexels.com/photo/brown-rocks-during-golden-hour-2014422/",
+            "photographer": "Joey Farina", "photographer_url": "https://www.pexels.com/@joey",
+            "photographer_id": 680589, "avg_color": "#978E82", "alt": "",
+            "src": {
+                "original": "https://images.pexels.com/photos/2014422/a.jpeg",
+                "large2x": "https://images.pexels.com/photos/2014422/a.jpeg?dpr=2",
+                "medium": "https://images.pexels.com/photos/2014422/a.jpeg?h=350"
+            }
+        }))
+        .unwrap();
+        let photo = FootageClip::from(photo);
+        assert!(photo.still);
+        assert_eq!(photo.title, "Brown rocks during golden hour");
+        let files = photo.files_to_try();
+        assert_eq!((files[0].width, files[0].height), (1707, 2560));
+        assert!(files[0].url.ends_with("&h=2560&w=2560"));
+
+        let photo: PixabayPhoto = serde_json::from_value(json!({
+            "id": 195893, "pageURL": "https://pixabay.com/en/blossom-195893/", "type": "photo",
+            "tags": "blossom, bloom", "previewURL": "https://cdn.pixabay.com/p_150.jpg",
+            "webformatURL": "https://pixabay.com/get/w_640.jpg",
+            "largeImageURL": "https://pixabay.com/get/l_1280.jpg",
+            "imageWidth": 4000, "imageHeight": 2250, "user_id": 48777, "user": "Josch13"
+        }))
+        .unwrap();
+        let photo = FootageClip::from(photo);
+        assert_eq!((photo.width, photo.height), (1280, 720));
+        assert_eq!(photo.files_to_try().len(), 1);
     }
 
     #[test]

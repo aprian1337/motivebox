@@ -2188,6 +2188,8 @@ export interface components {
         };
         /** @enum {string} */
         DeferredMediaKind: "scene_regen" | "voice_regen";
+        /** @enum {string} */
+        Direction: "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
         DrawingJob: {
             /** Format: uuid */
             id: string;
@@ -2256,22 +2258,27 @@ export interface components {
             /** @description A topic, a mood or a question to start from. Without it the project decides. */
             wish?: string | null;
         };
-        /** @description A clip in a stock library. */
+        /** @description A clip or a photo in a stock library. */
         FootageClip: {
             author: string;
             author_url: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Zero for a photo.
+             */
             duration_ms: number;
             /** Format: int32 */
             height: number;
             page_url: string;
-            /** @description A still of the clip. */
+            /** @description A still of the clip, or a small version of the photo. */
             poster_url: string;
-            /** @description A small file to watch it before choosing. */
+            /** @description A small file to watch it before choosing. A photo repeats its small version here. */
             preview_url: string;
             source: components["schemas"]["FootageSource"];
             /** @description The id within the library. */
             source_id: string;
+            /** @description A photo instead of a clip. */
+            still: boolean;
             /** @description What the library says it shows. */
             title: string;
             /** Format: int32 */
@@ -3129,6 +3136,7 @@ export interface components {
             audio: components["schemas"]["AudioSpec"];
             canvas: components["schemas"]["CanvasSpec"];
             captions: components["schemas"]["CaptionTrack"];
+            direction?: null | components["schemas"]["Direction"];
             /** Format: uuid */
             identity_version_id: string;
             scenes: components["schemas"]["SceneSpec"][];
@@ -3356,6 +3364,7 @@ export interface components {
             name?: string | null;
         };
         UpdateVideoRequest: {
+            direction?: null | components["schemas"]["Direction"];
             /** Format: int32 */
             target_duration_sec?: number | null;
             title?: string | null;
@@ -3421,6 +3430,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             current_stage: string;
+            direction?: null | components["schemas"]["Direction"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -6722,6 +6732,8 @@ export interface operations {
                 scene_ms?: number;
                 /** @description From 1 to 10. */
                 page?: number;
+                /** @description Photos instead of clips. */
+                photos?: boolean;
             };
             header?: never;
             path: {

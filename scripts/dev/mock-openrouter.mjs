@@ -55,7 +55,10 @@ const HOOKS = [
   "Why does leg day punish you on Thursday?",
 ];
 
-function scenePlan(prompt) {
+/** Follows a direction somebody chose, else takes the first one the last episodes did not use. */
+function scenePlan(prompt, { system, schema }) {
+  const directions = schema.properties.direction.enum;
+  const used = /last episodes of this channel were ([^.]*)/.exec(system)?.[1] ?? "";
   const words = [...prompt.matchAll(/(\d+):(\S+)/g)].map((m) => ({ i: Number(m[1]), w: m[2] }));
   const ends = words.filter((x) => /[.!?]$/.test(x.w)).map((x) => x.i);
   const looks = [
@@ -67,6 +70,7 @@ function scenePlan(prompt) {
     ["outro_cta", "Save this for your next workout", null, null, "Closing card"],
   ];
   return {
+    direction: directions.find((name) => !used.includes(name)),
     emphasis_word_indices: words.filter((x) => /48|tears/.test(x.w)).map((x) => x.i),
     scenes: ends.map((last, n) => {
       const [template, headline, stat_value, expression, visual_prompt] =
@@ -135,7 +139,7 @@ function topicIdeas(user) {
   };
 }
 
-function structured(name, user) {
+function structured(name, user, asked) {
   if (name === "TopicSearchPlanV1") {
     return {
       asked: "why does my body do that common questions",
@@ -148,14 +152,14 @@ function structured(name, user) {
     const scenes = JSON.parse(user.slice(user.indexOf("[")));
     return {
       scenes: [
-        ...scenes.filter((_, i) => i % 3 !== 2).map((s) => ({ scene_id: s.scene_id, queries: ["waves at dusk", "sea"] })),
-        { scene_id: "sc_99", queries: ["nothing"] },
+        ...scenes.filter((_, i) => i % 3 !== 2).map((s, i) => ({ scene_id: s.scene_id, photo: i % 2 === 1, queries: ["waves at dusk", "sea"] })),
+        { scene_id: "sc_99", photo: false, queries: ["nothing"] },
       ],
     };
   }
   if (name === "FootageChoiceV1") return { numbers: [2, 1, 2, 40] };
   if (name === "TopicIdeasV1") return topicIdeas(user);
-  if (name === "ScenePlanV1") return scenePlan(user);
+  if (name === "ScenePlanV1") return scenePlan(user, asked);
   if (name === "EpisodeWordsV1") return translation(JSON.parse(user));
   if (name === "SceneMotionElementsV1") return MOTION;
   if (name === "ContentCheckV1") {
@@ -321,7 +325,7 @@ http
         calls[schema ?? "search"] = (calls[schema ?? "search"] ?? 0) + 1;
         const user = body.messages.at(-1).content;
         const message = schema
-          ? { content: JSON.stringify(structured(schema, typeof user === "string" ? user : user[0].text)) }
+          ? { content: JSON.stringify(structured(schema, typeof user === "string" ? user : user[0].text, { system: body.messages[0].content, schema: body.response_format.json_schema.schema })) }
           : {
               content: "Soreness after exercise follows small tears in muscle fibre and usually peaks one to three days later. (Mock research, not a real source.)",
               annotations: /common questions|new study|popular explainer/.test(user) ? [1, 2, 3].map((n) => (

@@ -3,6 +3,8 @@ import { Check } from "@phosphor-icons/react";
 import { AudioPlayer } from "../components/AudioPlayer.js";
 import { SceneThumb } from "../components/editor/SceneThumb.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
+import { DirectionPicker } from "../components/DirectionPicker.js";
+import { DIRECTIONS } from "../lib/directions.js";
 import { LanguageVersions } from "../components/LanguageVersions.js";
 import { RecordingUpload } from "../components/RecordingUpload.js";
 import { WholeEpisode } from "../components/WholeEpisode.js";
@@ -79,6 +81,11 @@ export const WriteWorkspace: React.FC<{
   useEffect(() => {
     if (!demo) setTopic(storedTopic);
   }, [demo, storedTopic]);
+
+  const storedDirection = production?.video.direction ?? null;
+  const [direction, setDirection] = useState(storedDirection);
+  useEffect(() => setDirection(storedDirection), [storedDirection]);
+  const planned = (studio.hasScenes && studio.history.document.direction) || null;
 
   const research = production?.research as
     { summary?: string; sources?: ResearchSource[] } | null | undefined;
@@ -423,11 +430,28 @@ export const WriteWorkspace: React.FC<{
                 </li>
               ))}
             </ol>
-          ) : (
-            <p className="text-[15px] text-ink-secondary">
+          ) : narration ? null : (
+            <p className="mb-8 text-[15px] text-ink-secondary">
               They are planned once the narration is recorded.
             </p>
           )}
+          {demo || translated ? null : (
+            <DirectionPicker
+              value={direction}
+              planned={planned}
+              disabled={studio.readOnly || Boolean(running("scene_plan"))}
+              onChange={(choice) => {
+                setDirection(choice);
+                void studio.updateEpisode({ direction: choice });
+              }}
+            />
+          )}
+          {planned && direction && direction !== planned ? (
+            <p role="status" className="mt-4 text-[15px] text-ink-secondary">
+              The scenes above were directed as {DIRECTIONS[planned].name}. Plan them again to
+              change that.
+            </p>
+          ) : null}
         </Step>
 
         {hasLanguages ? (

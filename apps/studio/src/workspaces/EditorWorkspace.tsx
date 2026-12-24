@@ -346,12 +346,13 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
             fetching={working("scene_footage", scene.scene_id)}
             problem={studio.failureOf("footage") ?? studio.failureOf("scene_footage")}
             onMatch={() => void studio.run("footage")}
-            onPick={({ source, source_id }) =>
+            onPick={({ source, source_id, still }) =>
               void studio.run("scene_footage", {
                 scene_id: scene.scene_id,
                 shot,
                 source,
                 source_id,
+                photo: still,
               })
             }
           />

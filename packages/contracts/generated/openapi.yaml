@@ -2538,6 +2538,12 @@ paths:
           type: integer
           format: int32
           minimum: 0
+      - name: photos
+        in: query
+        description: Photos instead of clips.
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: ''
@@ -4533,6 +4539,15 @@ components:
       enum:
       - scene_regen
       - voice_regen
+    Direction:
+      type: string
+      enum:
+      - explainer
+      - documentary
+      - case_file
+      - quick_cuts
+      - story
+      - numbers
     DrawingJob:
       type: object
       required:
@@ -4689,7 +4704,7 @@ components:
           description: A topic, a mood or a question to start from. Without it the project decides.
     FootageClip:
       type: object
-      description: A clip in a stock library.
+      description: A clip or a photo in a stock library.
       required:
       - source
       - source_id
@@ -4700,6 +4715,7 @@ components:
       - width
       - height
       - duration_ms
+      - still
       - poster_url
       - preview_url
       properties:
@@ -4710,6 +4726,7 @@ components:
         duration_ms:
           type: integer
           format: int32
+          description: Zero for a photo.
           minimum: 0
         height:
           type: integer
@@ -4719,15 +4736,18 @@ components:
           type: string
         poster_url:
           type: string
-          description: A still of the clip.
+          description: A still of the clip, or a small version of the photo.
         preview_url:
           type: string
-          description: A small file to watch it before choosing.
+          description: A small file to watch it before choosing. A photo repeats its small version here.
         source:
           $ref: '#/components/schemas/FootageSource'
         source_id:
           type: string
           description: The id within the library.
+        still:
+          type: boolean
+          description: A photo instead of a clip.
         title:
           type: string
           description: What the library says it shows.
@@ -6626,6 +6646,11 @@ components:
           $ref: '#/components/schemas/CanvasSpec'
         captions:
           $ref: '#/components/schemas/CaptionTrack'
+        direction:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Direction'
+            description: How the scenes were directed. Absent in documents from before there was a choice.
         identity_version_id:
           type: string
           format: uuid
@@ -7210,6 +7235,11 @@ components:
     UpdateVideoRequest:
       type: object
       properties:
+        direction:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Direction'
+            description: How to direct the scenes the next time they are planned. Null lets the planner choose.
         target_duration_sec:
           type:
           - integer
@@ -7378,6 +7408,11 @@ components:
           format: date-time
         current_stage:
           type: string
+        direction:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Direction'
+            description: How the scenes should be directed. Absent when the scene planner chooses.
         id:
           type: string
           format: uuid

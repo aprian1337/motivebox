@@ -6,6 +6,7 @@ use std::time::Duration;
 use base64::Engine;
 use chrono::{DateTime, TimeDelta, Utc};
 use futures_util::TryStreamExt;
+use motivebox_core::director::{Direction, directing_rules};
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
 };
@@ -17,8 +18,8 @@ use motivebox_core::providers::{
 };
 use motivebox_core::retime::{fit_to_recording, spelled_as_written};
 use motivebox_core::scene_dsl::{
-    BackgroundClip, CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, SceneDocumentV1,
-    SceneSpec,
+    BackgroundClip, CanvasSpec, MAX_MOTION_ELEMENTS_PER_SCENE, MotionElement, PHOTO_MS,
+    SceneDocumentV1, SceneSpec,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, ScenePlan, ScenePlanContext};
 use motivebox_core::topic_ideas::{self, IdeaDraft};
@@ -45,8 +46,8 @@ use crate::jobs::{
 use crate::learning;
 use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
-    load_host, remove_files, replace_document, script_hash, set_scene_clip, set_scene_motion,
-    validate_document,
+    load_host, recent_directions, remove_files, replace_document, script_hash, set_scene_clip,
+    set_scene_motion, validate_document,
 };
 use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
@@ -1387,7 +1388,13 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             format!("The host has these expressions: {}.", names.join(", "))
         })
         .unwrap_or_else(|| "There is no host, so do not use character_explain.".to_string());
-    let scene_target = (narration_duration_ms / 5000).clamp(3, 16);
+    let chosen = video.direction.as_deref().and_then(Direction::parse);
+    let recent = match chosen {
+        Some(_) => vec![],
+        None => {
+            recent_directions(&ctx.pool, job.organization_id, video.project_id, video_id).await?
+        }
+    };
 
     let (res, reused) = checkpointed_llm(
         ctx,
@@ -1395,8 +1402,8 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         StructuredLlmRequest {
             model: routing.model.clone(),
             system_prompt: format!(
-                "You are the director of short animated explainers. Split the narration into scenes and \
-                 choose how each one is shown. On-screen text is in {}. Rules:\n\
+                "You are the director of short factual videos. Split the narration into scenes and \
+                 choose how each one is shown. On-screen text is in {}.\n{}\nRules:\n\
                  - last_word_index is the index of the last word spoken in the scene; increasing, and \
                  the final scene ends on the last word. Break at sentence or clause ends.\n\
                  - headline: at most 7 words that add to the narration instead of repeating it. \
@@ -1404,22 +1411,23 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  - hook_title_card opens, outro_cta closes. split_compare needs a headline shaped \
                  'A vs B'. kinetic_stat_callout needs stat_value with a figure from the narration; \
                  never invent one. motion_canvas and illustrated_pan show a diagram or metaphor.\n\
-                 - Do not use the same template twice in a row.\n\
+                 - Do not use the same template twice in a row, unless the direction asks for it.\n\
                  - visual_prompt: one concrete image a vector illustrator could draw with simple \
                  shapes. Name the objects and how they move.\n\
                  - expression: only for character_explain, otherwise null. {expressions}\n\
                  - emphasis_word_indices: the few words worth stressing in captions.{}",
                 video.language_name(),
+                directing_rules(chosen, &recent, narration_duration_ms),
                 video.scene_rules()
             ),
             user_prompt: format!(
-                "Title: {}\nNarration length: {:.1} seconds. Aim for about {scene_target} scenes.\n\
+                "Title: {}\nNarration length: {:.1} seconds.\n\
                  Words with their index:\n{indexed_words}",
                 video.title,
                 f64::from(narration_duration_ms) / 1000.0
             ),
             json_schema_name: "ScenePlanV1".to_string(),
-            json_schema: ScenePlan::llm_schema(),
+            json_schema: ScenePlan::llm_schema(chosen),
             temperature: Some(0.4),
             images: vec![],
         },
@@ -1464,7 +1472,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         usual_bgm_asset_id: Some(DEFAULT_BGM_ASSET_ID),
         defaults: previous
             .as_ref()
-            .map(EpisodeDefaults::of)
+            .map(|doc| EpisodeDefaults::of(doc, &video.episode_defaults()))
             .unwrap_or_else(|| video.episode_defaults()),
         words,
         host,
@@ -2182,30 +2190,38 @@ async fn place_footage(
 ) -> Result<bool> {
     let video_id = require_video(job)?;
     let bytes = footage_library(ctx)?.download(found).await?;
-    // The library rounds to whole seconds, and past its end a clip would stand still.
-    let duration_ms = crate::footage::mp4_length_ms(&bytes)
-        .map_or(found.duration_ms, |ms| ms.min(found.duration_ms + 1000))
-        .clamp(500, footage::MAX_CLIP_MS);
+    let (kind, folder, (mime, extension), duration_ms) = if found.still {
+        let file = crate::footage::photo_type(&bytes).unwrap_or(("image/jpeg", "jpg"));
+        (AssetKind::Background, "photos", file, PHOTO_MS)
+    } else {
+        // The library rounds to whole seconds, and past its end a clip would stand still.
+        let duration_ms = crate::footage::mp4_length_ms(&bytes)
+            .map_or(found.duration_ms, |ms| ms.min(found.duration_ms + 1000))
+            .clamp(500, footage::MAX_CLIP_MS);
+        let file = ("video/mp4", "mp4");
+        (AssetKind::SceneClip, "clips", file, duration_ms)
+    };
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let asset_id = Uuid::now_v7();
     let stored = ctx
         .storage
         .put_bytes(
-            &format!("{}/clips/{asset_id}.mp4", job.organization_id),
+            &format!("{}/{folder}/{asset_id}.{extension}", job.organization_id),
             bytes,
         )
         .await?;
     sqlx::query(
         r#"
         INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
-        VALUES ($1, $2, $3, $4, $5, 'video/mp4', $6, $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         "#,
     )
     .bind(asset_id)
     .bind(job.organization_id)
     .bind(video.project_id)
-    .bind(AssetKind::SceneClip.as_str())
+    .bind(kind.as_str())
     .bind(&stored.storage_key)
+    .bind(mime)
     .bind(&stored.sha256)
     .bind(stored.bytes as i64)
     .bind(json!({ "video_id": video_id, "scene_id": scene_id, "footage": found.credit() }))
@@ -2217,7 +2233,7 @@ async fn place_footage(
         duration_ms,
         start_ms: 0,
         filmed: true,
-        still: false,
+        still: found.still,
     };
     set_scene_clip(
         &ctx.pool,
@@ -2237,6 +2253,9 @@ async fn run_scene_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Res
         scene_id: String,
         source: FootageSource,
         source_id: String,
+        /// A photo instead of a clip.
+        #[serde(default)]
+        photo: bool,
         /// Which shot of the scene it becomes. The first one when left out.
         #[serde(default)]
         shot: usize,
@@ -2244,7 +2263,7 @@ async fn run_scene_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Res
     let picked: Picked = serde_json::from_value(job.payload_json.clone())
         .map_err(|_| MotiveboxError::Validation("choose a clip and a scene".to_string()))?;
     let found = footage_library(ctx)?
-        .clip(picked.source, &picked.source_id)
+        .clip(picked.source, &picked.source_id, picked.photo)
         .await?;
     let used = place_footage(ctx, job, &picked.scene_id, picked.shot, &found).await?;
     Ok(StageOutcome::Completed(
@@ -2419,7 +2438,7 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
 
     // The same clip twice in one episode looks like a mistake.
     let mut taken: HashSet<String> = sqlx::query_scalar(
-        "SELECT metadata_json->'footage'->>'source' || ':' || (metadata_json->'footage'->>'source_id') \
+        "SELECT metadata_json->'footage'->>'page_url' \
          FROM assets WHERE organization_id = $1 AND metadata_json->>'video_id' = $2 AND metadata_json ? 'footage'",
     )
     .bind(job.organization_id)
@@ -2429,8 +2448,6 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
     .map_err(|e| MotiveboxError::Internal(format!("failed to load used footage: {e}")))?
     .into_iter()
     .collect();
-    let name = |clip: &FootageClip| format!("{}:{}", clip.source.as_str(), clip.source_id);
-
     let mut placed = 0;
     for (i, wish) in wishes.iter().enumerate() {
         ctx.jobs
@@ -2452,11 +2469,11 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
         };
         let mut choices: Vec<FootageClip> = Vec::new();
         for query in &wish.queries {
-            let found = library.search(query, wide, 1).await?;
+            let found = library.search(query, wish.photo, wide, 1).await?;
             for clip in footage::rank(found, wide, scene.duration_ms) {
                 if choices.len() < FOOTAGE_CHOICES
-                    && !taken.contains(&name(&clip))
-                    && !choices.iter().any(|c| name(c) == name(&clip))
+                    && !taken.contains(&clip.page_url)
+                    && !choices.iter().any(|c| c.page_url == clip.page_url)
                 {
                     choices.push(clip);
                 }
@@ -2466,12 +2483,13 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
             }
         }
         let mut used = false;
-        for (shot, clip) in choose_footage(ctx, job, scene, &choices)
-            .await?
-            .into_iter()
-            .enumerate()
+        for (shot, clip) in
+            choose_footage(ctx, job, scene, doc.direction.unwrap_or_default(), &choices)
+                .await?
+                .into_iter()
+                .enumerate()
         {
-            taken.insert(name(clip));
+            taken.insert(clip.page_url.clone());
             used |= place_footage(ctx, job, &wish.scene_id, shot, clip).await?;
         }
         ctx.jobs.save_checkpoint(job.id, &step, &used).await?;
@@ -2504,21 +2522,25 @@ fn footage_plan_request(model: &str, title: &str, doc: &SceneDocumentV1) -> Stru
         .collect();
     StructuredLlmRequest {
         model: model.to_string(),
-        system_prompt: "You direct a short documentary that mixes camera footage with drawings. \
+        system_prompt: format!(
+            "You direct a short factual video that mixes camera footage with drawings. \
              Choose the scenes that become camera footage from a free stock library, and write what \
              to search for. Rules:\n\
              - Footage suits things a camera can film: people doing something, places, nature, \
              objects, weather, cities, hands at work. Leave out scenes about data, comparisons, \
              inner workings, history without pictures, or anything that needs a diagram.\n\
-             - Usually half to two thirds of the scenes suit footage. Keep a mix, and leave scenes \
-             with a host alone unless the footage says much more.\n\
+             - {}\n\
              - queries: two English searches of 2 to 5 words. The first names the exact subject, \
              action and light, such as 'surgeon washing hands close up'. The second is simpler, \
              such as 'washing hands'. Name what the lens sees, never an idea such as 'success'.\n\
+             - photo: true when a photograph says it better than a moving clip, because the \
+             subject stands still or the detail matters: a building, an old object, a document, a \
+             landscape. Otherwise false. A few photographs between clips are welcome.\n\
              - Never search for a named person, a brand, a film or a news event. Stock footage of \
              somebody else would mislead.\n\
-             - Neighbouring scenes need different subjects or distances, so the cut is visible."
-            .to_string(),
+             - Neighbouring scenes need different subjects or distances, so the cut is visible.",
+            doc.direction.unwrap_or_default().footage_rule()
+        ),
         user_prompt: format!("Title: {title}\nScenes:\n{}", json!(scenes)),
         json_schema_name: "FootagePlanV1".to_string(),
         json_schema: FootagePlan::llm_schema(),
@@ -2533,12 +2555,13 @@ async fn choose_footage<'a>(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     scene: &SceneSpec,
+    direction: Direction,
     choices: &'a [FootageClip],
 ) -> Result<Vec<&'a FootageClip>> {
     if choices.is_empty() {
         return Ok(vec![]);
     }
-    let most = footage::shots_for(scene.duration_ms);
+    let most = footage::shots_for(scene.duration_ms, direction);
     #[derive(Deserialize)]
     struct Choice {
         numbers: Vec<usize>,
@@ -2547,7 +2570,14 @@ async fn choose_footage<'a>(
     let list: String = choices
         .iter()
         .enumerate()
-        .map(|(i, c)| format!("{}: {}, {} seconds\n", i + 1, c.title, c.duration_ms / 1000))
+        .map(|(i, c)| {
+            let length = if c.still {
+                "a photo".to_string()
+            } else {
+                format!("{} seconds", c.duration_ms / 1000)
+            };
+            format!("{}: {}, {length}\n", i + 1, c.title)
+        })
         .collect();
     let mut request = StructuredLlmRequest {
         model: routing.model.clone(),

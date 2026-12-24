@@ -2,6 +2,7 @@
 
 export type CaptionPosition = "bottom" | "center" | "top";
 export type CaptionStyle = "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop";
+export type Direction = "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
 export type CameraMotion = "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";
 export type CharacterPosition = "bottom_center" | "bottom_left" | "bottom_right" | "center_stage";
 export type MotionEnterKind = "fade" | "pop" | "slide_up" | "slide_left" | "draw_stroke" | "scale_in";
@@ -22,6 +23,10 @@ export interface SceneDocumentV1 {
   audio: AudioSpec;
   canvas: CanvasSpec;
   captions: CaptionTrack;
+  /**
+   * How the scenes were directed. Absent in documents from before there was a choice.
+   */
+  direction?: Direction | null;
   identity_version_id: string;
   /**
    * @minItems 1

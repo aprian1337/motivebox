@@ -506,6 +506,7 @@ mod tests {
                     },
                 ],
             },
+            direction: None,
             scenes: vec![
                 SceneSpec {
                     scene_id: "sc_01".to_string(),

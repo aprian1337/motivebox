@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::director::Direction;
 use crate::domain::WordCue;
 use crate::error::{MotiveboxError, Result};
 use crate::scene_dsl::{
@@ -37,6 +38,7 @@ pub struct PlannedScene {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScenePlan {
+    pub direction: Direction,
     pub scenes: Vec<PlannedScene>,
     #[serde(default)]
     pub emphasis_word_indices: Vec<usize>,
@@ -85,12 +87,24 @@ impl EpisodeDefaults {
         Ok(())
     }
 
-    /// What an episode that was planned before uses now.
-    pub fn of(doc: &SceneDocumentV1) -> Self {
+    /// What an episode that was planned before uses now. Captions that came from its direction are
+    /// left open, so that a new direction can bring its own.
+    pub fn of(doc: &SceneDocumentV1, project: &Self) -> Self {
+        let (style, words) = doc.direction.unwrap_or_default().captions();
+        let untouched = doc.captions.style == project.style.unwrap_or(style)
+            && doc.captions.max_words_per_chunk == project.max_words_per_chunk.unwrap_or(words);
+        let (style, max_words_per_chunk) = if untouched {
+            (project.style, project.max_words_per_chunk)
+        } else {
+            (
+                Some(doc.captions.style),
+                Some(doc.captions.max_words_per_chunk),
+            )
+        };
         Self {
-            style: Some(doc.captions.style),
+            style,
             position: Some(doc.captions.position),
-            max_words_per_chunk: Some(doc.captions.max_words_per_chunk),
+            max_words_per_chunk,
             font_scale_pct: Some(doc.captions.font_scale_pct),
             bgm_asset_id: Some(doc.audio.bgm_asset_id),
         }
@@ -113,13 +127,16 @@ pub struct ScenePlanContext {
 }
 
 impl ScenePlan {
-    /// JSON Schema for strict structured output: every property required, no extras.
-    pub fn llm_schema() -> serde_json::Value {
+    /// JSON Schema for strict structured output: every property required, no extras. A direction
+    /// that somebody chose is the only one the model can answer with.
+    pub fn llm_schema(chosen: Option<Direction>) -> serde_json::Value {
+        let directions = chosen.map_or_else(|| Direction::ALL.to_vec(), |d| vec![d]);
         json!({
             "type": "object",
             "additionalProperties": false,
-            "required": ["scenes", "emphasis_word_indices"],
+            "required": ["direction", "scenes", "emphasis_word_indices"],
             "properties": {
+                "direction": { "type": "string", "enum": directions },
                 "emphasis_word_indices": { "type": "array", "items": { "type": "integer" } },
                 "scenes": {
                     "type": "array",
@@ -170,6 +187,7 @@ impl ScenePlan {
             ));
         }
 
+        let direction = self.direction;
         let mut scenes: Vec<SceneSpec> = Vec::new();
         let mut first_word = 0usize;
         let mut start_ms = 0u32;
@@ -235,8 +253,8 @@ impl ScenePlan {
                     stat_value: non_empty(plan.stat_value),
                     badge: non_empty(plan.badge),
                 }),
-                camera_motion: plan.camera_motion,
-                transition_out: plan.transition_out,
+                camera_motion: direction.camera(plan.camera_motion),
+                transition_out: direction.transition(plan.transition_out),
                 hide_captions: false,
                 motion_elements: Vec::new(),
             });
@@ -271,6 +289,7 @@ impl ScenePlan {
                 word.emphasis = true;
             }
         }
+        let (caption_style, caption_words) = direction.captions();
         let vertical = ctx.canvas.height > ctx.canvas.width;
 
         Ok(SceneDocumentV1 {
@@ -286,16 +305,14 @@ impl ScenePlan {
                 target_lufs: -14,
             },
             captions: CaptionTrack {
-                style: ctx
-                    .defaults
-                    .style
-                    .unwrap_or(CaptionStyle::WordHighlightPill),
+                style: ctx.defaults.style.unwrap_or(caption_style),
                 safe_bottom_px: if vertical { 380 } else { 96 },
-                max_words_per_chunk: ctx.defaults.max_words_per_chunk.unwrap_or(4),
+                max_words_per_chunk: ctx.defaults.max_words_per_chunk.unwrap_or(caption_words),
                 font_scale_pct: ctx.defaults.font_scale_pct.unwrap_or(100),
                 position: ctx.defaults.position.unwrap_or(CaptionPosition::Bottom),
                 words,
             },
+            direction: Some(direction),
             scenes,
         })
     }
@@ -405,6 +422,7 @@ pub(crate) mod tests {
             })
             .collect();
         ScenePlan {
+            direction: Direction::Explainer,
             scenes,
             emphasis_word_indices: vec![],
         }
@@ -430,6 +448,7 @@ pub(crate) mod tests {
         let ctx = ctx(20, None);
         let duration = ctx.narration_duration_ms;
         let doc = ScenePlan {
+            direction: Direction::Explainer,
             scenes: vec![
                 scene(6, SceneTemplate::HookTitleCard),
                 scene(13, SceneTemplate::KineticStatCallout),
@@ -453,6 +472,7 @@ pub(crate) mod tests {
         let ctx = ctx(12, None);
         let duration = ctx.narration_duration_ms;
         let doc = ScenePlan {
+            direction: Direction::Explainer,
             scenes: vec![
                 scene(5, SceneTemplate::HookTitleCard),
                 scene(3, SceneTemplate::MotionCanvas),
@@ -482,6 +502,7 @@ pub(crate) mod tests {
             sprites: HashMap::from([("neutral".to_string(), sprite)]),
         };
         let plan = ScenePlan {
+            direction: Direction::Explainer,
             scenes: vec![scene(9, SceneTemplate::CharacterExplain)],
             emphasis_word_indices: vec![],
         };
@@ -493,5 +514,42 @@ pub(crate) mod tests {
         let without_host = plan.into_document(ctx(10, None)).unwrap();
         assert_eq!(without_host.scenes[0].template, SceneTemplate::MotionCanvas);
         assert!(without_host.scenes[0].character_layer.is_none());
+    }
+
+    #[test]
+    fn a_direction_decides_cuts_and_captions_until_somebody_chooses() {
+        let plan = |direction| ScenePlan {
+            direction,
+            scenes: vec![
+                scene(9, SceneTemplate::MotionCanvas),
+                scene(19, SceneTemplate::OutroCta),
+            ],
+            emphasis_word_indices: vec![],
+        };
+        let fast = plan(Direction::QuickCuts)
+            .into_document(ctx(20, None))
+            .unwrap();
+        assert_eq!(fast.direction, Some(Direction::QuickCuts));
+        assert_eq!(fast.scenes[0].transition_out, TransitionKind::Cut);
+        assert_eq!(fast.captions.style, CaptionStyle::KineticPop);
+
+        let again = |doc: &SceneDocumentV1, project: &EpisodeDefaults| {
+            let mut next = ctx(20, None);
+            next.defaults = EpisodeDefaults::of(doc, project);
+            plan(Direction::Documentary)
+                .into_document(next)
+                .unwrap()
+                .captions
+        };
+        let none = EpisodeDefaults::default();
+        let calm = again(&fast, &none);
+        assert_eq!(calm.style, CaptionStyle::CleanSubtitleBar);
+        assert_eq!(calm.max_words_per_chunk, 6);
+
+        let mut edited = fast;
+        edited.captions.max_words_per_chunk = 3;
+        let kept = again(&edited, &none);
+        assert_eq!(kept.style, CaptionStyle::KineticPop);
+        assert_eq!(kept.max_words_per_chunk, 3);
     }
 }

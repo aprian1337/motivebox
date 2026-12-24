@@ -8,6 +8,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
+use motivebox_core::director::Direction;
 use motivebox_core::domain::{AssetKind, WordCue};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::footage::{FootageCredit, FootageSource};
@@ -101,6 +102,17 @@ pub struct UpdateVideoRequest {
     pub title: Option<String>,
     pub topic_brief: Option<String>,
     pub target_duration_sec: Option<i32>,
+    /// How to direct the scenes the next time they are planned. Null lets the planner choose.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Direction>)]
+    pub direction: Option<Option<Direction>>,
+}
+
+/// Tells a null apart from a field that was left out.
+fn present<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> Result<Option<Option<Direction>>, D::Error> {
+    Option::deserialize(value).map(Some)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -198,6 +210,7 @@ pub(super) async fn update_video(
         SET title = COALESCE($3, title),
             topic_brief = COALESCE($4, topic_brief),
             target_duration_sec = COALESCE($5, target_duration_sec),
+            direction = CASE WHEN $6 THEN $7 ELSE direction END,
             updated_at = NOW()
         WHERE id = $1 AND organization_id = $2
         RETURNING *
@@ -208,6 +221,8 @@ pub(super) async fn update_video(
     .bind(req.title.as_deref().map(str::trim))
     .bind(req.topic_brief.as_deref().map(str::trim))
     .bind(req.target_duration_sec.map(|s| s.clamp(10, 600)))
+    .bind(req.direction.is_some())
+    .bind(req.direction.flatten().map(Direction::as_str))
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?

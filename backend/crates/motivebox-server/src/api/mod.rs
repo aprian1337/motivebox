@@ -37,6 +37,7 @@ use motivebox_core::credits::{
     BillableOperation, CreditLineItem, VideoCreditEstimate, VideoEstimateInput, VoiceQualityTier,
     estimate_video_credits,
 };
+use motivebox_core::director::Direction;
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, Language, WordCue,
 };
@@ -337,6 +338,9 @@ pub struct VideoResponse {
     pub language: Option<String>,
     /// The episode this one says in another language.
     pub translated_from: Option<Uuid>,
+    /// How the scenes should be directed. Absent when the scene planner chooses.
+    #[schema(value_type = Option<Direction>)]
+    pub direction: Option<String>,
     pub current_stage: String,
     pub published_at: Option<DateTime<Utc>>,
     pub published_url: Option<String>,

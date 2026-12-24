@@ -1,4 +1,4 @@
-import type { ApiComponents, SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
+import type { ApiComponents, Direction, SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 
 export type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
 export type SessionResponse = ApiComponents["schemas"]["SessionResponse"];
@@ -213,9 +213,9 @@ export const studioApi = {
       method: "DELETE",
     }),
 
-  searchFootage: (videoId: string, q: string, sceneMs: number, page: number) =>
+  searchFootage: (videoId: string, q: string, photos: boolean, sceneMs: number, page: number) =>
     requestJson<FootageResults>(
-      `/api/v1/videos/${videoId}/footage?${new URLSearchParams({ q, scene_ms: String(sceneMs), page: String(page) })}`
+      `/api/v1/videos/${videoId}/footage?${new URLSearchParams({ q, photos: String(photos), scene_ms: String(sceneMs), page: String(page) })}`
     ),
 
   listMedia: (projectId: string) => requestJson<OwnMedia[]>(`/api/v1/projects/${projectId}/media`),
@@ -460,6 +460,8 @@ export const studioApi = {
       title?: string;
       topic_brief?: string;
       target_duration_sec?: number;
+      /** Null lets the scene planner choose. */
+      direction?: Direction | null;
     }
   ) =>
     requestJson<VideoResponse>(`/api/v1/videos/${videoId}`, {
