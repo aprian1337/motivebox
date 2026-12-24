@@ -23,7 +23,7 @@ gi.require_version("WebKit", "6.0")
 from gi.repository import GLib, Gtk, WebKit  # noqa: E402
 
 # Megabytes. Pages measured 760 and 390 when this was written; the crash measured 1510 and 1370.
-PAGES = [("/", 1000), ("/studio", 700)]
+PAGES = [("/", 1000), ("/studio", 700), ("/developers", 700)]
 SCROLL = """
 scrollBy({ top: 240, behavior: "instant" });
 scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
