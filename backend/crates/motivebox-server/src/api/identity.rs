@@ -7,6 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
+use motivebox_core::credits::BillableOperation;
 use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::providers::TtsRequest;
@@ -17,9 +18,12 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::billing::{Resource, character_quote, check_limit};
 use super::{db_err, production};
+use crate::billing::{Plan, spend, voice_tier};
 use crate::jobs::{EnqueueJobRequest, JobRecord};
 use crate::productions::{default_style_tokens, delete_videos, remove_files, sprite_map};
+use crate::providers::KeyProvider;
 use crate::storage::MediaStorage;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
@@ -42,6 +46,8 @@ pub struct ProjectResponse {
     pub name: String,
     pub language: String,
     pub default_aspect_ratio: String,
+    /// Set for a project that can be opened but not changed.
+    pub archived_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -60,6 +66,8 @@ pub(super) async fn create_project(
     if name.is_empty() {
         return Err(MotiveboxError::Validation("project name cannot be empty".to_string()).into());
     }
+    let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
+    check_limit(&state, &plan, Resource::Project).await?;
     let language = req.language.unwrap_or_else(|| "id".to_string());
     let aspect = req
         .default_aspect_ratio
@@ -295,6 +303,8 @@ pub(super) async fn create_character(
         return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
     }
 
+    let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
+    check_limit(&state, &plan, Resource::Character).await?;
     if let Some(asset_id) = req.turnaround_asset_id {
         let asset_exists: Option<(Uuid,)> = sqlx::query_as(
             "SELECT id FROM assets WHERE id = $1 AND (organization_id = $2 OR bundled)",
@@ -465,6 +475,58 @@ pub(super) async fn update_project(
     Ok(Json(row))
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ArchiveProjectRequest {
+    pub archived: bool,
+}
+
+/// Puts a project away or brings it back, which needs room among the active projects.
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{project_id}/archive",
+    params(("project_id" = Uuid, Path, description = "Project UUID")),
+    request_body = ArchiveProjectRequest,
+    responses(
+        (status = 200, body = ProjectResponse),
+        (status = 402, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn archive_project(
+    State(state): State<AppState>,
+    Path(project_id): Path<Uuid>,
+    Json(req): Json<ArchiveProjectRequest>,
+) -> Result<Json<ProjectResponse>, ApiError> {
+    let org = current_org()?;
+    let archived: bool = sqlx::query_scalar(
+        "SELECT archived_at IS NOT NULL FROM projects WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(project_id)
+    .bind(org)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
+    if archived && !req.archived {
+        let plan = Plan::load(&state.config, &state.pool, org).await?;
+        check_limit(&state, &plan, Resource::Project).await?;
+    }
+    let row = sqlx::query_as(
+        r#"
+        UPDATE projects SET archived_at = CASE WHEN $3 THEN COALESCE(archived_at, NOW()) END
+        WHERE id = $1 AND organization_id = $2
+        RETURNING *
+        "#,
+    )
+    .bind(project_id)
+    .bind(org)
+    .bind(req.archived)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(row))
+}
+
 /// Deletes a project with its identity, cast, episodes and files. Costs already paid stay on record.
 #[utoipa::path(
     delete,
@@ -601,13 +663,22 @@ pub(super) async fn preview_voice(
             .unwrap_or_else(|| default.to_string())
     };
     let provider = or_default(req.provider, &routing.provider);
-    let providers = state.providers.for_org(current_org()?).await?;
-    let spoken = providers
-        .voice_tts(&provider)?
+    let model_id = or_default(req.model_id, &routing.model);
+    let org = current_org()?;
+    let quote = Plan::load(&state.config, &state.pool, org).await?.quote(
+        KeyProvider::of_adapter(&provider),
+        BillableOperation::VoicePreview {
+            tier: voice_tier(&model_id),
+        },
+    );
+    let providers = state.providers.registry(org, quote.billing_mode).await?;
+    let voice = providers.voice_tts(&provider)?;
+    let spent = spend(&state.pool, org, "voice_preview", None, quote.charge).await?;
+    let spoken = voice
         .synthesize(TtsRequest {
             voice: ProviderVoiceRef {
                 provider,
-                model_id: or_default(req.model_id, &routing.model),
+                model_id,
                 voice_id: or_default(req.voice_id, &routing.voice_id),
             },
             text: text.to_string(),
@@ -616,6 +687,7 @@ pub(super) async fn preview_voice(
             pronunciation_rules: req.pronunciation_rules,
         })
         .await?;
+    spent.keep();
     sqlx::query(
         r#"
         INSERT INTO usage_cost_events (
@@ -795,13 +867,17 @@ pub(super) async fn draw_character(
         }
         Some(false) => {}
     }
+    let org = current_org()?;
+    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    check_limit(&state, &plan, Resource::File).await?;
     let job = state
         .jobs
         .enqueue(EnqueueJobRequest {
-            organization_id: current_org()?,
+            organization_id: org,
             video_id: None,
             stage: JobStage::CharacterSheet,
-            priority: 0,
+            priority: plan.priority(),
+            quote: character_quote(&state, &plan),
             idempotency_key: format!("character:{character_id}:{}", Uuid::now_v7()),
             payload_json: json!({ "character_id": character_id }),
             max_attempts: 3,

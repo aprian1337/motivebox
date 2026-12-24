@@ -83,6 +83,10 @@ const MOTION = {
 function structured(name, user) {
   if (name === "ScenePlanV1") return scenePlan(user);
   if (name === "SceneMotionElementsV1") return MOTION;
+  if (name === "ContentCheckV1") {
+    const refused = /REFUSE THIS/.test(user);
+    return { allowed: !refused, reason: refused ? "It asks for something harmful." : null };
+  }
   if (/patch|editor/i.test(name)) {
     return {
       summary_id: "Made the first headline shorter.",

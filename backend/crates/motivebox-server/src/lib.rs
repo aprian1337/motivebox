@@ -1,10 +1,14 @@
 pub mod api;
 pub mod auth;
+pub mod billing;
 pub mod bundled_assets;
 pub mod co_editor_service;
 pub mod config;
+pub mod email;
 pub mod jobs;
 pub mod learning;
+pub mod lifecycle;
+pub mod payments;
 pub mod productions;
 pub mod providers;
 pub mod security;
@@ -30,6 +34,7 @@ use tracing::warn;
 
 use crate::config::AppConfig;
 use crate::jobs::{JobProgressEvent, JobQueue};
+use crate::payments::Midtrans;
 use crate::providers::ProviderAccess;
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
@@ -44,6 +49,8 @@ pub struct AppState {
     pub providers: ProviderAccess,
     /// Present in cloud mode.
     pub vault: Option<Vault>,
+    /// Present when payments are set up.
+    pub midtrans: Option<Midtrans>,
     pub media_signer: HmacSigner,
     pub renderer_signer: HmacSigner,
     pub job_events_tx: broadcast::Sender<JobProgressEvent>,
@@ -146,6 +153,9 @@ impl IntoResponse for ApiError {
             MotiveboxError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             MotiveboxError::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "unauthorized"),
             MotiveboxError::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
+            MotiveboxError::PaymentRequired(_) => {
+                (StatusCode::PAYMENT_REQUIRED, "payment_required")
+            }
             MotiveboxError::TooManyRequests(_) => {
                 (StatusCode::TOO_MANY_REQUESTS, "too_many_requests")
             }

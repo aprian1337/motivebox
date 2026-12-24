@@ -247,8 +247,9 @@ pub fn db_error(err: sqlx::Error) -> MotiveboxError {
 /// Anything not listed here needs a workspace session, so a new route is private by default.
 pub async fn gate(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
     let path = request.uri().path();
-    // Signed URLs and signed renderer callbacks carry their own proof.
-    if path.starts_with("/internal/") || path == "/health" {
+    // Signed URLs, renderer callbacks and payment notifications carry their own proof.
+    if path.starts_with("/internal/") || path.starts_with("/api/v1/webhooks/") || path == "/health"
+    {
         return as_system(next.run(request)).await;
     }
     if let Some(org) = local_org(state.config.mode) {
@@ -307,6 +308,10 @@ pub async fn gate(State(state): State<AppState>, mut request: Request, next: Nex
                 .into_response();
             }
             let org = account.organization_id;
+            let (method, path) = (request.method().clone(), request.uri().path().to_string());
+            if writes && let Err(err) = check_not_archived(&state.pool, &method, &path).await {
+                return ApiError(err).into_response();
+            }
             request.extensions_mut().insert(account);
             as_tenant(org, next.run(request)).await
         }
@@ -315,6 +320,37 @@ pub async fn gate(State(state): State<AppState>, mut request: Request, next: Nex
         }
         Err(err) => ApiError(err).into_response(),
     }
+}
+
+/// An archived project can be opened, downloaded, deleted and brought back, but not changed.
+async fn check_not_archived(pool: &PgPool, method: &Method, path: &str) -> Result<()> {
+    let mut parts = path.trim_start_matches("/api/v1/").splitn(3, '/');
+    let (kind, id, rest) = (parts.next(), parts.next(), parts.next());
+    let Some(id) = id.and_then(|id| Uuid::parse_str(id).ok()) else {
+        return Ok(());
+    };
+    if *method == Method::DELETE && rest.is_none()
+        || matches!(rest, Some("archive" | "publication"))
+    {
+        return Ok(());
+    }
+    let query = match kind {
+        Some("projects") => "SELECT archived_at IS NOT NULL FROM projects WHERE id = $1",
+        Some("videos") => {
+            "SELECT p.archived_at IS NOT NULL FROM videos v JOIN projects p ON p.id = v.project_id WHERE v.id = $1"
+        }
+        _ => return Ok(()),
+    };
+    let archived: Option<bool> = as_system(sqlx::query_scalar(query).bind(id).fetch_optional(pool))
+        .await
+        .map_err(db_error)?;
+    if archived == Some(true) {
+        return Err(MotiveboxError::PaymentRequired(
+            "this project is archived, make it your active project or get a Studio Pass to change it"
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// Cookies are sent along by the browser, so a change must come from our own pages.

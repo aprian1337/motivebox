@@ -22,6 +22,10 @@ pub enum BillableOperation {
         tier: VoiceQualityTier,
         char_count: u32,
     },
+    /// One short line to judge a voice by.
+    VoicePreview {
+        tier: VoiceQualityTier,
+    },
     SceneImage,
     CharacterTurnaroundSheet,
     ImageVisionCheck,
@@ -77,6 +81,10 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
             };
             blocks_500 * per_block
         }
+        BillableOperation::VoicePreview { tier } => match tier {
+            VoiceQualityTier::Fast => 2,
+            VoiceQualityTier::Studio => 4,
+        },
         BillableOperation::SceneImage => 8,
         BillableOperation::CharacterTurnaroundSheet => 20,
         BillableOperation::ImageVisionCheck => 1,

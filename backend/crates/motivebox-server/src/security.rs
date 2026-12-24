@@ -130,6 +130,11 @@ pub fn build_http_client(mode: DeploymentMode, request_timeout: Duration) -> Res
         .map_err(|err| MotiveboxError::Internal(format!("failed to build HTTP client: {err}")))
 }
 
+/// Compares secrets without revealing by its timing where they differ.
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0, |diff, (x, y)| diff | (x ^ y)) == 0
+}
+
 /// Validates user-supplied or custom OpenAI-compatible base URLs against SSRF.
 pub fn validate_external_base_url(raw_url: &str, mode: DeploymentMode) -> Result<Url> {
     let parsed = Url::parse(raw_url).map_err(|err| {

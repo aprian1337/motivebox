@@ -12,7 +12,7 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::db_err;
+use super::{db_err, members};
 use crate::auth::{
     Account, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password, hash_token,
     new_token, set_cookie, throttle, verify_password,
@@ -21,7 +21,7 @@ use crate::providers::{KeyProvider, check_provider_key, credential_context};
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 
-type CookieResponse<T> = (
+pub(super) type CookieResponse<T> = (
     AppendHeaders<[(header::HeaderName, header::HeaderValue); 1]>,
     Json<T>,
 );
@@ -37,7 +37,8 @@ pub struct SignedInUser {
 pub struct WorkspaceResponse {
     pub id: Uuid,
     pub name: String,
-    /// `managed` runs on Motivebox's provider keys, `byok` on the workspace's own.
+    /// `managed` runs on Motivebox's provider keys and `byok` on the workspace's own, both by
+    /// invitation. `credits` pays per use.
     pub ai_access: String,
 }
 
@@ -48,6 +49,10 @@ pub struct SessionResponse {
     pub user: Option<SignedInUser>,
     pub workspace: Option<WorkspaceResponse>,
     pub role: Option<String>,
+    /// Every workspace this person belongs to.
+    pub workspaces: Vec<WorkspaceResponse>,
+    /// Whether anyone may create an account here.
+    pub open_signup: bool,
 }
 
 /// Who is signed in. Answers without an error when nobody is, so the app can show its sign-in page.
@@ -66,6 +71,8 @@ pub(super) async fn get_session(
             user: None,
             workspace: None,
             role: None,
+            workspaces: vec![],
+            open_signup: state.config.open_signup,
         }));
     }
     let Some(Extension(account)) = account else {
@@ -74,6 +81,8 @@ pub(super) async fn get_session(
             user: None,
             workspace: None,
             role: None,
+            workspaces: vec![],
+            open_signup: state.config.open_signup,
         }));
     };
     Ok(Json(
@@ -104,15 +113,28 @@ async fn session_of(
     .fetch_one(&state.pool)
     .await
     .map_err(db_err)?;
+    let workspaces = sqlx::query_as(
+        r#"
+        SELECT o.id, o.name, o.ai_access
+        FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+        WHERE m.user_id = $1 AND o.status = 'active' ORDER BY m.created_at
+        "#,
+    )
+    .bind(user_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
     Ok(SessionResponse {
         mode: "cloud".to_string(),
         user: Some(user),
         workspace: Some(workspace),
         role: Some(role),
+        workspaces,
+        open_signup: state.config.open_signup,
     })
 }
 
-async fn start_session(
+pub(super) async fn start_session(
     state: &AppState,
     user_id: Uuid,
     organization_id: Uuid,
@@ -239,13 +261,19 @@ struct AccountLink {
     email: String,
     user_id: Option<Uuid>,
     ai_access: String,
+    organization_id: Option<Uuid>,
+    role: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AccountLinkResponse {
-    /// `invite` or `password_reset`.
+    /// `invite`, `signup`, `member` or `password_reset`.
     pub kind: String,
     pub email: String,
+    /// The workspace a `member` link leads to.
+    pub workspace_name: Option<String>,
+    /// The person signs in with the password they have, instead of choosing one.
+    pub has_account: bool,
 }
 
 /// What a one-time link is for, so its page can greet the right person.
@@ -263,7 +291,7 @@ pub(super) async fn get_link(
     throttle(&state.pool, &headers, "link").await?;
     let link: AccountLink = sqlx::query_as(
         r#"
-        SELECT kind, email, user_id, ai_access FROM account_links
+        SELECT kind, email, user_id, ai_access, organization_id, role FROM account_links
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
         "#,
     )
@@ -272,9 +300,22 @@ pub(super) async fn get_link(
     .await
     .map_err(db_err)?
     .ok_or_else(dead_link)?;
+    let (workspace_name, has_account) = sqlx::query_as(
+        r#"
+        SELECT (SELECT name FROM organizations WHERE id = $1),
+               EXISTS (SELECT 1 FROM users WHERE email = $2)
+        "#,
+    )
+    .bind(link.organization_id)
+    .bind(&link.email)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
     Ok(Json(AccountLinkResponse {
+        has_account: has_account && link.kind == "member",
         kind: link.kind,
         email: link.email,
+        workspace_name,
     }))
 }
 
@@ -285,7 +326,7 @@ pub(super) fn dead_link() -> ApiError {
 #[derive(Deserialize, ToSchema)]
 pub struct AcceptLinkRequest {
     pub password: String,
-    /// Required to accept an invitation.
+    /// Required for a new account.
     pub name: Option<String>,
     pub workspace_name: Option<String>,
 }
@@ -310,13 +351,17 @@ pub(super) async fn accept_link(
     Json(req): Json<AcceptLinkRequest>,
 ) -> Result<CookieResponse<SessionResponse>, ApiError> {
     throttle(&state.pool, &headers, "link").await?;
+    if let Some(session) = members::join_with_account(&state, &token, &req.password).await? {
+        let (user_id, organization_id) = session;
+        return start_session(&state, user_id, organization_id).await;
+    }
     let password_hash = hash_password(&req.password).await?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let link: AccountLink = sqlx::query_as(
         r#"
         UPDATE account_links SET used_at = NOW()
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
-        RETURNING kind, email, user_id, ai_access
+        RETURNING kind, email, user_id, ai_access, organization_id, role
         "#,
     )
     .bind(hash_token(&token))
@@ -351,15 +396,22 @@ pub(super) async fn accept_link(
     }
 
     let name = required(req.name.as_deref(), "enter your name")?;
-    let workspace = required(req.workspace_name.as_deref(), "name your workspace")?;
-    let (user_id, organization_id) = (Uuid::now_v7(), Uuid::now_v7());
-    sqlx::query("INSERT INTO organizations (id, name, ai_access) VALUES ($1, $2, $3)")
-        .bind(organization_id)
-        .bind(workspace)
-        .bind(&link.ai_access)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
+    let user_id = Uuid::now_v7();
+    let (organization_id, role) = match (link.organization_id, link.role) {
+        (Some(id), Some(role)) => (id, role),
+        _ => {
+            let workspace = required(req.workspace_name.as_deref(), "name your workspace")?;
+            let id = Uuid::now_v7();
+            sqlx::query("INSERT INTO organizations (id, name, ai_access) VALUES ($1, $2, $3)")
+                .bind(id)
+                .bind(workspace)
+                .bind(&link.ai_access)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+            (id, "owner".to_string())
+        }
+    };
     sqlx::query("INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4)")
         .bind(user_id)
         .bind(&link.email)
@@ -374,14 +426,13 @@ pub(super) async fn accept_link(
             .into(),
             err => db_err(err),
         })?;
-    sqlx::query(
-        "INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'owner')",
-    )
-    .bind(organization_id)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(db_err)?;
+    if link.organization_id.is_some() {
+        members::check_seat(&state, &mut tx, organization_id).await?;
+    }
+    members::add(&mut tx, organization_id, user_id, &role).await?;
+    if link.kind == "signup" {
+        members::grant_trial(&mut tx, organization_id, &link.email).await?;
+    }
     tx.commit().await.map_err(db_err)?;
     start_session(&state, user_id, organization_id).await
 }
@@ -443,7 +494,10 @@ pub(super) async fn change_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn require_role(account: Option<&Extension<Account>>, role: OrgRole) -> Result<(), ApiError> {
+pub(super) fn require_role(
+    account: Option<&Extension<Account>>,
+    role: OrgRole,
+) -> Result<(), ApiError> {
     if let Some(Extension(account)) = account {
         account.require(role)?;
     }

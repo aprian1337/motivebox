@@ -1,6 +1,9 @@
 mod account;
 mod admin;
+mod billing;
 mod identity;
+mod members;
+mod orders;
 mod production;
 
 use std::convert::Infallible;
@@ -19,7 +22,7 @@ use motivebox_core::co_editor::{
     IdentityLocks, JsonPatchOp, JsonPatchOperationKind,
 };
 use motivebox_core::credits::{
-    CreditLineItem, VideoCreditEstimate, VideoEstimateInput, VoiceQualityTier,
+    BillableOperation, CreditLineItem, VideoCreditEstimate, VideoEstimateInput, VoiceQualityTier,
     estimate_video_credits,
 };
 use motivebox_core::domain::{
@@ -44,8 +47,10 @@ use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 use uuid::Uuid;
 
+use crate::billing::{Plan, spend};
 use crate::co_editor_service;
 use crate::jobs::{EnqueueJobRequest, JobProgressEvent, JobRecord, RenderCompletionParams};
+use crate::providers::KeyProvider;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 use identity::{
@@ -136,6 +141,12 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(account::login))
         .routes(routes!(account::logout))
         .routes(routes!(account::get_link, account::accept_link))
+        .routes(routes!(members::sign_up))
+        .routes(routes!(members::forgot_password))
+        .routes(routes!(members::switch_workspace))
+        .routes(routes!(members::list_members, members::invite_member))
+        .routes(routes!(members::update_member, members::remove_member))
+        .routes(routes!(members::revoke_member_invite))
         .routes(routes!(account::change_password))
         .routes(routes!(account::update_workspace))
         .routes(routes!(account::list_provider_keys))
@@ -146,6 +157,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .merge(admin::router())
         .routes(routes!(identity::create_project, identity::list_projects))
         .routes(routes!(identity::update_project, identity::delete_project))
+        .routes(routes!(identity::archive_project))
         .routes(routes!(
             identity::create_identity_version,
             identity::list_identity_versions
@@ -183,10 +195,21 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(cancel_job))
         .routes(routes!(stream_job_events))
         .routes(routes!(get_cost_summary))
+        .routes(routes!(billing::get_billing))
+        .routes(routes!(billing::list_credit_history))
+        .routes(routes!(billing::get_video_prices))
+        .routes(routes!(orders::get_shop))
+        .routes(routes!(orders::list_orders, orders::create_order))
+        .routes(routes!(orders::get_order))
+        .routes(routes!(orders::get_order_qr))
 }
 
 pub fn internal_router() -> axum::Router<AppState> {
     axum::Router::new()
+        .route(
+            "/api/v1/webhooks/midtrans",
+            axum::routing::post(orders::midtrans_webhook),
+        )
         .route(
             "/internal/media/{asset_id}",
             // Axum caps bodies at 2 MB unless told otherwise, which rejected finished exports.
@@ -276,8 +299,12 @@ async fn create_video(
     }
 
     // Verify identity_version belongs to the requested project and caller organization.
-    let valid_identity: Option<(Uuid,)> = sqlx::query_as(
-        "SELECT id FROM project_identity_versions WHERE id = $1 AND project_id = $2 AND organization_id = $3",
+    let valid_identity: Option<(bool,)> = sqlx::query_as(
+        r#"
+        SELECT p.archived_at IS NOT NULL
+        FROM project_identity_versions i JOIN projects p ON p.id = i.project_id
+        WHERE i.id = $1 AND i.project_id = $2 AND i.organization_id = $3
+        "#,
     )
     .bind(req.identity_version_id)
     .bind(req.project_id)
@@ -285,12 +312,21 @@ async fn create_video(
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?;
-    if valid_identity.is_none() {
-        return Err(MotiveboxError::NotFound(format!(
-            "identity version {} not found for project {}",
-            req.identity_version_id, req.project_id
-        ))
-        .into());
+    match valid_identity {
+        None => {
+            return Err(MotiveboxError::NotFound(format!(
+                "identity version {} not found for project {}",
+                req.identity_version_id, req.project_id
+            ))
+            .into());
+        }
+        Some((true,)) => {
+            return Err(MotiveboxError::PaymentRequired(
+                "this project is archived, make it active to add episodes".to_string(),
+            )
+            .into());
+        }
+        Some((false,)) => {}
     }
 
     let duration = req.target_duration_sec.unwrap_or(60).clamp(10, 600);
@@ -399,33 +435,27 @@ async fn enqueue_video_stage(
     Path((video_id, stage)): Path<(Uuid, JobStage)>,
     Json(req): Json<EnqueueStageRequest>,
 ) -> Result<(StatusCode, Json<JobRecord>), ApiError> {
-    let exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM videos WHERE id = $1 AND organization_id = $2")
-            .bind(video_id)
-            .bind(current_org()?)
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(db_err)?;
-    if exists.is_none() {
-        return Err(MotiveboxError::NotFound(format!("video {video_id} not found")).into());
-    }
-
     let key = req
         .idempotency_key
         .unwrap_or_else(|| format!("{}:{}:{}", video_id, stage.as_str(), Uuid::now_v7()));
+    let org = current_org()?;
+    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let mut payload_json = req.payload_json.unwrap_or_else(|| json!({}));
+    let quote = billing::stage_quote(&state, &plan, video_id, stage, &mut payload_json).await?;
     let job = state
         .jobs
         .enqueue(EnqueueJobRequest {
-            organization_id: current_org()?,
+            organization_id: org,
             video_id: Some(video_id),
             stage,
-            // Shared workers: nobody gets to jump the queue.
+            // Shared workers: only a pass moves someone up the queue.
             priority: match state.config.mode.is_local() {
                 true => req.priority.unwrap_or(0),
-                false => 0,
+                false => plan.priority(),
             },
             idempotency_key: key,
-            payload_json: req.payload_json.unwrap_or_else(|| json!({})),
+            quote,
+            payload_json,
             max_attempts: 3,
         })
         .await?;
@@ -466,7 +496,12 @@ async fn propose_co_editor_edit(
         serde_json::from_value::<IdentityLocks>(locks).is_ok_and(|saved| saved.enforce_palette);
 
     let route = &state.config.providers.routing.co_editor;
-    let providers = state.providers.for_org(current_org()?).await?;
+    let org = current_org()?;
+    let quote = Plan::load(&state.config, &state.pool, org).await?.quote(
+        KeyProvider::of_adapter(&route.provider),
+        BillableOperation::AiCoEditorPatch,
+    );
+    let providers = state.providers.registry(org, quote.billing_mode).await?;
     let primary = providers.text_llm(&route.provider)?;
     let fallback_provider = route
         .fallback_provider
@@ -477,9 +512,11 @@ async fn propose_co_editor_edit(
         _ => None,
     };
 
+    let spent = spend(&state.pool, org, "ai_edit", Some(video_id), quote.charge).await?;
     let (mut response, llm_meta) =
         co_editor_service::propose_edit_with_retry(primary.as_ref(), &route.model, fallback, &req)
             .await?;
+    spent.keep();
 
     let look = &req.current_document.style_tokens;
     if look_locked && response.proposed_document.style_tokens != *look {

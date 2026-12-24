@@ -90,6 +90,21 @@ pub enum KeyProvider {
 }
 
 impl KeyProvider {
+    pub fn parse(raw: &str) -> Option<Self> {
+        [Self::Openrouter, Self::Elevenlabs]
+            .into_iter()
+            .find(|provider| provider.as_str() == raw)
+    }
+
+    /// Whose key an adapter such as `openrouter_tts` or `elevenlabs_direct` uses.
+    pub fn of_adapter(provider_id: &str) -> Self {
+        if provider_id.starts_with("elevenlabs") {
+            Self::Elevenlabs
+        } else {
+            Self::Openrouter
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Openrouter => "openrouter",
@@ -140,8 +155,8 @@ fn openrouter_client(config: &AppConfig, key: SecretString) -> Result<OpenRouter
     }
 }
 
-/// Finds the providers an organization may use: Motivebox's keys, or only its own. One never
-/// stands in for the other.
+/// Finds the providers a call may use: Motivebox's keys, or only the organization's own. The
+/// call's price decides which, and one never stands in for the other.
 #[derive(Clone)]
 pub struct ProviderAccess {
     managed: ProviderRegistry,
@@ -164,23 +179,18 @@ impl ProviderAccess {
         &self.managed
     }
 
-    pub async fn for_org(&self, organization_id: Uuid) -> Result<ProviderRegistry> {
-        if self.config.mode.is_local() {
+    pub async fn registry(
+        &self,
+        organization_id: Uuid,
+        mode: BillingMode,
+    ) -> Result<ProviderRegistry> {
+        if mode != BillingMode::Byok {
             return Ok(self.managed.clone());
         }
         let db = |err: sqlx::Error| {
             error!(error = %err, "cannot read provider access");
             MotiveboxError::Internal("internal database error".to_string())
         };
-        let ai_access: String =
-            sqlx::query_scalar("SELECT ai_access FROM organizations WHERE id = $1")
-                .bind(organization_id)
-                .fetch_one(&self.pool)
-                .await
-                .map_err(db)?;
-        if ai_access == "managed" {
-            return Ok(self.managed.clone());
-        }
         let vault = self
             .vault
             .as_ref()
@@ -188,7 +198,7 @@ impl ProviderAccess {
         let rows: Vec<(String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
             r#"
             SELECT provider, nonce, ciphertext FROM org_provider_credentials
-            WHERE organization_id = $1 AND status = 'active'
+            WHERE organization_id = $1
             "#,
         )
         .bind(organization_id)
@@ -201,9 +211,8 @@ impl ProviderAccess {
             ..Default::default()
         };
         for (provider, nonce, ciphertext) in rows {
-            let provider = match provider.as_str() {
-                "openrouter" => KeyProvider::Openrouter,
-                _ => KeyProvider::Elevenlabs,
+            let Some(provider) = KeyProvider::parse(&provider) else {
+                continue;
             };
             let key = vault.open(
                 &Sealed { nonce, ciphertext },

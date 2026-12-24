@@ -1,0 +1,674 @@
+//! What an operation costs a workspace, and the only code that moves its credits.
+//!
+//! A price is worked out first ([`quote`]). A job holds it when it is queued ([`hold`]) and the
+//! database settles it in the same statement that finishes the job (see migration 0007). Calls
+//! that answer at once are paid on the spot and refunded if they do not finish ([`spend`]).
+
+use chrono::{DateTime, Duration, Utc};
+use motivebox_core::commerce::{CLEANUP_DAYS, Limits, Pass, PassPlan, PassState, export_charge};
+use motivebox_core::credits::{BillableOperation, VoiceQualityTier, estimate_operation_credits};
+use motivebox_core::domain::BillingMode;
+use motivebox_core::error::{MotiveboxError, Result};
+use serde::Serialize;
+use sqlx::{FromRow, PgConnection, PgPool};
+use tracing::error;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::config::AppConfig;
+use crate::providers::KeyProvider;
+use crate::tenancy::as_system;
+
+/// How a workspace pays, as of now.
+#[derive(Debug, Clone)]
+pub struct Plan {
+    access: Access,
+    pass: Option<Pass>,
+    own_keys: Vec<KeyProvider>,
+    /// Never paid anything: exports are small and watermarked.
+    trial: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Access {
+    /// Local mode, on the keys in `.env`.
+    Local,
+    /// Invited, Motivebox pays.
+    Managed,
+    /// Invited, on its own keys.
+    Byok,
+    Credits,
+}
+
+/// What an operation costs, before anything is taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Charge {
+    Free,
+    Credits(i64),
+    /// Uses the minutes of a pass first.
+    Export {
+        duration_sec: i64,
+    },
+    /// Uses the monthly AI edits of a pass first.
+    AiEdit,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Quote {
+    pub billing_mode: BillingMode,
+    pub charge: Charge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Price {
+    pub credits: i64,
+    /// Export seconds taken from the pass.
+    pub pass_seconds: i64,
+    /// Taken from the monthly AI edits of the pass.
+    pub pass_edit: bool,
+}
+
+impl Price {
+    /// The price a person sees. A pass can still cover an export or an AI edit.
+    pub fn of(charge: Charge, allowance: Option<&Allowance>) -> Self {
+        let mut price = Self {
+            credits: 0,
+            pass_seconds: 0,
+            pass_edit: false,
+        };
+        match charge {
+            Charge::Free => {}
+            Charge::Credits(credits) => price.credits = credits,
+            Charge::Export { duration_sec } => {
+                let split = export_charge(duration_sec, allowance.map(|a| a.render_seconds_left));
+                price.credits = split.credits;
+                price.pass_seconds = split.pass_seconds;
+            }
+            Charge::AiEdit => {
+                price.pass_edit = allowance.is_some_and(|a| a.ai_edits_left > 0);
+                if !price.pass_edit {
+                    price.credits = estimate_operation_credits(BillableOperation::AiCoEditorPatch);
+                }
+            }
+        }
+        price
+    }
+}
+
+/// What is left this month in an active pass.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+pub struct Allowance {
+    pub month_start: DateTime<Utc>,
+    pub render_seconds: i64,
+    pub render_seconds_left: i64,
+    pub ai_edits: i64,
+    pub ai_edits_left: i64,
+}
+
+#[derive(FromRow)]
+struct PassRow {
+    plan: String,
+    started_at: DateTime<Utc>,
+    ends_at: DateTime<Utc>,
+}
+
+pub async fn load_pass(conn: &mut PgConnection, org: Uuid) -> Result<Option<Pass>> {
+    let row: Option<PassRow> = sqlx::query_as(
+        "SELECT plan, started_at, ends_at FROM studio_passes WHERE organization_id = $1",
+    )
+    .bind(org)
+    .fetch_optional(conn)
+    .await
+    .map_err(db_err)?;
+    row.map(|row| {
+        Ok(Pass {
+            plan: PassPlan::parse(&row.plan)
+                .ok_or_else(|| MotiveboxError::Internal("unknown pass plan".to_string()))?,
+            started_at: row.started_at,
+            ends_at: row.ends_at,
+        })
+    })
+    .transpose()
+}
+
+pub async fn allowance(pool: &PgPool, org: Uuid) -> Result<Option<Allowance>> {
+    let mut conn = pool.acquire().await.map_err(db_err)?;
+    allowance_in(&mut conn, org).await
+}
+
+async fn allowance_in(conn: &mut PgConnection, org: Uuid) -> Result<Option<Allowance>> {
+    let now = Utc::now();
+    let Some(pass) = load_pass(conn, org).await? else {
+        return Ok(None);
+    };
+    if pass.state(now) != PassState::Active {
+        return Ok(None);
+    }
+    let month_start = pass.usage_month(now);
+    let used: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT render_seconds, ai_edits FROM pass_usage WHERE organization_id = $1 AND month_start = $2",
+    )
+    .bind(org)
+    .bind(month_start)
+    .fetch_optional(conn)
+    .await
+    .map_err(db_err)?;
+    let (render_seconds, ai_edits) = used.unwrap_or_default();
+    Ok(Some(Allowance {
+        month_start,
+        render_seconds: pass.plan.render_seconds_per_month(),
+        render_seconds_left: (pass.plan.render_seconds_per_month() - render_seconds).max(0),
+        ai_edits: pass.plan.ai_edits_per_month(),
+        ai_edits_left: (pass.plan.ai_edits_per_month() - ai_edits).max(0),
+    }))
+}
+
+impl Plan {
+    pub async fn load(config: &AppConfig, pool: &PgPool, org: Uuid) -> Result<Self> {
+        if config.mode.is_local() {
+            return Ok(Self {
+                access: Access::Local,
+                pass: None,
+                own_keys: vec![],
+                trial: false,
+            });
+        }
+        let mut conn = pool.acquire().await.map_err(db_err)?;
+        let ai_access: String =
+            sqlx::query_scalar("SELECT ai_access FROM organizations WHERE id = $1")
+                .bind(org)
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(db_err)?;
+        let access = match ai_access.as_str() {
+            "managed" => Access::Managed,
+            "byok" => Access::Byok,
+            _ => Access::Credits,
+        };
+        let own_keys: Vec<String> = sqlx::query_scalar(
+            "SELECT provider FROM org_provider_credentials WHERE organization_id = $1",
+        )
+        .bind(org)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db_err)?;
+        let paid: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM credit_wallets WHERE organization_id = $1 AND first_paid_at IS NOT NULL)",
+        )
+        .bind(org)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(db_err)?;
+        Ok(Self {
+            access,
+            pass: load_pass(&mut conn, org).await?,
+            own_keys: own_keys
+                .iter()
+                .filter_map(|id| KeyProvider::parse(id))
+                .collect(),
+            trial: access == Access::Credits && !paid,
+        })
+    }
+
+    pub fn pays_with_credits(&self) -> bool {
+        self.access == Access::Credits
+    }
+
+    pub fn is_trial(&self) -> bool {
+        self.trial
+    }
+
+    pub fn pass(&self) -> Option<Pass> {
+        self.pass
+    }
+
+    fn active_pass(&self) -> Option<PassPlan> {
+        self.pass
+            .filter(|pass| pass.state(Utc::now()) != PassState::Ended)
+            .map(|pass| pass.plan)
+    }
+
+    /// Projects, characters, storage and seats. A pass keeps its limits through its grace period.
+    pub fn limits(&self) -> Option<Limits> {
+        match self.access {
+            Access::Local => None,
+            Access::Managed | Access::Byok => Some(Limits::INVITED),
+            Access::Credits => Some(self.active_pass().map_or(Limits::PAYG, PassPlan::limits)),
+        }
+    }
+
+    /// For 30 days after a pass ended, storage above the smaller limit blocks nothing.
+    pub fn in_cleanup_window(&self) -> bool {
+        self.pass.is_some_and(|pass| {
+            let now = Utc::now();
+            now >= pass.ends_at && now < pass.ends_at + Duration::days(CLEANUP_DAYS)
+        })
+    }
+
+    /// Pro and Studio passes go first in the queue.
+    pub fn priority(&self) -> i16 {
+        match self.active_pass() {
+            Some(PassPlan::Pro | PassPlan::Studio) => 10,
+            _ => 0,
+        }
+    }
+
+    /// Whether this workspace's own key pays the provider.
+    pub fn uses_own_key(&self, provider: KeyProvider) -> bool {
+        match self.access {
+            Access::Byok => true,
+            Access::Local | Access::Managed => false,
+            Access::Credits => {
+                self.own_keys.contains(&provider)
+                    && self
+                        .pass
+                        .is_some_and(|pass| pass.allows_own_keys(Utc::now()))
+            }
+        }
+    }
+
+    fn mode(&self, own: bool) -> BillingMode {
+        match self.access {
+            Access::Local => BillingMode::Local,
+            _ if own => BillingMode::Byok,
+            _ => BillingMode::Managed,
+        }
+    }
+
+    /// The price of a call to an AI provider.
+    pub fn quote(&self, provider: KeyProvider, operation: BillableOperation) -> Quote {
+        let own = self.uses_own_key(provider);
+        let charge = match self.access {
+            Access::Credits if !own => match operation {
+                BillableOperation::AiCoEditorPatch => Charge::AiEdit,
+                operation => Charge::Credits(estimate_operation_credits(operation)),
+            },
+            _ => Charge::Free,
+        };
+        Quote {
+            billing_mode: self.mode(own),
+            charge,
+        }
+    }
+
+    /// The price of rendering an episode on our servers.
+    pub fn quote_export(&self, duration_ms: u32) -> Quote {
+        Quote {
+            billing_mode: self.mode(false),
+            charge: match self.access {
+                Access::Credits => Charge::Export {
+                    duration_sec: i64::from(duration_ms.div_ceil(1000)),
+                },
+                _ => Charge::Free,
+            },
+        }
+    }
+}
+
+/// The cheap voices are the ones ElevenLabs calls flash or turbo.
+pub fn voice_tier(model: &str) -> VoiceQualityTier {
+    if model.contains("flash") || model.contains("turbo") {
+        VoiceQualityTier::Fast
+    } else {
+        VoiceQualityTier::Studio
+    }
+}
+
+/// What is being paid for.
+#[derive(Debug, Clone, Copy)]
+pub struct Hold<'a> {
+    pub organization_id: Uuid,
+    pub item: &'a str,
+    pub job_id: Option<Uuid>,
+    pub video_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Held {
+    pub credits: i64,
+    pub pass_seconds: i64,
+    pub pass_month: Option<DateTime<Utc>>,
+    pass_edit: bool,
+}
+
+impl Held {
+    pub fn is_free(&self) -> bool {
+        self.credits == 0 && self.pass_seconds == 0 && !self.pass_edit
+    }
+}
+
+/// Takes the price from the pass and the wallet. A job's credits are reserved until it finishes;
+/// without a job they are spent right away. Needs a connection in the system scope.
+pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Result<Held> {
+    if charge == Charge::Free || charge == Charge::Credits(0) {
+        return Ok(Held::default());
+    }
+    let org = source.organization_id;
+    // The wallet row serializes everything that is paid for in this workspace.
+    let wallet: Option<(i64, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT balance, expires_at FROM credit_wallets WHERE organization_id = $1 FOR UPDATE",
+    )
+    .bind(org)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    let (balance, expires_at) = wallet.unwrap_or_default();
+    let spendable = match expires_at {
+        Some(at) if at <= Utc::now() => 0,
+        _ => balance,
+    };
+    let allowance = allowance_in(tx, org).await?;
+    let price = Price::of(charge, allowance.as_ref());
+    if price.credits > spendable {
+        return Err(MotiveboxError::PaymentRequired(format!(
+            "this needs {} and you have {spendable}",
+            credits_text(price.credits)
+        )));
+    }
+
+    if price.credits > 0 {
+        let reserved = if source.job_id.is_some() {
+            price.credits
+        } else {
+            0
+        };
+        let entry = LedgerEntry {
+            kind: if source.job_id.is_some() {
+                "reserve"
+            } else {
+                "spend"
+            },
+            balance_change: -price.credits,
+            reserved_change: reserved,
+            source,
+            note: None,
+            actor: None,
+            idempotency_key: match source.job_id {
+                Some(id) => format!("job:{id}:reserve"),
+                None => format!("call:{}", Uuid::now_v7()),
+            },
+        };
+        post(tx, entry).await?;
+    }
+    if let Some(allowance) = allowance.filter(|_| price.pass_seconds > 0 || price.pass_edit) {
+        use_allowance(
+            tx,
+            org,
+            allowance.month_start,
+            price.pass_seconds,
+            i64::from(price.pass_edit),
+        )
+        .await?;
+    }
+    Ok(Held {
+        credits: price.credits,
+        pass_seconds: price.pass_seconds,
+        pass_month: allowance.map(|a| a.month_start),
+        pass_edit: price.pass_edit,
+    })
+}
+
+pub fn credits_text(credits: i64) -> String {
+    match credits {
+        1 => "1 credit".to_string(),
+        n => format!("{n} credits"),
+    }
+}
+
+async fn use_allowance(
+    conn: &mut PgConnection,
+    org: Uuid,
+    month: DateTime<Utc>,
+    render_seconds: i64,
+    ai_edits: i64,
+) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO pass_usage (organization_id, month_start, render_seconds, ai_edits)
+        VALUES ($1, $2, GREATEST($3, 0), GREATEST($4, 0))
+        ON CONFLICT (organization_id, month_start) DO UPDATE
+        SET render_seconds = GREATEST(pass_usage.render_seconds + $3, 0),
+            ai_edits = GREATEST(pass_usage.ai_edits + $4, 0)
+        "#,
+    )
+    .bind(org)
+    .bind(month)
+    .bind(render_seconds)
+    .bind(ai_edits)
+    .execute(conn)
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+pub struct LedgerEntry<'a> {
+    pub kind: &'static str,
+    pub balance_change: i64,
+    pub reserved_change: i64,
+    pub source: Hold<'a>,
+    pub note: Option<&'a str>,
+    /// The operator behind a manual adjustment.
+    pub actor: Option<&'a str>,
+    pub idempotency_key: String,
+}
+
+/// Changes a wallet and writes down why. Returns false if this entry was already made.
+pub async fn post(tx: &mut PgConnection, entry: LedgerEntry<'_>) -> Result<bool> {
+    let org = entry.source.organization_id;
+    sqlx::query("INSERT INTO credit_wallets (organization_id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(org)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    // Locked before looking for a duplicate, so two copies of one webhook take turns.
+    sqlx::query("SELECT 1 FROM credit_wallets WHERE organization_id = $1 FOR UPDATE")
+        .bind(org)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    let done: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM credit_ledger_entries WHERE organization_id = $1 AND idempotency_key = $2)",
+    )
+    .bind(org)
+    .bind(&entry.idempotency_key)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    if done {
+        return Ok(false);
+    }
+    let balance_after: i64 = sqlx::query_scalar(
+        r#"
+        UPDATE credit_wallets
+        SET balance = balance + $2, reserved = reserved + $3, updated_at = NOW()
+        WHERE organization_id = $1
+        RETURNING balance
+        "#,
+    )
+    .bind(org)
+    .bind(entry.balance_change)
+    .bind(entry.reserved_change)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    sqlx::query(
+        r#"
+        INSERT INTO credit_ledger_entries (
+            organization_id, kind, balance_change, reserved_change, balance_after, item, job_id,
+            video_id, note, actor, idempotency_key
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        "#,
+    )
+    .bind(org)
+    .bind(entry.kind)
+    .bind(entry.balance_change)
+    .bind(entry.reserved_change)
+    .bind(balance_after)
+    .bind(entry.source.item)
+    .bind(entry.source.job_id)
+    .bind(entry.source.video_id)
+    .bind(entry.note)
+    .bind(entry.actor)
+    .bind(&entry.idempotency_key)
+    .execute(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    Ok(true)
+}
+
+/// Credits taken for a call that answers at once. Dropped without [`Spent::keep`], because the call
+/// failed or the browser went away, it gives them back.
+pub struct Spent {
+    pool: PgPool,
+    organization_id: Uuid,
+    item: &'static str,
+    video_id: Option<Uuid>,
+    held: Option<Held>,
+}
+
+pub async fn spend(
+    pool: &PgPool,
+    organization_id: Uuid,
+    item: &'static str,
+    video_id: Option<Uuid>,
+    charge: Charge,
+) -> Result<Spent> {
+    let mut tx = as_system(pool.begin()).await.map_err(db_err)?;
+    let source = Hold {
+        organization_id,
+        item,
+        job_id: None,
+        video_id,
+    };
+    let held = hold(&mut tx, source, charge).await?;
+    tx.commit().await.map_err(db_err)?;
+    Ok(Spent {
+        pool: pool.clone(),
+        organization_id,
+        item,
+        video_id,
+        held: (!held.is_free()).then_some(held),
+    })
+}
+
+impl Spent {
+    pub fn keep(mut self) {
+        self.held = None;
+    }
+}
+
+impl Drop for Spent {
+    fn drop(&mut self) {
+        let Some(held) = self.held.take() else {
+            return;
+        };
+        let (pool, org) = (self.pool.clone(), self.organization_id);
+        let (item, video_id) = (self.item, self.video_id);
+        tokio::spawn(as_system(async move {
+            if let Err(err) = refund(&pool, org, item, video_id, held).await {
+                error!(organization_id = %org, item, error = %err, "could not return credits");
+            }
+        }));
+    }
+}
+
+async fn refund(
+    pool: &PgPool,
+    organization_id: Uuid,
+    item: &str,
+    video_id: Option<Uuid>,
+    held: Held,
+) -> Result<()> {
+    let mut tx = pool.begin().await.map_err(db_err)?;
+    if held.credits > 0 {
+        let entry = LedgerEntry {
+            kind: "refund",
+            balance_change: held.credits,
+            reserved_change: 0,
+            source: Hold {
+                organization_id,
+                item,
+                job_id: None,
+                video_id,
+            },
+            note: None,
+            actor: None,
+            idempotency_key: format!("refund:{}", Uuid::now_v7()),
+        };
+        post(&mut tx, entry).await?;
+    }
+    if let Some(month) = held.pass_month.filter(|_| held.pass_edit) {
+        use_allowance(&mut tx, organization_id, month, 0, -1).await?;
+    }
+    tx.commit().await.map_err(db_err)
+}
+
+fn db_err(err: sqlx::Error) -> MotiveboxError {
+    error!(error = %err, "billing query failed");
+    MotiveboxError::Internal("internal database error".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plan(access: Access, pass_ends_in_days: Option<i64>, own_keys: Vec<KeyProvider>) -> Plan {
+        Plan {
+            access,
+            pass: pass_ends_in_days.map(|days| Pass {
+                plan: PassPlan::Editor,
+                started_at: Utc::now() - Duration::days(20),
+                ends_at: Utc::now() + Duration::days(days),
+            }),
+            own_keys,
+            trial: false,
+        }
+    }
+
+    fn script(plan: &Plan) -> (BillingMode, Charge) {
+        let quote = plan.quote(KeyProvider::Openrouter, BillableOperation::ScriptAndHooks);
+        (quote.billing_mode, quote.charge)
+    }
+
+    #[test]
+    fn invited_workspaces_and_local_mode_pay_nothing() {
+        for (access, mode) in [
+            (Access::Local, BillingMode::Local),
+            (Access::Managed, BillingMode::Managed),
+            (Access::Byok, BillingMode::Byok),
+        ] {
+            assert_eq!(script(&plan(access, None, vec![])), (mode, Charge::Free));
+        }
+    }
+
+    #[test]
+    fn own_keys_work_only_with_a_pass() {
+        let keys = vec![KeyProvider::Openrouter];
+        let paid = (BillingMode::Managed, Charge::Credits(8));
+        assert_eq!(script(&plan(Access::Credits, None, keys.clone())), paid);
+        assert_eq!(script(&plan(Access::Credits, Some(5), vec![])), paid);
+        assert_eq!(
+            script(&plan(Access::Credits, Some(5), keys.clone())),
+            (BillingMode::Byok, Charge::Free)
+        );
+        // Paused from day 4 of the grace period, while the pass limits still hold.
+        let lapsed = plan(Access::Credits, Some(-4), keys);
+        assert_eq!(script(&lapsed), paid);
+        assert_eq!(lapsed.limits(), Some(PassPlan::Editor.limits()));
+    }
+
+    #[test]
+    fn a_key_for_one_provider_does_not_pay_for_another() {
+        let plan = plan(Access::Credits, Some(5), vec![KeyProvider::Openrouter]);
+        let voice = plan.quote(
+            KeyProvider::Elevenlabs,
+            BillableOperation::VoiceTts {
+                tier: voice_tier("eleven_v4"),
+                char_count: 501,
+            },
+        );
+        assert_eq!(voice.billing_mode, BillingMode::Managed);
+        assert_eq!(voice.charge, Charge::Credits(20));
+    }
+}

@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// Stand-ins for Midtrans (payments) and Resend (email), so that buying and signing up can be tried
+// on this computer. Open http://127.0.0.1:4030 to read the emails and to pay or expire an order.
+//
+//   PORT=4030 WEBHOOK_URL=http://127.0.0.1:8080/api/v1/webhooks/midtrans node scripts/dev/mock-services.mjs
+import { createHash, randomUUID } from "node:crypto";
+import http from "node:http";
+
+const port = Number(process.env.PORT ?? 4030);
+const serverKey = process.env.MIDTRANS_SERVER_KEY ?? "SB-Mid-server-mock";
+const webhook = process.env.WEBHOOK_URL;
+const orders = new Map();
+const emails = [];
+const seen = new Set();
+let emailFailures = 0;
+
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function news(order, statusCode) {
+  const gross_amount = `${order.paid_amount ?? order.amount}.00`;
+  return {
+    status_code: statusCode,
+    status_message: "midtrans payment notification",
+    transaction_id: order.transaction_id,
+    order_id: order.id,
+    gross_amount,
+    currency: "IDR",
+    payment_type: order.type,
+    transaction_status: order.status,
+    fraud_status: "accept",
+    signature_key: createHash("sha512").update(order.id + statusCode + gross_amount + serverKey).digest("hex"),
+  };
+}
+
+const codes = { settlement: "200", expire: "202", deny: "202", pending: "201", refund: "200" };
+
+async function change(order, status, notify) {
+  order.status = status;
+  if (!notify || !webhook) return null;
+  const resp = await fetch(webhook, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(news(order, codes[status])),
+  });
+  return resp.status;
+}
+
+function charge(body) {
+  const { order_id, gross_amount } = body.transaction_details;
+  if (orders.has(order_id)) return { status_code: "406", status_message: "The request could not be completed due to a conflict" };
+  const order = { id: order_id, amount: gross_amount, transaction_id: randomUUID(), status: "pending", type: body.payment_type };
+  orders.set(order_id, order);
+  const answer = { ...news(order, "201"), status_message: "transaction is created" };
+  delete answer.signature_key;
+  if (body.payment_type === "qris") {
+    answer.actions = [{ name: "generate-qr-code", method: "GET", url: `http://127.0.0.1:${port}/v2/qris/${order.transaction_id}/qr-code` }];
+    // Only some accounts get the text of the code as well.
+    if (gross_amount !== 50000) answer.qr_string = `00020101021226620014COM.MOTIVEBOX.MOCK0215${order.transaction_id}5303360540${gross_amount}5802ID6304ABCD`;
+  } else if (body.bank_transfer.bank === "permata") {
+    answer.permata_va_number = "850003072869607";
+  } else {
+    answer.va_numbers = [{ bank: body.bank_transfer.bank, va_number: "812785002530231" }];
+  }
+  return answer;
+}
+
+function page() {
+  const rows = [...orders.values()].reverse().map(
+    (o) => `<tr><td>${escape(o.id)}<td>Rp ${o.amount}<td>${o.type}<td>${o.status}<td>${
+      o.status === "pending"
+        ? ["settlement", "expire"].map((to) => `<form method="post" action="/_orders/${o.id}/${to}"><button>${to === "expire" ? "Expire" : "Pay"}</button></form>`).join("")
+        : ""
+    }`
+  );
+  const mail = [...emails].reverse().map((m) => `<h3>${escape(m.subject)}</h3><p>To ${escape(m.to)}</p><iframe srcdoc="${escape(m.html)}"></iframe>`);
+  return `<!doctype html><title>Payments and email stand-in</title><style>body{font:15px system-ui;margin:32px}td{padding:4px 12px}form{display:inline}iframe{width:560px;height:420px;border:1px solid #ccc}</style>
+    <h2>Payments</h2><table>${rows.join("")}</table><h2>Emails</h2>${mail.join("")}`;
+}
+
+http
+  .createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const raw = Buffer.concat(chunks).toString("utf8");
+    const url = new URL(req.url, "http://mock");
+    const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    const [, first, second, third] = url.pathname.split("/");
+
+    if (first === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page());
+    if (first === "_emails") return json(200, emails);
+    if (first === "_fail_emails") return json(200, (emailFailures = Number(second)));
+    if (first === "_orders") {
+      const order = orders.get(second);
+      if (!order) return json(404, {});
+      order.paid_amount = url.searchParams.has("amount") ? Number(url.searchParams.get("amount")) : undefined;
+      const answered = await change(order, third, !url.searchParams.has("silent"));
+      if (req.headers.accept?.includes("text/html")) return res.writeHead(303, { location: "/" }).end();
+      return json(200, { answered, news: news(order, codes[third]) });
+    }
+    if (first === "emails") {
+      if (!req.headers.authorization?.startsWith("Bearer ")) return json(401, { message: "Missing API key" });
+      if (emailFailures > 0) {
+        emailFailures -= 1;
+        return json(500, { message: "try again" });
+      }
+      const key = req.headers["idempotency-key"];
+      if (!seen.has(key)) emails.push({ ...JSON.parse(raw), to: JSON.parse(raw).to[0] });
+      seen.add(key);
+      return json(200, { id: randomUUID() });
+    }
+    if (first === "v2" && third && url.pathname.endsWith("/qr-code")) return res.writeHead(200, { "content-type": "image/png" }).end(PIXEL);
+    if (first === "v2") {
+      if (req.headers.authorization !== `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`) return json(401, { status_code: "401", status_message: "Unknown Merchant server_key/id" });
+      if (second === "charge") return json(200, charge(JSON.parse(raw)));
+      const order = orders.get(second);
+      if (third === "status") return order ? json(200, news(order, codes[order.status])) : json(200, { status_code: "404", status_message: "Transaction doesn't exist." });
+    }
+    json(404, {});
+  })
+  .listen(port, "127.0.0.1", () => console.log(`stand-in for Midtrans and Resend on http://127.0.0.1:${port}`));

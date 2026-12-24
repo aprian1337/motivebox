@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use motivebox_core::domain::ProviderVoiceRef;
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::scene_dsl::{
     MotionElement, SceneDocumentV1, SceneValidationContext, StyleTokens, VisualStylePreset,
@@ -12,6 +13,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::config::VoiceRouting;
 use crate::storage::MediaStorage;
 
 #[derive(Debug, Clone, FromRow)]
@@ -71,6 +73,24 @@ impl VideoContext {
             .get("tone_rules")
             .and_then(|v| v.as_str())
             .unwrap_or("Natural, conversational, factual. No clickbait.")
+    }
+
+    /// The project's Voice Bible decides the voice, and the server's own voice fills the gaps.
+    pub fn voice(&self, routing: &VoiceRouting) -> ProviderVoiceRef {
+        let bible = |key: &str, default: &str| {
+            self.voice_bible_json
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|v| !v.is_empty() && *v != "default")
+                .unwrap_or(default)
+                .to_string()
+        };
+        ProviderVoiceRef {
+            provider: bible("provider", &routing.provider),
+            model_id: bible("model_id", &routing.model),
+            voice_id: bible("voice_id", &routing.voice_id),
+        }
     }
 
     pub fn style_tokens(&self) -> StyleTokens {

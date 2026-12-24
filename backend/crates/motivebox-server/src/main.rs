@@ -4,7 +4,10 @@ use std::time::Duration;
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
 use motivebox_server::config::{AppConfig, DeploymentMode};
+use motivebox_server::email::Mailer;
 use motivebox_server::jobs::JobQueue;
+use motivebox_server::lifecycle::Lifecycle;
+use motivebox_server::payments::Midtrans;
 use motivebox_server::providers::ProviderAccess;
 use motivebox_server::security::{HmacSigner, build_http_client};
 use motivebox_server::storage::MediaStorage;
@@ -116,6 +119,8 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
         .context("failed to open the key vault")?;
     let providers = ProviderAccess::new(config.clone(), pool.clone(), vault.clone())
         .context("failed to initialize AI provider registry")?;
+    let midtrans = Midtrans::from_config(&config).context("failed to initialize payments")?;
+    let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
     let jobs = JobQueue::new(pool.clone());
     // The renderer sits on our own private network, which the cloud rules for outside hosts block.
     let http = build_http_client(DeploymentMode::Local, Duration::from_secs(60))
@@ -139,9 +144,17 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 renderer_signer: renderer_signer.clone(),
                 http,
             };
+            let lifecycle = Lifecycle {
+                config: config.clone(),
+                pool: pool.clone(),
+                storage: storage.clone(),
+                midtrans: midtrans.clone(),
+                mailer,
+            };
             let rx = shutdown_rx.clone();
+            let lifecycle_rx = shutdown_rx.clone();
             Some(tokio::spawn(async move {
-                run_worker_loop(ctx, rx).await;
+                tokio::join!(run_worker_loop(ctx, rx), lifecycle.run(lifecycle_rx));
             }))
         }
         RunMode::Api => None,
@@ -163,6 +176,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
             storage,
             providers,
             vault,
+            midtrans,
             media_signer,
             renderer_signer,
             job_events_tx,

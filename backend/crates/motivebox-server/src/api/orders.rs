@@ -1,0 +1,309 @@
+//! The shop: packs, passes and their payments.
+
+use axum::extract::{Path, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
+use chrono::{DateTime, Duration, Utc};
+use motivebox_core::commerce::{CreditPack, PassPlan, PassState, PassTerm, pack_credits};
+use motivebox_core::error::{ErrorBody, MotiveboxError};
+use qrcode::QrCode;
+use qrcode::render::svg;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::account::require_role;
+use super::db_err;
+use crate::auth::{Account, OrgRole};
+use crate::billing::load_pass;
+use crate::payments::{self, Midtrans, Order, PaymentMethod, Purchase};
+use crate::tenancy::{as_system, current_org};
+use crate::{ApiError, AppState};
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PackOffer {
+    pub pack: CreditPack,
+    pub name: String,
+    pub price_idr: i64,
+    pub credits: i64,
+    /// Extra credits for a pass holder, included in `credits`.
+    pub bonus: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PassOffer {
+    pub plan: PassPlan,
+    pub name: String,
+    pub month_idr: i64,
+    pub year_idr: i64,
+    pub projects: Option<i64>,
+    pub characters: i64,
+    pub storage_bytes: i64,
+    pub seats: i64,
+    pub render_minutes: i64,
+    pub ai_edits: i64,
+    pub pack_bonus_percent: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ShopResponse {
+    /// False while no payment service is set up.
+    pub open: bool,
+    pub packs: Vec<PackOffer>,
+    pub passes: Vec<PassOffer>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/billing/shop",
+    responses((status = 200, body = ShopResponse))
+)]
+pub(super) async fn get_shop(
+    State(state): State<AppState>,
+) -> Result<Json<ShopResponse>, ApiError> {
+    let mut conn = state.pool.acquire().await.map_err(db_err)?;
+    let active = load_pass(&mut conn, current_org()?)
+        .await?
+        .filter(|pass| pass.state(Utc::now()) == PassState::Active)
+        .map(|pass| pass.plan);
+    Ok(Json(ShopResponse {
+        open: state.midtrans.is_some(),
+        packs: CreditPack::ALL
+            .into_iter()
+            .map(|pack| {
+                let credits = pack_credits(pack, active);
+                PackOffer {
+                    pack,
+                    name: pack.name().to_string(),
+                    price_idr: pack.price_idr(),
+                    credits,
+                    bonus: credits - pack.credits(),
+                }
+            })
+            .collect(),
+        passes: PassPlan::ALL
+            .into_iter()
+            .map(|plan| {
+                let limits = plan.limits();
+                PassOffer {
+                    plan,
+                    name: plan.name().to_string(),
+                    month_idr: plan.price_idr(PassTerm::Month),
+                    year_idr: plan.price_idr(PassTerm::Year),
+                    projects: limits.projects,
+                    characters: limits.characters,
+                    storage_bytes: limits.storage_bytes,
+                    seats: limits.seats,
+                    render_minutes: plan.render_seconds_per_month() / 60,
+                    ai_edits: plan.ai_edits_per_month(),
+                    pack_bonus_percent: plan.pack_bonus_percent(),
+                }
+            })
+            .collect(),
+    }))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OrderResponse {
+    pub id: Uuid,
+    pub name: String,
+    pub kind: String,
+    pub amount_idr: i64,
+    pub credits: i64,
+    pub method: String,
+    /// `pending`, `paid`, `expired`, `failed` or `refunded`.
+    pub status: String,
+    /// Address of the QR code image, for QRIS.
+    pub qr_url: Option<String>,
+    /// Virtual account number, for a bank transfer.
+    pub va_number: Option<String>,
+    pub expires_at: DateTime<Utc>,
+    pub paid_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<Order> for OrderResponse {
+    fn from(order: Order) -> Self {
+        Self {
+            name: order.name(),
+            qr_url: (order.method == "qris")
+                .then(|| format!("/api/v1/billing/orders/{}/qr", order.id)),
+            id: order.id,
+            kind: order.kind,
+            amount_idr: order.amount_idr,
+            credits: order.credits,
+            method: order.method,
+            status: order.status,
+            va_number: order.va_number,
+            expires_at: order.expires_at,
+            paid_at: order.paid_at,
+            created_at: order.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateOrderRequest {
+    pub purchase: Purchase,
+    pub method: PaymentMethod,
+}
+
+fn gateway(state: &AppState) -> Result<&Midtrans, ApiError> {
+    state
+        .midtrans
+        .as_ref()
+        .ok_or_else(|| MotiveboxError::Forbidden("payments are not open yet".to_string()).into())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/billing/orders",
+    request_body = CreateOrderRequest,
+    responses(
+        (status = 201, body = OrderResponse),
+        (status = 403, body = ErrorBody),
+        (status = 502, body = ErrorBody)
+    )
+)]
+pub(super) async fn create_order(
+    State(state): State<AppState>,
+    account: Option<Extension<Account>>,
+    Json(req): Json<CreateOrderRequest>,
+) -> Result<(StatusCode, Json<OrderResponse>), ApiError> {
+    require_role(account.as_ref(), OrgRole::Admin)?;
+    let org = current_org()?;
+    let access: String = sqlx::query_scalar("SELECT ai_access FROM organizations WHERE id = $1")
+        .bind(org)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(db_err)?;
+    if access != "credits" {
+        return Err(MotiveboxError::Forbidden(
+            "this workspace pays nothing, so there is nothing to buy".to_string(),
+        )
+        .into());
+    }
+    let order = payments::create_order(
+        &state.pool,
+        gateway(&state)?,
+        org,
+        account.map(|Extension(account)| account.user_id),
+        req.purchase,
+        req.method,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(order.into())))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/billing/orders",
+    responses((status = 200, body = [OrderResponse]))
+)]
+pub(super) async fn list_orders(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<OrderResponse>>, ApiError> {
+    let rows: Vec<Order> = sqlx::query_as(
+        r#"
+        SELECT * FROM payment_orders
+        WHERE organization_id = $1 AND (status IN ('paid', 'refunded') OR expires_at > NOW())
+        ORDER BY created_at DESC LIMIT 50
+        "#,
+    )
+    .bind(current_org()?)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(rows.into_iter().map(Into::into).collect()))
+}
+
+async fn load_order(state: &AppState, id: Uuid) -> Result<Order, ApiError> {
+    sqlx::query_as("SELECT * FROM payment_orders WHERE id = $1 AND organization_id = $2")
+        .bind(id)
+        .bind(current_org()?)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| MotiveboxError::NotFound("payment not found".to_string()).into())
+}
+
+/// One payment. While a page waits for it, this also asks the payment service every few seconds,
+/// so the customer does not depend on its notification.
+#[utoipa::path(
+    get,
+    path = "/api/v1/billing/orders/{order_id}",
+    params(("order_id" = Uuid, Path, description = "Payment")),
+    responses((status = 200, body = OrderResponse), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn get_order(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<OrderResponse>, ApiError> {
+    let order = load_order(&state, id).await?;
+    let stale = order.checked_at < Utc::now() - Duration::seconds(8);
+    if order.status != "pending" || !stale {
+        return Ok(Json(order.into()));
+    }
+    if let Some(midtrans) = &state.midtrans {
+        let checked = as_system(payments::refresh(
+            &state.pool,
+            midtrans,
+            &state.config.public_base_url,
+            id,
+        ))
+        .await;
+        if let Err(err) = checked {
+            tracing::warn!(order_id = %id, error = %err, "could not check a payment");
+        }
+    }
+    Ok(Json(load_order(&state, id).await?.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/billing/orders/{order_id}/qr",
+    params(("order_id" = Uuid, Path, description = "Payment")),
+    responses(
+        (status = 200, body = Vec<u8>, content_type = "image/png"),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn get_order_qr(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Response, ApiError> {
+    let order = load_order(&state, id).await?;
+    let (mime, image) = match (order.qr_string, order.qr_image_url) {
+        (Some(text), _) => {
+            let code = QrCode::new(text.as_bytes())
+                .map_err(|err| MotiveboxError::Internal(format!("QR code: {err}")))?;
+            let image = code.render::<svg::Color>().min_dimensions(320, 320).build();
+            ("image/svg+xml", image.into_bytes())
+        }
+        (None, Some(url)) => ("image/png", gateway(&state)?.qr_image(&url).await?),
+        (None, None) => {
+            return Err(MotiveboxError::NotFound("this payment has no QR code".to_string()).into());
+        }
+    };
+    let headers = [
+        (header::CONTENT_TYPE, mime),
+        (header::CACHE_CONTROL, "private, max-age=900"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+        ),
+    ];
+    Ok((headers, image).into_response())
+}
+
+pub(super) async fn midtrans_webhook(
+    State(state): State<AppState>,
+    Json(payload): Json<Value>,
+) -> Result<StatusCode, ApiError> {
+    let app = &state.config.public_base_url;
+    payments::receive(&state.pool, gateway(&state)?, app, payload).await?;
+    Ok(StatusCode::OK)
+}

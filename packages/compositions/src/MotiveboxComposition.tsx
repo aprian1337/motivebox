@@ -4,6 +4,7 @@ import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { CaptionOverlay } from "./CaptionOverlay.js";
 import { bgmDuckDbToPreviewVolume, msToFrames, msToStartFrame, transitionFrames } from "./motion.js";
 import { SceneTemplateRenderer } from "./templates/index.js";
+import { Watermark } from "./Watermark.js";
 
 export interface MotiveboxCompositionProps {
   document: SceneDocumentV1;
@@ -13,12 +14,15 @@ export interface MotiveboxCompositionProps {
    * False during silent Remotion video export (audio is mastered via FFmpeg -14 LUFS).
    */
   includeAudioPreview?: boolean;
+  /** Marks a trial export. */
+  watermark?: boolean;
 }
 
 export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
   document,
   assetUrls,
   includeAudioPreview = false,
+  watermark = false,
 }) => {
   const { fps } = useVideoConfig();
   const narrationUrl = assetUrls[document.audio.narration_asset_id];
@@ -57,6 +61,12 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
           scenes={document.scenes}
         />
       </AbsoluteFill>
+
+      {watermark ? (
+        <AbsoluteFill style={{ zIndex: document.scenes.length + 2 }}>
+          <Watermark />
+        </AbsoluteFill>
+      ) : null}
 
       {includeAudioPreview && narrationUrl ? <Audio src={narrationUrl} /> : null}
       {includeAudioPreview && bgmUrl ? <Audio src={bgmUrl} loop volume={bgmVolume} /> : null}

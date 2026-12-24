@@ -12,12 +12,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROGRESS_INTERVAL_MS = 5000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB max SceneDocumentV1 dispatch payload
 
+const RENDER_PRESETS = ["1080p_mp4", "720p_watermark"] as const;
+type RenderPreset = (typeof RENDER_PRESETS)[number];
+
 export interface RenderJobPayload {
   job_id: string;
   video_id: string;
   video_version_id?: string | null;
   output_asset_id: string;
-  preset?: string;
+  preset?: RenderPreset;
   scene_document: SceneDocumentV1;
   asset_urls: Record<string, string>;
   output_upload_url: string;
@@ -86,6 +89,11 @@ export function createRendererServer(config: RendererServerConfig) {
           return;
         }
 
+        if (payload.preset && !RENDER_PRESETS.includes(payload.preset)) {
+          sendJson(res, 400, { code: "validation_error", message: "unknown preset" });
+          return;
+        }
+
         activeRenders += 1;
         sendJson(res, 202, { status: "accepted", job_id: payload.job_id });
 
@@ -140,6 +148,7 @@ async function executeRenderPipeline(
       sceneDocument: doc,
       assetUrls: payload.asset_urls,
       outputPath: silentVideoPath,
+      trial: payload.preset === "720p_watermark",
       signal: heartbeat.signal,
       // Mastering and upload take the last stretch.
       onProgress: (fraction) => heartbeat.report(fraction * 90),

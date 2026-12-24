@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+// Follows the money: signs up, spends the trial, buys credits and a pass through a stand-in for
+// Midtrans, and lets a pass run out. After every step the wallet must equal its ledger.
+//
+//   cargo build --manifest-path backend/Cargo.toml && pnpm --filter @motivebox/renderer build
+//   PG_ADMIN_URL=postgres://postgres@127.0.0.1:5432/postgres node scripts/dev/e2e-commerce.mjs
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { APP, Browser, base, calls, finish, keepNoLogs, newEpisode, ownerDb, runStage, services, setUpOperator, sql, startCloud, step, stopCloud, until } from "./lib/cloud.mjs";
+
+const mailTo = async (address, subject) =>
+  until(`"${subject}" to ${address}`, async () => (await services("/_emails")).find((m) => m.to === address && m.subject.includes(subject)));
+const linkIn = (mail) => /\/welcome\/([\w-]+)/.exec(mail.text)[1];
+const inTheDatabase = (query) => sql(ownerDb, query);
+
+async function signUp(email, address, name = "Maya") {
+  const browser = new Browser(APP, address);
+  await browser.call("POST", "/auth/signup", { email }, 202);
+  const token = linkIn(await mailTo(email, "Confirm your email"));
+  assert.equal((await browser.call("GET", `/auth/links/${token}`)).kind, "signup");
+  const session = await browser.call("POST", `/auth/links/${token}`, { password: "a long password", name, workspace_name: `${name}'s studio` });
+  return Object.assign(browser, { email, session, org: session.workspace.id });
+}
+
+/** The wallet, checked against the sum of everything that ever happened to it. */
+async function wallet(browser) {
+  const { wallet } = await browser.call("GET", "/billing");
+  const sums = inTheDatabase(`SELECT COALESCE(SUM(balance_change), 0), COALESCE(SUM(reserved_change), 0) FROM credit_ledger_entries WHERE organization_id = '${browser.org}'`);
+  assert.equal(`${wallet.balance}|${wallet.reserved}`, sums, "the wallet equals its ledger");
+  return wallet;
+}
+
+async function buy(browser, purchase, method = "qris") {
+  const order = await browser.call("POST", "/billing/orders", { purchase, method }, 201);
+  assert.equal(order.status, "pending");
+  return order;
+}
+
+const pay = (order, query = "") => services(`/_orders/${order.id}/settlement${query}`, { method: "POST" });
+/** Moves the end of a pass, and waits for the housekeeping that runs every minute. */
+const endPass = (org, when) => inTheDatabase(`UPDATE studio_passes SET started_at = NOW() - INTERVAL '40 days', ends_at = NOW() ${when} WHERE organization_id = '${org}'`);
+
+try {
+  const firstLink = await startCloud();
+  const { browser: ops } = await setUpOperator(firstLink, "10.0.0.2");
+
+  // One trial for each mailbox.
+  const maya = await signUp("maya@example.com", "10.0.2.1");
+  assert.equal(maya.session.workspace.ai_access, "credits");
+  assert.equal((await wallet(maya)).balance, 75);
+  const twin = await signUp("ma.ya.x+two@gmail.com", "10.0.2.2", "Twin");
+  assert.equal((await wallet(twin)).balance, 75);
+  const again = await signUp("mayax@gmail.com", "10.0.2.3", "Again");
+  assert.equal((await wallet(again)).balance, 0, "a second trial for the same mailbox");
+  await new Browser(APP, "10.0.2.4").call("POST", "/auth/signup", { email: maya.email }, 202);
+  await mailTo(maya.email, "already have");
+  await new Browser(APP, "10.0.2.4").call("POST", "/auth/forgot-password", { email: "nobody@example.com" }, 202);
+  assert.equal(inTheDatabase("SELECT COUNT(*) FROM email_outbox WHERE status = 'sent' AND (html <> '' OR body_text <> '')"), "0", "sent links are not kept");
+  step("people sign up by themselves and get one trial for each mailbox");
+
+  // Prices, holds and returns.
+  const m = await newEpisode(maya, "Maya's channel");
+  const prices = await maya.call("GET", `/videos/${m.video.id}/prices`);
+  assert.deepEqual([prices.research.credits, prices.script.credits, prices.voice, prices.scene_visual.credits], [4, 8, null, 8]);
+  const research = await maya.call("POST", `/videos/${m.video.id}/stages/research`, { payload_json: {} });
+  assert.equal(research.credits, 4);
+  await finish(maya, research);
+  assert.deepEqual(await wallet(maya).then((w) => [w.balance, w.reserved]), [71, 0]);
+  const refused = await newEpisode(twin, "Refused");
+  await twin.call("PATCH", `/videos/${refused.video.id}`, { topic_brief: "REFUSE THIS" });
+  const stopped = await finish(twin, await twin.call("POST", `/videos/${refused.video.id}/stages/script`, { payload_json: {} }));
+  assert.equal(stopped.status, "failed");
+  assert.match(stopped.last_error, /content rules/);
+  assert.deepEqual(await wallet(twin).then((w) => [w.balance, w.reserved]), [75, 0], "a failed job costs nothing");
+  assert.equal((await twin.call("GET", "/billing/history"))[0].kind, "refund_failure");
+  for (const stage of ["script", "voice", "scene_plan"]) await runStage(maya, m.video.id, stage);
+  // Research 4, script 8, 247 characters of a studio voice 10, scene plan 8.
+  assert.equal((await wallet(maya)).balance, 45);
+  const production = await maya.call("GET", `/videos/${m.video.id}/production`);
+  const edit = { current_document: production.scene_document, instruction: "Make the first headline shorter" };
+  await maya.call("POST", `/videos/${m.video.id}/co-editor/propose`, edit);
+  assert.equal((await wallet(maya)).balance, 44);
+  step("every step costs its price and a refused one gives it back");
+
+  // The trial export.
+  assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).export.credits, 6);
+  const trialExport = await maya.call("POST", `/videos/${m.video.id}/stages/render`, { payload_json: { preset: "1080p_mp4" } });
+  assert.equal((await wallet(maya)).reserved, 6);
+  await maya.call("POST", `/videos/${m.video.id}/stages/render`, { payload_json: {} }, 402);
+  assert.equal((await finish(maya, trialExport)).status, "succeeded");
+  const [exported] = (await maya.call("GET", `/videos/${m.video.id}/production`)).exports;
+  assert.equal(exported.resolution, "720p_watermark");
+  writeFileSync("/tmp/motivebox-trial.mp4", Buffer.from(await (await fetch(base + exported.url)).arrayBuffer()));
+  const size = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", "/tmp/motivebox-trial.mp4"], { encoding: "utf8" });
+  assert.match(size, /^720,1280\b/);
+  await maya.call("POST", `/videos/${m.video.id}/stages/render`, { payload_json: {} }, 402);
+  step("the trial exports once, in 720p");
+
+  // Two people spend the last credits at the same moment.
+  inTheDatabase(`UPDATE credit_wallets SET balance = 10 WHERE organization_id = '${maya.org}'; INSERT INTO credit_ledger_entries (organization_id, kind, balance_change, balance_after, item, idempotency_key) SELECT '${maya.org}', 'adjustment', 10 - SUM(balance_change), 10, 'test', 'test:1' FROM credit_ledger_entries WHERE organization_id = '${maya.org}'`);
+  const race = await Promise.all(Array.from({ length: 6 }, () => maya.raw("POST", `/api/v1/videos/${m.video.id}/stages/script`, { payload_json: {} })));
+  assert.deepEqual(race.map((r) => r.status).sort(), [202, 402, 402, 402, 402, 402]);
+  await finish(maya, await race.find((r) => r.status === 202).json());
+  assert.equal((await wallet(maya)).balance, 2);
+  step("credits cannot be spent twice");
+
+  // Buying credits.
+  const shop = await maya.call("GET", "/billing/shop");
+  assert.ok(shop.open);
+  const order = await buy(maya, { kind: "pack", pack: "creator" });
+  assert.equal(order.amount_idr, 99000);
+  assert.equal((await buy(maya, { kind: "pack", pack: "creator" })).id, order.id, "asking twice opens one payment");
+  assert.match((await maya.raw("GET", order.qr_url)).headers.get("content-type"), /svg/);
+  const starter = await buy(maya, { kind: "pack", pack: "starter" });
+  assert.match((await maya.raw("GET", starter.qr_url)).headers.get("content-type"), /png/);
+  const forged = { order_id: order.id, status_code: "200", gross_amount: "99000.00", transaction_status: "settlement", transaction_id: "x", signature_key: "0".repeat(128) };
+  assert.equal((await fetch(`${base}/api/v1/webhooks/midtrans`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(forged) })).status, 401);
+  assert.equal((await wallet(maya)).balance, 2, "a forged notification changes nothing");
+  await Promise.all([pay(order), pay(order), pay(order)]);
+  assert.equal((await wallet(maya)).balance, 522);
+  await services(`/_orders/${order.id}/expire`, { method: "POST" });
+  assert.equal((await maya.call("GET", `/billing/orders/${order.id}`)).status, "paid", "late news does not undo a payment");
+  await mailTo(maya.email, "Receipt for Creator Pack");
+  assert.equal((await maya.call("GET", "/billing")).trial, false);
+  // Paid with the wrong amount.
+  await pay(starter, "?amount=1");
+  assert.equal((await wallet(maya)).balance, 522);
+  assert.match(inTheDatabase(`SELECT review_note FROM payment_orders WHERE id = '${starter.id}'`), /different amount/);
+  // The notification never arrives, but the page asks.
+  const transfer = await buy(maya, { kind: "pack", pack: "starter" }, "permata");
+  assert.match(transfer.va_number, /^\d+$/);
+  await pay(transfer, "?silent");
+  await until("the page to notice", async () => (await maya.call("GET", `/billing/orders/${transfer.id}`)).status === "paid");
+  assert.equal((await wallet(maya)).balance, 772);
+  // It expired here first and was paid all the same.
+  const late = await buy(maya, { kind: "pack", pack: "starter" }, "bca");
+  inTheDatabase(`UPDATE payment_orders SET status = 'expired' WHERE id = '${late.id}'`);
+  await pay(late);
+  assert.equal((await wallet(maya)).balance, 1022);
+  step("payments count once, whether news comes twice, late, forged or not at all");
+
+  // A pass.
+  const pass = await buy(maya, { kind: "pass", plan: "editor", term: "month" });
+  await maya.call("PUT", "/provider-keys/openrouter", { api_key: "sk-or-maya-0123456789abcd" });
+  await maya.call("POST", "/projects", { name: "Second", language: "en" }, 402);
+  await maya.call("POST", "/members", { email: "tim@example.com", role: "editor" }, 402);
+  await pay(pass);
+  let billing = await maya.call("GET", "/billing");
+  assert.deepEqual([billing.pass.plan, billing.pass.state, billing.limits.projects], ["editor", "active", 3]);
+  const second = await maya.call("POST", "/projects", { name: "Second", language: "en" });
+  const passPrices = await maya.call("GET", `/videos/${m.video.id}/prices`);
+  assert.equal(passPrices.script.credits, 0, "own keys work with a pass");
+  assert.equal(passPrices.export.credits, 0);
+  assert.ok(passPrices.export.pass_seconds > 0);
+  assert.equal((await runStage(maya, m.video.id, "script")).billing_mode, "byok");
+  assert.ok((await calls()).byKey["sk-or-maya-0123456789abcd"] > 0);
+  const canceled = await maya.call("POST", `/videos/${m.video.id}/stages/render`, { payload_json: {} });
+  await until("the minutes to be taken", async () => (await maya.call("GET", "/billing")).allowance.render_seconds_left < 1800);
+  await maya.call("POST", `/jobs/${canceled.id}/cancel`);
+  await until("the minutes to come back", async () => (await maya.call("GET", "/billing")).allowance.render_seconds_left === 1800);
+  assert.equal((await maya.call("GET", "/billing/shop")).packs[1].credits, 572, "a pass adds a bonus to packs");
+  await maya.call("DELETE", "/provider-keys/openrouter");
+  assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).ai_edit.pass_edit, true);
+  await maya.call("POST", `/videos/${m.video.id}/co-editor/propose`, edit);
+  assert.equal((await maya.call("GET", "/billing")).allowance.ai_edits_left, 49);
+  assert.equal((await wallet(maya)).balance, 1022);
+  step("a pass brings projects, own keys, export minutes and AI edits");
+
+  // Upgrading and seats.
+  await pay(await buy(maya, { kind: "pass", plan: "studio", term: "month" }));
+  billing = await maya.call("GET", "/billing");
+  assert.equal(billing.pass.plan, "studio");
+  assert.ok(new Date(billing.pass.ends_at) - Date.now() > 35 * 86_400_000, "days left on the old pass count");
+  const { url } = await maya.call("POST", "/members", { email: "tim@example.com", role: "editor" }, 201);
+  const tim = new Browser(APP, "10.0.3.1");
+  const joined = await tim.call("POST", `/auth/links/${url.split("/welcome/")[1]}`, { password: "a long password", name: "Tim" });
+  assert.equal(joined.workspace.id, maya.org);
+  assert.equal(joined.role, "editor");
+  await tim.call("GET", `/videos/${m.video.id}`);
+  await tim.call("POST", "/billing/orders", { purchase: { kind: "pack", pack: "starter" }, method: "qris" }, 403);
+  // Someone who has an account already.
+  const { url: forTwin } = await maya.call("POST", "/members", { email: twin.email, role: "viewer" }, 201);
+  const token = forTwin.split("/welcome/")[1];
+  assert.equal((await twin.call("GET", `/auth/links/${token}`)).has_account, true);
+  await twin.call("POST", `/auth/links/${token}`, { password: "not the password" }, 401);
+  const visiting = await twin.call("POST", `/auth/links/${token}`, { password: "a long password" });
+  assert.equal(visiting.workspaces.length, 2);
+  assert.equal((await twin.call("POST", "/auth/workspace", { workspace_id: twin.org })).workspace.id, twin.org);
+  await twin.call("POST", "/auth/workspace", { workspace_id: again.org }, 404);
+  await maya.call("DELETE", `/members/${joined.user.id}`);
+  await tim.call("GET", "/projects", undefined, 401);
+  step("a team shares a workspace, and leaving ends the session");
+
+  // The end of a pass.
+  await maya.call("PUT", "/provider-keys/openrouter", { api_key: "sk-or-maya-0123456789abcd" });
+  const pastEnd = async (when, subject) => {
+    endPass(maya.org, when);
+    return mailTo(maya.email, subject);
+  };
+  await until("housekeeping", async () => {
+    await pastEnd("+ INTERVAL '4 days 12 hours'", "Studio Pass ends on");
+    return true;
+  }, 90_000);
+  endPass(maya.org, "- INTERVAL '1 day'");
+  billing = await maya.call("GET", "/billing");
+  assert.deepEqual([billing.pass.state, billing.pass.own_keys_active, billing.limits.seats], ["grace", true, 5]);
+  endPass(maya.org, "- INTERVAL '3 days 1 hour'");
+  assert.equal((await maya.call("GET", "/billing")).pass.own_keys_active, false);
+  assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).script.credits, 8);
+  endPass(maya.org, "- INTERVAL '7 days 1 hour'");
+  assert.equal((await maya.call("GET", "/billing")).limits.projects, 1);
+  await mailTo(maya.email, "is over, your work is not");
+  const projects = await maya.call("GET", "/projects");
+  const active = projects.filter((p) => !p.archived_at);
+  const archived = projects.filter((p) => p.archived_at);
+  assert.deepEqual([active.length, archived.length], [1, 1]);
+  assert.equal(active[0].id, m.project.id, "the project worked on last stays open");
+  await maya.call("PATCH", `/projects/${second.id}`, { name: "Changed" }, 402);
+  await maya.call("GET", `/projects/${second.id}/videos`);
+  await maya.call("PUT", `/projects/${second.id}/archive`, { archived: false }, 402);
+  await maya.call("PUT", `/projects/${m.project.id}/archive`, { archived: true });
+  await maya.call("PUT", `/projects/${second.id}/archive`, { archived: false });
+  await maya.call("POST", `/videos/${m.video.id}/stages/script`, { payload_json: {} }, 402);
+  await maya.call("POST", "/videos", { project_id: m.project.id, identity_version_id: m.identity.id, title: "x", topic_brief: "x" }, 402);
+  assert.equal((await maya.call("GET", `/videos/${m.video.id}/production`)).exports.length, 1, "exports stay available");
+  assert.equal((await wallet(maya)).balance, 1022);
+  step("a pass ends in steps and nothing is deleted");
+
+  // Credits run out of time.
+  inTheDatabase(`UPDATE credit_wallets SET expires_at = NOW() - INTERVAL '1 minute' WHERE organization_id = '${twin.org}'`);
+  await twin.call("POST", `/videos/${refused.video.id}/stages/script`, { payload_json: {} }, 402);
+  await until("the credits to expire", async () => (await wallet(twin)).balance === 0, 90_000);
+  assert.throws(() => inTheDatabase("DELETE FROM credit_ledger_entries"), /append-only/);
+  assert.equal(inTheDatabase("SELECT COUNT(*) FROM credit_wallets w JOIN (SELECT organization_id, SUM(balance_change) b, SUM(reserved_change) r FROM credit_ledger_entries GROUP BY 1) l USING (organization_id) WHERE (balance, reserved) IS DISTINCT FROM (b, r)"), "0");
+  await ops.call("GET", "/admin/overview");
+  step("expired credits leave the wallet, and every wallet equals its ledger");
+  keepNoLogs();
+} finally {
+  await stopCloud();
+}

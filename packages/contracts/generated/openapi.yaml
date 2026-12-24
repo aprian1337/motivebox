@@ -464,6 +464,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/forgot-password:
+    post:
+      summary: Sends a link to choose a new password, if the address has an account.
+      operationId: forgot_password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/auth/links/{token}:
     get:
       summary: What a one-time link is for, so its page can greet the right person.
@@ -593,6 +618,197 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionResponse'
+  /api/v1/auth/signup:
+    post:
+      summary: |-
+        Sends a link that confirms the address and creates the account. The answer is the same for an
+        address that has an account already; its owner gets a link to sign in.
+      operationId: sign_up
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/workspace:
+    post:
+      summary: Continues in another workspace of the same person.
+      operationId: switch_workspace
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchWorkspaceRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/billing:
+    get:
+      operationId: get_billing
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingResponse'
+  /api/v1/billing/history:
+    get:
+      summary: What came in and went out, newest first.
+      operationId: list_credit_history
+      parameters:
+      - name: before
+        in: query
+        description: Continue after the last entry of the previous page.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreditEntry'
+  /api/v1/billing/orders:
+    get:
+      operationId: list_orders
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderResponse'
+    post:
+      operationId: create_order
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '502':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/billing/orders/{order_id}:
+    get:
+      summary: |-
+        One payment. While a page waits for it, this also asks the payment service every few seconds,
+        so the customer does not depend on its notification.
+      operationId: get_order
+      parameters:
+      - name: order_id
+        in: path
+        description: Payment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/billing/orders/{order_id}/qr:
+    get:
+      operationId: get_order_qr
+      parameters:
+      - name: order_id
+        in: path
+        description: Payment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            image/png:
+              schema:
+                type: array
+                items:
+                  type: integer
+                  format: int32
+                  minimum: 0
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/billing/shop:
+    get:
+      operationId: get_shop
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopResponse'
   /api/v1/costs:
     get:
       operationId: get_cost_summary
@@ -651,6 +867,133 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JobRecord'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/members:
+    get:
+      operationId: list_members
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembersResponse'
+    post:
+      operationId: invite_member
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteMemberRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberInviteLink'
+        '402':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/members/invites/{invite_id}:
+    delete:
+      operationId: revoke_member_invite
+      parameters:
+      - name: invite_id
+        in: path
+        description: Invitation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/members/{user_id}:
+    delete:
+      summary: Removes someone, and signs them out of this workspace.
+      operationId: remove_member
+      parameters:
+      - name: user_id
+        in: path
+        description: Member
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    patch:
+      operationId: update_member
+      parameters:
+      - name: user_id
+        in: path
+        description: Member
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemberRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '404':
           description: ''
           content:
@@ -741,6 +1084,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProjectResponse'
         '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/archive:
+    put:
+      summary: Puts a project away or brings it back, which needs room among the active projects.
+      operationId: archive_project
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveProjectRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '402':
           description: ''
           content:
             application/json:
@@ -1431,6 +1811,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/prices:
+    get:
+      operationId: get_video_prices
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoPrices'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/production:
     get:
       operationId: get_production
@@ -1651,7 +2055,7 @@ components:
           type:
           - string
           - 'null'
-          description: Required to accept an invitation.
+          description: Required for a new account.
         password:
           type: string
         workspace_name:
@@ -1663,12 +2067,21 @@ components:
       required:
       - kind
       - email
+      - has_account
       properties:
         email:
           type: string
+        has_account:
+          type: boolean
+          description: The person signs in with the password they have, instead of choosing one.
         kind:
           type: string
-          description: '`invite` or `password_reset`.'
+          description: '`invite`, `signup`, `member` or `password_reset`.'
+        workspace_name:
+          type:
+          - string
+          - 'null'
+          description: The workspace a `member` link leads to.
     AdminJobRow:
       type: object
       required:
@@ -1759,6 +2172,38 @@ components:
           type: string
         token:
           type: string
+    Allowance:
+      type: object
+      description: What is left this month in an active pass.
+      required:
+      - month_start
+      - render_seconds
+      - render_seconds_left
+      - ai_edits
+      - ai_edits_left
+      properties:
+        ai_edits:
+          type: integer
+          format: int64
+        ai_edits_left:
+          type: integer
+          format: int64
+        month_start:
+          type: string
+          format: date-time
+        render_seconds:
+          type: integer
+          format: int64
+        render_seconds_left:
+          type: integer
+          format: int64
+    ArchiveProjectRequest:
+      type: object
+      required:
+      - archived
+      properties:
+        archived:
+          type: boolean
     AspectRatio:
       type: string
       enum:
@@ -1815,6 +2260,43 @@ components:
           type:
           - string
           - 'null'
+    BillingResponse:
+      type: object
+      required:
+      - pays_with_credits
+      - trial
+      - wallet
+      - usage
+      - character_price
+      - ai_edit_price
+      properties:
+        ai_edit_price:
+          $ref: '#/components/schemas/Price'
+        allowance:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Allowance'
+        character_price:
+          $ref: '#/components/schemas/Price'
+        limits:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Limits'
+            description: Absent in local mode.
+        pass:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/PassResponse'
+        pays_with_credits:
+          type: boolean
+          description: False for local mode and for invited workspaces, which pay nothing.
+        trial:
+          type: boolean
+          description: True until the first purchase.
+        usage:
+          $ref: '#/components/schemas/ResourceUsage'
+        wallet:
+          $ref: '#/components/schemas/Wallet'
     CameraMotion:
       type: string
       enum:
@@ -2085,7 +2567,7 @@ components:
       properties:
         ai_access:
           type: string
-          description: '`managed` or `byok`.'
+          description: '`managed`, `byok` or `credits`.'
         email:
           type: string
         note:
@@ -2106,6 +2588,16 @@ components:
         role:
           type: string
           description: '`super_admin`, `ops`, `finance` or `support`.'
+    CreateOrderRequest:
+      type: object
+      required:
+      - purchase
+      - method
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        purchase:
+          $ref: '#/components/schemas/Purchase'
     CreateProjectRequest:
       type: object
       required:
@@ -2153,6 +2645,46 @@ components:
           type: string
         topic_brief:
           type: string
+    CreditEntry:
+      type: object
+      required:
+      - id
+      - kind
+      - item
+      - credits
+      - balance_after
+      - created_at
+      properties:
+        balance_after:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        credits:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+        item:
+          type: string
+          description: The operation, pack or reason.
+        kind:
+          type: string
+        note:
+          type:
+          - string
+          - 'null'
+        video_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        video_title:
+          type:
+          - string
+          - 'null'
     CreditLineItem:
       type: object
       required:
@@ -2168,6 +2700,13 @@ components:
         retail_idr:
           type: integer
           format: int64
+    CreditPack:
+      type: string
+      enum:
+      - starter
+      - creator
+      - pro
+      - studio
     DailyActivity:
       type: object
       required:
@@ -2236,6 +2775,13 @@ components:
           type: integer
           format: int32
         status:
+          type: string
+    EmailRequest:
+      type: object
+      required:
+      - email
+      properties:
+        email:
           type: string
     EnqueueStageRequest:
       type: object
@@ -2372,6 +2918,17 @@ components:
           type: integer
           format: int32
         voice_bible_json: {}
+    InviteMemberRequest:
+      type: object
+      required:
+      - email
+      - role
+      properties:
+        email:
+          type: string
+        role:
+          type: string
+          description: '`admin`, `editor` or `viewer`.'
     InviteRow:
       type: object
       required:
@@ -2469,17 +3026,26 @@ components:
       - max_attempts
       - run_after
       - cancel_requested
+      - billing_mode
+      - credits
       - created_at
       - updated_at
       properties:
         attempt:
           type: integer
           format: int32
+        billing_mode:
+          type: string
+          description: '`managed` runs on Motivebox''s provider keys, `byok` on the workspace''s own.'
         cancel_requested:
           type: boolean
         created_at:
           type: string
           format: date-time
+        credits:
+          type: integer
+          format: int64
+          description: What the job costs its workspace, returned in full if it fails.
         id:
           type: string
           format: uuid
@@ -2570,6 +3136,29 @@ components:
       enum:
       - openrouter
       - elevenlabs
+    Limits:
+      type: object
+      required:
+      - characters
+      - storage_bytes
+      - seats
+      properties:
+        characters:
+          type: integer
+          format: int64
+          description: Characters over all projects.
+        projects:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Projects that can be edited at the same time. None is unlimited.
+        seats:
+          type: integer
+          format: int64
+        storage_bytes:
+          type: integer
+          format: int64
     LoginRequest:
       type: object
       required:
@@ -2580,6 +3169,32 @@ components:
           type: string
         password:
           type: string
+    MemberInvite:
+      type: object
+      required:
+      - id
+      - email
+      - role
+      - expires_at
+      properties:
+        email:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+    MemberInviteLink:
+      type: object
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          description: Shown once, for when the email does not arrive.
     MemberRow:
       type: object
       required:
@@ -2602,6 +3217,20 @@ components:
         user_id:
           type: string
           format: uuid
+    MembersResponse:
+      type: object
+      required:
+      - members
+      - invites
+      properties:
+        invites:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberInvite'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceMember'
     MotionElement:
       type: object
       description: |-
@@ -2783,6 +3412,58 @@ components:
           type: string
         role:
           type: string
+    OrderResponse:
+      type: object
+      required:
+      - id
+      - name
+      - kind
+      - amount_idr
+      - credits
+      - method
+      - status
+      - expires_at
+      - created_at
+      properties:
+        amount_idr:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        credits:
+          type: integer
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        method:
+          type: string
+        name:
+          type: string
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        qr_url:
+          type:
+          - string
+          - 'null'
+          description: Address of the QR code image, for QRIS.
+        status:
+          type: string
+          description: '`pending`, `paid`, `expired`, `failed` or `refunded`.'
+        va_number:
+          type:
+          - string
+          - 'null'
+          description: Virtual account number, for a bank transfer.
     OrganizationChange:
       oneOf:
       - type: object
@@ -2806,7 +3487,7 @@ components:
             enum:
             - reactivate
       - type: object
-        description: '`managed` or `byok`.'
+        description: '`managed`, `byok` or `credits`.'
         required:
         - ai_access
         - change
@@ -2968,6 +3649,126 @@ components:
           format: int64
         usd_cost_today:
           type: string
+    PackOffer:
+      type: object
+      required:
+      - pack
+      - name
+      - price_idr
+      - credits
+      - bonus
+      properties:
+        bonus:
+          type: integer
+          format: int64
+          description: Extra credits for a pass holder, included in `credits`.
+        credits:
+          type: integer
+          format: int64
+        name:
+          type: string
+        pack:
+          $ref: '#/components/schemas/CreditPack'
+        price_idr:
+          type: integer
+          format: int64
+    PassOffer:
+      type: object
+      required:
+      - plan
+      - name
+      - month_idr
+      - year_idr
+      - characters
+      - storage_bytes
+      - seats
+      - render_minutes
+      - ai_edits
+      - pack_bonus_percent
+      properties:
+        ai_edits:
+          type: integer
+          format: int64
+        characters:
+          type: integer
+          format: int64
+        month_idr:
+          type: integer
+          format: int64
+        name:
+          type: string
+        pack_bonus_percent:
+          type: integer
+          format: int64
+        plan:
+          $ref: '#/components/schemas/PassPlan'
+        projects:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        render_minutes:
+          type: integer
+          format: int64
+        seats:
+          type: integer
+          format: int64
+        storage_bytes:
+          type: integer
+          format: int64
+        year_idr:
+          type: integer
+          format: int64
+    PassPlan:
+      type: string
+      enum:
+      - editor
+      - pro
+      - studio
+    PassResponse:
+      type: object
+      required:
+      - plan
+      - name
+      - state
+      - started_at
+      - ends_at
+      - own_keys_active
+      properties:
+        ends_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        own_keys_active:
+          type: boolean
+          description: Whether the workspace's own provider keys are in use. They pause during the grace period.
+        plan:
+          $ref: '#/components/schemas/PassPlan'
+        started_at:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/PassState'
+    PassState:
+      type: string
+      enum:
+      - active
+      - grace
+      - ended
+    PassTerm:
+      type: string
+      enum:
+      - month
+      - year
+    PaymentMethod:
+      type: string
+      enum:
+      - qris
+      - bca
+      - bni
+      - bri
+      - permata
     PreviewVoiceRequest:
       type: object
       required:
@@ -2997,6 +3798,23 @@ components:
           type:
           - string
           - 'null'
+    Price:
+      type: object
+      required:
+      - credits
+      - pass_seconds
+      - pass_edit
+      properties:
+        credits:
+          type: integer
+          format: int64
+        pass_edit:
+          type: boolean
+          description: Taken from the monthly AI edits of the pass.
+        pass_seconds:
+          type: integer
+          format: int64
+          description: Export seconds taken from the pass.
     ProductionResponse:
       type: object
       required:
@@ -3061,6 +3879,12 @@ components:
       - created_at
       - updated_at
       properties:
+        archived_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Set for a project that can be opened but not changed.
         created_at:
           type: string
           format: date-time
@@ -3120,6 +3944,33 @@ components:
         updated_at:
           type: string
           format: date-time
+    Purchase:
+      oneOf:
+      - type: object
+        required:
+        - pack
+        - kind
+        properties:
+          kind:
+            type: string
+            enum:
+            - pack
+          pack:
+            $ref: '#/components/schemas/CreditPack'
+      - type: object
+        required:
+        - plan
+        - term
+        - kind
+        properties:
+          kind:
+            type: string
+            enum:
+            - pass
+          plan:
+            $ref: '#/components/schemas/PassPlan'
+          term:
+            $ref: '#/components/schemas/PassTerm'
     ReliabilityResponse:
       type: object
       description: How dependable production was over the last 30 days. Canceled jobs are left out.
@@ -3148,6 +3999,26 @@ components:
           type: integer
           format: int64
         retried_jobs:
+          type: integer
+          format: int64
+    ResourceUsage:
+      type: object
+      required:
+      - projects
+      - characters
+      - storage_bytes
+      - seats
+      properties:
+        characters:
+          type: integer
+          format: int64
+        projects:
+          type: integer
+          format: int64
+        seats:
+          type: integer
+          format: int64
+        storage_bytes:
           type: integer
           format: int64
     SaveProviderKeyRequest:
@@ -3298,10 +4169,15 @@ components:
       type: object
       required:
       - mode
+      - workspaces
+      - open_signup
       properties:
         mode:
           type: string
           description: '`local` needs no sign-in and has no user.'
+        open_signup:
+          type: boolean
+          description: Whether anyone may create an account here.
         role:
           type:
           - string
@@ -3314,6 +4190,11 @@ components:
           oneOf:
           - type: 'null'
           - $ref: '#/components/schemas/WorkspaceResponse'
+        workspaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceResponse'
+          description: Every workspace this person belongs to.
     SetPublicationRequest:
       type: object
       required:
@@ -3334,6 +4215,24 @@ components:
         identity_version_id:
           type: string
           format: uuid
+    ShopResponse:
+      type: object
+      required:
+      - open
+      - packs
+      - passes
+      properties:
+        open:
+          type: boolean
+          description: False while no payment service is set up.
+        packs:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackOffer'
+        passes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PassOffer'
     SignedInUser:
       type: object
       required:
@@ -3405,6 +4304,14 @@ components:
         text_primary:
           type: string
       additionalProperties: false
+    SwitchWorkspaceRequest:
+      type: object
+      required:
+      - workspace_id
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
     TransitionKind:
       type: string
       enum:
@@ -3425,6 +4332,13 @@ components:
           - 'null'
           description: '`host` or `supporting`. A project has one host, so this demotes the previous one.'
         traits_json: {}
+    UpdateMemberRequest:
+      type: object
+      required:
+      - role
+      properties:
+        role:
+          type: string
     UpdateOperatorRequest:
       type: object
       properties:
@@ -3533,6 +4447,41 @@ components:
           oneOf:
           - type: 'null'
           - $ref: '#/components/schemas/VoiceQualityTier'
+    VideoPrices:
+      type: object
+      description: What each step of an episode costs this workspace now. All zero when it pays nothing.
+      required:
+      - research
+      - script
+      - scene_plan
+      - scene_visual
+      - ai_edit
+      - trial_export
+      properties:
+        ai_edit:
+          $ref: '#/components/schemas/Price'
+        export:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Price'
+            description: Unknown until the scenes are planned.
+        research:
+          $ref: '#/components/schemas/Price'
+        scene_plan:
+          $ref: '#/components/schemas/Price'
+        scene_visual:
+          $ref: '#/components/schemas/Price'
+          description: One scene.
+        script:
+          $ref: '#/components/schemas/Price'
+        trial_export:
+          type: boolean
+          description: The trial exports once, in 720p with a watermark.
+        voice:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Price'
+            description: Unknown until there is a script.
     VideoResponse:
       type: object
       required:
@@ -3598,6 +4547,24 @@ components:
       enum:
       - fast
       - studio
+    Wallet:
+      type: object
+      required:
+      - balance
+      - reserved
+      properties:
+        balance:
+          type: integer
+          format: int64
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reserved:
+          type: integer
+          format: int64
+          description: Held by jobs that are still running.
     WordCue:
       type: object
       required:
@@ -3618,6 +4585,23 @@ components:
         word:
           type: string
       additionalProperties: false
+    WorkspaceMember:
+      type: object
+      required:
+      - user_id
+      - email
+      - name
+      - role
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        user_id:
+          type: string
+          format: uuid
     WorkspaceResponse:
       type: object
       required:
@@ -3627,7 +4611,9 @@ components:
       properties:
         ai_access:
           type: string
-          description: '`managed` runs on Motivebox''s provider keys, `byok` on the workspace''s own.'
+          description: |-
+            `managed` runs on Motivebox's provider keys and `byok` on the workspace's own, both by
+            invitation. `credits` pays per use.
         id:
           type: string
           format: uuid

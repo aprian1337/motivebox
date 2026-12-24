@@ -63,6 +63,8 @@ export async function renderSilentVideo(opts: {
   sceneDocument: SceneDocumentV1;
   assetUrls: Record<string, string>;
   outputPath: string;
+  /** A trial export: 720p with the Motivebox mark on it. */
+  trial?: boolean;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
 }): Promise<void> {
@@ -72,6 +74,7 @@ export async function renderSilentVideo(opts: {
     document: opts.sceneDocument,
     assetUrls: opts.assetUrls,
     includeAudioPreview: false,
+    watermark: opts.trial ?? false,
   };
 
   const { cancelSignal, cancel } = makeCancelSignal();
@@ -89,6 +92,8 @@ export async function renderSilentVideo(opts: {
     composition,
     serveUrl,
     codec: "h264",
+    // Both canvases are 1080 on their short side.
+    scale: opts.trial ? 2 / 3 : 1,
     muted: true,
     outputLocation: opts.outputPath,
     inputProps,

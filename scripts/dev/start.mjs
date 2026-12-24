@@ -16,6 +16,7 @@ const mock = cloud || process.argv.includes("--mock");
 const envFile = path.join(root, ".env");
 const MOCK_PORT = "4010";
 const S3_PORT = "4020";
+const SERVICES_PORT = "4030";
 
 function fail(message) {
   console.error(`\n${message}`);
@@ -49,6 +50,12 @@ if (cloud) {
     R2_BUCKET: "motivebox",
     R2_ACCESS_KEY_ID: "local",
     R2_SECRET_ACCESS_KEY: "local",
+    MOTIVEBOX_SIGNUP: "open",
+    MIDTRANS_SERVER_KEY: "SB-Mid-server-mock",
+    MIDTRANS_BASE_URL: `http://127.0.0.1:${SERVICES_PORT}`,
+    RESEND_API_KEY: "mock",
+    RESEND_BASE_URL: `http://127.0.0.1:${SERVICES_PORT}`,
+    EMAIL_FROM: "Motivebox <hello@localhost>",
   });
   env.VAULT_KEY ||= Buffer.from(env.MEDIA_SIGNING_SECRET.padEnd(32)).subarray(0, 32).toString("base64");
 }
@@ -96,6 +103,12 @@ process.on("SIGTERM", () => stop(0));
 if (mock) run("mock", "node", ["scripts/dev/mock-openrouter.mjs"], { PORT: MOCK_PORT });
 run("renderer", "node", ["workers/renderer/dist/server.js"], { PORT: "4001" });
 if (cloud) run("storage", "node", ["scripts/dev/mock-s3.mjs"], { PORT: S3_PORT, S3_DIR: path.join(root, "data/mock-r2") });
+if (cloud) {
+  run("services", "node", ["scripts/dev/mock-services.mjs"], {
+    PORT: SERVICES_PORT,
+    WEBHOOK_URL: "http://127.0.0.1:8080/api/v1/webhooks/midtrans",
+  });
+}
 run("server", "backend/target/debug/motivebox-server", []);
 run("studio", "node", ["node_modules/vite/bin/vite.js", "--port", "5173", "--strictPort"], {}, path.join(root, "apps/studio"));
 if (cloud) run("admin", "node", ["node_modules/vite/bin/vite.js", "--port", "5174", "--strictPort"], {}, path.join(root, "apps/admin"));
@@ -110,6 +123,7 @@ while (!stopping) {
     if (cloud) {
       const args = ["admin-link", "--email", "you@example.com", "--name", "You"];
       const link = spawnSync("backend/target/debug/motivebox-server", args, { cwd: root, env: { ...env, RUST_LOG: "error" }, encoding: "utf8" });
+      console.log(`Read emails and pay orders at http://127.0.0.1:${SERVICES_PORT}`);
       console.log(`Set up your operator account at ${link.stdout}`);
     }
     break;

@@ -61,6 +61,18 @@ pub struct AppConfig {
     pub openai_compat_api_key: Option<SecretString>,
     /// Encrypts provider keys and authenticator secrets. Required in cloud mode.
     pub vault_key: Option<SecretString>,
+    /// Whether anyone may create an account, or only people with an invitation.
+    pub open_signup: bool,
+    /// Payments through Midtrans. Without a key nothing can be bought.
+    pub midtrans_server_key: Option<SecretString>,
+    pub midtrans_production: bool,
+    /// Overrides the endpoint, e.g. for `scripts/dev/mock-services.mjs`.
+    pub midtrans_base_url: Option<String>,
+    /// Email through Resend. Without a key, messages wait in the outbox.
+    pub resend_api_key: Option<SecretString>,
+    pub resend_base_url: Option<String>,
+    /// Sender, e.g. `Motivebox <halo@motivebox.com>`.
+    pub email_from: String,
     /// Lets a debug build in cloud mode talk to a provider stand-in on this machine.
     allow_private_providers: bool,
     /// Jobs worked on at the same time.
@@ -147,6 +159,21 @@ impl AppConfig {
             elevenlabs_api_key: non_empty_env("ELEVENLABS_API_KEY").map(SecretString::from),
             openai_compat_api_key: non_empty_env(&openai_compat_key_env).map(SecretString::from),
             vault_key: non_empty_env("VAULT_KEY").map(SecretString::from),
+            open_signup: match non_empty_env("MOTIVEBOX_SIGNUP").as_deref() {
+                Some("open") => true,
+                None | Some("invite") => false,
+                Some(other) => {
+                    return Err(MotiveboxError::Validation(format!(
+                        "invalid MOTIVEBOX_SIGNUP '{other}' (expected 'open' or 'invite')"
+                    )));
+                }
+            },
+            midtrans_server_key: non_empty_env("MIDTRANS_SERVER_KEY").map(SecretString::from),
+            midtrans_production: non_empty_env("MIDTRANS_PRODUCTION").as_deref() == Some("true"),
+            midtrans_base_url: non_empty_env("MIDTRANS_BASE_URL"),
+            resend_api_key: non_empty_env("RESEND_API_KEY").map(SecretString::from),
+            resend_base_url: non_empty_env("RESEND_BASE_URL"),
+            email_from: non_empty_env("EMAIL_FROM").unwrap_or_default(),
             allow_private_providers: cfg!(debug_assertions)
                 && non_empty_env("MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS").is_some(),
             worker_concurrency: non_empty_env("MOTIVEBOX_WORKER_CONCURRENCY")
@@ -181,6 +208,17 @@ impl AppConfig {
             if self.public_base_url == self.admin_base_url {
                 return Err(MotiveboxError::Validation(
                     "the operations console needs an address of its own".to_string(),
+                ));
+            }
+            if self.resend_api_key.is_some() && self.email_from.is_empty() {
+                return Err(MotiveboxError::Validation(
+                    "EMAIL_FROM is required with RESEND_API_KEY".to_string(),
+                ));
+            }
+            if self.open_signup && self.resend_api_key.is_none() {
+                return Err(MotiveboxError::Validation(
+                    "MOTIVEBOX_SIGNUP=open needs RESEND_API_KEY, to confirm email addresses"
+                        .to_string(),
                 ));
             }
             if self.vault_key.is_none() {

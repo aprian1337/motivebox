@@ -733,7 +733,7 @@ pub enum OrganizationChange {
         reason: String,
     },
     Reactivate,
-    /// `managed` or `byok`.
+    /// `managed`, `byok` or `credits`.
     SetAiAccess {
         ai_access: String,
     },
@@ -783,7 +783,7 @@ async fn update_organization(
             None,
         ),
         OrganizationChange::SetAiAccess { ai_access } => {
-            if !matches!(ai_access.as_str(), "managed" | "byok") {
+            if !matches!(ai_access.as_str(), "managed" | "byok" | "credits") {
                 return Err(MotiveboxError::Validation("unknown AI access".to_string()).into());
             }
             let detail = json!({ "ai_access": ai_access });
@@ -940,7 +940,7 @@ async fn list_invites(State(state): State<AppState>) -> Result<Json<Vec<InviteRo
 pub struct CreateInviteRequest {
     pub email: String,
     pub note: Option<String>,
-    /// `managed` or `byok`.
+    /// `managed`, `byok` or `credits`.
     pub ai_access: String,
 }
 
@@ -961,7 +961,7 @@ async fn create_invite(
 ) -> Result<(StatusCode, Json<IssuedLink>), ApiError> {
     operator.require(&["ops", "support"])?;
     let email = normalize_email(&req.email)?;
-    if !matches!(req.ai_access.as_str(), "managed" | "byok") {
+    if !matches!(req.ai_access.as_str(), "managed" | "byok" | "credits") {
         return Err(MotiveboxError::Validation("unknown AI access".to_string()).into());
     }
     let mut tx = state.pool.begin().await.map_err(db_err)?;

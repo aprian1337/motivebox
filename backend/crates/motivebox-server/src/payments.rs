@@ -1,0 +1,842 @@
+//! Buying credits and passes through Midtrans: QRIS and bank transfer (virtual account).
+//!
+//! An order is only ever settled by [`apply`], which may be called any number of times with the
+//! same news: from the webhook, from the customer's page while it waits, and from the
+//! reconciliation that catches a webhook that never came.
+
+use std::time::Duration;
+
+use base64::Engine;
+use chrono::{DateTime, FixedOffset, Months, Utc};
+use motivebox_core::commerce::{
+    CREDIT_VALIDITY_MONTHS, CreditPack, Pass, PassPlan, PassState, PassTerm, pack_credits,
+};
+use motivebox_core::error::{MotiveboxError, Result};
+use reqwest::{Client, StatusCode};
+use secrecy::{ExposeSecret, SecretString};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha512};
+use sqlx::{FromRow, PgConnection, PgPool};
+use tracing::{error, info, warn};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
+use crate::config::AppConfig;
+use crate::email::{self, Message};
+use crate::security::{build_http_client, constant_time_eq};
+use crate::tenancy::as_system;
+
+const SANDBOX_URL: &str = "https://api.sandbox.midtrans.com";
+const PRODUCTION_URL: &str = "https://api.midtrans.com";
+const GATEWAY: &str = "midtrans";
+const QRIS_MINUTES: i64 = 15;
+const TRANSFER_MINUTES: i64 = 24 * 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentMethod {
+    Qris,
+    Bca,
+    Bni,
+    Bri,
+    Permata,
+}
+
+impl PaymentMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Qris => "qris",
+            Self::Bca => "bca",
+            Self::Bni => "bni",
+            Self::Bri => "bri",
+            Self::Permata => "permata",
+        }
+    }
+
+    fn valid_minutes(self) -> i64 {
+        match self {
+            Self::Qris => QRIS_MINUTES,
+            _ => TRANSFER_MINUTES,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Purchase {
+    Pack { pack: CreditPack },
+    Pass { plan: PassPlan, term: PassTerm },
+}
+
+impl Purchase {
+    fn price_idr(self) -> i64 {
+        match self {
+            Self::Pack { pack } => pack.price_idr(),
+            Self::Pass { plan, term } => plan.price_idr(term),
+        }
+    }
+
+    fn name(self) -> String {
+        match self {
+            Self::Pack { pack } => pack.name().to_string(),
+            Self::Pass { plan, term } => format!(
+                "{}, 1 {}",
+                plan.name(),
+                match term {
+                    PassTerm::Month => "month",
+                    PassTerm::Year => "year",
+                }
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Order {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub kind: String,
+    pub item: String,
+    pub term: Option<String>,
+    pub amount_idr: i64,
+    pub credits: i64,
+    pub method: String,
+    pub status: String,
+    pub qr_image_url: Option<String>,
+    pub qr_string: Option<String>,
+    pub va_number: Option<String>,
+    pub review_note: Option<String>,
+    pub expires_at: DateTime<Utc>,
+    pub checked_at: DateTime<Utc>,
+    pub paid_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl Order {
+    /// What was bought, from the stored columns.
+    pub fn purchase(&self) -> Result<Purchase> {
+        let pack = CreditPack::ALL
+            .into_iter()
+            .find(|p| p.as_str() == self.item);
+        let plan = PassPlan::parse(&self.item);
+        match (self.kind.as_str(), pack, plan) {
+            ("pack", Some(pack), _) => Ok(Purchase::Pack { pack }),
+            ("pass", _, Some(plan)) => Ok(Purchase::Pass {
+                plan,
+                term: match self.term.as_deref() {
+                    Some("year") => PassTerm::Year,
+                    _ => PassTerm::Month,
+                },
+            }),
+            _ => Err(MotiveboxError::Internal(format!(
+                "order {} is for something unknown",
+                self.id
+            ))),
+        }
+    }
+
+    pub fn name(&self) -> String {
+        self.purchase()
+            .map_or_else(|_| self.item.clone(), Purchase::name)
+    }
+}
+
+/// Talks to the Midtrans Core API.
+#[derive(Clone)]
+pub struct Midtrans {
+    http: Client,
+    base_url: String,
+    server_key: SecretString,
+}
+
+/// What Midtrans says about a transaction, in an answer or a notification.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Transaction {
+    #[serde(default)]
+    pub order_id: String,
+    pub status_code: String,
+    #[serde(default)]
+    pub status_message: String,
+    #[serde(default)]
+    pub transaction_id: String,
+    #[serde(default)]
+    pub transaction_status: String,
+    #[serde(default)]
+    pub fraud_status: Option<String>,
+    #[serde(default)]
+    pub gross_amount: String,
+    #[serde(default)]
+    pub signature_key: Option<String>,
+    #[serde(default)]
+    qr_string: Option<String>,
+    #[serde(default)]
+    actions: Vec<Action>,
+    #[serde(default)]
+    va_numbers: Vec<VirtualAccount>,
+    #[serde(default)]
+    permata_va_number: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Action {
+    name: String,
+    url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct VirtualAccount {
+    va_number: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Waiting,
+    Paid,
+    Expired,
+    Failed,
+    /// Money went back after it had arrived.
+    Returned,
+}
+
+impl Transaction {
+    pub fn outcome(&self) -> Outcome {
+        let trusted = self.fraud_status.as_deref().is_none_or(|s| s == "accept");
+        match self.transaction_status.to_ascii_lowercase().as_str() {
+            "settlement" | "capture" if trusted => Outcome::Paid,
+            "expire" => Outcome::Expired,
+            "deny" | "cancel" | "failure" => Outcome::Failed,
+            "refund" | "partial_refund" | "chargeback" | "partial_chargeback" => Outcome::Returned,
+            _ => Outcome::Waiting,
+        }
+    }
+
+    /// Identifies one piece of news, however often it is delivered.
+    fn event_key(&self) -> String {
+        format!(
+            "{}:{}:{}",
+            self.transaction_id, self.transaction_status, self.status_code
+        )
+    }
+
+    fn qr_image(&self) -> Option<&str> {
+        ["generate-qr-code-v2", "generate-qr-code"]
+            .iter()
+            .find_map(|name| self.actions.iter().find(|action| action.name == *name))
+            .map(|action| action.url.as_str())
+    }
+}
+
+impl Midtrans {
+    /// None without a server key: nothing can be bought then.
+    pub fn from_config(config: &AppConfig) -> Result<Option<Self>> {
+        let Some(server_key) = config.midtrans_server_key.clone() else {
+            return Ok(None);
+        };
+        let default_url = if config.midtrans_production {
+            PRODUCTION_URL
+        } else {
+            SANDBOX_URL
+        };
+        Ok(Some(Self {
+            http: build_http_client(config.provider_network(), Duration::from_secs(20))?,
+            base_url: config
+                .midtrans_base_url
+                .as_deref()
+                .unwrap_or(default_url)
+                .trim_end_matches('/')
+                .to_string(),
+            server_key,
+        }))
+    }
+
+    fn authorization(&self) -> String {
+        let pair = format!("{}:", self.server_key.expose_secret());
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(pair)
+        )
+    }
+
+    async fn call(&self, request: reqwest::RequestBuilder) -> Result<Transaction> {
+        let failed = |message: String| MotiveboxError::provider_transient(GATEWAY, message);
+        let resp = request
+            .header("authorization", self.authorization())
+            .header("accept", "application/json")
+            .send()
+            .await
+            .map_err(|err| failed(err.without_url().to_string()))?;
+        let status = resp.status();
+        let body = resp
+            .text()
+            .await
+            .map_err(|err| failed(err.without_url().to_string()))?;
+        if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(failed(format!("HTTP {status}")));
+        }
+        // Refusals come as HTTP 200 with their own status code in the body.
+        serde_json::from_str(&body).map_err(|_| {
+            MotiveboxError::provider_permanent(GATEWAY, format!("unreadable answer, HTTP {status}"))
+        })
+    }
+
+    async fn charge(
+        &self,
+        order_id: Uuid,
+        amount_idr: i64,
+        name: &str,
+        method: PaymentMethod,
+    ) -> Result<Transaction> {
+        let mut body = json!({
+            "transaction_details": { "order_id": order_id, "gross_amount": amount_idr },
+            "item_details": [{ "id": "motivebox", "price": amount_idr, "quantity": 1, "name": name }],
+            "custom_expiry": {
+                "order_time": Utc::now()
+                    .with_timezone(&jakarta())
+                    .format("%Y-%m-%d %H:%M:%S %z")
+                    .to_string(),
+                "expiry_duration": method.valid_minutes(),
+                "unit": "minute"
+            }
+        });
+        if method == PaymentMethod::Qris {
+            body["payment_type"] = json!("qris");
+            body["qris"] = json!({ "acquirer": "gopay" });
+        } else {
+            body["payment_type"] = json!("bank_transfer");
+            body["bank_transfer"] = json!({ "bank": method.as_str() });
+        }
+        let transaction = self
+            .call(
+                self.http
+                    .post(format!("{}/v2/charge", self.base_url))
+                    .json(&body),
+            )
+            .await?;
+        if transaction.status_code != "201" {
+            return Err(MotiveboxError::provider_permanent(
+                GATEWAY,
+                format!(
+                    "{}: {}",
+                    transaction.status_code, transaction.status_message
+                ),
+            ));
+        }
+        Ok(transaction)
+    }
+
+    /// None if the customer never opened the payment, which Midtrans reports as unknown.
+    pub async fn status(&self, order_id: Uuid) -> Result<Option<Transaction>> {
+        let transaction = self
+            .call(
+                self.http
+                    .get(format!("{}/v2/{order_id}/status", self.base_url)),
+            )
+            .await?;
+        match transaction.status_code.as_str() {
+            "404" => Ok(None),
+            "401" => Err(MotiveboxError::provider_permanent(
+                GATEWAY,
+                "the server key was refused",
+            )),
+            _ => Ok(Some(transaction)),
+        }
+    }
+
+    /// Whether a notification really comes from Midtrans.
+    pub fn is_authentic(&self, news: &Transaction) -> bool {
+        let mut hasher = Sha512::new();
+        hasher.update(&news.order_id);
+        hasher.update(&news.status_code);
+        hasher.update(&news.gross_amount);
+        hasher.update(self.server_key.expose_secret());
+        let expected = hex::encode(hasher.finalize());
+        news.signature_key
+            .as_deref()
+            .is_some_and(|given| constant_time_eq(given.as_bytes(), expected.as_bytes()))
+    }
+
+    /// The QR image, fetched by us so the customer's browser talks only to Motivebox.
+    pub async fn qr_image(&self, url: &str) -> Result<Vec<u8>> {
+        let failed = |err: reqwest::Error| {
+            MotiveboxError::provider_transient(GATEWAY, err.without_url().to_string())
+        };
+        let resp = self
+            .http
+            .get(url)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(failed)?;
+        Ok(resp.bytes().await.map_err(failed)?.to_vec())
+    }
+}
+
+fn jakarta() -> FixedOffset {
+    FixedOffset::east_opt(7 * 3600).expect("a valid offset")
+}
+
+/// Opens a payment. An order that waits already for the same thing is returned instead.
+pub async fn create_order(
+    pool: &PgPool,
+    midtrans: &Midtrans,
+    organization_id: Uuid,
+    user_id: Option<Uuid>,
+    purchase: Purchase,
+    method: PaymentMethod,
+) -> Result<Order> {
+    let (kind, item, term) = match purchase {
+        Purchase::Pack { pack } => ("pack", pack.as_str(), None),
+        Purchase::Pass { plan, term } => ("pass", plan.as_str(), Some(term.as_str())),
+    };
+    let mut conn = as_system(pool.acquire()).await.map_err(db_err)?;
+    let open: Option<Order> = sqlx::query_as(
+        r#"
+        SELECT * FROM payment_orders
+        WHERE organization_id = $1 AND kind = $2 AND item = $3 AND term IS NOT DISTINCT FROM $4
+          AND method = $5 AND status = 'pending' AND expires_at > NOW() + INTERVAL '3 minutes'
+        ORDER BY created_at DESC LIMIT 1
+        "#,
+    )
+    .bind(organization_id)
+    .bind(kind)
+    .bind(item)
+    .bind(term)
+    .bind(method.as_str())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let active = load_pass(&mut conn, organization_id)
+        .await?
+        .filter(|pass| pass.state(Utc::now()) == PassState::Active)
+        .map(|pass| pass.plan);
+    let credits = match purchase {
+        Purchase::Pack { pack } => pack_credits(pack, active),
+        Purchase::Pass { .. } => 0,
+    };
+    if let Some(order) = open.filter(|order| order.credits == credits) {
+        return Ok(order);
+    }
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM payment_orders WHERE organization_id = $1 AND created_at > NOW() - INTERVAL '1 hour'",
+    )
+    .bind(organization_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    if recent >= 20 {
+        return Err(MotiveboxError::TooManyRequests(
+            "too many payments were started, try again in an hour".to_string(),
+        ));
+    }
+    drop(conn);
+
+    let id = Uuid::now_v7();
+    let amount = purchase.price_idr();
+    let transaction = midtrans
+        .charge(id, amount, &purchase.name(), method)
+        .await
+        .map_err(|err| {
+            error!(order_id = %id, error = %err, "could not open a payment");
+            MotiveboxError::provider_transient(
+                GATEWAY,
+                "the payment service did not answer, try again or pick another method",
+            )
+        })?;
+    let mut conn = as_system(pool.acquire()).await.map_err(db_err)?;
+    sqlx::query_as(
+        r#"
+        INSERT INTO payment_orders (
+            id, organization_id, created_by, kind, item, term, amount_idr, credits, method,
+            gateway_ref, qr_image_url, qr_string, va_number, expires_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+                NOW() + make_interval(mins => $14))
+        RETURNING *
+        "#,
+    )
+    .bind(id)
+    .bind(organization_id)
+    .bind(user_id)
+    .bind(kind)
+    .bind(item)
+    .bind(term)
+    .bind(amount)
+    .bind(credits)
+    .bind(method.as_str())
+    .bind(&transaction.transaction_id)
+    .bind(transaction.qr_image())
+    .bind(&transaction.qr_string)
+    .bind(
+        transaction
+            .va_numbers
+            .first()
+            .map(|va| va.va_number.as_str())
+            .or(transaction.permata_va_number.as_deref()),
+    )
+    .bind(method.valid_minutes() as i32)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)
+}
+
+/// A notification from Midtrans. Unknown orders are accepted, so that it stops sending them.
+pub async fn receive(
+    pool: &PgPool,
+    midtrans: &Midtrans,
+    app_url: &str,
+    payload: Value,
+) -> Result<()> {
+    let news: Transaction = serde_json::from_value(payload.clone())
+        .map_err(|_| MotiveboxError::Validation("not a Midtrans notification".to_string()))?;
+    if !midtrans.is_authentic(&news) {
+        return Err(MotiveboxError::Unauthorized(
+            "the signature does not match".to_string(),
+        ));
+    }
+    let Ok(order_id) = Uuid::parse_str(&news.order_id) else {
+        // The dashboard's test notification.
+        info!(order_id = %news.order_id, "notification for something Motivebox did not sell");
+        return Ok(());
+    };
+    apply(pool, app_url, order_id, &news, payload).await
+}
+
+/// Asks Midtrans about an order that still waits.
+pub async fn refresh(
+    pool: &PgPool,
+    midtrans: &Midtrans,
+    app_url: &str,
+    order_id: Uuid,
+) -> Result<()> {
+    let mut conn = pool.acquire().await.map_err(db_err)?;
+    sqlx::query("UPDATE payment_orders SET checked_at = NOW() WHERE id = $1")
+        .bind(order_id)
+        .execute(&mut *conn)
+        .await
+        .map_err(db_err)?;
+    match midtrans.status(order_id).await? {
+        Some(news) => {
+            let source = json!({
+                "source": "status",
+                "transaction_id": news.transaction_id,
+                "transaction_status": news.transaction_status,
+            });
+            apply(pool, app_url, order_id, &news, source).await
+        }
+        None => expire_if_due(&mut conn, order_id).await,
+    }
+}
+
+async fn expire_if_due(conn: &mut PgConnection, order_id: Uuid) -> Result<()> {
+    sqlx::query(
+        "UPDATE payment_orders SET status = 'expired' WHERE id = $1 AND status = 'pending' AND expires_at < NOW()",
+    )
+    .bind(order_id)
+    .execute(conn)
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+/// Catches orders whose notification never came. The first check waits until a normal payment
+/// would be over.
+pub async fn reconcile(pool: &PgPool, midtrans: &Midtrans, app_url: &str) -> Result<()> {
+    let due: Vec<Uuid> = sqlx::query_scalar(
+        r#"
+        SELECT id FROM payment_orders
+        WHERE status = 'pending' AND created_at < NOW() - INTERVAL '15 minutes'
+          AND checked_at < NOW() - INTERVAL '10 minutes'
+        ORDER BY checked_at LIMIT 50
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(db_err)?;
+    for order_id in due {
+        if let Err(err) = refresh(pool, midtrans, app_url, order_id).await {
+            warn!(%order_id, error = %err, "could not check a payment");
+        }
+    }
+    Ok(())
+}
+
+/// Brings an order up to date with what Midtrans said. Late, repeated and out-of-order news is
+/// harmless: a paid order stays paid, and an expired one can still turn out to be paid.
+async fn apply(
+    pool: &PgPool,
+    app_url: &str,
+    order_id: Uuid,
+    news: &Transaction,
+    payload: Value,
+) -> Result<()> {
+    let mut tx = as_system(pool.begin()).await.map_err(db_err)?;
+    let order: Option<Order> =
+        sqlx::query_as("SELECT * FROM payment_orders WHERE id = $1 FOR UPDATE")
+            .bind(order_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db_err)?;
+    sqlx::query(
+        r#"
+        INSERT INTO webhook_events (gateway, event_key, order_id, payload_json)
+        VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+        "#,
+    )
+    .bind(GATEWAY)
+    .bind(news.event_key())
+    .bind(order_id)
+    .bind(payload)
+    .execute(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    let Some(order) = order else {
+        warn!(%order_id, "news about an unknown order");
+        return tx.commit().await.map_err(db_err);
+    };
+
+    let paid = order.status == "paid" || order.status == "refunded";
+    match news.outcome() {
+        Outcome::Paid if !paid => {
+            if whole_rupiah(&news.gross_amount) == Some(order.amount_idr) {
+                settle(&mut tx, app_url, &order).await?;
+            } else {
+                flag(&mut tx, order.id, "Paid a different amount than asked").await?;
+            }
+        }
+        Outcome::Expired if order.status == "pending" => {
+            set_status(&mut tx, order.id, "expired").await?;
+        }
+        Outcome::Failed if order.status == "pending" => {
+            set_status(&mut tx, order.id, "failed").await?;
+        }
+        // Midtrans warns that a bank can take a payment back shortly after it settled.
+        Outcome::Failed | Outcome::Returned if order.status == "paid" => {
+            let note = format!("Midtrans now says: {}", news.transaction_status);
+            flag(&mut tx, order.id, &note).await?;
+        }
+        _ => {}
+    }
+    tx.commit().await.map_err(db_err)
+}
+
+/// `"275000.00"` as 275000.
+fn whole_rupiah(amount: &str) -> Option<i64> {
+    let (whole, cents) = amount.split_once('.').unwrap_or((amount, "0"));
+    if cents.bytes().any(|b| b != b'0') {
+        return None;
+    }
+    whole.parse().ok()
+}
+
+async fn set_status(tx: &mut PgConnection, order_id: Uuid, status: &str) -> Result<()> {
+    sqlx::query("UPDATE payment_orders SET status = $2 WHERE id = $1")
+        .bind(order_id)
+        .bind(status)
+        .execute(tx)
+        .await
+        .map_err(db_err)?;
+    Ok(())
+}
+
+async fn flag(tx: &mut PgConnection, order_id: Uuid, note: &str) -> Result<()> {
+    warn!(%order_id, note, "a payment needs an operator");
+    sqlx::query("UPDATE payment_orders SET review_note = $2 WHERE id = $1")
+        .bind(order_id)
+        .bind(note)
+        .execute(tx)
+        .await
+        .map_err(db_err)?;
+    Ok(())
+}
+
+/// Hands over what was paid for, in the transaction that marks the order as paid.
+async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<()> {
+    let now = Utc::now();
+    let org = order.organization_id;
+    let current = load_pass(tx, org).await?;
+    sqlx::query("UPDATE payment_orders SET status = 'paid', paid_at = NOW() WHERE id = $1")
+        .bind(order.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    let (credits, pass) = match order.purchase()? {
+        Purchase::Pack { .. } => (order.credits, current),
+        Purchase::Pass { plan, term } => (0, Some(Pass::renewed(current, plan, term, now))),
+    };
+    let entry = LedgerEntry {
+        kind: "purchase",
+        balance_change: credits,
+        reserved_change: 0,
+        source: Hold {
+            organization_id: org,
+            item: &order.item,
+            job_id: None,
+            video_id: None,
+        },
+        note: None,
+        actor: None,
+        idempotency_key: format!("order:{}", order.id),
+    };
+    if credits > 0 {
+        post(tx, entry).await?;
+    }
+    if let (Purchase::Pass { .. }, Some(pass)) = (order.purchase()?, pass) {
+        save_pass(tx, org, pass).await?;
+    }
+    // Credits stay valid while a pass runs, and for a year after the last payment.
+    let valid_from = pass.map_or(now, |pass| pass.ends_at.max(now));
+    sqlx::query(
+        r#"
+        INSERT INTO credit_wallets (organization_id, expires_at, first_paid_at)
+        VALUES ($1, $2, NOW())
+        ON CONFLICT (organization_id) DO UPDATE
+        SET expires_at = EXCLUDED.expires_at,
+            first_paid_at = COALESCE(credit_wallets.first_paid_at, NOW()), updated_at = NOW()
+        "#,
+    )
+    .bind(org)
+    .bind(valid_from + Months::new(CREDIT_VALIDITY_MONTHS as u32))
+    .execute(&mut *tx)
+    .await
+    .map_err(db_err)?;
+
+    let got = match (order.purchase()?, pass) {
+        (Purchase::Pass { plan, .. }, Some(pass)) => {
+            format!("Your {} runs until {}.", plan.name(), day(pass.ends_at))
+        }
+        _ => format!("{} are in your wallet.", credits_text(credits)),
+    };
+    for to in billing_emails(tx, org).await? {
+        let message = Message {
+            organization_id: Some(org),
+            kind: "receipt",
+            to: &to,
+            subject: format!("Receipt for {}", order.name()),
+            paragraphs: vec![
+                format!("We received your payment of {}.", rupiah(order.amount_idr)),
+                got.clone(),
+                format!("Order {}, {}.", order.id, day(now)),
+            ],
+            button: Some(("Open billing", format!("{app_url}/billing"))),
+            dedupe_key: format!("receipt:{}:{to}", order.id),
+        };
+        email::queue(tx, message).await?;
+    }
+    info!(order_id = %order.id, organization_id = %org, item = %order.item, "order paid");
+    Ok(())
+}
+
+pub async fn save_pass(tx: &mut PgConnection, org: Uuid, pass: Pass) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO studio_passes (organization_id, plan, started_at, ends_at)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (organization_id) DO UPDATE
+        SET plan = EXCLUDED.plan, started_at = EXCLUDED.started_at, ends_at = EXCLUDED.ends_at,
+            updated_at = NOW()
+        "#,
+    )
+    .bind(org)
+    .bind(pass.plan.as_str())
+    .bind(pass.started_at)
+    .bind(pass.ends_at)
+    .execute(tx)
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+/// The people who hear about money.
+pub async fn billing_emails(conn: &mut PgConnection, org: Uuid) -> Result<Vec<String>> {
+    sqlx::query_scalar(
+        r#"
+        SELECT u.email FROM organization_members m JOIN users u ON u.id = m.user_id
+        WHERE m.organization_id = $1 AND m.role = 'owner'
+        "#,
+    )
+    .bind(org)
+    .fetch_all(conn)
+    .await
+    .map_err(db_err)
+}
+
+pub fn rupiah(amount: i64) -> String {
+    let digits = amount.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    format!("Rp {out}")
+}
+
+/// A date as people in Jakarta see it.
+pub fn day(at: DateTime<Utc>) -> String {
+    at.with_timezone(&jakarta()).format("%-d %B %Y").to_string()
+}
+
+fn db_err(err: sqlx::Error) -> MotiveboxError {
+    error!(error = %err, "payment query failed");
+    MotiveboxError::Internal("internal database error".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn midtrans() -> Midtrans {
+        Midtrans {
+            http: Client::new(),
+            base_url: SANDBOX_URL.to_string(),
+            server_key: SecretString::from("SB-Mid-server-test".to_string()),
+        }
+    }
+
+    fn news(status: &str, fraud: Option<&str>) -> Transaction {
+        serde_json::from_value(json!({
+            "order_id": "order-1",
+            "status_code": "200",
+            "gross_amount": "50000.00",
+            "transaction_status": status,
+            "fraud_status": fraud,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn only_a_signature_made_with_the_server_key_counts() {
+        let mut paid = news("settlement", Some("accept"));
+        assert!(!midtrans().is_authentic(&paid));
+        // printf 'order-120050000.00SB-Mid-server-test' | sha512sum
+        paid.signature_key = Some(hex::encode(Sha512::digest(
+            "order-120050000.00SB-Mid-server-test",
+        )));
+        assert!(midtrans().is_authentic(&paid));
+        paid.gross_amount = "1.00".to_string();
+        assert!(!midtrans().is_authentic(&paid));
+    }
+
+    #[test]
+    fn a_payment_under_review_is_not_paid_yet() {
+        assert_eq!(news("settlement", Some("accept")).outcome(), Outcome::Paid);
+        assert_eq!(news("settlement", None).outcome(), Outcome::Paid);
+        assert_eq!(
+            news("capture", Some("challenge")).outcome(),
+            Outcome::Waiting
+        );
+        assert_eq!(news("expire", None).outcome(), Outcome::Expired);
+        assert_eq!(news("refund", None).outcome(), Outcome::Returned);
+    }
+
+    #[test]
+    fn amounts_read_and_print_as_rupiah() {
+        assert_eq!(whole_rupiah("275000.00"), Some(275_000));
+        assert_eq!(whole_rupiah("275000.50"), None);
+        assert_eq!(rupiah(1_908_000), "Rp 1,908,000");
+        assert_eq!(rupiah(99_000), "Rp 99,000");
+    }
+}

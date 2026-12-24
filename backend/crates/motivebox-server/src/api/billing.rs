@@ -1,0 +1,426 @@
+//! Prices, the wallet and the pass, as the workspace sees them.
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use chrono::{DateTime, Utc};
+use motivebox_core::commerce::{Limits, PassPlan, PassState};
+use motivebox_core::credits::BillableOperation;
+use motivebox_core::domain::JobStage;
+use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::scene_dsl::SceneDocumentV1;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::FromRow;
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use super::db_err;
+use crate::billing::{Allowance, Plan, Price, Quote, allowance, voice_tier};
+use crate::productions::{VideoContext, VideoVersionRow, latest_version, load_context};
+use crate::providers::KeyProvider;
+use crate::tenancy::current_org;
+use crate::{ApiError, AppState};
+
+const MAX_VISUAL_PROMPT_CHARS: usize = 2_000;
+const HISTORY_PAGE: i64 = 50;
+
+/// Prices one step of an episode. What the price depends on is copied into the job's payload, so
+/// a later edit cannot make the job bigger than what was paid for.
+pub(super) async fn stage_quote(
+    state: &AppState,
+    plan: &Plan,
+    video_id: Uuid,
+    stage: JobStage,
+    payload: &mut Value,
+) -> Result<Quote, ApiError> {
+    let org = current_org()?;
+    let video = load_context(&state.pool, org, video_id).await?;
+    if !payload.is_object() {
+        return Err(MotiveboxError::Validation("payload_json is an object".to_string()).into());
+    }
+    if matches!(stage, JobStage::Voice | JobStage::Render) {
+        check_limit(state, plan, Resource::File).await?;
+    }
+    let routing = &state.config.providers.routing;
+    let quote = match stage {
+        JobStage::Voice => {
+            let script = latest_version(&state.pool, org, video_id)
+                .await?
+                .and_then(|v| v.script_text)
+                .filter(|text| !text.trim().is_empty())
+                .ok_or_else(|| MotiveboxError::Validation("write a script first".to_string()))?;
+            let quote = voice_quote(state, plan, &video, &script);
+            payload["script"] = json!(script);
+            quote
+        }
+        JobStage::Render => {
+            let document = match payload.get("scene_document") {
+                Some(document) => document.clone(),
+                None => latest_version(&state.pool, org, video_id)
+                    .await?
+                    .and_then(|v| v.scene_dsl_json)
+                    .ok_or_else(|| {
+                        MotiveboxError::Validation("plan the scenes before exporting".to_string())
+                    })?,
+            };
+            let parsed: SceneDocumentV1 =
+                serde_json::from_value(document.clone()).map_err(|err| {
+                    MotiveboxError::Validation(format!("the scenes cannot be read: {err}"))
+                })?;
+            payload["scene_document"] = document;
+            if plan.is_trial() {
+                check_trial_export(state, org).await?;
+                payload["preset"] = json!("720p_watermark");
+            } else if plan.pays_with_credits() {
+                payload["preset"] = json!("1080p_mp4");
+            }
+            plan.quote_export(length_ms(&parsed))
+        }
+        JobStage::Research => plan.quote(
+            KeyProvider::of_adapter(&routing.research.search_provider),
+            BillableOperation::TopicResearch,
+        ),
+        JobStage::Script => plan.quote(
+            KeyProvider::of_adapter(&routing.script_and_scene.provider),
+            BillableOperation::ScriptAndHooks,
+        ),
+        JobStage::ScenePlan => plan.quote(
+            KeyProvider::of_adapter(&routing.script_and_scene.provider),
+            BillableOperation::ScenePlan,
+        ),
+        JobStage::SceneVisuals | JobStage::SceneRegen => {
+            let prompt = payload.get("prompt").and_then(|v| v.as_str());
+            if prompt.is_some_and(|text| text.chars().count() > MAX_VISUAL_PROMPT_CHARS) {
+                return Err(MotiveboxError::Validation(format!(
+                    "keep the visual direction under {MAX_VISUAL_PROMPT_CHARS} characters"
+                ))
+                .into());
+            }
+            plan.quote(
+                KeyProvider::of_adapter(&routing.motion.provider),
+                BillableOperation::SceneImage,
+            )
+        }
+        JobStage::CharacterSheet => character_quote(state, plan),
+    };
+    Ok(quote)
+}
+
+pub(super) fn character_quote(state: &AppState, plan: &Plan) -> Quote {
+    plan.quote(
+        KeyProvider::of_adapter(&state.config.providers.routing.image.provider),
+        BillableOperation::CharacterTurnaroundSheet,
+    )
+}
+
+fn voice_quote(state: &AppState, plan: &Plan, video: &VideoContext, script: &str) -> Quote {
+    let voice = video.voice(&state.config.providers.routing.voice);
+    plan.quote(
+        KeyProvider::of_adapter(&voice.provider),
+        BillableOperation::VoiceTts {
+            tier: voice_tier(&voice.model_id),
+            char_count: script.chars().count() as u32,
+        },
+    )
+}
+
+fn length_ms(document: &SceneDocumentV1) -> u32 {
+    document
+        .scenes
+        .iter()
+        .fold(0, |sum, scene| scene.duration_ms.saturating_add(sum))
+}
+
+async fn check_trial_export(state: &AppState, org: Uuid) -> Result<(), ApiError> {
+    let used: bool = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM jobs WHERE organization_id = $1 AND stage = 'render'
+              AND status IN ('queued', 'running', 'succeeded')
+        )
+        "#,
+    )
+    .bind(org)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+    if used {
+        return Err(MotiveboxError::PaymentRequired(
+            "the trial includes one export, buy credits to export again in 1080p".to_string(),
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// What each step of an episode costs this workspace now. All zero when it pays nothing.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct VideoPrices {
+    pub research: Price,
+    pub script: Price,
+    /// Unknown until there is a script.
+    pub voice: Option<Price>,
+    pub scene_plan: Price,
+    /// One scene.
+    pub scene_visual: Price,
+    pub ai_edit: Price,
+    /// Unknown until the scenes are planned.
+    pub export: Option<Price>,
+    /// The trial exports once, in 720p with a watermark.
+    pub trial_export: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/videos/{video_id}/prices",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    responses((status = 200, body = VideoPrices), (status = 404, body = ErrorBody))
+)]
+pub(super) async fn get_video_prices(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+) -> Result<Json<VideoPrices>, ApiError> {
+    let org = current_org()?;
+    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let video = load_context(&state.pool, org, video_id).await?;
+    let version = latest_version(&state.pool, org, video_id).await?;
+    let (script, document) = match version {
+        Some(VideoVersionRow {
+            script_text,
+            scene_dsl_json,
+            ..
+        }) => (script_text, scene_dsl_json),
+        None => (None, None),
+    };
+    let left = allowance(&state.pool, org).await?;
+    let price = |quote: Quote| Price::of(quote.charge, left.as_ref());
+    let routing = &state.config.providers.routing;
+    let llm =
+        |provider: &str, operation| price(plan.quote(KeyProvider::of_adapter(provider), operation));
+    Ok(Json(VideoPrices {
+        research: llm(
+            &routing.research.search_provider,
+            BillableOperation::TopicResearch,
+        ),
+        script: llm(
+            &routing.script_and_scene.provider,
+            BillableOperation::ScriptAndHooks,
+        ),
+        voice: script
+            .filter(|text| !text.trim().is_empty())
+            .map(|text| price(voice_quote(&state, &plan, &video, &text))),
+        scene_plan: llm(
+            &routing.script_and_scene.provider,
+            BillableOperation::ScenePlan,
+        ),
+        scene_visual: llm(&routing.motion.provider, BillableOperation::SceneImage),
+        ai_edit: llm(
+            &routing.co_editor.provider,
+            BillableOperation::AiCoEditorPatch,
+        ),
+        export: document
+            .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
+            .map(|doc| price(plan.quote_export(length_ms(&doc)))),
+        trial_export: plan.is_trial(),
+    }))
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct Wallet {
+    pub balance: i64,
+    /// Held by jobs that are still running.
+    pub reserved: i64,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PassResponse {
+    pub plan: PassPlan,
+    pub name: String,
+    pub state: PassState,
+    pub started_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+    /// Whether the workspace's own provider keys are in use. They pause during the grace period.
+    pub own_keys_active: bool,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct ResourceUsage {
+    pub projects: i64,
+    pub characters: i64,
+    pub storage_bytes: i64,
+    pub seats: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BillingResponse {
+    /// False for local mode and for invited workspaces, which pay nothing.
+    pub pays_with_credits: bool,
+    /// True until the first purchase.
+    pub trial: bool,
+    pub wallet: Wallet,
+    pub pass: Option<PassResponse>,
+    pub allowance: Option<Allowance>,
+    /// Absent in local mode.
+    pub limits: Option<Limits>,
+    pub usage: ResourceUsage,
+    pub character_price: Price,
+    pub ai_edit_price: Price,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/billing",
+    responses((status = 200, body = BillingResponse))
+)]
+pub(super) async fn get_billing(
+    State(state): State<AppState>,
+) -> Result<Json<BillingResponse>, ApiError> {
+    let org = current_org()?;
+    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let wallet = sqlx::query_as(
+        "SELECT balance, reserved, expires_at FROM credit_wallets WHERE organization_id = $1",
+    )
+    .bind(org)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .unwrap_or(Wallet {
+        balance: 0,
+        reserved: 0,
+        expires_at: None,
+    });
+    let usage = resource_usage(&state, org).await?;
+    let left = allowance(&state.pool, org).await?;
+    let now = Utc::now();
+    let ai_edit = plan.quote(
+        KeyProvider::of_adapter(&state.config.providers.routing.co_editor.provider),
+        BillableOperation::AiCoEditorPatch,
+    );
+    Ok(Json(BillingResponse {
+        pays_with_credits: plan.pays_with_credits(),
+        trial: plan.is_trial(),
+        wallet,
+        pass: plan.pass().map(|pass| PassResponse {
+            plan: pass.plan,
+            name: pass.plan.name().to_string(),
+            state: pass.state(now),
+            started_at: pass.started_at,
+            ends_at: pass.ends_at,
+            own_keys_active: pass.allows_own_keys(now),
+        }),
+        allowance: left,
+        limits: plan.limits(),
+        usage,
+        character_price: Price::of(character_quote(&state, &plan).charge, left.as_ref()),
+        ai_edit_price: Price::of(ai_edit.charge, left.as_ref()),
+    }))
+}
+
+pub(super) async fn resource_usage(state: &AppState, org: Uuid) -> Result<ResourceUsage, ApiError> {
+    // Seats are counted from the members table, which tenants cannot read.
+    crate::tenancy::as_system(
+        sqlx::query_as(
+            r#"
+            SELECT
+                (SELECT COUNT(*) FROM projects
+                    WHERE organization_id = $1 AND archived_at IS NULL) AS projects,
+                (SELECT COUNT(*) FROM characters WHERE organization_id = $1) AS characters,
+                (SELECT COALESCE(SUM(bytes), 0)::BIGINT FROM assets
+                    WHERE organization_id = $1 AND NOT bundled) AS storage_bytes,
+                (SELECT COUNT(*) FROM organization_members WHERE organization_id = $1) AS seats
+            "#,
+        )
+        .bind(org)
+        .fetch_one(&state.pool),
+    )
+    .await
+    .map_err(db_err)
+}
+
+pub(super) enum Resource {
+    Project,
+    Character,
+    /// Anything that stores a new file.
+    File,
+}
+
+/// Refuses what goes over the limits of the plan.
+pub(super) async fn check_limit(
+    state: &AppState,
+    plan: &Plan,
+    resource: Resource,
+) -> Result<(), ApiError> {
+    let Some(limits) = plan.limits() else {
+        return Ok(());
+    };
+    let usage = resource_usage(state, current_org()?).await?;
+    let problem = match resource {
+        Resource::Project if limits.projects.is_some_and(|max| usage.projects >= max) => {
+            "your plan has no room for another active project, archive one or get a bigger pass"
+        }
+        Resource::Character if usage.characters >= limits.characters => {
+            "your plan has no room for another character, remove one or get a bigger pass"
+        }
+        Resource::File
+            if usage.storage_bytes >= limits.storage_bytes && !plan.in_cleanup_window() =>
+        {
+            "your storage is full, delete episodes you no longer need or get a bigger pass"
+        }
+        _ => return Ok(()),
+    };
+    Err(MotiveboxError::PaymentRequired(problem.to_string()).into())
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct HistoryQuery {
+    /// Continue after the last entry of the previous page.
+    pub before: Option<i64>,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct CreditEntry {
+    pub id: i64,
+    pub kind: String,
+    /// The operation, pack or reason.
+    pub item: String,
+    pub credits: i64,
+    pub balance_after: i64,
+    pub video_id: Option<Uuid>,
+    pub video_title: Option<String>,
+    pub note: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// What came in and went out, newest first.
+#[utoipa::path(
+    get,
+    path = "/api/v1/billing/history",
+    params(HistoryQuery),
+    responses((status = 200, body = [CreditEntry]))
+)]
+pub(super) async fn list_credit_history(
+    State(state): State<AppState>,
+    Query(query): Query<HistoryQuery>,
+) -> Result<Json<Vec<CreditEntry>>, ApiError> {
+    // A capture only confirms credits that already left the balance.
+    let rows = sqlx::query_as(
+        r#"
+        SELECT e.id, e.kind, e.item, e.balance_change AS credits, e.balance_after, e.video_id,
+               v.title AS video_title, e.note, e.created_at
+        FROM credit_ledger_entries e
+        LEFT JOIN videos v ON v.id = e.video_id
+        WHERE e.organization_id = $1 AND e.kind <> 'capture' AND e.id < $2
+        ORDER BY e.id DESC
+        LIMIT $3
+        "#,
+    )
+    .bind(current_org()?)
+    .bind(query.before.unwrap_or(i64::MAX))
+    .bind(HISTORY_PAGE)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(rows))
+}

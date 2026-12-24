@@ -19,6 +19,10 @@ pub enum MotiveboxError {
     #[error("not allowed: {0}")]
     Forbidden(String),
 
+    /// The workspace has to buy credits or a pass first.
+    #[error("payment needed: {0}")]
+    PaymentRequired(String),
+
     #[error("too many requests: {0}")]
     TooManyRequests(String),
 
@@ -61,6 +65,7 @@ impl MotiveboxError {
             | Self::Conflict(m)
             | Self::Unauthorized(m)
             | Self::Forbidden(m)
+            | Self::PaymentRequired(m)
             | Self::TooManyRequests(m) => m.clone(),
             other => other.to_string(),
         };

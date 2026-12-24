@@ -4,11 +4,15 @@ use motivebox_core::error::{MotiveboxError, Result};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use tracing::warn;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::billing::{Hold, Quote, hold};
+use crate::tenancy::as_system;
+
+const MAX_JOBS_PER_HOUR: i64 = 120;
 pub const DEFAULT_LEASE_SECONDS: i64 = 90;
 pub const RENDER_CALLBACK_LEASE_SECONDS: i64 = 360;
 /// Progress a render job reports once the renderer has accepted it.
@@ -41,6 +45,10 @@ pub struct JobRecord {
     pub lease_until: Option<DateTime<Utc>>,
     pub cancel_requested: bool,
     pub last_error: Option<String>,
+    /// `managed` runs on Motivebox's provider keys, `byok` on the workspace's own.
+    pub billing_mode: String,
+    /// What the job costs its workspace, returned in full if it fails.
+    pub credits: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -65,6 +73,7 @@ pub struct EnqueueJobRequest {
     pub idempotency_key: String,
     pub payload_json: serde_json::Value,
     pub max_attempts: i32,
+    pub quote: Quote,
 }
 
 #[derive(Debug, Clone)]
@@ -98,19 +107,20 @@ impl JobQueue {
         &self.pool
     }
 
-    /// Enqueues a job idempotently within an organization.
+    /// Enqueues a job idempotently within an organization and holds what it costs. The price is
+    /// taken in the same transaction, so there is never a job without its hold or the reverse.
     pub async fn enqueue(&self, req: EnqueueJobRequest) -> Result<JobRecord> {
         let id = Uuid::now_v7();
         let stage = req.stage.as_str();
-        let max_attempts = req.max_attempts.max(1);
-
+        // Only the server's own role may move credits, so every query here names the organization.
+        let mut tx = as_system(self.pool.begin()).await.map_err(db_err)?;
         let inserted = sqlx::query_as::<_, JobRecord>(
             r#"
             INSERT INTO jobs (
                 id, organization_id, video_id, stage, status, priority,
-                idempotency_key, payload_json, max_attempts
+                idempotency_key, payload_json, max_attempts, billing_mode
             )
-            VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8)
+            VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9)
             ON CONFLICT (organization_id, idempotency_key) DO NOTHING
             RETURNING *
             "#,
@@ -122,22 +132,54 @@ impl JobQueue {
         .bind(req.priority)
         .bind(&req.idempotency_key)
         .bind(&req.payload_json)
-        .bind(max_attempts)
-        .fetch_optional(&self.pool)
+        .bind(req.max_attempts.max(1))
+        .bind(req.quote.billing_mode.as_str())
+        .fetch_optional(&mut *tx)
         .await
         .map_err(db_err)?;
 
         let job = match inserted {
-            Some(job) => job,
+            Some(job) => {
+                if req.quote.billing_mode != BillingMode::Local {
+                    check_hourly_limit(&mut tx, req.organization_id).await?;
+                }
+                let source = Hold {
+                    organization_id: req.organization_id,
+                    item: stage,
+                    job_id: Some(id),
+                    video_id: req.video_id,
+                };
+                let held = hold(&mut tx, source, req.quote.charge).await?;
+                if held.is_free() {
+                    job
+                } else {
+                    sqlx::query_as::<_, JobRecord>(
+                        r#"
+                        UPDATE jobs
+                        SET credits = $2, pass_seconds = $3, pass_month = $4, charge_state = 'held'
+                        WHERE id = $1
+                        RETURNING *
+                        "#,
+                    )
+                    .bind(id)
+                    .bind(held.credits)
+                    .bind(held.pass_seconds)
+                    .bind(held.pass_month)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(db_err)?
+                }
+            }
             None => sqlx::query_as::<_, JobRecord>(
                 "SELECT * FROM jobs WHERE organization_id = $1 AND idempotency_key = $2",
             )
             .bind(req.organization_id)
             .bind(&req.idempotency_key)
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await
             .map_err(db_err)?,
         };
+        tx.commit().await.map_err(db_err)?;
 
         self.notify_progress(&job, Some("queued")).await;
         Ok(job)
@@ -145,7 +187,7 @@ impl JobQueue {
 
     /// Atomically claims the highest-priority ready job using `FOR UPDATE SKIP LOCKED`.
     /// An organization with `max_running_per_org` jobs under way waits, so one busy workspace
-    /// cannot hold up the rest.
+    /// cannot hold up the rest. Exports have their own limit, which a pass raises.
     pub async fn claim_next(
         &self,
         lease_seconds: i64,
@@ -167,7 +209,18 @@ impl JobQueue {
                   AND (
                       SELECT COUNT(*) FROM jobs r
                       WHERE r.organization_id = q.organization_id AND r.status = 'running'
-                  ) < $2
+                        AND (r.stage = 'render') = (q.stage = 'render')
+                  ) < CASE WHEN q.stage = 'render' THEN (
+                      SELECT CASE
+                          WHEN o.ai_access <> 'credits' THEN $2
+                          WHEN p.plan = 'studio' THEN 3
+                          WHEN p.plan = 'pro' THEN 2
+                          ELSE 1
+                      END
+                      FROM organizations o
+                      LEFT JOIN studio_passes p ON p.organization_id = o.id AND p.ends_at > NOW()
+                      WHERE o.id = q.organization_id
+                  ) ELSE $2 END
                 ORDER BY q.priority DESC, q.created_at ASC
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
@@ -696,6 +749,23 @@ impl JobQueue {
             warn!(job_id = %job.id, error = %err, "failed to emit pg_notify job_progress");
         }
     }
+}
+
+/// Stops a runaway script or a stolen session before it costs much.
+async fn check_hourly_limit(tx: &mut PgConnection, organization_id: Uuid) -> Result<()> {
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM jobs WHERE organization_id = $1 AND created_at > NOW() - INTERVAL '1 hour'",
+    )
+    .bind(organization_id)
+    .fetch_one(tx)
+    .await
+    .map_err(db_err)?;
+    if recent > MAX_JOBS_PER_HOUR {
+        return Err(MotiveboxError::TooManyRequests(format!(
+            "a workspace can start {MAX_JOBS_PER_HOUR} jobs an hour, try again later"
+        )));
+    }
+    Ok(())
 }
 
 fn db_err(err: sqlx::Error) -> MotiveboxError {

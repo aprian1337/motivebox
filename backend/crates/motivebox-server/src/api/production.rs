@@ -19,8 +19,10 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::billing::{Resource, check_limit};
 use super::identity::CharacterResponse;
 use super::{VideoResponse, db_err};
+use crate::billing::Plan;
 use crate::bundled_assets::RAKA_SPRITES;
 use crate::learning;
 use crate::productions::{
@@ -635,6 +637,8 @@ pub(super) async fn upload_sprite(
     if !exists {
         return Err(MotiveboxError::NotFound(format!("character {character_id} not found")).into());
     }
+    let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
+    check_limit(&state, &plan, Resource::File).await?;
 
     let asset_id = Uuid::now_v7();
     let org = current_org()?;
