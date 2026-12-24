@@ -1,8 +1,10 @@
-import type { SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
+import { shotsOf } from "@motivebox/compositions";
+import type { BackgroundClip, SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
 import { validateSceneDocumentV1 } from "@motivebox/contracts";
 
 export const MAX_SCENES = 40;
 export const MIN_SCENE_MS = 500;
+export const MAX_SHOTS = 5;
 /** How far the scenes may run past or short of the narration before an export is refused. */
 const DRIFT_LIMIT_MS = 250;
 
@@ -40,6 +42,29 @@ export function patchScene(
   );
 }
 
+const shotsPatch = ([first, ...rest]: BackgroundClip[]): Partial<SceneSpec> => ({
+  background_clip: first,
+  more_shots: rest.length > 0 ? rest : undefined,
+});
+
+/** Puts a clip or photo in place of a shot, or after the last one. */
+export function placeShot(
+  scene: SceneSpec,
+  index: number,
+  shot: BackgroundClip
+): Partial<SceneSpec> {
+  const shots = shotsOf(scene);
+  shots.splice(index, 1, shot);
+  return {
+    ...shotsPatch(shots),
+    // A photo that does not move looks like a mistake in a video.
+    ...(shot.still && scene.camera_motion === "static" ? { camera_motion: "slow_push_in" } : {}),
+  };
+}
+
+export const removeShot = (scene: SceneSpec, index: number): Partial<SceneSpec> =>
+  shotsPatch(shotsOf(scene).filter((_, i) => i !== index));
+
 export function moveScene(document: SceneDocumentV1, index: number, delta: -1 | 1): SceneEdit {
   const scenes = [...document.scenes];
   const [moved] = scenes.splice(index, 1);
@@ -62,18 +87,29 @@ export function splitOffset(scene: SceneSpec, playheadMs: number): number {
     : Math.round(scene.duration_ms / 2);
 }
 
+/** Several shots are shared out. A single clip goes on where the first half stops. */
+function splitShots(scene: SceneSpec, offsetMs: number): [Partial<SceneSpec>, Partial<SceneSpec>] {
+  const shots = shotsOf(scene);
+  if (shots.length > 1) {
+    const cut = Math.round((shots.length * offsetMs) / scene.duration_ms);
+    const first = Math.max(1, Math.min(shots.length - 1, cut));
+    return [shotsPatch(shots.slice(0, first)), shotsPatch(shots.slice(first))];
+  }
+  const [clip] = shots;
+  const start = Math.round((clip?.start_ms ?? 0) + offsetMs);
+  const goesOn = clip?.filmed && !clip.still && start + 500 <= clip.duration_ms;
+  return [{}, goesOn ? { background_clip: { ...clip, start_ms: start } } : {}];
+}
+
 /** Cuts a scene in two. Each half keeps the words spoken during it. */
 export function splitScene(document: SceneDocumentV1, index: number, offsetMs: number): SceneEdit {
   const source = document.scenes[index];
   const words = source.narration_segment.split(/\s+/);
   const cutAt = Math.max(1, Math.round((words.length * offsetMs) / source.duration_ms));
-  const clip = source.background_clip;
-  // Footage goes on where the first half stops, as long as there is some left.
-  const start = (clip?.start_ms ?? 0) + offsetMs;
-  const goesOn = clip?.filmed && start + 500 <= clip.duration_ms;
+  const [firstShots, secondShots] = splitShots(source, offsetMs);
   const second: SceneSpec = {
     ...source,
-    ...(goesOn ? { background_clip: { ...clip, start_ms: Math.round(start) } } : {}),
+    ...secondShots,
     scene_id: nextSceneId(document.scenes),
     duration_ms: source.duration_ms - offsetMs,
     narration_segment: words.slice(cutAt).join(" ") || source.narration_segment,
@@ -84,6 +120,7 @@ export function splitScene(document: SceneDocumentV1, index: number, offsetMs: n
     1,
     {
       ...source,
+      ...firstShots,
       duration_ms: offsetMs,
       narration_segment: words.slice(0, cutAt).join(" "),
       transition_out: "cut",

@@ -19,13 +19,14 @@ export function sameDocument(a: SceneDocumentV1, b: SceneDocumentV1): boolean {
 }
 
 /** What the server makes for a scene while the creator keeps editing. */
-const ARTWORK = ["motion_elements", "background_clip"] as const;
+const ARTWORK = ["motion_elements", "background_clip", "more_shots"] as const;
 
 function withoutArtwork(doc: SceneDocumentV1): SceneDocumentV1 {
   const scenes = doc.scenes.map((scene) => ({
     ...scene,
     motion_elements: undefined,
     background_clip: undefined,
+    more_shots: undefined,
   }));
   return { ...doc, scenes: scenes as unknown as SceneDocumentV1["scenes"] };
 }

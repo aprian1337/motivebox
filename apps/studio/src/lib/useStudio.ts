@@ -27,6 +27,7 @@ import {
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
 import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "./sampleProject.js";
+import { useOwnMedia } from "./ownMedia.js";
 import { useDocumentHistory } from "./useDocumentHistory.js";
 
 export type Connection = "connecting" | "online" | "offline" | "signed_out";
@@ -464,6 +465,8 @@ export function useStudio(enabled: boolean) {
     }));
   }, []);
 
+  const ownMedia = useOwnMedia(production?.video.project_id ?? null, track);
+
   const uploadToYoutube = useCallback(
     async (body: YoutubeUploadRequest) => {
       const id = current.current.videoId;
@@ -773,10 +776,11 @@ export function useStudio(enabled: boolean) {
       ? {
           ...DEFAULT_BGM_ASSET_URLS,
           ...(Object.fromEntries(cast) as Record<string, string>),
+          ...Object.fromEntries((ownMedia.media ?? []).map((m) => [m.id, m.url])),
           ...production?.asset_urls,
         }
       : { ...DEFAULT_BGM_ASSET_URLS, ...STARTER_ASSET_URLS };
-  }, [characters, online, production?.asset_urls]);
+  }, [characters, online, ownMedia.media, production?.asset_urls]);
 
   return {
     connection,
@@ -838,6 +842,7 @@ export function useStudio(enabled: boolean) {
     failureOf,
     run,
     uploadNarration,
+    ownMedia,
     labs,
     setLab,
     wholeRun,

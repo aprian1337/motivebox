@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import {
   ChatText,
@@ -13,6 +13,7 @@ import {
 import {
   MotiveboxComposition,
   calculateDurationInFrames,
+  shotsOf,
   templateUsesArt,
 } from "@motivebox/compositions";
 import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
@@ -28,10 +29,10 @@ import { StylePanel } from "../components/editor/StylePanel.js";
 import { Timeline } from "../components/editor/Timeline.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { SafeZoneOverlay, type SafeZonePlatform } from "../components/SafeZoneOverlay.js";
-import { studioApi, type CoEditorProposeResponse } from "../lib/api.js";
+import { studioApi, type CoEditorProposeResponse, type OwnMedia } from "../lib/api.js";
 import { proposeLocalCoEditorEdit } from "../lib/localCoEditor.js";
 import { STARTER_SPRITES } from "../lib/sampleProject.js";
-import { patchScene, totalMs, type SceneEdit } from "../lib/sceneEdits.js";
+import { MAX_SHOTS, patchScene, placeShot, totalMs, type SceneEdit } from "../lib/sceneEdits.js";
 import { useMedia } from "../lib/useMedia.js";
 import { useReview } from "../lib/useReview.js";
 import type { Studio } from "../lib/useStudio.js";
@@ -46,7 +47,7 @@ const PANELS: Array<{
 }> = [
   { id: "script", label: "Script", title: "Script", icon: TextAlignLeft },
   { id: "scene", label: "Scene", title: "Scene", icon: SlidersHorizontal },
-  { id: "footage", label: "Footage", title: "Camera footage", icon: FilmStrip },
+  { id: "footage", label: "Footage", title: "Footage", icon: FilmStrip },
   { id: "style", label: "Style", title: "Style", icon: Palette },
   { id: "captions", label: "Captions", title: "Captions", icon: Subtitles },
   { id: "music", label: "Music", title: "Music", icon: MusicNote },
@@ -67,6 +68,8 @@ const EDIT_RULES = { enforce_palette: true, require_character_reference: true };
 export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   const { assetUrls, characters, demo, identity, production, videoId } = studio;
   const { document, push } = studio.history;
+  const latest = useRef(document);
+  latest.current = document;
   const wide = useMedia("(min-width: 960px)");
   const [player, setPlayer] = useState<PlayerRef | null>(null);
   const [selectedId, setSelectedId] = useState(document.scenes[0].scene_id);
@@ -94,6 +97,39 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     shown.scenes.findIndex((s) => s.scene_id === selectedId)
   );
   const scene = shown.scenes[selectedIndex];
+
+  // One past the last shot stands for a new one.
+  const [openShot, setOpenShot] = useState({ sceneId: "", shot: 0 });
+  const shot = Math.min(
+    openShot.sceneId === scene.scene_id ? openShot.shot : 0,
+    shotsOf(scene).length,
+    MAX_SHOTS - 1
+  );
+  const selectShot = (next: number) => {
+    setOpenShot({ sceneId: scene.scene_id, shot: next });
+    const count = shotsOf(scene).length;
+    if (next < count && !player?.isPlaying()) {
+      const each = scene.duration_ms / count;
+      seek(scene.start_ms + each * next + Math.min(1500, each * 0.6));
+    }
+  };
+
+  const putOwn = (media: OwnMedia, sceneId = scene.scene_id, at = shot) => {
+    // Edits may have come in while the file was on its way.
+    const now = latest.current;
+    const index = now.scenes.findIndex((s) => s.scene_id === sceneId);
+    if (index < 0) return;
+    const { id: asset_id, duration_ms, still } = media;
+    const placed = placeShot(now.scenes[index], at, { asset_id, duration_ms, still, filmed: true });
+    push(patchScene(now, index, placed));
+  };
+
+  const addFiles = async (files: File[]) => {
+    if (!videoId) return;
+    const target = files.length === 1 ? { sceneId: scene.scene_id, shot } : null;
+    const [photo] = await studio.ownMedia.add(videoId, files, target);
+    if (photo && target) putOwn(photo, target.sceneId, target.shot);
+  };
 
   const cast = useMemo<Host[]>(
     () =>
@@ -247,7 +283,11 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         )?.price
       }
       clipError={studio.failureOf("scene_clip")}
-      credit={production?.footage_credits[scene.background_clip?.asset_id ?? ""]}
+      credit={production?.footage_credits[shotsOf(scene)[shot]?.asset_id ?? ""]}
+      assetUrls={assetUrls}
+      readOnly={studio.readOnly}
+      shot={shot}
+      onSelectShot={selectShot}
       onFindFootage={() => setPanel("footage")}
       onFilm={() =>
         void studio.run("scene_clip", { scene_id: scene.scene_id, prompt: scene.visual_prompt })
@@ -293,19 +333,26 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       case "footage":
         return (
           <FootagePanel
-            videoId={videoId}
-            production={production}
+            studio={studio}
             scene={scene}
             number={selectedIndex + 1}
+            shot={shot}
+            onSelectShot={selectShot}
+            onAdd={(files) => void addFiles(files)}
+            onUse={putOwn}
             wide={horizontal}
-            readOnly={studio.readOnly}
             price={studio.prices?.footage}
             matching={studio.activeJobs.find((job) => job.stage === "footage")?.progressPct ?? null}
             fetching={working("scene_footage", scene.scene_id)}
             problem={studio.failureOf("footage") ?? studio.failureOf("scene_footage")}
             onMatch={() => void studio.run("footage")}
             onPick={({ source, source_id }) =>
-              void studio.run("scene_footage", { scene_id: scene.scene_id, source, source_id })
+              void studio.run("scene_footage", {
+                scene_id: scene.scene_id,
+                shot,
+                source,
+                source_id,
+              })
             }
           />
         );

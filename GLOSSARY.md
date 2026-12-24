@@ -76,6 +76,12 @@ A clip filmed by somebody else, from the free libraries Pexels and Pixabay, behi
 ### Footage Credit
 Who filmed a clip, its page, its library and its license. Kept with the file and offered for the video description.
 
+### Own Media
+A clip or photo the creator uploads. It belongs to the Project, so every episode can show it. The renderer first turns a clip into a silent H.264 file of at most a minute.
+
+### Shot
+One clip or photo behind a Scene. A Scene has up to five, which share its time evenly.
+
 ### Topic Idea
 An episode that a Project could make next, proposed from web searches: a question, facts with their sources, and a Potential. The creator keeps it, dismisses it, or makes an Episode from it.
 

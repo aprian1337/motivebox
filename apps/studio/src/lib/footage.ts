@@ -1,3 +1,4 @@
+import { shotsOf } from "@motivebox/compositions";
 import type { FootageCredit, FootageSource, ProductionResponse } from "./api.js";
 
 export const LIBRARIES: Record<FootageSource, { name: string; url: string }> = {
@@ -11,10 +12,12 @@ export function creditsInOrder(
 ): FootageCredit[] {
   const seen = new Set<string>();
   return (production.scene_document?.scenes ?? []).flatMap((scene) => {
-    const credit = production.footage_credits[scene.background_clip?.asset_id ?? ""];
-    if (!credit || seen.has(credit.page_url)) return [];
-    seen.add(credit.page_url);
-    return [credit];
+    return shotsOf(scene).flatMap((shot) => {
+      const credit = production.footage_credits[shot.asset_id];
+      if (!credit || seen.has(credit.page_url)) return [];
+      seen.add(credit.page_url);
+      return [credit];
+    });
   });
 }
 

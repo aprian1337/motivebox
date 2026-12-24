@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowSquareOut, MagicWand, MagnifyingGlass } from "@phosphor-icons/react";
+import { shotsOf } from "@motivebox/compositions";
 import type { SceneSpec } from "@motivebox/contracts";
 import {
   studioApi,
   type FootageClip,
   type FootageSource,
+  type OwnMedia,
   type Price,
   type ProductionResponse,
 } from "../../lib/api.js";
 import { creditLines, creditsInOrder, LIBRARIES } from "../../lib/footage.js";
 import { Cost } from "../billing/Cost.js";
+import type { Studio } from "../../lib/useStudio.js";
 import { CopyButton } from "../CopyButton.js";
+import { OwnMediaPanel } from "./OwnMediaPanel.js";
+import { ShotStrip } from "./ShotStrip.js";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const keyOf = (clip: FootageClip) => `${clip.source}:${clip.source_id}`;
@@ -58,12 +63,12 @@ const Tile: React.FC<{
   );
 };
 
-/** Camera footage: for the whole episode in one go, or one clip for the open scene. */
-export const FootagePanel: React.FC<{
+const FreeFootage: React.FC<{
   videoId: string | null;
   production: ProductionResponse | null;
   scene: SceneSpec;
-  number: number;
+  /** Where a chosen clip goes, in words. */
+  place: string;
   wide: boolean;
   readOnly: boolean;
   price?: Price;
@@ -78,7 +83,7 @@ export const FootagePanel: React.FC<{
   videoId,
   production,
   scene,
-  number,
+  place,
   wide,
   readOnly,
   price,
@@ -141,7 +146,7 @@ export const FootagePanel: React.FC<{
   if (sources.length === 0) {
     return (
       <p className="text-[15px] leading-relaxed text-ink-secondary">
-        Camera footage is not set up on this server yet. It needs a free key from{" "}
+        The free libraries are not set up on this server yet. They need a free key from{" "}
         <Library source="pexels" /> or <Library source="pixabay" />.
       </p>
     );
@@ -180,7 +185,7 @@ export const FootagePanel: React.FC<{
         }}
       >
         <label className="mb-label" htmlFor="footage-words">
-          For scene {number}
+          For {place}
         </label>
         <div className="flex gap-2">
           <input
@@ -297,6 +302,67 @@ export const FootagePanel: React.FC<{
           </ul>
         </section>
       ) : null}
+    </div>
+  );
+};
+
+/** What plays behind the open scene: free footage, or the creator's own clips and photos. */
+export const FootagePanel: React.FC<
+  Omit<
+    React.ComponentProps<typeof FreeFootage>,
+    "place" | "videoId" | "production" | "readOnly"
+  > & {
+    studio: Studio;
+    number: number;
+    shot: number;
+    onSelectShot: (shot: number) => void;
+    onAdd: (files: File[]) => void;
+    onUse: (media: OwnMedia) => void;
+  }
+> = ({ studio, number, shot, onSelectShot, onAdd, onUse, ...free }) => {
+  const { assetUrls, production, readOnly, videoId } = studio;
+  const [own, setOwn] = useState(production?.footage_sources.length === 0);
+  const several = shotsOf(free.scene).length > 0;
+  return (
+    <div>
+      {several ? (
+        <div className="mb-field">
+          <p className="mb-label">Scene {number}</p>
+          <ShotStrip
+            scene={free.scene}
+            assetUrls={assetUrls}
+            selected={shot}
+            readOnly={readOnly}
+            onSelect={onSelectShot}
+          />
+        </div>
+      ) : null}
+      {production && videoId ? (
+        <div role="group" aria-label="Where from" className="mb-segmented mb-5">
+          {[false, true].map((mine) => (
+            <button
+              key={String(mine)}
+              type="button"
+              className="whitespace-nowrap"
+              aria-pressed={own === mine}
+              onClick={() => setOwn(mine)}
+            >
+              {mine ? "Your files" : "Free library"}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {own && production && videoId ? (
+        <OwnMediaPanel studio={studio} wide={free.wide} onAdd={onAdd} onUse={onUse} />
+      ) : (
+        <FreeFootage
+          {...free}
+          videoId={videoId}
+          production={production}
+          readOnly={readOnly}
+          place={several ? `scene ${number}, shot ${shot + 1}` : `scene ${number}`}
+        />
+      )}
     </div>
   );
 };

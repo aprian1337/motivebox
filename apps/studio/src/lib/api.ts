@@ -25,6 +25,8 @@ export type TopicIdea = ApiComponents["schemas"]["TopicIdea"];
 export type FootageClip = ApiComponents["schemas"]["FootageClip"];
 export type FootageCredit = ApiComponents["schemas"]["FootageCredit"];
 export type FootageSource = ApiComponents["schemas"]["FootageSource"];
+export type OwnMedia = ApiComponents["schemas"]["OwnMedia"];
+export type AddedMedia = ApiComponents["schemas"]["AddedMedia"];
 export type FootageResults = ApiComponents["schemas"]["FootageResults"];
 export type CharacterResponse = ApiComponents["schemas"]["CharacterResponse"];
 export type VideoResponse = ApiComponents["schemas"]["VideoResponse"];
@@ -92,18 +94,20 @@ export class ApiError extends Error {
   }
 }
 
-async function errorFrom(resp: Response): Promise<ApiError> {
-  let message = `HTTP ${resp.status}`;
+const errorFrom = async (resp: Response) => errorOf(resp.status, await resp.text());
+
+function errorOf(status: number, text: string): ApiError {
+  let message = `HTTP ${status}`;
   let code = "";
   try {
-    const body = (await resp.json()) as { message?: string; code?: string };
+    const body = JSON.parse(text) as { message?: string; code?: string };
     if (body.message) message = body.message;
     if (body.code) code = body.code;
   } catch {
     // The body was not JSON, so the status has to do.
   }
-  const error = new ApiError(resp.status, message, code);
-  if (resp.status === 402) paymentNeeded?.(error);
+  const error = new ApiError(status, message, code);
+  if (status === 402) paymentNeeded?.(error);
   return error;
 }
 
@@ -134,6 +138,26 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   // Some answers have no body.
   const body = await resp.text();
   return (body ? JSON.parse(body) : undefined) as T;
+}
+
+/** Fetch cannot tell how much of a file has been sent. */
+function sendFile<T>(url: string, file: Blob, onSent: (percent: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("PUT", url);
+    request.setRequestHeader("content-type", "application/octet-stream");
+    request.upload.onprogress = (e) => onSent(Math.round((100 * e.loaded) / (e.total || 1)));
+    request.onerror = () => reject(new Error("The connection was lost. Try again."));
+    request.onload = () => {
+      if (request.status === 401) signedOut?.();
+      if (request.status >= 200 && request.status < 300) {
+        resolve(JSON.parse(request.responseText) as T);
+      } else {
+        reject(errorOf(request.status, request.responseText));
+      }
+    };
+    request.send(file);
+  });
 }
 
 export const studioApi = {
@@ -193,6 +217,23 @@ export const studioApi = {
     requestJson<FootageResults>(
       `/api/v1/videos/${videoId}/footage?${new URLSearchParams({ q, scene_ms: String(sceneMs), page: String(page) })}`
     ),
+
+  listMedia: (projectId: string) => requestJson<OwnMedia[]>(`/api/v1/projects/${projectId}/media`),
+
+  addMedia: (
+    videoId: string,
+    file: Blob,
+    query: { name: string; scene_id?: string; shot?: number },
+    onSent: (percent: number) => void
+  ) => {
+    const params = new URLSearchParams(
+      Object.entries(query).map(([key, value]) => [key, String(value)])
+    );
+    return sendFile<AddedMedia>(`/api/v1/videos/${videoId}/media?${params}`, file, onSent);
+  },
+
+  deleteMedia: (projectId: string, assetId: string) =>
+    requestJson<void>(`/api/v1/projects/${projectId}/media/${assetId}`, { method: "DELETE" }),
 
   getBilling: () => requestJson<BillingResponse>("/api/v1/billing"),
 
