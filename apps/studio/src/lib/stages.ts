@@ -5,5 +5,6 @@ export const STAGE_LABELS: Record<string, { running: string }> = {
   voice: { running: "Recording narration" },
   scene_plan: { running: "Planning scenes" },
   scene_regen: { running: "Drawing scene" },
+  youtube_upload: { running: "Uploading to YouTube" },
   render: { running: "Exporting video" },
 };

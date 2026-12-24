@@ -16,6 +16,7 @@ pub mod storage;
 pub mod tenancy;
 pub mod vault;
 pub mod worker;
+pub mod youtube;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +40,7 @@ use crate::providers::ProviderAccess;
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
 use crate::vault::Vault;
+use crate::youtube::YouTube;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -51,6 +53,8 @@ pub struct AppState {
     pub vault: Option<Vault>,
     /// Present when payments are set up.
     pub midtrans: Option<Midtrans>,
+    /// Present when uploads to YouTube are set up.
+    pub youtube: Option<YouTube>,
     pub media_signer: HmacSigner,
     pub renderer_signer: HmacSigner,
     pub job_events_tx: broadcast::Sender<JobProgressEvent>,

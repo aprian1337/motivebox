@@ -96,6 +96,7 @@ pub enum JobStage {
     SceneVisuals,
     SceneRegen,
     Render,
+    YoutubeUpload,
 }
 
 impl JobStage {
@@ -109,6 +110,7 @@ impl JobStage {
             Self::SceneVisuals => "scene_visuals",
             Self::SceneRegen => "scene_regen",
             Self::Render => "render",
+            Self::YoutubeUpload => "youtube_upload",
         }
     }
 }

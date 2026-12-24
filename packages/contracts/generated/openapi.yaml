@@ -1789,6 +1789,97 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/youtube:
+    get:
+      operationId: get_channel
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YoutubeStatus'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      operationId: disconnect_channel
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/youtube/connect:
+    post:
+      operationId: connect_channel
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectYoutubeRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectYoutubeResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/provider-keys:
     get:
       operationId: list_provider_keys
@@ -2276,6 +2367,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/youtube:
+    post:
+      operationId: upload_video
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadToYoutubeRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRecord'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/workspace:
     patch:
       operationId: update_workspace
@@ -2293,6 +2426,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorkspaceResponse'
         '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/youtube/callback:
+    get:
+      summary: Google sends the creator back here. The session must be of the person who left.
+      operationId: finish_connecting
+      parameters:
+      - name: state
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: code
+        in: query
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+      - name: error
+        in: query
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+      responses:
+        '303':
+          description: Back to Studio
+        '400':
           description: ''
           content:
             application/json:
@@ -2981,6 +3147,23 @@ components:
           $ref: '#/components/schemas/SceneDocumentV1'
         summary_id:
           type: string
+    ConnectYoutubeRequest:
+      type: object
+      properties:
+        video_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The episode to come back to.
+    ConnectYoutubeResponse:
+      type: object
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          description: Google's page where the creator picks the channel.
     CostSummaryResponse:
       type: object
       required:
@@ -3615,6 +3798,7 @@ components:
       - scene_visuals
       - scene_regen
       - render
+      - youtube_upload
     JsonPatchOp:
       type: object
       required:
@@ -4572,6 +4756,11 @@ components:
           type: string
         video:
           $ref: '#/components/schemas/VideoResponse'
+        youtube:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/YoutubeUpload'
+            description: The newest upload to YouTube.
     ProjectResponse:
       type: object
       required:
@@ -4890,6 +5079,7 @@ components:
       - payments
       - payments_sandbox
       - email
+      - youtube
       - open_signup
       - models
       - stages
@@ -4926,6 +5116,8 @@ components:
           items:
             $ref: '#/components/schemas/StageHealth'
           description: The last 24 hours.
+        youtube:
+          type: boolean
     SessionResponse:
       type: object
       required:
@@ -5236,6 +5428,17 @@ components:
       properties:
         name:
           type: string
+    UploadToYoutubeRequest:
+      allOf:
+      - $ref: '#/components/schemas/YoutubeDetails'
+      - type: object
+        required:
+        - asset_id
+        properties:
+          asset_id:
+            type: string
+            format: uuid
+            description: The export to send.
     VerifyCodeRequest:
       type: object
       required:
@@ -5466,4 +5669,99 @@ components:
           type: string
           format: uuid
         name:
+          type: string
+    YoutubeChannel:
+      type: object
+      required:
+      - channel_id
+      - title
+      - needs_reconnect
+      properties:
+        channel_id:
+          type: string
+        needs_reconnect:
+          type: boolean
+          description: Google withdrew the permission.
+        thumbnail_url:
+          type:
+          - string
+          - 'null'
+        title:
+          type: string
+    YoutubeDetails:
+      type: object
+      description: What the video page on YouTube says.
+      required:
+      - title
+      - privacy
+      - made_for_kids
+      - synthetic_media
+      properties:
+        description:
+          type: string
+        made_for_kids:
+          type: boolean
+        privacy:
+          $ref: '#/components/schemas/YoutubePrivacy'
+        publish_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Makes a private video public at this time.
+        synthetic_media:
+          type: boolean
+          description: The creator's own statement that the video shows realistic altered or generated scenes.
+        tags:
+          type: array
+          items:
+            type: string
+        title:
+          type: string
+    YoutubePrivacy:
+      type: string
+      enum:
+      - private
+      - unlisted
+      - public
+    YoutubeStatus:
+      type: object
+      required:
+      - available
+      properties:
+        available:
+          type: boolean
+          description: False until the server has a Google OAuth client.
+        channel:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/YoutubeChannel'
+    YoutubeUpload:
+      type: object
+      required:
+      - channel_title
+      - title
+      - privacy
+      - created_at
+      - watch_url
+      - edit_url
+      properties:
+        channel_title:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        edit_url:
+          type: string
+          description: Where the creator changes the details on YouTube.
+        privacy:
+          type: string
+        publish_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        title:
+          type: string
+        watch_url:
           type: string

@@ -5,7 +5,6 @@ type When = "NEXT" | "SOON" | "LATER";
 
 /** Follows the phases in MOTIVEBOX.md. Update both together. */
 const MODULES: Array<{ name: string; what: string; when: When }> = [
-  { name: "YouTube upload", what: "Exports go to a channel as private drafts.", when: "NEXT" },
   {
     name: "Payments in dollars",
     what: "Credits and passes for customers outside Indonesia.",

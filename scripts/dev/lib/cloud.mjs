@@ -56,6 +56,9 @@ const env = {
   MIDTRANS_BASE_URL: `http://127.0.0.1:${servicesPort}`,
   RESEND_API_KEY: "mock",
   RESEND_BASE_URL: `http://127.0.0.1:${servicesPort}`,
+  GOOGLE_CLIENT_ID: "mock",
+  GOOGLE_CLIENT_SECRET: "mock",
+  GOOGLE_BASE_URL: `http://127.0.0.1:${servicesPort}`,
   EMAIL_FROM: "Motivebox <hello@example.com>",
 };
 const binary = "backend/target/debug/motivebox-server";
@@ -85,6 +88,7 @@ export class Browser {
   async raw(method, route, body, headers = {}) {
     const resp = await fetch(base + route, {
       method,
+      redirect: "manual",
       headers: {
         ...(method === "GET" ? {} : { origin: this.origin }),
         "x-forwarded-for": this.address,
@@ -126,7 +130,7 @@ export function totp(base32, at = Date.now()) {
 }
 
 export const objects = async () => (await fetch(`http://127.0.0.1:${s3Port}/_objects`)).json();
-/** Ask the stand-in for Midtrans and Resend. */
+/** Ask the stand-in for Midtrans, Resend and YouTube. */
 export const services = async (route, options) => (await fetch(`http://127.0.0.1:${servicesPort}${route}`, options)).json();
 export const calls = async () => (await fetch(`http://127.0.0.1:${mockPort}/calls`)).json();
 

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
+use futures_util::TryStreamExt;
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
 };
@@ -41,6 +42,10 @@ use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
 use crate::tenancy::{as_system, as_tenant};
+use crate::vault::{Sealed, Vault};
+use crate::youtube::{
+    PIECE_BYTES, UploadState, YouTube, YoutubeDetails, YoutubePrivacy, token_context, watch_url,
+};
 
 /// In cloud mode, so that one busy workspace leaves room for the others.
 const MAX_RUNNING_JOBS_PER_ORG: i64 = 2;
@@ -55,6 +60,8 @@ pub struct WorkerContext {
     pub renderer_signer: HmacSigner,
     /// Talks to the renderer.
     pub http: Client,
+    pub vault: Option<Vault>,
+    pub youtube: Option<YouTube>,
 }
 
 /// One job's view of the worker: the shared parts, and the providers its organization may use.
@@ -283,6 +290,7 @@ async fn execute_stage(
         JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
         JobStage::SceneVisuals | JobStage::SceneRegen => run_image_stage(ctx, job).await,
         JobStage::Render => run_render_dispatch_stage(ctx, job).await,
+        JobStage::YoutubeUpload => run_youtube_stage(ctx, job, lease_status).await,
     }
 }
 
@@ -313,7 +321,7 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .map_err(db)?
         .flatten(),
         // Made from a script that was judged before.
-        JobStage::ScenePlan | JobStage::Render => None,
+        JobStage::ScenePlan | JobStage::Render | JobStage::YoutubeUpload => None,
     };
     let Some(content) = content.filter(|text| !text.trim().is_empty()) else {
         return Ok(());
@@ -1044,6 +1052,171 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
 
     Ok(StageOutcome::Completed(
         json!({ "scene_count": doc.scenes.len() }),
+    ))
+}
+
+/// What an upload job was asked to do.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct YoutubeUploadPayload {
+    pub asset_id: Uuid,
+    pub details: YoutubeDetails,
+}
+
+/// Sends an export to the project's channel. The session is saved, so a retry continues the same
+/// upload and an episode never appears twice.
+async fn run_youtube_stage(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    lease_status: watch::Receiver<LeaseStatus>,
+) -> Result<StageOutcome> {
+    const SESSION: &str = "youtube_session";
+    let db = |err: sqlx::Error| MotiveboxError::Internal(format!("YouTube upload: {err}"));
+    let video_id = require_video(job)?;
+    let payload: YoutubeUploadPayload = serde_json::from_value(job.payload_json.clone())
+        .map_err(|err| MotiveboxError::Validation(format!("unreadable upload: {err}")))?;
+    let (Some(youtube), Some(vault)) = (&ctx.youtube, &ctx.vault) else {
+        return Err(MotiveboxError::Validation(
+            "uploads to YouTube are not set up".to_string(),
+        ));
+    };
+    let (project_id, channel_title, nonce, ciphertext): (Uuid, String, Vec<u8>, Vec<u8>) =
+        sqlx::query_as(
+            r#"
+            SELECT c.project_id, c.title, c.nonce, c.ciphertext
+            FROM youtube_channels c JOIN videos v ON v.project_id = c.project_id
+            WHERE v.id = $1 AND v.organization_id = $2
+            "#,
+        )
+        .bind(video_id)
+        .bind(job.organization_id)
+        .fetch_optional(&ctx.pool)
+        .await
+        .map_err(db)?
+        .ok_or_else(|| MotiveboxError::Validation("connect a YouTube channel first".to_string()))?;
+    let (storage_key, bytes): (String, i64) = sqlx::query_as(
+        r#"
+        SELECT a.storage_key, a.bytes FROM assets a
+        JOIN render_artifacts r ON r.asset_id = a.id
+        WHERE a.id = $1 AND r.video_id = $2 AND a.organization_id = $3
+        "#,
+    )
+    .bind(payload.asset_id)
+    .bind(video_id)
+    .bind(job.organization_id)
+    .fetch_optional(&ctx.pool)
+    .await
+    .map_err(db)?
+    .ok_or_else(|| MotiveboxError::Validation("this export no longer exists".to_string()))?;
+    let total = bytes as u64;
+    let refresh_token = String::from_utf8(
+        vault.open(&Sealed { nonce, ciphertext }, &token_context(project_id))?,
+    )
+    .map_err(|_| MotiveboxError::Internal("the stored YouTube token is damaged".to_string()))?;
+
+    let open_session = async || -> Result<String> {
+        let access = match youtube.access_token(&refresh_token).await {
+            Err(err @ MotiveboxError::Unauthorized(_)) => {
+                sqlx::query("UPDATE youtube_channels SET needs_reconnect = TRUE WHERE project_id = $1 AND organization_id = $2")
+                    .bind(project_id)
+                    .bind(job.organization_id)
+                    .execute(&ctx.pool)
+                    .await
+                    .map_err(db)?;
+                return Err(err);
+            }
+            other => other?,
+        };
+        let session = youtube
+            .start_upload(&access, &payload.details, total)
+            .await?;
+        ctx.jobs.save_checkpoint(job.id, SESSION, &session).await?;
+        Ok(session)
+    };
+
+    let mut state = UploadState::Gone;
+    let mut session = String::new();
+    if let Some(saved) = ctx.jobs.load_checkpoint::<String>(job.id, SESSION).await? {
+        state = youtube.upload_state(&saved, total).await?;
+        session = saved;
+    }
+    let uploaded = loop {
+        // Stop between two pieces. YouTube shows nothing before the last one has arrived.
+        if *lease_status.borrow() != LeaseStatus::Active {
+            return Err(MotiveboxError::Conflict("upload canceled".to_string()));
+        }
+        state = match state {
+            UploadState::Done(uploaded) => break uploaded,
+            UploadState::Gone => {
+                session = open_session().await?;
+                UploadState::Continue(0)
+            }
+            UploadState::Continue(from) if from >= total => {
+                youtube.upload_state(&session, total).await?
+            }
+            UploadState::Continue(from) => {
+                let to = (from + PIECE_BYTES).min(total);
+                let piece = ctx
+                    .storage
+                    .get_range_stream(&storage_key, from..to)
+                    .await?
+                    .try_fold(
+                        Vec::with_capacity((to - from) as usize),
+                        |mut all, part| async move {
+                            all.extend_from_slice(&part);
+                            Ok(all)
+                        },
+                    )
+                    .await
+                    .map_err(|err| MotiveboxError::Storage(err.to_string()))?;
+                let next = youtube
+                    .send_piece(&session, from, piece.into(), total)
+                    .await?;
+                let percent = 10 + (to * 85 / total) as i16;
+                ctx.jobs
+                    .mark_progress(job.id, job.attempt, percent, Some("uploading"), None)
+                    .await?;
+                next
+            }
+        };
+    };
+
+    let privacy = uploaded.privacy(payload.details.privacy);
+    let is_public = privacy == YoutubePrivacy::Public;
+    let mut tx = ctx.pool.begin().await.map_err(db)?;
+    sqlx::query(
+        r#"
+        INSERT INTO youtube_uploads (
+            id, organization_id, video_id, youtube_id, channel_title, title, privacy, publish_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (id) DO NOTHING
+        "#,
+    )
+    .bind(job.id)
+    .bind(job.organization_id)
+    .bind(video_id)
+    .bind(&uploaded.id)
+    .bind(&channel_title)
+    .bind(payload.details.title.trim())
+    .bind(privacy.as_str())
+    .bind(payload.details.publish_at)
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    if is_public {
+        sqlx::query(
+            "UPDATE videos SET published_at = COALESCE(published_at, NOW()), published_url = $3, updated_at = NOW() WHERE id = $1 AND organization_id = $2",
+        )
+        .bind(video_id)
+        .bind(job.organization_id)
+        .bind(watch_url(&uploaded.id))
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    }
+    tx.commit().await.map_err(db)?;
+    Ok(StageOutcome::Completed(
+        json!({ "youtube_id": uploaded.id }),
     ))
 }
 

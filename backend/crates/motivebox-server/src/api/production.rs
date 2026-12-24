@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use super::billing::{Resource, check_limit};
 use super::identity::CharacterResponse;
+use super::youtube::YoutubeUpload;
 use super::{VideoResponse, db_err};
 use crate::billing::Plan;
 use crate::bundled_assets::RAKA_SPRITES;
@@ -50,6 +51,8 @@ pub struct ProductionResponse {
     /// The newest job of each stage.
     pub jobs: Vec<StageJobResponse>,
     pub exports: Vec<ExportResponse>,
+    /// The newest upload to YouTube.
+    pub youtube: Option<YoutubeUpload>,
     pub total_usd_cost: Decimal,
 }
 
@@ -437,6 +440,7 @@ pub(super) async fn get_production(
         asset_urls: BTreeMap::new(),
         jobs,
         exports,
+        youtube: super::youtube::latest_upload(&state, video_id).await?,
         total_usd_cost,
     };
     let mut asset_ids: Vec<Uuid> = Vec::new();

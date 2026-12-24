@@ -10,6 +10,7 @@ import {
   type EpisodeSummary,
   type HealthResponse,
   type IdentityVersionResponse,
+  type JobRecord,
   type JobStage,
   type ProductionResponse,
   type ProjectResponse,
@@ -18,6 +19,7 @@ import {
   type SuggestionAnswers,
   type SuggestionInbox,
   type VideoPrices,
+  type YoutubeUploadRequest,
 } from "./api.js";
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
 import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
@@ -436,6 +438,29 @@ export function useStudio(enabled: boolean) {
     );
   }, [connection, enabled, reload, reloadBilling, reloadCast]);
 
+  /** Shows a job from the moment it is queued. */
+  const track = useCallback((job: JobRecord, sceneId: string | null = null) => {
+    setJobs((prev) => ({
+      ...prev,
+      [job.id]: prev[job.id] ?? {
+        id: job.id,
+        stage: job.stage,
+        status: job.status,
+        progressPct: job.progress_pct,
+        sceneId,
+        error: null,
+      },
+    }));
+  }, []);
+
+  const uploadToYoutube = useCallback(
+    async (body: YoutubeUploadRequest) => {
+      const id = current.current.videoId;
+      if (id) track(await studioApi.uploadToYoutube(id, body));
+    },
+    [track]
+  );
+
   const run = useCallback(
     async (stage: JobStage, payload: Record<string, unknown> = {}) => {
       const id = current.current.videoId;
@@ -445,24 +470,14 @@ export function useStudio(enabled: boolean) {
         // Every stage reads what is stored, so store the latest edits first.
         await flush();
         const job = await studioApi.enqueueStage(id, stage, payload);
-        setJobs((prev) => ({
-          ...prev,
-          [job.id]: prev[job.id] ?? {
-            id: job.id,
-            stage: job.stage,
-            status: job.status,
-            progressPct: job.progress_pct,
-            sceneId: typeof payload.scene_id === "string" ? payload.scene_id : null,
-            error: null,
-          },
-        }));
+        track(job, typeof payload.scene_id === "string" ? payload.scene_id : null);
         await reloadBilling();
       } catch (err) {
         // A missing payment has a dialog of its own.
         if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
       }
     },
-    [flush, reloadBilling]
+    [flush, reloadBilling, track]
   );
 
   const cancel = useCallback(async (jobId: string) => {
@@ -702,6 +717,7 @@ export function useStudio(enabled: boolean) {
     updateProject,
     deleteProject,
     deleteEpisode,
+    uploadToYoutube,
     publishEpisode,
     characters,
     reloadCast,

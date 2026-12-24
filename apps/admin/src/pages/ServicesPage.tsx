@@ -41,6 +41,7 @@ export const ServicesPage: React.FC = () => {
       on: data.email,
       note: data.emails_waiting ? `${data.emails_waiting} emails waiting` : "Emails go out",
     },
+    { name: "YouTube", on: data.youtube, note: "Uploads to connected channels" },
     { name: "Open sign-up", on: data.open_signup, note: "Anyone can create a workspace" },
   ];
   return (

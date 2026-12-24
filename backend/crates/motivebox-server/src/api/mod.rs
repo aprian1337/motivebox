@@ -7,6 +7,7 @@ mod learning;
 mod members;
 mod orders;
 mod production;
+mod youtube;
 
 use std::convert::Infallible;
 use std::time::Duration;
@@ -193,6 +194,10 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(production::save_script))
         .routes(routes!(production::save_scene_document))
         .routes(routes!(production::upload_sprite).layer(DefaultBodyLimit::max(9 * 1024 * 1024)))
+        .routes(routes!(youtube::get_channel, youtube::disconnect_channel))
+        .routes(routes!(youtube::connect_channel))
+        .routes(routes!(youtube::finish_connecting))
+        .routes(routes!(youtube::upload_video))
         .routes(routes!(estimate_video_cost))
         .routes(routes!(enqueue_video_stage))
         .routes(routes!(propose_co_editor_edit))

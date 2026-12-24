@@ -35,6 +35,10 @@ if (!env.CHROME_EXECUTABLE_PATH) delete env.CHROME_EXECUTABLE_PATH;
 if (mock) {
   env.OPENROUTER_API_KEY = "mock";
   env.OPENROUTER_BASE_URL = `http://127.0.0.1:${MOCK_PORT}`;
+  env.GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_SECRET = "mock";
+  env.GOOGLE_BASE_URL = `http://127.0.0.1:${SERVICES_PORT}`;
+  env.MOTIVEBOX_PUBLIC_BASE_URL = "http://localhost:5173";
+  env.MOTIVEBOX_INTERNAL_BASE_URL ||= "http://127.0.0.1:8080";
 } else if (!env.OPENROUTER_API_KEY) {
   fail("Add your OPENROUTER_API_KEY to .env, or run `pnpm dev:mock` to try Motivebox without one.");
 }
@@ -57,8 +61,8 @@ if (cloud) {
     RESEND_BASE_URL: `http://127.0.0.1:${SERVICES_PORT}`,
     EMAIL_FROM: "Motivebox <hello@localhost>",
   });
-  env.VAULT_KEY ||= Buffer.from(env.MEDIA_SIGNING_SECRET.padEnd(32)).subarray(0, 32).toString("base64");
 }
+env.VAULT_KEY ||= Buffer.from(env.MEDIA_SIGNING_SECRET.padEnd(32)).subarray(0, 32).toString("base64");
 
 if (spawnSync("ffmpeg", ["-version"]).error) fail("FFmpeg is not installed. Exports need it.");
 
@@ -103,7 +107,7 @@ process.on("SIGTERM", () => stop(0));
 if (mock) run("mock", "node", ["scripts/dev/mock-openrouter.mjs"], { PORT: MOCK_PORT });
 run("renderer", "node", ["workers/renderer/dist/server.js"], { PORT: "4001" });
 if (cloud) run("storage", "node", ["scripts/dev/mock-s3.mjs"], { PORT: S3_PORT, S3_DIR: path.join(root, "data/mock-r2") });
-if (cloud) {
+if (mock) {
   run("services", "node", ["scripts/dev/mock-services.mjs"], {
     PORT: SERVICES_PORT,
     WEBHOOK_URL: "http://127.0.0.1:8080/api/v1/webhooks/midtrans",

@@ -44,6 +44,9 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      VAULT_KEY: ${VAULT_KEY:-}
       RUST_LOG: ${RUST_LOG:-info,motivebox_server=debug}
     ports:
       - "127.0.0.1:8080:8080"

@@ -6,7 +6,7 @@ import type { Studio } from "../lib/useStudio.js";
 export const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
-/** Keeps track of where an episode went live. Motivebox does not post anything itself. */
+/** Keeps track of where an episode went live. An upload to YouTube fills it in by itself. */
 export const PublishForm: React.FC<{ studio: Studio; video: VideoResponse }> = ({
   studio,
   video,

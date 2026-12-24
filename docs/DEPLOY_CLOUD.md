@@ -68,7 +68,23 @@ console. Refunds are made in the Midtrans dashboard, then recorded in the consol
 The Services page of the console shows what is set up and what is missing. The Money page shows the
 margin per month, plan and pack. Look at it before you change a price.
 
-## 6. Backups
+## 6. Upload to YouTube
+
+Optional. Each project connects its own channel. Without this the button does not show.
+
+1. In the Google Cloud console, create a project and turn on "YouTube Data API v3".
+2. Set up the consent screen with your app name, domain and privacy policy, and add the scopes
+   `youtube.upload` and `youtube.readonly`.
+3. Create an OAuth client of the type "Web application" with this redirect URL:
+   `https://studio.example.com/api/v1/youtube/callback`.
+4. Fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and start the server again.
+5. While the consent screen is in testing, only the test users you list can connect, and Google ends
+   their permission after 7 days. Publish it and pass Google's verification before you offer it to
+   customers.
+
+Google allows 100 uploads per day for one Google Cloud project, all workspaces together.
+
+## 7. Backups
 
 ```bash
 bash scripts/backup-local.sh --database-only

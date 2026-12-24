@@ -102,6 +102,12 @@ pub(super) async fn stage_quote(
             )
         }
         JobStage::CharacterSheet => character_quote(state, plan),
+        JobStage::YoutubeUpload => {
+            return Err(MotiveboxError::Validation(
+                "use the YouTube upload of the episode".to_string(),
+            )
+            .into());
+        }
     };
     Ok(quote)
 }

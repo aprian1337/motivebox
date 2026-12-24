@@ -73,6 +73,11 @@ pub struct AppConfig {
     pub resend_base_url: Option<String>,
     /// Sender, e.g. `Motivebox <halo@motivebox.com>`.
     pub email_from: String,
+    /// Uploads to YouTube through a Google OAuth client. Needs `vault_key` too.
+    pub google_client_id: Option<String>,
+    pub google_client_secret: Option<SecretString>,
+    /// Overrides Google's addresses, e.g. for `scripts/dev/mock-services.mjs`.
+    pub google_base_url: Option<String>,
     /// Lets a debug build in cloud mode talk to a provider stand-in on this machine.
     allow_private_providers: bool,
     /// Jobs worked on at the same time.
@@ -174,6 +179,9 @@ impl AppConfig {
             resend_api_key: non_empty_env("RESEND_API_KEY").map(SecretString::from),
             resend_base_url: non_empty_env("RESEND_BASE_URL"),
             email_from: non_empty_env("EMAIL_FROM").unwrap_or_default(),
+            google_client_id: non_empty_env("GOOGLE_CLIENT_ID"),
+            google_client_secret: non_empty_env("GOOGLE_CLIENT_SECRET").map(SecretString::from),
+            google_base_url: non_empty_env("GOOGLE_BASE_URL"),
             allow_private_providers: cfg!(debug_assertions)
                 && non_empty_env("MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS").is_some(),
             worker_concurrency: non_empty_env("MOTIVEBOX_WORKER_CONCURRENCY")
@@ -226,6 +234,11 @@ impl AppConfig {
                     "VAULT_KEY is required in cloud mode (openssl rand -base64 32)".to_string(),
                 ));
             }
+        }
+        if self.google_client_id.is_some() && self.vault_key.is_none() {
+            return Err(MotiveboxError::Validation(
+                "GOOGLE_CLIENT_ID needs VAULT_KEY, to encrypt the connected channels".to_string(),
+            ));
         }
         if self.media_signing_secret.expose_secret() == self.renderer_hmac_secret.expose_secret() {
             return Err(MotiveboxError::Validation(

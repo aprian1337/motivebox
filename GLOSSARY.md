@@ -57,3 +57,6 @@ An individual production inside a Project, linked to an immutable Project Identi
 
 ### Video Version
 An immutable snapshot of a Video's working creative materials: cited research, script, narration audio with word timestamps, and validated Scene Document.
+
+### YouTube Channel
+The channel a Project uploads its exports to, connected with the creator's own Google permission. A project has at most one.

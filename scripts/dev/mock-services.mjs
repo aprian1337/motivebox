@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Stand-ins for Midtrans (payments) and Resend (email), so that buying and signing up can be tried
-// on this computer. Open http://127.0.0.1:4030 to read the emails and to pay or expire an order.
+// Stand-ins for Midtrans (payments), Resend (email) and YouTube, so that buying, signing up and
+// uploading can be tried on this computer. Open http://127.0.0.1:4030 to read the emails and to pay or expire an order.
 //
 //   PORT=4030 WEBHOOK_URL=http://127.0.0.1:8080/api/v1/webhooks/midtrans node scripts/dev/mock-services.mjs
 import { createHash, randomUUID } from "node:crypto";
@@ -13,6 +13,69 @@ const orders = new Map();
 const emails = [];
 const seen = new Set();
 let emailFailures = 0;
+
+// YouTube: connected accounts by code and refresh token, uploads by session.
+const grants = new Map();
+const uploads = new Map();
+const google = { drops: 0, revoked: new Set() };
+
+/** Answers Google's part. Returns false for anything else. */
+function answerGoogle(req, res, url, body) {
+  const json = (status, value, headers = {}) => res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(value));
+  const bearer = grants.get(req.headers.authorization?.slice(7));
+  if (url.pathname === "/o/oauth2/v2/auth") {
+    const code = randomUUID();
+    grants.set(code, { challenge: url.searchParams.get("code_challenge") });
+    const back = (answer) => {
+      const to = new URL(url.searchParams.get("redirect_uri"));
+      for (const [key, value] of Object.entries({ ...answer, state: url.searchParams.get("state") })) to.searchParams.set(key, value);
+      return escape(to);
+    };
+    res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>Google stand-in</title><style>body{font:18px system-ui;margin:48px}a{margin-right:24px}</style>
+      <h1>Allow uploads to YouTube?</h1><a id="allow" href="${back({ code })}">Allow</a><a id="cancel" href="${back({ error: "access_denied" })}">Cancel</a>`);
+  } else if (url.pathname === "/token") {
+    const form = new URLSearchParams(body.toString());
+    const grant = grants.get(form.get("code") ?? form.get("refresh_token"));
+    const proven = form.get("grant_type") === "refresh_token" || (grant?.challenge && grant.challenge === createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url"));
+    if (!grant || !proven || google.revoked.has(form.get("refresh_token"))) return json(400, { error: "invalid_grant" });
+    const [access_token, refresh_token] = [`access-${randomUUID()}`, form.get("refresh_token") ?? `refresh-${randomUUID()}`];
+    grants.set(access_token, {});
+    grants.set(refresh_token, {});
+    json(200, { access_token, refresh_token, expires_in: 3599 });
+  } else if (url.pathname === "/revoke") {
+    google.revoked.add(new URLSearchParams(body.toString()).get("token"));
+    json(200, {});
+  } else if (url.pathname === "/youtube/v3/channels") {
+    if (!bearer) return json(401, {});
+    json(200, { items: [{ id: "UC-motivebox", snippet: { title: "Motion Lab", thumbnails: {} } }] });
+  } else if (url.pathname === "/upload/youtube/v3/videos" && req.method === "POST") {
+    if (!bearer) return json(401, {});
+    const session = randomUUID();
+    uploads.set(session, { ...JSON.parse(body), bytes: 0, hash: createHash("sha256"), total: Number(req.headers["x-upload-content-length"]) });
+    json(200, {}, { location: `http://127.0.0.1:${port}/upload/youtube/v3/videos?upload_id=${session}` });
+  } else if (url.pathname === "/upload/youtube/v3/videos") {
+    const upload = uploads.get(url.searchParams.get("upload_id"));
+    if (!upload) return json(404, {});
+    const from = Number(/bytes (\d+)-/.exec(req.headers["content-range"])?.[1] ?? upload.bytes);
+    if (body.length > 0 && from === upload.bytes) {
+      // Google keeps 256 KiB blocks. A dropped connection can leave part of a piece behind.
+      const kept = google.drops > 0 ? body.subarray(0, Math.floor(body.length / 2 / 262144) * 262144) : body;
+      upload.bytes += kept.length;
+      upload.hash.update(kept);
+      if (google.drops > 0) {
+        google.drops -= 1;
+        return json(503, {});
+      }
+    }
+    if (upload.bytes < upload.total) return res.writeHead(308, upload.bytes ? { range: `bytes=0-${upload.bytes - 1}` } : {}).end();
+    upload.sha256 ??= upload.hash.digest("hex");
+    upload.id ??= randomUUID().slice(0, 11);
+    json(200, { id: upload.id, snippet: upload.snippet, status: upload.status });
+  } else {
+    return false;
+  }
+  return true;
+}
 
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -82,12 +145,17 @@ http
   .createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const raw = Buffer.concat(chunks).toString("utf8");
+    const body = Buffer.concat(chunks);
     const url = new URL(req.url, "http://mock");
+    if (answerGoogle(req, res, url, body) !== false) return;
+    const raw = body.toString("utf8");
     const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     const [, first, second, third] = url.pathname.split("/");
 
     if (first === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page());
+    if (first === "_youtube" && second === "drop") return json(200, (google.drops = Number(third)));
+    if (first === "_youtube" && second === "revoke") return json(200, [...grants.keys()].filter((k) => k.startsWith("refresh-")).map((k) => google.revoked.add(k)).length);
+    if (first === "_youtube") return json(200, [...uploads.values()].map(({ hash, ...rest }) => rest));
     if (first === "_emails") return json(200, emails);
     if (first === "_fail_emails") return json(200, (emailFailures = Number(second)));
     if (first === "_orders") {
@@ -118,4 +186,4 @@ http
     }
     json(404, {});
   })
-  .listen(port, "127.0.0.1", () => console.log(`stand-in for Midtrans and Resend on http://127.0.0.1:${port}`));
+  .listen(port, "127.0.0.1", () => console.log(`stand-in for Midtrans, Resend and YouTube on http://127.0.0.1:${port}`));

@@ -716,6 +716,7 @@ pub struct ServicesResponse {
     /// Payments run against Midtrans' sandbox.
     pub payments_sandbox: bool,
     pub email: bool,
+    pub youtube: bool,
     pub open_signup: bool,
     /// What the models cost over the last 30 days, all workspaces.
     pub models: Vec<ModelCost>,
@@ -778,6 +779,7 @@ async fn services(State(state): State<AppState>) -> Result<Json<ServicesResponse
         payments: state.midtrans.is_some(),
         payments_sandbox: state.midtrans.is_some() && !state.config.midtrans_production,
         email: state.config.resend_api_key.is_some(),
+        youtube: state.youtube.is_some(),
         open_signup: state.config.open_signup,
         models,
         stages,

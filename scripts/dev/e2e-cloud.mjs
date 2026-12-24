@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ADMIN, APP, Browser, base, calls, db, finish, join, keepNoLogs, newEpisode, objects, ownerDb, root, runStage, setUpOperator, sql, startCloud, step, stopCloud } from "./lib/cloud.mjs";
+import { services, ADMIN, APP, Browser, base, calls, db, finish, join, keepNoLogs, newEpisode, objects, ownerDb, root, runStage, setUpOperator, sql, startCloud, step, stopCloud } from "./lib/cloud.mjs";
 
 try {
   const firstLink = await startCloud();
@@ -91,6 +91,49 @@ try {
   await rendering;
   step("a managed workspace worked while Alice's export rendered");
 
+  // The export goes to Alice's own YouTube channel.
+  const channelOf = `/projects/${a.project.id}/youtube`;
+  assert.deepEqual(await alice.call("GET", channelOf), { available: true, channel: null });
+  const [made] = (await alice.call("GET", `/videos/${a.video.id}/production`)).exports;
+  const details = { asset_id: made.asset_id, title: "Why legs ache", description: "Sources below.", tags: ["fitness"], privacy: "unlisted", publish_at: null, made_for_kids: false, synthetic_media: true };
+  await alice.call("POST", `/videos/${a.video.id}/youtube`, details, 400);
+  const consent = async (answer) => {
+    const { url } = await alice.call("POST", `${channelOf}/connect`, { video_id: a.video.id });
+    const page = await (await fetch(url)).text();
+    const back = new RegExp(`id="${answer}" href="([^"]+)"`).exec(page)[1].replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
+    assert.ok(back.startsWith(`${APP}/api/v1/youtube/callback?`), back);
+    return back.slice(APP.length);
+  };
+  const arrive = (browser, route) => browser.raw("GET", route);
+  assert.match((await arrive(alice, await consent("cancel"))).headers.get("location"), /youtube=declined$/);
+  const allowed = await consent("allow");
+  assert.equal((await arrive(citra, allowed)).status, 400, "a link made for Alice does not connect her channel for Citra");
+  assert.equal((await arrive(alice, allowed)).headers.get("location"), `${APP}/studio?video=${a.video.id}&youtube=connected`);
+  assert.equal((await arrive(alice, allowed)).status, 400, "the link works once");
+  assert.equal((await alice.call("GET", channelOf)).channel.title, "Motion Lab");
+  assert.ok(!execFileSync("pg_dump", [ownerDb, "--data-only"], { encoding: "utf8", maxBuffer: 1 << 28 }).includes(Buffer.from("refresh-").toString("hex")), "the token is encrypted at rest");
+  await alice.call("POST", `/videos/${a.video.id}/youtube`, { ...details, title: "<b>" }, 400);
+  await services("/_youtube/drop/1");
+  const sending = await alice.call("POST", `/videos/${a.video.id}/youtube`, details);
+  await alice.call("POST", `/videos/${a.video.id}/youtube`, details, 409);
+  const sent = await finish(alice, sending);
+  assert.equal(sent.status, "succeeded", sent.last_error);
+  assert.equal(sent.attempt, 2, "the broken upload was picked up again");
+  const onYoutube = await services("/_youtube");
+  assert.equal(onYoutube.length, 1, "in the same session");
+  assert.equal(onYoutube[0].sha256, sql(ownerDb, `SELECT sha256 FROM assets WHERE id = '${made.asset_id}'`), "every byte arrived");
+  assert.deepEqual(onYoutube[0].status, { privacyStatus: "unlisted", selfDeclaredMadeForKids: false, containsSyntheticMedia: true });
+  const state = await alice.call("GET", `/videos/${a.video.id}/production`);
+  assert.equal(state.youtube.watch_url, `https://youtu.be/${onYoutube[0].id}`);
+  assert.equal(state.video.published_at, null, "only a public video counts as published");
+  await finish(alice, await alice.call("POST", `/videos/${a.video.id}/youtube`, { ...details, privacy: "public" }));
+  assert.ok((await alice.call("GET", `/videos/${a.video.id}`)).published_at);
+  await services("/_youtube/revoke");
+  const late = await finish(alice, await alice.call("POST", `/videos/${a.video.id}/youtube`, details));
+  assert.match(late.last_error, /connect the channel again/);
+  assert.equal((await alice.call("GET", channelOf)).channel.needs_reconnect, true);
+  step("an export reached YouTube in one piece after a broken connection, and a withdrawn permission is noticed");
+
   // Every route with somebody else's ids.
   const b = await newEpisode(budi, "Budi's channel");
   const production = await alice.call("GET", `/videos/${a.video.id}/production`);
@@ -129,6 +172,7 @@ try {
       include_payg_export: true,
       duration_sec: 60,
     },
+    "POST /api/v1/videos/{video_id}/youtube": details,
     "PATCH /api/v1/members/{user_id}": { role: "viewer" },
     "PUT /api/v1/projects/{project_id}/archive": { archived: true },
     "PUT /api/v1/videos/{video_id}/identity": { identity_version_id: b.identity.id },

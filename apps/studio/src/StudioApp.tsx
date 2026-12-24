@@ -97,8 +97,10 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
 
 /** One quiet line about background work: a running stage wins over the save state. */
 const Activity: React.FC<{ studio: Studio }> = ({ studio }) => {
-  // The export button shows its own progress.
-  const jobs = studio.activeJobs.filter((job) => job.stage !== "render");
+  // The export button shows the progress of exports and uploads.
+  const jobs = studio.activeJobs.filter(
+    (job) => job.stage !== "render" && job.stage !== "youtube_upload"
+  );
   let content: React.ReactNode = null;
   if (jobs[0]) {
     content = `${STAGE_LABELS[jobs[0].stage]?.running ?? "Working"}${

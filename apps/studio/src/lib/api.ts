@@ -8,6 +8,9 @@ export type KeyProvider = ApiComponents["schemas"]["KeyProvider"];
 export type WorkspaceResponse = ApiComponents["schemas"]["WorkspaceResponse"];
 export type ProjectResponse = ApiComponents["schemas"]["ProjectResponse"];
 export type IdentityVersionResponse = ApiComponents["schemas"]["IdentityVersionResponse"];
+export type YoutubeStatus = ApiComponents["schemas"]["YoutubeStatus"];
+export type YoutubeDetails = ApiComponents["schemas"]["YoutubeDetails"];
+export type YoutubeUploadRequest = ApiComponents["schemas"]["UploadToYoutubeRequest"];
 export type SuggestionInbox = ApiComponents["schemas"]["SuggestionInbox"];
 export type IdentitySuggestion = ApiComponents["schemas"]["IdentitySuggestion"];
 export type SuggestionAnswers = ApiComponents["schemas"]["AnswerSuggestionsRequest"];
@@ -380,6 +383,25 @@ export const studioApi = {
 
   deleteVideo: (videoId: string) =>
     requestJson<void>(`/api/v1/videos/${videoId}`, { method: "DELETE" }),
+
+  getYoutube: (projectId: string) =>
+    requestJson<YoutubeStatus>(`/api/v1/projects/${projectId}/youtube`),
+
+  /** Google's page, which leads back to the episode. */
+  connectYoutube: (projectId: string, video_id: string) =>
+    requestJson<{ url: string }>(`/api/v1/projects/${projectId}/youtube/connect`, {
+      method: "POST",
+      body: JSON.stringify({ video_id }),
+    }),
+
+  disconnectYoutube: (projectId: string) =>
+    requestJson<void>(`/api/v1/projects/${projectId}/youtube`, { method: "DELETE" }),
+
+  uploadToYoutube: (videoId: string, body: YoutubeUploadRequest) =>
+    requestJson<JobRecord>(`/api/v1/videos/${videoId}/youtube`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   setPublication: (videoId: string, body: { published: boolean; url?: string | null }) =>
     requestJson<VideoResponse>(`/api/v1/videos/${videoId}/publication`, {

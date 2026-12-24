@@ -974,6 +974,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/youtube": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_channel"];
+        put?: never;
+        post?: never;
+        delete: operations["disconnect_channel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/youtube/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connect_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider-keys": {
         parameters: {
             query?: never;
@@ -1202,6 +1234,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/youtube": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["upload_video"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace": {
         parameters: {
             query?: never;
@@ -1216,6 +1264,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_workspace"];
+        trace?: never;
+    };
+    "/api/v1/youtube/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google sends the creator back here. The session must be of the person who left. */
+        get: operations["finish_connecting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/health": {
@@ -1523,6 +1588,17 @@ export interface components {
             proposed_document: components["schemas"]["SceneDocumentV1"];
             summary_id: string;
         };
+        ConnectYoutubeRequest: {
+            /**
+             * Format: uuid
+             * @description The episode to come back to.
+             */
+            video_id?: string | null;
+        };
+        ConnectYoutubeResponse: {
+            /** @description Google's page where the creator picks the channel. */
+            url: string;
+        };
         CostSummaryResponse: {
             breakdown: components["schemas"]["ProviderCostRow"][];
             total_usd_cost: string;
@@ -1797,7 +1873,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "scene_plan" | "character_sheet" | "scene_visuals" | "scene_regen" | "render";
+        JobStage: "research" | "script" | "voice" | "scene_plan" | "character_sheet" | "scene_visuals" | "scene_regen" | "render" | "youtube_upload";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2227,6 +2303,7 @@ export interface components {
             script_text?: string | null;
             total_usd_cost: string;
             video: components["schemas"]["VideoResponse"];
+            youtube?: null | components["schemas"]["YoutubeUpload"];
         };
         ProjectResponse: {
             /**
@@ -2373,6 +2450,7 @@ export interface components {
             providers: string[];
             /** @description The last 24 hours. */
             stages: components["schemas"]["StageHealth"][];
+            youtube: boolean;
         };
         SessionResponse: {
             /** @description `local` needs no sign-in and has no user. */
@@ -2497,6 +2575,13 @@ export interface components {
         UpdateWorkspaceRequest: {
             name: string;
         };
+        UploadToYoutubeRequest: components["schemas"]["YoutubeDetails"] & {
+            /**
+             * Format: uuid
+             * @description The export to send.
+             */
+            asset_id: string;
+        };
         VerifyCodeRequest: {
             code: string;
         };
@@ -2595,6 +2680,47 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        YoutubeChannel: {
+            channel_id: string;
+            /** @description Google withdrew the permission. */
+            needs_reconnect: boolean;
+            thumbnail_url?: string | null;
+            title: string;
+        };
+        /** @description What the video page on YouTube says. */
+        YoutubeDetails: {
+            description?: string;
+            made_for_kids: boolean;
+            privacy: components["schemas"]["YoutubePrivacy"];
+            /**
+             * Format: date-time
+             * @description Makes a private video public at this time.
+             */
+            publish_at?: string | null;
+            /** @description The creator's own statement that the video shows realistic altered or generated scenes. */
+            synthetic_media: boolean;
+            tags?: string[];
+            title: string;
+        };
+        /** @enum {string} */
+        YoutubePrivacy: "private" | "unlisted" | "public";
+        YoutubeStatus: {
+            /** @description False until the server has a Google OAuth client. */
+            available: boolean;
+            channel?: null | components["schemas"]["YoutubeChannel"];
+        };
+        YoutubeUpload: {
+            channel_title: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Where the creator changes the details on YouTube. */
+            edit_url: string;
+            privacy: string;
+            /** Format: date-time */
+            publish_at?: string | null;
+            title: string;
+            watch_url: string;
         };
     };
     responses: never;
@@ -4871,6 +4997,122 @@ export interface operations {
             };
         };
     };
+    get_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    disconnect_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    connect_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectYoutubeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectYoutubeResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_provider_keys: {
         parameters: {
             query?: never;
@@ -5472,6 +5714,56 @@ export interface operations {
             };
         };
     };
+    upload_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadToYoutubeRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     update_workspace: {
         parameters: {
             query?: never;
@@ -5494,6 +5786,36 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    finish_connecting: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to Studio */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

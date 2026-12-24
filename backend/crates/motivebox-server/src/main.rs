@@ -13,6 +13,7 @@ use motivebox_server::security::{HmacSigner, build_http_client};
 use motivebox_server::storage::MediaStorage;
 use motivebox_server::vault::Vault;
 use motivebox_server::worker::{WorkerContext, run_worker_loop};
+use motivebox_server::youtube::YouTube;
 use motivebox_server::{AppState, build_router, spawn_job_event_relay, tenancy};
 use secrecy::ExposeSecret;
 use sqlx::{Connection, PgConnection, PgPool};
@@ -119,6 +120,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
         .context("failed to open the key vault")?;
     let providers = ProviderAccess::new(config.clone(), pool.clone(), vault.clone())
         .context("failed to initialize AI provider registry")?;
+    let youtube = YouTube::from_config(&config).context("failed to initialize YouTube")?;
     let midtrans = Midtrans::from_config(&config).context("failed to initialize payments")?;
     let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
     let jobs = JobQueue::new(pool.clone());
@@ -143,6 +145,8 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 providers: providers.clone(),
                 renderer_signer: renderer_signer.clone(),
                 http,
+                vault: vault.clone(),
+                youtube: youtube.clone(),
             };
             let lifecycle = Lifecycle {
                 config: config.clone(),
@@ -177,6 +181,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
             providers,
             vault,
             midtrans,
+            youtube,
             media_signer,
             renderer_signer,
             job_events_tx,
