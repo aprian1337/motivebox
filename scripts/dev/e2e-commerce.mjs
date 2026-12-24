@@ -9,8 +9,9 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { APP, Browser, base, calls, finish, keepNoLogs, newEpisode, ownerDb, runStage, services, setUpOperator, sql, startCloud, step, stopCloud, until } from "./lib/cloud.mjs";
 
+// Reminders wait for the housekeeping, which runs once a minute.
 const mailTo = async (address, subject) =>
-  until(`"${subject}" to ${address}`, async () => (await services("/_emails")).find((m) => m.to === address && m.subject.includes(subject)));
+  until(`"${subject}" to ${address}`, async () => (await services("/_emails")).find((m) => m.to === address && m.subject.includes(subject)), 90_000);
 const linkIn = (mail) => /\/welcome\/([\w-]+)/.exec(mail.text)[1];
 const inTheDatabase = (query) => sql(ownerDb, query);
 
