@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Moon, Pause, Play, Plus, Sun } from "@phosphor-icons/react";
 import { BrandMark } from "../components/BrandMark.js";
+import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { Modal } from "../components/Modal.js";
 import { Raka } from "../components/Raka.js";
-import { SceneStill } from "../components/SceneStill.js";
 import {
   CLIPS,
   FAQ,
@@ -17,8 +17,14 @@ import {
 import { LOOKS } from "../lib/looks.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import { useMedia } from "../lib/useMedia.js";
+import { useNearScreen } from "../lib/useNearScreen.js";
 import type { ResolvedTheme } from "../lib/useTheme.js";
 import "../styles/home.css";
+
+// The templates and Remotion are heavy, so the page loads them only on the way to the looks.
+const SceneStill = lazy(() =>
+  import("../components/SceneStill.js").then((m) => ({ default: m.SceneStill }))
+);
 
 const NAV = [
   { label: "How it works", href: "#how" },
@@ -312,6 +318,8 @@ const Walkthrough: React.FC = () => {
 
 const Looks: React.FC = () => {
   const [picked, setPicked] = useState(1);
+  const frames = useRef<HTMLDivElement>(null);
+  const near = useNearScreen(frames, 1200);
   const document = useMemo(
     () => ({
       ...STARTER_SCENE_DOCUMENT,
@@ -347,10 +355,16 @@ const Looks: React.FC = () => {
           ))}
         </div>
       </div>
-      <div className="look-frames" aria-hidden="true">
+      <div ref={frames} className="look-frames" aria-hidden="true">
         {[2000, 7800, 10700].map((ms) => (
-          <div key={ms}>
-            <SceneStill document={document} assetUrls={STARTER_ASSET_URLS} atMs={ms} />
+          <div key={ms} style={{ background: LOOKS[picked].tokens.surface_color }}>
+            {near ? (
+              <ErrorBoundary fallback={null}>
+                <Suspense fallback={null}>
+                  <SceneStill document={document} assetUrls={STARTER_ASSET_URLS} atMs={ms} />
+                </Suspense>
+              </ErrorBoundary>
+            ) : null}
           </div>
         ))}
       </div>

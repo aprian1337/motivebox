@@ -75,7 +75,7 @@ Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1
 - **Buttons:** `.mb-btn` gray pill, `.mb-btn-primary` ink pill, `.mb-icon-btn`, `.mb-text-btn`. 40px high in Studio, 48 for the main step, 44 minimum on phones.
 - **Fields:** filled with `muted`, a line on hover, a 2px accent ring on focus. The label sits above.
 - **Looks:** always shown in their own colors and font (`LookPicker`).
-- **Scene stills:** `SceneStill` and `SceneThumb` draw real frames. Only one live `Player` per page.
+- **Scene stills:** `SceneStill` and `SceneThumb` draw real frames, and only near the screen. Only one live `Player` per page. Templates use 2D transforms only: `translate3d`, `translateZ` or `will-change` inside them costs about 75 MB per layer on a phone, and Safari then closes the page. `scripts/dev/check-memory.py` checks this.
 - **Empty states:** `Welcome`, with the host on a film color and one button.
 - **Long work:** the button says what is happening, a meter shows progress, and the rest of the screen stays usable.
 

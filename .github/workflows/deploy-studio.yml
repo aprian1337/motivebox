@@ -51,3 +51,30 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm dlx wrangler@latest deploy
+
+  phone-memory:
+    name: Phone memory in Safari's engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - name: Install WebKit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-webkit-6.0 \
+            gstreamer1.0-libav gstreamer1.0-plugins-good xvfb xauth
+      - name: Build Studio
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@motivebox/studio^..." run build
+          pnpm --filter @motivebox/studio run build
+      - name: Scroll every page and measure
+        run: |
+          pnpm --filter @motivebox/studio exec vite preview --port 4173 --strictPort &
+          timeout 30 bash -c 'until curl -sf localhost:4173 > /dev/null; do sleep 1; done'
+          xvfb-run -a -s "-screen 0 1300x2400x24" /usr/bin/python3 scripts/dev/check-memory.py http://localhost:4173

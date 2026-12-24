@@ -1,5 +1,12 @@
 /* Studio controls and the editor frame. Values are explained in DESIGN.md. */
 @layer components {
+  /* A scene drawn at full size and scaled down. Nothing in it can move or widen the page. */
+  .scene-still {
+    width: 100%;
+    overflow: hidden;
+    contain: strict;
+  }
+
   .mb-mono {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;

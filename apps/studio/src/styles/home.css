@@ -538,6 +538,7 @@
   }
 
   .look-frames > div {
+    aspect-ratio: 9 / 16;
     overflow: hidden;
     border-radius: 24px;
   }

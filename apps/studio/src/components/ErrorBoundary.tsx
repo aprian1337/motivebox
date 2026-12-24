@@ -1,54 +1,57 @@
 import React from "react";
 
 interface ErrorBoundaryProps {
-  fallbackTitle?: string;
+  title?: string;
+  /** Shown instead of the message, for parts of a page that are not worth one. */
+  fallback?: React.ReactNode;
+  /** Tries again by itself when this changes, such as when another page opens. */
+  resetKey?: string;
   children: React.ReactNode;
 }
 
-interface ErrorBoundaryState {
-  hasError: boolean;
-  message: string;
-}
+/** Keeps an error in one part of the page from taking the rest down. */
+export class ErrorBoundary extends React.Component<ErrorBoundaryProps, { failed: boolean }> {
+  override state = { failed: false };
 
-export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  constructor(props: ErrorBoundaryProps) {
-    super(props);
-    this.state = { hasError: false, message: "" };
-  }
-
-  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
-    return {
-      hasError: true,
-      message: error instanceof Error ? error.message : "Unexpected rendering error.",
-    };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
   }
 
   override componentDidCatch(error: unknown): void {
-    // Keep console diagnostic visible for debugging without crashing the entire tab
-    console.error("[Motivebox ErrorBoundary]", error);
+    console.error("[Motivebox]", error);
+  }
+
+  override componentDidUpdate(previous: ErrorBoundaryProps): void {
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false });
+    }
   }
 
   override render(): React.ReactNode {
-    if (this.state.hasError) {
-      return (
-        <div
-          role="alert"
-          className="flex min-h-[200px] flex-col items-center justify-center p-6 text-center text-ink"
-        >
-          <p className="text-lg font-bold">
-            {this.props.fallbackTitle ?? "Something went wrong while rendering this view."}
-          </p>
-          <p className="mt-1.5 max-w-md text-sm text-ink-secondary">{this.state.message}</p>
+    if (!this.state.failed) return this.props.children;
+    if (this.props.fallback !== undefined) return this.props.fallback;
+    return (
+      <div
+        role="alert"
+        className="flex min-h-[200px] flex-col items-center justify-center p-6 text-center text-ink"
+      >
+        <p className="text-lg font-bold">{this.props.title ?? "This part could not be shown."}</p>
+        <p className="mt-1.5 max-w-[44ch] text-[15px] text-ink-secondary">
+          Everything you saved is safe.
+        </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           <button
             type="button"
-            onClick={() => this.setState({ hasError: false, message: "" })}
-            className="mb-btn mt-4"
+            onClick={() => this.setState({ failed: false })}
+            className="mb-btn mb-btn-primary"
           >
             Try again
           </button>
+          <button type="button" onClick={() => window.location.reload()} className="mb-btn">
+            Reload the page
+          </button>
         </div>
-      );
-    }
-    return this.props.children;
+      </div>
+    );
   }
 }

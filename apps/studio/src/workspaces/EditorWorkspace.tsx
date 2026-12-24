@@ -317,6 +317,13 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     }
   };
 
+  // A phone closes a background page sooner while it still plays.
+  useEffect(() => {
+    const pause = () => window.document.hidden && player?.pause();
+    window.document.addEventListener("visibilitychange", pause);
+    return () => window.document.removeEventListener("visibilitychange", pause);
+  }, [player]);
+
   const setHorizontal = (next: boolean) => {
     if (next === horizontal) return;
     push({ ...document, canvas: { ...document.canvas, width: height, height: width } });
@@ -352,7 +359,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
           {openPanel === "scene" ? null : (
             <h2 className="ed-title">{PANELS.find(({ id }) => id === openPanel)?.title}</h2>
           )}
-          {renderPanel()}
+          <ErrorBoundary>{renderPanel()}</ErrorBoundary>
         </div>
       </div>
 
@@ -391,7 +398,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
 
         <div className="ed-viewport">
           <div className="ed-frame" data-aspect={horizontal ? "16:9" : "9:16"}>
-            <ErrorBoundary fallbackTitle="The preview could not be shown.">
+            <ErrorBoundary title="The preview could not be shown.">
               <Player
                 ref={setPlayer}
                 component={MotiveboxComposition}
@@ -432,22 +439,24 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
 
       {wide ? (
         <aside aria-label="Scene settings" className="ed-scene" inert={Boolean(proposal)}>
-          {settings}
+          <ErrorBoundary resetKey={String(selectedIndex)}>{settings}</ErrorBoundary>
         </aside>
       ) : null}
 
-      <Timeline
-        document={shown}
-        assetUrls={assetUrls}
-        player={player}
-        selectedIndex={selectedIndex}
-        narration={production?.narration ?? null}
-        locked={Boolean(proposal)}
-        onSelect={select}
-        onEdit={edit}
-        onChange={push}
-        onSeek={seek}
-      />
+      <ErrorBoundary>
+        <Timeline
+          document={shown}
+          assetUrls={assetUrls}
+          player={player}
+          selectedIndex={selectedIndex}
+          narration={production?.narration ?? null}
+          locked={Boolean(proposal)}
+          onSelect={select}
+          onEdit={edit}
+          onChange={push}
+          onSeek={seek}
+        />
+      </ErrorBoundary>
     </div>
   );
 };

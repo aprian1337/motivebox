@@ -8,10 +8,13 @@ import "./styles/app.css";
 import "./styles/studio.css";
 import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
+import { reloadWhenBuildIsStale } from "./lib/staleBuild.js";
+
+reloadWhenBuildIsStale();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <ErrorBoundary fallbackTitle="Motivebox encountered a rendering error.">
+    <ErrorBoundary title="Motivebox stopped working.">
       <App />
     </ErrorBoundary>
   </React.StrictMode>

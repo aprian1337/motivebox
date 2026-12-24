@@ -11,6 +11,7 @@ import {
   Sun,
 } from "@phosphor-icons/react";
 import { BrandMark } from "./components/BrandMark.js";
+import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
 import { NewEpisodeDialog, NewProjectDialog } from "./components/StudioDialogs.js";
 import { STAGE_LABELS } from "./lib/stages.js";
@@ -199,11 +200,13 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
         ) : null}
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
-        {editing ? (
-          <EditorWorkspace studio={studio} />
-        ) : (
-          <WriteWorkspace studio={studio} onOpenEditor={() => setMode("edit")} />
-        )}
+        <ErrorBoundary resetKey={editing ? "edit" : "write"}>
+          {editing ? (
+            <EditorWorkspace studio={studio} />
+          ) : (
+            <WriteWorkspace studio={studio} onOpenEditor={() => setMode("edit")} />
+          )}
+        </ErrorBoundary>
       </main>
     </div>
   );
@@ -357,18 +360,20 @@ export const StudioApp: React.FC<{
               {studio.error}
             </p>
           ) : null}
-          {page === "costs" ? (
-            <CostsWorkspace studio={studio} />
-          ) : page === "identity" && (studio.demo || studio.project) ? (
-            <IdentityWorkspace studio={studio} />
-          ) : (
-            <LibraryWorkspace
-              studio={studio}
-              onNewProject={() => setDialog("project")}
-              onNewEpisode={() => setDialog("episode")}
-              onOpenEpisode={(id) => (id ? void studio.openVideo(id) : setDemoOpen(true))}
-            />
-          )}
+          <ErrorBoundary resetKey={page}>
+            {page === "costs" ? (
+              <CostsWorkspace studio={studio} />
+            ) : page === "identity" && (studio.demo || studio.project) ? (
+              <IdentityWorkspace studio={studio} />
+            ) : (
+              <LibraryWorkspace
+                studio={studio}
+                onNewProject={() => setDialog("project")}
+                onNewEpisode={() => setDialog("episode")}
+                onOpenEpisode={(id) => (id ? void studio.openVideo(id) : setDemoOpen(true))}
+              />
+            )}
+          </ErrorBoundary>
         </div>
       </main>
 
