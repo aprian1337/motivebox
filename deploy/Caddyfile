@@ -26,7 +26,16 @@
 		import api
 	}
 
-	# Callbacks of the renderer stay on the private network.
+	# Pictures, voices and exports, through links that are signed for one workspace and one file.
+	@media {
+		method GET HEAD
+		path /internal/media/*
+	}
+	handle @media {
+		import api
+	}
+
+	# Uploads and callbacks of the renderer stay on the private network.
 	handle /internal/* {
 		respond 404
 	}

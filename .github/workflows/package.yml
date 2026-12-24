@@ -109,7 +109,13 @@ jobs:
           get studio.localhost /studio | grep -q '<div id="root">'
           get ops.localhost / | grep -q '<div id="root">'
           get studio.localhost /api/v1/openapi.json | grep -q "/api/v1/videos"
-          test "$(curl -sk -o /dev/null -w '%{http_code}' --connect-to studio.localhost:443:127.0.0.1:8443 https://studio.localhost/api/v1/projects)" = 401
+          status() { curl -sk -o /dev/null -w '%{http_code}' --connect-to studio.localhost:443:127.0.0.1:8443 "$@"; }
+          test "$(status https://studio.localhost/api/v1/projects)" = 401
+          # A file reaches the server, which refuses a wrong signature. The renderer's side is closed.
+          file="https://studio.localhost/internal/media/00000000-0000-0000-0000-000000000000?org=00000000-0000-0000-0000-000000000000&exp=1&sig=00"
+          test "$(status "$file")" = 401
+          test "$(status -X PUT "$file")" = 404
+          test "$(status -X POST https://studio.localhost/internal/callbacks/render)" = 404
       - name: The renderer makes a minute of video with little memory
         run: |
           nproc; free -m
