@@ -109,14 +109,14 @@ try {
   const research = await budi.call("POST", `/videos/${b.video.id}/stages/research`, { payload_json: {} });
   assert.deepEqual((await amounts(budi))[0], 75);
   await finish(budi, research);
-  assert.deepEqual(await amounts(budi), [75, 96, 0]);
+  assert.deepEqual(await amounts(budi), [75, 97, 0]);
   await budi.call("PATCH", `/videos/${b.video.id}`, { topic_brief: "REFUSE THIS" });
   assert.equal((await finish(budi, await budi.call("POST", `/videos/${b.video.id}/stages/script`, { payload_json: {} }))).status, "failed");
-  assert.deepEqual(await amounts(budi), [75, 96, 0], "a failed step gives promo credits back");
+  assert.deepEqual(await amounts(budi), [75, 97, 0], "a failed step gives promo credits back");
   await budi.call("PATCH", `/videos/${b.video.id}`, { topic_brief: "Why muscles ache" });
-  db(`UPDATE promo_grants SET credits = credits - 93, remaining = 3 WHERE organization_id = '${budi.org}';
+  db(`UPDATE promo_grants SET credits = credits - 94, remaining = 3 WHERE organization_id = '${budi.org}';
       UPDATE credit_wallets SET promo = 3 WHERE organization_id = '${budi.org}';
-      INSERT INTO credit_ledger_entries (organization_id, kind, balance_change, balance_after, promo_change, item, idempotency_key) VALUES ('${budi.org}', 'adjustment', 0, 75, -93, 'test', 'test:1')`);
+      INSERT INTO credit_ledger_entries (organization_id, kind, balance_change, balance_after, promo_change, item, idempotency_key) VALUES ('${budi.org}', 'adjustment', 0, 75, -94, 'test', 'test:1')`);
   await finish(budi, await budi.call("POST", `/videos/${b.video.id}/stages/script`, { payload_json: {} }));
   assert.deepEqual(await amounts(budi), [70, 0, 0], "bought credits pay the rest");
   const history = await budi.call("GET", "/billing/history");

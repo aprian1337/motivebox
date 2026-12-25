@@ -4,6 +4,8 @@ use chrono::{DateTime, Duration, Months, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::credits::EXPORT_PER_HALF_MINUTE;
+
 /// Credits given once to an account that signed up by itself.
 pub const TRIAL_CREDITS: i64 = 75;
 pub const TRIAL_DAYS: i32 = 7;
@@ -96,12 +98,12 @@ impl CreditPack {
 
     pub fn price_usd_cents(self) -> i64 {
         match self {
-            Self::Starter => 500,
-            Self::Creator => 900,
-            Self::Pro => 1_900,
-            Self::Studio => 3_900,
-            Self::Long => 6_900,
-            Self::Channel => 12_900,
+            Self::Starter => 300,
+            Self::Creator => 600,
+            Self::Pro => 1_500,
+            Self::Studio => 2_900,
+            Self::Long => 5_200,
+            Self::Channel => 9_500,
         }
     }
 
@@ -379,12 +381,11 @@ pub struct ExportCharge {
 }
 
 pub fn export_charge(duration_sec: i64, pass_seconds_left: Option<i64>) -> ExportCharge {
-    let per_half_minute = if pass_seconds_left.is_some() { 4 } else { 6 };
     let pass_seconds = duration_sec.min(pass_seconds_left.unwrap_or(0).max(0));
     let rest = duration_sec - pass_seconds;
     ExportCharge {
         pass_seconds,
-        credits: (rest + 29) / 30 * per_half_minute,
+        credits: (rest + 29) / 30 * EXPORT_PER_HALF_MINUTE,
     }
 }
 
@@ -498,8 +499,8 @@ mod tests {
 
     #[test]
     fn exports_use_pass_minutes_first() {
-        // 60 seconds without a pass is 12 credits, as in the worked example.
-        assert_eq!(export_charge(60, None).credits, 12);
+        // 60 seconds without a pass is 4 credits, as in the worked example.
+        assert_eq!(export_charge(60, None).credits, 4);
         assert_eq!(
             export_charge(60, Some(600)),
             ExportCharge {
@@ -511,7 +512,7 @@ mod tests {
             export_charge(60, Some(25)),
             ExportCharge {
                 pass_seconds: 25,
-                credits: 8
+                credits: 4
             }
         );
     }

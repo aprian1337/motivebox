@@ -63,7 +63,7 @@ try {
   // Prices, holds and returns.
   const m = await newEpisode(maya, "Maya's channel");
   const prices = await maya.call("GET", `/videos/${m.video.id}/prices`);
-  assert.deepEqual([prices.research.credits, prices.script.credits, prices.voice, prices.scene_visual.credits], [4, 8, null, 8]);
+  assert.deepEqual([prices.research.credits, prices.script.credits, prices.voice, prices.scene_visual.credits], [3, 8, null, 8]);
   assert.deepEqual(prices.scene_clips.map((c) => [c.seconds, c.price.credits]), [[4, 28], [6, 42], [8, 56]]);
   assert.equal(prices.recording_minute.credits, 2);
   // A cheaper AI costs fewer credits, a cleverer one more, and the choice sets the price of the step.
@@ -73,9 +73,9 @@ try {
   assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).script.credits, 16);
   await choose("smart");
   const research = await maya.call("POST", `/videos/${m.video.id}/stages/research`, { payload_json: {} });
-  assert.equal(research.credits, 4);
+  assert.equal(research.credits, 3);
   await finish(maya, research);
-  assert.deepEqual(await wallet(maya).then((w) => [w.balance, w.reserved]), [71, 0]);
+  assert.deepEqual(await wallet(maya).then((w) => [w.balance, w.reserved]), [72, 0]);
   const refused = await newEpisode(twin, "Refused");
   await twin.call("PATCH", `/videos/${refused.video.id}`, { topic_brief: "REFUSE THIS" });
   const stopped = await finish(twin, await twin.call("POST", `/videos/${refused.video.id}/stages/script`, { payload_json: {} }));
@@ -84,12 +84,12 @@ try {
   assert.deepEqual(await wallet(twin).then((w) => [w.balance, w.reserved]), [75, 0], "a failed job costs nothing");
   assert.equal((await twin.call("GET", "/billing/history"))[0].kind, "refund_failure");
   for (const stage of ["script", "voice", "scene_plan"]) await runStage(maya, m.video.id, stage);
-  // Research 4, script 8, 247 characters of a studio voice 10, scene plan 8.
-  assert.equal((await wallet(maya)).balance, 45);
+  // Research 3, script 8, 247 characters of a studio voice 10, scene plan 8.
+  assert.equal((await wallet(maya)).balance, 46);
   const production = await maya.call("GET", `/videos/${m.video.id}/production`);
   const edit = { current_document: production.scene_document, instruction: "Make the first headline shorter" };
   await maya.call("POST", `/videos/${m.video.id}/co-editor/propose`, edit);
-  assert.equal((await wallet(maya)).balance, 44);
+  assert.equal((await wallet(maya)).balance, 45);
   const nia = await signUp("nia@example.com", "10.0.2.5");
   const n = await newEpisode(nia, "Nia's channel");
   const ideas = (await nia.call("GET", "/billing")).topic_ideas;
@@ -99,9 +99,9 @@ try {
   step("every step costs its price and a refused one gives it back");
 
   // The trial export.
-  assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).export.credits, 6);
+  assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).export.credits, 2);
   const trialExport = await maya.call("POST", `/videos/${m.video.id}/stages/render`, { payload_json: { preset: "1080p_mp4" } });
-  assert.equal((await wallet(maya)).reserved, 6);
+  assert.equal((await wallet(maya)).reserved, 2);
   await maya.call("POST", `/videos/${m.video.id}/stages/render`, { payload_json: {} }, 402);
   assert.equal((await finish(maya, trialExport)).status, "succeeded");
   const [exported] = (await maya.call("GET", `/videos/${m.video.id}/production`)).exports;
@@ -155,7 +155,7 @@ try {
   assert.equal((await wallet(maya)).balance, 1022);
   // In dollars, by card. A declined card can be tried again, and the tax comes on top.
   const card = await buy(maya, { kind: "pack", pack: "starter" }, "card");
-  assert.deepEqual([card.amount_usd_cents, card.amount_idr, card.status], [500, 92_500, "pending"]);
+  assert.deepEqual([card.amount_usd_cents, card.amount_idr, card.status], [300, 55_500, "pending"]);
   assert.notEqual((await buy(maya, { kind: "pack", pack: "starter" }, "card")).id, card.id, "its page opens once");
   const swipe = (to) => services(`/pay/${card.id}/${to}`, { method: "POST" });
   assert.equal((await swipe("failed")).answered, 200);
@@ -164,7 +164,7 @@ try {
   assert.equal((await swipe("succeeded?tax=55")).answered, 200);
   await swipe("succeeded?tax=55");
   assert.equal((await wallet(maya)).balance, before + 250);
-  await until("the receipt in dollars", async () => (await services("/_emails")).some((m) => m.to === maya.email && m.html.includes("$5.00")));
+  await until("the receipt in dollars", async () => (await services("/_emails")).some((m) => m.to === maya.email && m.html.includes("$3.00")));
   const fake = await fetch(`${base}/api/v1/webhooks/dodo`, { method: "POST", headers: { "webhook-id": "1", "webhook-timestamp": String(Math.floor(Date.now() / 1000)), "webhook-signature": "v1,AAAA" }, body: "{}" });
   assert.equal(fake.status, 401);
   assert.equal((await swipe("refunded")).answered, 200);
@@ -383,8 +383,8 @@ try {
   const month = money.months.at(-1);
   assert.equal(money.months.length, 6);
   assert.equal(month.affiliates_idr, 19_800 + 349_800);
-  assert.equal(month.revenue_idr, 99_000 + 1_749_000 + 50_000 + 50_000 + 50_000 + 92_500 + 99_000 + 399_000);
-  assert.equal(month.fees_idr, 693 + 12_243 + 350 + 4000 + 4000 + 12_488 + 693 + 2793);
+  assert.equal(month.revenue_idr, 99_000 + 1_749_000 + 50_000 + 50_000 + 50_000 + 55_500 + 99_000 + 399_000);
+  assert.equal(month.fees_idr, 693 + 12_243 + 350 + 4000 + 4000 + 10_453 + 693 + 2793);
   assert.deepEqual(money.passes, { monthly_idr: 0, paid: 0, started: 1, ended: 1 });
   endPass(maya.org, "+ INTERVAL '5 days'");
   assert.deepEqual((await ops.call("GET", "/admin/money")).passes, { monthly_idr: 399_000, paid: 1, started: 1, ended: 0 });

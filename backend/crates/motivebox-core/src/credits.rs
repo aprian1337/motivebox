@@ -87,6 +87,9 @@ pub struct VideoEstimateInput {
     pub duration_sec: u32,
 }
 
+/// For every started half minute of a finished video.
+pub const EXPORT_PER_HALF_MINUTE: i64 = 2;
+
 /// Up to this length an episode costs the base price. Longer ones take more questions.
 const INCLUDED_SEC: u32 = 120;
 
@@ -98,7 +101,7 @@ fn by_length(base: i64, per_minute: i64, seconds: u32) -> i64 {
 /// Deterministic credit pricing matching MOTIVEBOX.md Section 5.1.
 pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
     match op {
-        BillableOperation::TopicResearch => 4,
+        BillableOperation::TopicResearch => 3,
         BillableOperation::TopicIdeas => 24,
         BillableOperation::ScriptAndHooks { seconds } => by_length(8, 3, seconds),
         BillableOperation::ScenePlan { seconds } => by_length(8, 6, seconds),
@@ -122,8 +125,8 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         BillableOperation::SceneImage => 8,
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
         BillableOperation::CustomScene => 30,
-        BillableOperation::FootageMatch { seconds } => by_length(12, 8, seconds),
-        BillableOperation::PublishKit => 6,
+        BillableOperation::FootageMatch { seconds } => by_length(6, 4, seconds),
+        BillableOperation::PublishKit => 5,
         BillableOperation::ShortMoments => 6,
         BillableOperation::CharacterTurnaroundSheet => 20,
         BillableOperation::ImageVisionCheck => 1,
@@ -137,7 +140,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
             if duration_sec == 0 {
                 return 0;
             }
-            i64::from(duration_sec.div_ceil(30)) * 6
+            i64::from(duration_sec.div_ceil(30)) * EXPORT_PER_HALF_MINUTE
         }
     }
 }
@@ -145,17 +148,21 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
 /// Narration of a minute, spaces included.
 const CHARS_PER_MINUTE: u32 = 950;
 
-/// What an episode of this length usually takes from topic to export: every step once, the better
-/// voice, and camera footage. For people who choose a pack.
+/// What the better ElevenLabs voice takes for an episode of this length.
+pub fn elevenlabs_episode_credits(minutes: u32) -> i64 {
+    estimate_operation_credits(BillableOperation::VoiceTts {
+        tier: VoiceQualityTier::Studio,
+        char_count: minutes * CHARS_PER_MINUTE,
+    })
+}
+
+/// What an episode of this length usually takes from topic to export: every step once at its usual
+/// level, camera footage, and the built-in voice, which is free. For people who choose a pack.
 pub fn typical_episode_credits(minutes: u32) -> i64 {
     let seconds = minutes * 60;
     [
         BillableOperation::TopicResearch,
         BillableOperation::ScriptAndHooks { seconds },
-        BillableOperation::VoiceTts {
-            tier: VoiceQualityTier::Studio,
-            char_count: minutes * CHARS_PER_MINUTE,
-        },
         BillableOperation::ScenePlan { seconds },
         BillableOperation::FootageMatch { seconds },
         BillableOperation::PublishKit,
@@ -244,7 +251,7 @@ mod tests {
     #[test]
     fn matches_spec_worked_example_sprite_reuse_60s_video() {
         // Independent spec literal from MOTIVEBOX.md Section 5.1:
-        // Research(4) + Script(8) + ScenePlan(8) + Fast Voice 60s(10) + 6 images(48) + Export 60s(12) = 90 cr (Rp 18,000)
+        // Research(3) + Script(8) + ScenePlan(8) + Fast Voice 60s(10) + 6 images(48) + Export 60s(4) = 81 cr (Rp 16,200)
         let est = estimate_video_credits(&VideoEstimateInput {
             include_research: true,
             include_script: true,
@@ -256,14 +263,14 @@ mod tests {
             duration_sec: 60,
         });
 
-        assert_eq!(est.total_credits, 90);
-        assert_eq!(est.total_retail_idr, 18_000);
+        assert_eq!(est.total_credits, 81);
+        assert_eq!(est.total_retail_idr, 16_200);
     }
 
     #[test]
     fn matches_spec_worked_example_full_illustrated_60s_video_with_regens() {
         // Independent spec literal from MOTIVEBOX.md Section 5.1:
-        // Research(4) + Script(8) + ScenePlan(8) + Studio Voice 60s(20) + 12 images(96) + Export 60s(12) = 148 cr (Rp 29,600)
+        // Research(3) + Script(8) + ScenePlan(8) + Studio Voice 60s(20) + 12 images(96) + Export 60s(4) = 139 cr (Rp 27,800)
         let est = estimate_video_credits(&VideoEstimateInput {
             include_research: true,
             include_script: true,
@@ -275,17 +282,17 @@ mod tests {
             duration_sec: 60,
         });
 
-        assert_eq!(est.total_credits, 148);
-        assert_eq!(est.total_retail_idr, 29_600);
+        assert_eq!(est.total_credits, 139);
+        assert_eq!(est.total_retail_idr, 27_800);
     }
 
     #[test]
-    fn a_long_pack_makes_twelve_episodes_of_ten_minutes() {
+    fn a_long_pack_makes_thirty_four_episodes_of_ten_minutes() {
         assert_eq!(
             [1, 3, 5, 10].map(typical_episode_credits),
-            [70, 151, 249, 484]
+            [34, 55, 89, 174]
         );
-        assert_eq!(CreditPack::Long.credits() / typical_episode_credits(10), 12);
+        assert_eq!(CreditPack::Long.credits() / typical_episode_credits(10), 34);
     }
 
     #[test]
@@ -296,6 +303,6 @@ mod tests {
         let script = BillableOperation::ScriptAndHooks { seconds: 600 };
         assert_eq!(estimate_operation_credits(script), 32);
         let footage = BillableOperation::FootageMatch { seconds: 480 };
-        assert_eq!(estimate_operation_credits(footage), 60);
+        assert_eq!(estimate_operation_credits(footage), 30);
     }
 }

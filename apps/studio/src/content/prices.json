@@ -1,0 +1,146 @@
+{
+  "trialCredits": 75,
+  "customScene": 30,
+  "shortestClip": 28,
+  "packs": [
+    {
+      "credits": 250,
+      "name": "Starter Pack",
+      "price": {
+        "idr": 50000,
+        "usdCents": 300
+      }
+    },
+    {
+      "credits": 520,
+      "name": "Creator Pack",
+      "price": {
+        "idr": 99000,
+        "usdCents": 600
+      }
+    },
+    {
+      "credits": 1400,
+      "name": "Pro Pack",
+      "price": {
+        "idr": 249000,
+        "usdCents": 1500
+      }
+    },
+    {
+      "credits": 3000,
+      "name": "Studio Pack",
+      "price": {
+        "idr": 499000,
+        "usdCents": 2900
+      }
+    },
+    {
+      "credits": 6000,
+      "name": "Long Pack",
+      "price": {
+        "idr": 899000,
+        "usdCents": 5200
+      }
+    },
+    {
+      "credits": 12000,
+      "name": "Channel Pack",
+      "price": {
+        "idr": 1749000,
+        "usdCents": 9500
+      }
+    }
+  ],
+  "passes": [
+    {
+      "aiEdits": 50,
+      "exportMinutes": 30,
+      "packBonusPercent": 10,
+      "plan": "editor",
+      "price": {
+        "idr": 99000,
+        "usdCents": 900
+      },
+      "projects": 3,
+      "seats": 1,
+      "storageGb": 15
+    },
+    {
+      "aiEdits": 150,
+      "exportMinutes": 90,
+      "packBonusPercent": 15,
+      "plan": "pro",
+      "price": {
+        "idr": 199000,
+        "usdCents": 1900
+      },
+      "projects": 10,
+      "seats": 1,
+      "storageGb": 50
+    },
+    {
+      "aiEdits": 400,
+      "exportMinutes": 240,
+      "packBonusPercent": 20,
+      "plan": "studio",
+      "price": {
+        "idr": 399000,
+        "usdCents": 3900
+      },
+      "projects": null,
+      "seats": 5,
+      "storageGb": 150
+    }
+  ],
+  "episodes": [
+    {
+      "elevenlabs": 20,
+      "minutes": 1,
+      "steps": {
+        "export": 4,
+        "footage": 6,
+        "research": 3,
+        "scenes": 8,
+        "script": 8,
+        "titles": 5
+      }
+    },
+    {
+      "elevenlabs": 60,
+      "minutes": 3,
+      "steps": {
+        "export": 12,
+        "footage": 10,
+        "research": 3,
+        "scenes": 14,
+        "script": 11,
+        "titles": 5
+      }
+    },
+    {
+      "elevenlabs": 100,
+      "minutes": 5,
+      "steps": {
+        "export": 20,
+        "footage": 18,
+        "research": 3,
+        "scenes": 26,
+        "script": 17,
+        "titles": 5
+      }
+    },
+    {
+      "elevenlabs": 190,
+      "minutes": 10,
+      "steps": {
+        "export": 40,
+        "footage": 38,
+        "research": 3,
+        "scenes": 56,
+        "script": 32,
+        "titles": 5
+      }
+    }
+  ]
+}

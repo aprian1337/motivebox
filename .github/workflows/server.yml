@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "apps/studio/src/content/apiExamples.ts"
+      - "apps/studio/src/content/prices.json"
       - "backend/**"
       - "config/**"
       - "packages/contracts/**"

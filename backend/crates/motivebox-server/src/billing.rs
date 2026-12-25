@@ -849,7 +849,7 @@ mod tests {
             plan.missing = vec![KeyProvider::Openrouter];
             plan.quote(KeyProvider::Openrouter, BillableOperation::TopicResearch)
         };
-        assert_eq!(step(vec![]).charge, Charge::Credits(4));
+        assert_eq!(step(vec![]).charge, Charge::Credits(3));
         assert!(step(vec![]).check_provider().is_err());
         assert!(step(vec![KeyProvider::Openrouter]).check_provider().is_ok());
     }

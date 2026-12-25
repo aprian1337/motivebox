@@ -115,16 +115,22 @@ Designed for frictionless adoption by non-technical Indonesian creators who do n
 
 #### Approved QRIS Credit Packs
 
-| Credit Pack | Retail Price (IDR) | Credits Granted | Effective Price / Credit | Approx. 60s Videos | BI QRIS MDR Tier (Eff. Oct 1, 2026) |
+| Credit Pack | Price (IDR / USD) | Credits Granted | Effective Price / Credit | Approx. 60s Videos | BI QRIS MDR Tier (Eff. Oct 1, 2026) |
 |---|---|---|---|---|---|
-| **Starter Pack** | **Rp 50,000** | **250 cr** | Rp 200 | ~2–3 videos | **0% MDR** (≤ Rp 100k, all categories)* |
-| **Creator Pack** | **Rp 99,000** | **520 cr** | Rp 190 | ~4–6 videos | **0% MDR** (≤ Rp 100k, all categories)* |
-| **Pro Pack** | **Rp 249,000** | **1,400 cr** | Rp 178 | ~10–15 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
-| **Studio Pack** | **Rp 499,000** | **3,000 cr** | Rp 166 | ~20–33 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
-| **Long Pack** (added Dec 25, 2026) | **Rp 899,000** | **6,000 cr** | Rp 150 | ~12 videos of 10 minutes | **0.7%** Regular |
-| **Channel Pack** (added Dec 25, 2026) | **Rp 1,749,000** | **12,000 cr** | Rp 146 | ~24 videos of 10 minutes | **0.7%** Regular |
+| **Starter Pack** | **Rp 50,000** / **$3** | **250 cr** | Rp 200 | ~7 videos | **0% MDR** (≤ Rp 100k, all categories)* |
+| **Creator Pack** | **Rp 99,000** / **$6** | **520 cr** | Rp 190 | ~15 videos | **0% MDR** (≤ Rp 100k, all categories)* |
+| **Pro Pack** | **Rp 249,000** / **$15** | **1,400 cr** | Rp 178 | ~41 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
+| **Studio Pack** | **Rp 499,000** / **$29** | **3,000 cr** | Rp 166 | ~88 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
+| **Long Pack** (added Dec 25, 2026) | **Rp 899,000** / **$52** | **6,000 cr** | Rp 150 | ~176 videos | **0.7%** Regular |
+| **Channel Pack** (added Dec 25, 2026) | **Rp 1,749,000** / **$95** | **12,000 cr** | Rp 146 | ~352 videos | **0.7%** Regular |
 
-*A 10-minute episode usually takes 484 credits: research 4, script 32, studio voice 190, scene plan 56, camera footage 76, titles 6 and export 120. One credit costs about Rp 78 to deliver, so the two large packs keep 46% to 48%, and 34% to 38% with the 20% bonus of the largest pass. These are estimates until real models have made long episodes.*
+*Repriced Dec 25, 2026 after a comparison (Dwiky asked to be cheaper than the competition). A video at the usual AI levels, with the built-in voice and camera footage, takes 34 credits for 1 minute, 55 for 3, 89 for 5 and 174 for 10 (before: 50, 91, 149 and 294). An ElevenLabs voice adds 20, 60, 100 and 190. Dollar packs went from $5/9/19/39/69/129 to the prices above.*
+
+*Compared on Dec 25, 2026, for one minute of video, on the cheapest monthly plan listed in dollars and used up completely: Motivebox $0.33 to $0.41 (Rp 4,960 to Rp 6,800); [Fliki](https://fliki.ai/pricing) $0.47 ($28, 60 one-minute videos by its own count, up to 90 minutes in all); [Pictory](https://pictory.ai/pricing) $0.97; [Golpo](https://video.golpoai.com/pricing) $2.00; [Revid](https://www.revid.ai/pricing) $1.56 to $3.12. Fliki gets cheaper than us with standard voices and stock clips only, 0.5 credits a minute, for somebody who uses up a whole month.*
+
+*Estimated cost: about Rp 1,900 for the 34 credits (Rp 56 each), and at most about Rp 81 a credit for the dearest steps (AI pictures and clips). The cheapest credit we sell is Rp 146, or about Rp 96 after the 20% pass bonus and an affiliate's 20%, so no pack sells below cost. These are estimates until real models have made episodes; the console shows the measured cost.*
+
+*The homepage reads its prices from `apps/studio/src/content/prices.json`. A test in motivebox-core fails when it differs from the code.*
 
 *\*Note: Bank Indonesia Press Release No. 28/159/DKom reduced QRIS MDR to 0% on transactions ≤ Rp 100,000 effective Oct 1, 2026 (and 0% ≤ Rp 500,000 for Usaha Mikro). Written confirmation with Midtrans on PJP fee pass-through is tracked in Section 9.*
 
@@ -139,7 +145,7 @@ Designed for active multi-channel creators, technical creators with their own AI
 
 **Fair-Use & Add-On Policies:**
 - **Mixed Mode Supported:** Studio Pass subscribers may mix BYOK and Managed Credits per capability (e.g., BYOK OpenRouter for LLM + Managed Credits for ElevenLabs voice). Included monthly AI Co-Editor edits apply to fast-tier JSON Patch edits (`SceneDocumentV1` styling, captions, copy, templates, timing) and cost Motivebox <1% of Pass revenue—giving non-BYOK Indonesian creators a clear reason to upgrade from PAYG and replace CapCut Pro (Rp 144k–188k/mo) + Submagic (Rp 352k+/mo).
-- **Render Overage:** Additional cloud render minutes beyond monthly Pass allowance consume **4 credits / 30s** (or extra render packs). Concurrency caps: 1 concurrent render (PAYG / Editor Pass), 2 (Pro Pass), 3 (Studio Pass). Hard render timeout: 5 minutes per 90s clip.
+- **Render Overage:** Additional cloud render minutes beyond monthly Pass allowance consume **2 credits / 30s** (or extra render packs). Concurrency caps: 1 concurrent render (PAYG / Editor Pass), 2 (Pro Pass), 3 (Studio Pass). Hard render timeout: 5 minutes per 90s clip.
 - **Storage Add-On:** Permanent storage is governed by explicit GB quotas (15 / 50 / 150 GB) plus automated cleanup of 24-hour intermediate render chunks; extra storage add-on priced at **Rp 25,000 / 50 GB/mo**.
 
 ### 4.3 Studio Pass Subscription Expiration & Downgrade Policy (Mandatory Governance)
@@ -166,10 +172,10 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 
 | Billable Operation | Verified Provider Basis (Dec 2026) | Direct COGS (USD / IDR) | Credits Charged | Retail Value (Base) | Gross Margin |
 |---|---|---|---|---|---|
-| **Topic Research** (1 topic) | OpenRouter Exa (USD 0.007) + Flash synthesis | USD 0.015 / Rp 278 | **4 cr** | Rp 800 | **65%** |
+| **Topic Research** (1 topic) | OpenRouter Exa (USD 0.007) + saver model | USD 0.008 / Rp 148 | **3 cr** | Rp 600 | **75%** |
 | **Topic Ideas** (5 ideas with their research) | 3 Exa searches with synthesis (USD 0.045) + Haiku plan + Sonnet 5.5 (est. USD 0.065) | USD 0.11 / Rp 2,035 | **24 cr** | Rp 4,800 | **58%** |
 | **Script + Hooks** (1 pass) | Claude Sonnet 5.5 w/ prompt cache | USD 0.032 / Rp 592 | **8 cr**, +3 a minute after 2:00 | Rp 1,600 | **63%** |
-| **Scene Planning** (`SceneDocumentV1`) | Claude Sonnet 5.5 w/ prompt cache | USD 0.033 / Rp 610 | **8 cr**, +6 a minute after 2:00 | Rp 1,600 | **62%** |
+| **Scene Planning** (`SceneDocumentV1`) | Balanced model (Gemini, est.) | USD 0.025 / Rp 463 | **8 cr**, +6 a minute after 2:00 | Rp 1,600 | **71%** |
 | **Translation** (a whole episode) | Claude Sonnet 5.5, scene by scene (est.) | USD 0.033 / Rp 610 | **8 cr**, +4 a minute after 2:00 | Rp 1,600 | **62%** |
 | **AI Co-Editor Patch** (1 fast JSON edit) | Claude Haiku 5.5 / Gemini 3.5 Flash-Lite *(never Sonnet 5.5)* | USD 0.0004–0.0012 / Rp 8–22 | **1 cr** | Rp 200 | **89%–95.5%** |
 | **Voice TTS — Fast** (per 500 chars / ~30s) | ElevenLabs Flash v2.5 (USD 0.04/1k chars; direct or OpenRouter) | USD 0.020 / Rp 370 | **5 cr** | Rp 1,000 | **63%** |
@@ -177,18 +183,18 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 | **Scene Image / Regen** (1 image) | fal.ai FLUX.2 / FLUX 3.1 Multi-Ref (est.) | USD 0.035 / Rp 648 | **8 cr** | Rp 1,600 | **60%** |
 | **Character Turnaround Sheet** (1 char) | Multi-view sheet + BG removal (once/char) | USD 0.100 / Rp 1,850 | **20 cr** | Rp 4,000 | **54%** |
 | **Scene Clip** (4, 6 or 8 s, silent, 720p) | Google Veo 3.1 Lite via OpenRouter | USD 0.12 to 0.24 / Rp 2,220 to 4,440 | **28, 42 or 56 cr** | Rp 5,600 to 11,200 | **60%** |
-| **Camera Footage** (a whole episode; one clip by hand is free) | Haiku search plan and one look at up to 6 stills per scene (est. USD 0.05). The clips from the free libraries cost nothing | USD 0.05 / Rp 925 | **12 cr**, +8 a minute after 2:00 | Rp 2,400 | **61%** |
+| **Camera Footage** (a whole episode; one clip by hand is free) | Saver-model search plan and one look at up to 6 stills per scene (est. USD 0.007). The clips from the free libraries cost nothing | USD 0.007 / Rp 130 | **6 cr**, +4 a minute after 2:00 | Rp 1,200 | **89%** |
 | **Own Scene** (one scene drawn from scratch, or one change to it) | Claude Sonnet 5.5 writes it, looks at 4 pictures of it and corrects it, up to 4 times (est. USD 0.13) | USD 0.13 / Rp 2,405 | **30 cr** | Rp 6,000 | **60%** |
-| **Titles and Description** (4 titles, intro, tags, thumbnail lines) | Claude Sonnet 5.5, one pass over the script (est.) | USD 0.026 / Rp 481 | **6 cr** | Rp 1,200 | **60%** |
+| **Titles and Description** (4 titles, intro, tags, thumbnail lines) | Balanced model, one pass over the script (est.) | USD 0.02 / Rp 361 | **5 cr** | Rp 1,000 | **64%** |
 | **Moments for Shorts** (3 to 5 parts of a long episode) | Claude Sonnet 5.5, one pass over the scenes (est.) | USD 0.026 / Rp 481 | **6 cr** | Rp 1,200 | **60%** |
 | **The Check, a Thumbnail, a Short from a Moment** | No AI: rules, one browser frame, and a cut of the recording | under USD 0.001 | **0 cr (FREE)** | Rp 0 | N/A |
 | **Image Vision Check** (1 image) | Gemini Flash / Sonnet Vision | USD 0.005 / Rp 93 | **1 cr** | Rp 200 | **54%** |
 | **STT + Alignment** (OpenRouter audio / Phase 3 uploads, /min) | ElevenLabs Scribe v2 on OpenRouter (USD 0.22/hr ≈ USD 0.0037/min) | USD 0.004–0.006 / Rp 74–111 | **2 cr** *(0 cr when bundled w/ OpenRouter TTS)* | Rp 400 | **72%+** |
-| **1080p MP4 Export** (per 30s — PAYG only) | Remotion CPU + FFmpeg + R2 storage slice | USD 0.025 / Rp 463 | **6 cr** | Rp 1,200 | **61%** |
+| **1080p MP4 Export** (per 30s — PAYG only) | About 18 vCPU minutes per minute of video, measured, at an assumed USD 0.04 per vCPU hour | USD 0.006 / Rp 111 | **2 cr** | Rp 400 | **72%** |
 | **Live `@remotion/player` Preview & Manual Edits** | Client browser CPU | USD 0 / Rp 0 | **0 cr (FREE)** | Rp 0 | N/A |
 
 - **Long episodes (2 to 10 minutes):** the script, the scene plan, the translation and the choice of footage are made chapter by chapter, so they cost more per started minute after the first two. The amounts per minute are estimates until they are measured with real models. Voice and export were already priced by length. An episode has at most 240 scenes.
-- **Complete 60s Video Retail Cost (PAYG):** **90–95 credits (Rp 18,000–Rp 19,000)** in Sprite-Reuse + Fast Voice Mode including ~5 AI Co-Editor edits (**62.4% GM**) up to **148–153 credits (Rp 29,600–Rp 30,600)** in Full Illustrated + Studio Voice Mode with 4 scene regenerations (**60.2% GM**). *(Note: If an optional "Deep Multi-Scene Rewrite" routed to Sonnet 5.5 is added later, price it at **3 cr = Rp 600** for ~61% GM—never at 1 cr.)*
+- **Complete 60s Video Retail Cost (PAYG):** **34 credits (Rp 6,800)** with the built-in voice and camera footage, **81 credits** with 6 AI pictures and a fast ElevenLabs voice instead of footage and titles, and **139 credits** with 12 AI pictures and the better voice. *(Note: If an optional "Deep Multi-Scene Rewrite" routed to Sonnet 5.5 is added later, price it at **3 cr = Rp 600** for ~61% GM—never at 1 cr.)*
 
 ### 5.2 Transparent Execution Rules & Financial Governance
 1. **Upfront Estimation Required:** Every billable action (AI generation, regeneration, or PAYG cloud export) displays an itemized credit estimate *before* execution (`POST /api/v1/videos/{id}/estimate`).
