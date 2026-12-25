@@ -146,18 +146,3 @@ export const FAQ = [
     ),
   },
 ] as const;
-
-export const LEGAL = {
-  privacy: {
-    title: t("Privacy"),
-    body: t(
-      "On your own machine, projects and media stay on that machine. Text you ask Motivebox to research, write or speak is sent to the AI providers you configure. The demo on this site stores nothing."
-    ),
-  },
-  terms: {
-    title: t("Terms"),
-    body: t(
-      "You own the scripts, characters and videos you make. Check facts and rights before you publish: sources and generated text can be wrong."
-    ),
-  },
-} as const;

@@ -3,7 +3,6 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "rea
 import { ArrowRight, Moon, Pause, Play, Plus, Sun } from "@phosphor-icons/react";
 import {
   BrandMark,
-  Modal,
   changeView,
   nowOnPage,
   type ResolvedTheme,
@@ -14,7 +13,6 @@ import { Raka } from "../components/Raka.js";
 import {
   CLIPS,
   FAQ,
-  LEGAL,
   OPENINGS,
   PLANS,
   SOURCES,
@@ -400,7 +398,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenStudio,
 }) => {
   const [currency, setCurrency] = useCurrency();
-  const [legal, setLegal] = useState<keyof typeof LEGAL | null>(null);
 
   return (
     <div className="home">
@@ -571,24 +568,14 @@ export const HomePage: React.FC<HomePageProps> = ({
           <a href="/developers" className="home-link">
             {t("Developers")}
           </a>
-          <button type="button" className="home-link" onClick={() => setLegal("privacy")}>
+          <a href="/privacy" className="home-link">
             {t("Privacy")}
-          </button>
-          <button type="button" className="home-link" onClick={() => setLegal("terms")}>
+          </a>
+          <a href="/terms" className="home-link">
             {t("Terms")}
-          </button>
+          </a>
         </div>
       </footer>
-
-      <Modal
-        open={legal !== null}
-        onOpenChange={(open) => !open && setLegal(null)}
-        title={legal ? LEGAL[legal].title : ""}
-      >
-        <p className="text-base leading-relaxed text-ink-secondary">
-          {legal ? LEGAL[legal].body : ""}
-        </p>
-      </Modal>
     </div>
   );
 };

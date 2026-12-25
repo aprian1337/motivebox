@@ -12,6 +12,7 @@ import { AccountLayout, FormError } from "../components/AccountLayout.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { PlayerControls } from "../components/PlayerControls.js";
 import { ReviewNote } from "../components/ReviewNote.js";
+import { HOME_URL } from "../lib/site.js";
 import { studioApi, type ReviewNote as Note, type SharedEpisode } from "../lib/api.js";
 import { DEFAULT_BGM_ASSET_URLS, SOUNDS_URL } from "../lib/audioCatalog.js";
 import { moment } from "../lib/useReview.js";
@@ -160,7 +161,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
         color="var(--color-film-pink)"
         expression="surprised"
       >
-        <a href="/" className="mb-btn mb-btn-lg">
+        <a href={HOME_URL} className="mb-btn mb-btn-lg">
           {t("What is Motivebox?")}
         </a>
       </AccountLayout>
@@ -238,7 +239,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
           </ul>
         ) : null}
         <a
-          href="/"
+          href={HOME_URL}
           className="mt-auto inline-flex items-center gap-2 pt-10 text-sm text-ink-secondary"
         >
           {tx("{brandmark} Made with motivebox", { brandmark: <BrandMark size={14} /> })}

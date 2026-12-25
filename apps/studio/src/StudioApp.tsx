@@ -337,7 +337,8 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
 
 interface StudioAppProps {
   theme: { resolved: ResolvedTheme; toggle: ToggleTheme };
-  onOpenHome: () => void;
+  /** Absent on a server, where Studio is the home page. */
+  onOpenHome?: () => void;
 }
 
 export const StudioApp: React.FC<StudioAppProps> = (props) => {
@@ -464,7 +465,8 @@ const Screens: React.FC<
             href="/"
             onClick={(e) => {
               e.preventDefault();
-              onOpenHome();
+              if (onOpenHome) onOpenHome();
+              else setPage("episodes");
             }}
           >
             <Lockup product="Studio" />

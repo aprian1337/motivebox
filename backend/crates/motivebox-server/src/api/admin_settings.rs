@@ -274,7 +274,9 @@ async fn send_test_email(
         .mailer
         .as_ref()
         .ok_or_else(|| MotiveboxError::Validation("Resend is not set up".to_string()))?;
-    mailer.send_test(&operator.email).await?;
+    mailer
+        .send_test(&operator.email, &live.config.public_base_url)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

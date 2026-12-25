@@ -107,6 +107,7 @@ Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1
 - **Pages that set up a service** (console): whether it is on and who saved it, then the numbered steps with links to the exact page of the service, and the fields as the last step. A saved secret shows as "In use, ends with abcd" in the empty field, and leaving it empty keeps it. The service checks the entry before anything is stored.
 - **Class names:** never start one with `ad`, `ads`, `banner` or `sponsor`. Ad blockers hide such elements, and `ad-code` once took the code field out of the console. The console's own classes start with `con-`.
 - **Connections:** one row for each outside account: a gray square mark, the name, what it is for, then a dot with the state in words and the account behind it. Buttons sit on the right. The result of a press stays in its row. Only a missing OpenRouter account has the ink pill. A key can be pasted, but that is the small way.
+- **Emails** (`email.rs`): a white card with radius 24 on `muted`, a header on a film color, the subject as an 800 headline and one ink pill. Raka stands in the header when people do something together: yellow for a welcome, violet for notes, green for an approval. Money, passwords and notices get only the yellow band with the logo. Facts such as an order number stand in rows under the text, and a link that works once is also written out. The foot says why this person gets the message. The logo is part of the picture, so dark mode in a mail app cannot turn it around.
 - **Empty states:** `Welcome`, with the host on a film color and one button.
 - **Long work:** the button says what is happening, a meter shows progress, and the rest of the screen stays usable.
 
@@ -119,7 +120,7 @@ Say what happens, in short sentences and everyday words. Name buttons after thei
 An m drawn by a box that hops twice and lands a little tilted (`BrandMark`, `assets/brand/`), with "motivebox" in lowercase Hanken Grotesk 800 beside it. The box is the idea, the m is its path: "Make ideas move".
 
 - **Color:** ink m with a `#2f6fff` box on light, `#f6f5f8` m with a `#fcc24c` box on dark (`--mb-mark-box`). The app icon is the ink m and blue box on film yellow. One color only: use the mono symbols.
-- **Size:** beside the wordmark the mark is 0.95 times the font size. The favicon uses an upright box, because the tilt blurs at 16px.
+- **Size:** beside the wordmark the mark is 0.95 times the font size. The favicon uses an upright box, because the tilt blurs at 16px. After a change to the logo, run `scripts/dev/render-brand.mjs` and raise the `?v=` number of the icons in both `index.html` files, because browsers keep an old icon for as long as its address stays the same.
 - **Studio:** the same lockup, then a 1px `line-strong` divider and "Studio" in weight 500, `ink-muted`. Used inside Studio; the home page says only "motivebox". Later products follow the same pattern and never get their own mark.
 - **Motion:** the box hops once when the page opens and again on hover. It loops only while Studio is opening. The keyframes in `mark.css` are sampled from the path of the m, so change both together.
 - **Never:** a gradient, an outline, another tilt, or the box in a different place.

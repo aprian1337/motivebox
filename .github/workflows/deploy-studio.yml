@@ -77,6 +77,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends python3-gi gir1.2-webkit-6.0 \
             gstreamer1.0-libav gstreamer1.0-plugins-good xvfb xauth
       - name: Build Studio
+        env:
+          # The home page is only in the public site.
+          VITE_STUDIO_URL: https://motivebox-studio.aprian1337.dev
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter "@motivebox/studio^..." run build

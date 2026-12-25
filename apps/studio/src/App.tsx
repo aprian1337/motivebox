@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { nowOnPage, revealFrom, useTheme } from "@motivebox/ui";
 import { HomePage } from "./pages/HomePage.js";
 import { t } from "./lib/i18n.js";
+import { isPublicSite } from "./lib/site.js";
 
 const loadStudio = () => import("./StudioApp.js").then((m) => ({ default: m.StudioApp }));
 const StudioApp = lazy(loadStudio);
@@ -18,14 +19,22 @@ const DevelopersPage = lazy(() =>
   import("./pages/DevelopersPage.js").then((m) => ({ default: m.DevelopersPage }))
 );
 
-type AppRoute = "home" | "developers" | "studio" | "welcome" | "review";
+const LegalPage = lazy(() =>
+  import("./pages/LegalPage.js").then((m) => ({ default: m.LegalPage }))
+);
+
+type AppRoute = "home" | "privacy" | "terms" | "developers" | "studio" | "welcome" | "review";
 
 function resolveRoute(pathname: string): AppRoute {
   if (pathname.startsWith("/welcome/")) return "welcome";
   if (pathname.startsWith("/review/")) return "review";
   if (pathname === "/developers") return "developers";
+  if (pathname === "/privacy") return "privacy";
+  if (pathname === "/terms") return "terms";
   // Emails lead to /billing.
   if (pathname === "/billing") return "studio";
+  // The home page is for the public site. A server opens Studio at every other address.
+  if (!isPublicSite) return "studio";
   return pathname === "/studio" || pathname.startsWith("/studio/") ? "studio" : "home";
 }
 
@@ -64,6 +73,8 @@ export const App: React.FC = () => {
       welcome: t("Welcome | MOTIVEBOX"),
       review: t("Review | MOTIVEBOX"),
       developers: "API guide | MOTIVEBOX",
+      privacy: `${t("Privacy")} | MOTIVEBOX`,
+      terms: `${t("Terms")} | MOTIVEBOX`,
       home: t("MOTIVEBOX: Make ideas move."),
     }[route];
   }, [route]);
@@ -86,13 +97,17 @@ export const App: React.FC = () => {
     <Suspense fallback={null}>
       <ReviewPage token={window.location.pathname.split("/")[2] ?? ""} />
     </Suspense>
+  ) : route === "privacy" || route === "terms" ? (
+    <Suspense fallback={null}>
+      <LegalPage page={route} resolvedTheme={theme.resolved} onToggleTheme={theme.toggle} />
+    </Suspense>
   ) : route === "developers" ? (
     <Suspense fallback={null}>
       <DevelopersPage resolvedTheme={theme.resolved} onToggleTheme={theme.toggle} />
     </Suspense>
   ) : (
     <Suspense fallback={null}>
-      <StudioApp theme={theme} onOpenHome={() => navigate("/")} />
+      <StudioApp theme={theme} onOpenHome={isPublicSite ? () => navigate("/") : undefined} />
     </Suspense>
   );
 };

@@ -19,12 +19,39 @@ const RESEND_URL: &str = "https://api.resend.com";
 const BATCH: i64 = 20;
 const MAX_ATTEMPTS: i32 = 6;
 
+/// The picture at the top. `scripts/dev/render-brand.mjs` draws them, and Studio serves them.
+#[derive(Clone, Copy)]
+pub enum Header {
+    /// Only the logo: money, passwords, notices.
+    Plain,
+    Welcome,
+    Notes,
+    Approved,
+}
+
+impl Header {
+    /// File, height at a width of 560, and the color that shows until it has loaded.
+    fn picture(self) -> (&'static str, u32, &'static str) {
+        match self {
+            Self::Plain => ("plain", 94, "#fcc24c"),
+            Self::Welcome => ("welcome", 232, "#fcc24c"),
+            Self::Notes => ("notes", 232, "#b593ff"),
+            Self::Approved => ("approved", 232, "#4cc38a"),
+        }
+    }
+}
+
 pub struct Message<'a> {
     pub organization_id: Option<Uuid>,
     pub kind: &'static str,
+    /// Address of Studio, where the pictures are.
+    pub site: &'a str,
+    pub header: Header,
     pub to: &'a str,
     pub subject: String,
     pub paragraphs: Vec<String>,
+    /// Facts under the text, such as the number of an order.
+    pub details: Vec<(&'static str, String)>,
     /// Label and address of the one button.
     pub button: Option<(&'static str, String)>,
     /// A second message with the same key is not sent.
@@ -63,43 +90,144 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// Why this person gets the message, for the foot of it.
+fn reason(kind: &str) -> &'static str {
+    match kind {
+        "signup" | "signup_existing" | "password_reset" => {
+            "You get this because someone entered this address on Motivebox."
+        }
+        "member" => "You get this because someone invited this address to their workspace.",
+        "review" => "You get this because you shared this episode for review.",
+        "operator_alert" => "You get this because you look after this Motivebox server.",
+        _ => "You get this because you own a workspace on Motivebox.",
+    }
+}
+
+/// Whether the button holds a link that works once, which people may have to copy.
+fn has_one_time_link(kind: &str) -> bool {
+    matches!(kind, "signup" | "password_reset" | "member")
+}
+
+// Mail apps know tables and inline styles. The style block only adds dark mode and phones, and the
+// message reads well where it is ignored.
+const STYLE: &str = "\
+    @media (max-width:600px){.page{padding:16px 12px 32px!important}.body{padding:28px 24px 32px!important}\
+    .title{font-size:25px!important}.foot{padding:20px 24px 0!important}}\
+    @media (prefers-color-scheme:dark){.page{background:#131216!important}.card{background:#1c1b20!important}\
+    .title,.fact{color:#f6f5f8!important}.text{color:#bebbc6!important}.small,.small a{color:#9a97a3!important}\
+    .line{border-color:#322f38!important}.button{background:#f6f5f8!important}.button a{color:#19171c!important}}";
+const FONT: &str = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
 fn html(message: &Message<'_>) -> String {
+    let title = escape(&message.subject);
+    let site = escape(message.site);
+    let (picture, height, color) = message.header.picture();
+    // The line that the inbox shows after the subject.
+    let preview = message
+        .paragraphs
+        .first()
+        .map(|p| {
+            format!(
+                "<div style=\"display:none;max-height:0;overflow:hidden\">{}</div>",
+                escape(p)
+            )
+        })
+        .unwrap_or_default();
     let paragraphs: String = message
         .paragraphs
         .iter()
-        .map(|p| format!("<p style=\"margin:0 0 16px\">{}</p>", escape(p)))
+        .map(|p| {
+            format!(
+                "<p class=\"text\" style=\"margin:0 0 14px;font-size:16px;line-height:1.55;color:#55535a;\
+                 overflow-wrap:anywhere\">{}</p>",
+                escape(p)
+            )
+        })
         .collect();
+    let mut details: String = message
+        .details
+        .iter()
+        .map(|(label, value)| {
+            format!(
+                "<tr><td class=\"small line\" valign=\"top\" style=\"padding:12px 16px 12px 0;\
+                 border-top:1px solid #e5e4e7;font-size:14px;line-height:1.5;color:#6e6c74\">{}</td>\
+                 <td class=\"fact line\" align=\"right\" style=\"padding:12px 0;border-top:1px solid #e5e4e7;\
+                 font-size:14px;line-height:1.5;font-weight:600;color:#19171c;word-break:break-word\">{}</td></tr>",
+                escape(label),
+                escape(value)
+            )
+        })
+        .collect();
+    if !details.is_empty() {
+        details = format!(
+            "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
+             style=\"margin:24px 0 0;{FONT}\">{details}</table>"
+        );
+    }
     let button = message
         .button
         .as_ref()
         .map(|(label, url)| {
+            let url = escape(url);
+            let copy = if has_one_time_link(message.kind) {
+                format!(
+                    "<p class=\"small\" style=\"margin:24px 0 0;font-size:13px;line-height:1.5;color:#6e6c74\">\
+                     If the button does not work, open this address:<br>\
+                     <a href=\"{url}\" style=\"color:#6e6c74;word-break:break-all\">{url}</a></p>"
+                )
+            } else {
+                String::new()
+            };
             format!(
-                "<p style=\"margin:24px 0\"><a href=\"{url}\" style=\"background:#1a1a1a;color:#ffffff;\
-                 display:inline-block;padding:12px 20px;border-radius:8px;text-decoration:none;\
-                 font-weight:600\">{}</a></p>",
-                escape(label),
-                url = escape(url)
+                "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:28px 0 0\"><tr>\
+                 <td class=\"button\" bgcolor=\"#19171c\" style=\"border-radius:999px;background:#19171c\">\
+                 <a href=\"{url}\" style=\"display:inline-block;padding:14px 26px;{FONT};font-size:16px;\
+                 line-height:20px;font-weight:600;color:#ffffff;text-decoration:none\">{}</a></td></tr></table>{copy}",
+                escape(label)
             )
         })
         .unwrap_or_default();
     format!(
-        "<!doctype html><html lang=\"en\"><body style=\"margin:0;background:#ffffff;color:#1a1a1a;\
-         font:16px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif\">\
-         <div style=\"max-width:520px;margin:0 auto;padding:32px 24px\">\
-         <p style=\"margin:0 0 32px;font-weight:700;font-size:18px\">motivebox</p>\
-         <h1 style=\"margin:0 0 16px;font-size:22px;line-height:1.3\">{}</h1>{paragraphs}{button}\
-         </div></body></html>",
-        escape(&message.subject)
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+         <meta name=\"color-scheme\" content=\"light dark\">\
+         <meta name=\"supported-color-schemes\" content=\"light dark\">\
+         <title>{title}</title><style>:root{{color-scheme:light dark}}{STYLE}</style></head>\
+         <body style=\"margin:0;padding:0\">{preview}\
+         <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>\
+         <td class=\"page\" align=\"center\" bgcolor=\"#f2f1f3\" style=\"padding:40px 16px 48px;background:#f2f1f3;{FONT}\">\
+         <table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:560px\">\
+         <tr><td bgcolor=\"{color}\" style=\"border-radius:24px 24px 0 0;background:{color};overflow:hidden\">\
+         <img src=\"{site}/email/{picture}.png\" width=\"560\" height=\"{height}\" alt=\"motivebox\" \
+         style=\"display:block;width:100%;height:auto;border:0;border-radius:24px 24px 0 0;{FONT};\
+         font-size:24px;font-weight:800;color:#19171c\"></td></tr>\
+         <tr><td class=\"card body\" bgcolor=\"#ffffff\" style=\"padding:36px 40px 40px;border-radius:0 0 24px 24px;background:#ffffff\">\
+         <h1 class=\"title\" style=\"margin:0 0 14px;font-size:30px;line-height:1.15;letter-spacing:-0.03em;\
+         font-weight:800;color:#19171c;overflow-wrap:anywhere\">{title}</h1>\
+         {paragraphs}{details}{button}</td></tr>\
+         <tr><td class=\"small foot\" style=\"padding:24px 40px 0;font-size:13px;line-height:1.55;color:#6e6c74\">\
+         {}<br><a href=\"{site}\" style=\"color:#6e6c74;font-weight:600;text-decoration:none\">motivebox</a> \
+         Make ideas move.</td></tr></table></td></tr></table></body></html>",
+        reason(message.kind)
     )
 }
 
 fn text(message: &Message<'_>) -> String {
-    let mut lines = message.paragraphs.clone();
-    if let Some((label, url)) = &message.button {
-        lines.push(format!("{label}: {url}"));
+    let mut parts = message.paragraphs.clone();
+    if !message.details.is_empty() {
+        let details: Vec<String> = message
+            .details
+            .iter()
+            .map(|(label, value)| format!("{label}: {value}"))
+            .collect();
+        parts.push(details.join("\n"));
     }
-    lines.push("motivebox".to_string());
-    lines.join("\n\n")
+    if let Some((label, url)) = &message.button {
+        parts.push(format!("{label}: {url}"));
+    }
+    parts.push(reason(message.kind).to_string());
+    parts.push("motivebox".to_string());
+    parts.join("\n\n")
 }
 
 /// Sends through Resend.
@@ -199,14 +327,25 @@ impl Mailer {
     }
 
     /// A message to see that email arrives, sent now and not through the outbox.
-    pub async fn send_test(&self, to: &str) -> Result<()> {
-        let text = "Email from Motivebox arrives.".to_string();
+    pub async fn send_test(&self, to: &str, site: &str) -> Result<()> {
+        let message = Message {
+            organization_id: None,
+            kind: "operator_alert",
+            site,
+            header: Header::Plain,
+            to,
+            subject: "A test from Motivebox".to_string(),
+            paragraphs: vec!["Email from Motivebox arrives.".to_string()],
+            details: vec![],
+            button: None,
+            dedupe_key: String::new(),
+        };
         self.send(&Queued {
             id: Uuid::new_v4(),
             to_email: to.to_string(),
-            subject: "A test from Motivebox".to_string(),
-            html: format!("<p>{text}</p>"),
-            body_text: text,
+            html: html(&message),
+            body_text: text(&message),
+            subject: message.subject,
             attempts: 0,
         })
         .await
@@ -304,20 +443,63 @@ fn db_err(err: sqlx::Error) -> MotiveboxError {
 mod tests {
     use super::*;
 
-    #[test]
-    fn names_from_customers_cannot_add_markup() {
-        let message = Message {
+    fn message(kind: &'static str) -> Message<'static> {
+        Message {
             organization_id: None,
-            kind: "member",
+            kind,
+            site: "https://app.example",
+            header: Header::Welcome,
             to: "a@example.com",
             subject: "Join <b>Studio</b>".to_string(),
             paragraphs: vec!["\"A\" & <script>".to_string()],
+            details: vec![("Order", "<i>7</i>".to_string())],
             button: Some(("Join", "https://app.example/welcome/x".to_string())),
             dedupe_key: "x".to_string(),
-        };
-        let html = html(&message);
+        }
+    }
+
+    #[test]
+    fn names_from_customers_cannot_add_markup() {
+        let html = html(&message("member"));
         assert!(html.contains("Join &lt;b&gt;Studio&lt;/b&gt;"));
         assert!(html.contains("&quot;A&quot; &amp; &lt;script&gt;"));
-        assert!(text(&message).ends_with("Join: https://app.example/welcome/x\n\nmotivebox"));
+        assert!(html.contains("&lt;i&gt;7&lt;/i&gt;"));
+        assert!(!html.contains("<b>") && !html.contains("<script>") && !html.contains("<i>"));
+    }
+
+    #[test]
+    fn the_plain_text_says_the_same() {
+        assert_eq!(
+            text(&message("member")),
+            "\"A\" & <script>\n\nOrder: <i>7</i>\n\nJoin: https://app.example/welcome/x\n\n\
+             You get this because someone invited this address to their workspace.\n\nmotivebox"
+        );
+    }
+
+    #[test]
+    fn only_a_link_that_works_once_is_written_out() {
+        let written = |kind| html(&message(kind)).contains("open this address");
+        assert!(written("signup") && written("password_reset") && written("member"));
+        assert!(!written("receipt") && !written("operator_alert"));
+    }
+
+    #[test]
+    fn every_header_is_a_picture_that_studio_serves() {
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../apps/studio/public/email"
+        );
+        for header in [
+            Header::Plain,
+            Header::Welcome,
+            Header::Notes,
+            Header::Approved,
+        ] {
+            let (name, height, _) = header.picture();
+            let png = std::fs::read(format!("{folder}/{name}.png")).unwrap();
+            // Width and height of a PNG, drawn at twice the size in the email.
+            assert_eq!(png[16..20], 1120_u32.to_be_bytes());
+            assert_eq!(png[20..24], (height * 2).to_be_bytes());
+        }
     }
 }

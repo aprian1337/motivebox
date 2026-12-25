@@ -28,7 +28,7 @@ use crate::affiliates;
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
 use crate::config::AppConfig;
 use crate::dodo::{self, Dodo};
-use crate::email::{self, Message};
+use crate::email::{self, Header, Message};
 use crate::security::{build_http_client, constant_time_eq};
 use crate::tenancy::as_system;
 
@@ -869,18 +869,22 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
         let message = Message {
             organization_id: Some(org),
             kind: "receipt",
+            site: app_url,
+            header: Header::Plain,
             to: &to,
             subject: format!("Receipt for {}", order.name()),
-            paragraphs: [
-                format!("We received your payment of {}.", order.amount()),
-                got.clone(),
-                format!("Order {}, {}.", order.id, day(now)),
-            ]
-            .into_iter()
-            .chain(order.amount_usd_cents.map(|_| {
-                "Dodo Payments sold it to you on our behalf and sends the tax invoice.".to_string()
-            }))
-            .collect(),
+            paragraphs: [format!("Thank you. {got}")]
+                .into_iter()
+                .chain(order.amount_usd_cents.map(|_| {
+                    "Dodo Payments sold it to you on our behalf and sends the tax invoice."
+                        .to_string()
+                }))
+                .collect(),
+            details: vec![
+                ("Paid", order.amount()),
+                ("Date", day(now)),
+                ("Order", order.id.to_string()),
+            ],
             button: Some(("Open billing", format!("{app_url}/billing"))),
             dedupe_key: format!("receipt:{}:{to}", order.id),
         };

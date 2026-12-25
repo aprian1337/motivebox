@@ -17,7 +17,7 @@ use utoipa::ToSchema;
 
 use crate::backups;
 use crate::config::{AppConfig, DeploymentMode};
-use crate::email::{self, Message};
+use crate::email::{self, Header, Message};
 use crate::security::build_http_client;
 use crate::storage::MediaStorage;
 use crate::vault::{Sealed, Vault};
@@ -331,7 +331,7 @@ pub async fn watch(
             bot.say(chat, &format!("⚠️ {message}\n{console}")).await?;
         }
         if by_email {
-            email_operators(pool, console, &problem, &message, began_at).await?;
+            email_operators(pool, config, &problem, &message, began_at).await?;
         }
         if chat.is_some() || by_email {
             sqlx::query("UPDATE operator_alerts SET told_at = NOW() WHERE problem = $1")
@@ -367,7 +367,7 @@ pub async fn watch(
 
 async fn email_operators(
     pool: &PgPool,
-    console: &str,
+    config: &AppConfig,
     problem: &str,
     message: &str,
     began_at: DateTime<Utc>,
@@ -386,10 +386,13 @@ async fn email_operators(
             Message {
                 organization_id: None,
                 kind: "operator_alert",
+                site: &config.public_base_url,
+                header: Header::Plain,
                 to,
                 subject: "Motivebox needs you".to_string(),
                 paragraphs: vec![message.to_string()],
-                button: Some(("Open the console", console.to_string())),
+                details: vec![],
+                button: Some(("Open the console", config.admin_base_url.clone())),
                 dedupe_key: format!("alert:{problem}:{}:{day}:{to}", began_at.timestamp()),
             },
         )

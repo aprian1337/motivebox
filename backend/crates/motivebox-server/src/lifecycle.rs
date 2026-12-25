@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::alerts;
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
-use crate::email::{self, Message};
+use crate::email::{self, Header, Message};
 use crate::payments::{self, billing_emails, day};
 use crate::productions::remove_files;
 use crate::settings::Settings;
@@ -415,9 +415,12 @@ impl Lifecycle {
             let message = Message {
                 organization_id: Some(org),
                 kind: notice.kind,
+                site: &self.settings.boot().public_base_url,
+                header: Header::Plain,
                 to: &to,
                 subject: notice.subject.clone(),
                 paragraphs: notice.paragraphs.clone(),
+                details: vec![],
                 button: Some((
                     notice.button,
                     format!("{}/{page}", self.settings.boot().public_base_url),
