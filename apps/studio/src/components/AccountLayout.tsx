@@ -1,6 +1,6 @@
 import { LanguageSwitch } from "./LanguageSwitch.js";
 import React from "react";
-import { t } from "../lib/i18n.js";
+import { t, tx } from "../lib/i18n.js";
 import { Lockup, SecretInput } from "@motivebox/ui";
 import { Raka, type RakaExpression } from "./Raka.js";
 
@@ -24,6 +24,20 @@ export const AccountLayout: React.FC<{
         <p className="mt-4 mb-8 text-[17px] leading-relaxed text-ink-secondary">{intro}</p>
         {children}
       </main>
+      <p className="mb-2 text-sm text-ink-secondary">
+        {tx("By continuing you accept the {terms} and the {privacy}.", {
+          terms: (
+            <a href="/terms" className="font-semibold text-ink underline">
+              {t("terms of service")}
+            </a>
+          ),
+          privacy: (
+            <a href="/privacy" className="font-semibold text-ink underline">
+              {t("privacy policy")}
+            </a>
+          ),
+        })}
+      </p>
       <LanguageSwitch className="-ml-1" />
     </div>
     <div

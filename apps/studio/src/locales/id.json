@@ -609,7 +609,6 @@
   "Number": "Angka",
   "On its way": "Sedang dikirim",
   "On screen in the first seconds": "Di layar pada detik-detik pertama",
-  "On your own machine, projects and media stay on that machine. Text you ask Motivebox to research, write or speak is sent to the AI providers you configure. The demo on this site stores nothing.": "Di komputermu sendiri, proyek dan media tetap di komputer itu. Teks yang kamu minta untuk diriset, ditulis, atau diucapkan dikirim ke penyedia AI yang kamu atur. Demo di situs ini tidak menyimpan apa pun.",
   "On {channeltitle}": "Di {channeltitle}",
   "On {channeltitle}, public {toLocaleString}": "Di {channeltitle}, publik {toLocaleString}",
   "Once more can be a choice. More often looks as if the pictures ran out.": "Sekali lagi masih bisa disengaja. Lebih dari itu kesannya kehabisan gambar.",
@@ -878,7 +877,7 @@
   "Tags": "Tag",
   "Taken over in version {v}": "Dipakai di versi {v}",
   "Target length": "Target durasi",
-  "Terms": "Ketentuan",
+  "Terms": "Syarat",
   "Test": "Tes",
   "Testing...": "Mengetes...",
   "Text": "Teks",
@@ -1117,7 +1116,6 @@
   "You have {balance} left.": "Sisa kredit kamu {balance}.",
   "You keep changing how episodes start": "Kamu selalu mengubah cara episode dimulai",
   "You made the same change in several episodes. Take it over here and new episodes start with it.": "Kamu membuat perubahan yang sama di beberapa episode. Ambil di sini, dan episode baru langsung memakainya.",
-  "You own the scripts, characters and videos you make. Check facts and rights before you publish: sources and generated text can be wrong.": "Naskah, karakter, dan video yang kamu buat adalah milikmu. Cek fakta dan hak pakainya sebelum tayang: sumber dan teks buatan AI bisa salah.",
   "You pay by card on the page of Dodo Payments, who sell Motivebox abroad. They add the sales tax of your country, if there is one, and send the invoice.": "Kamu membayar dengan kartu di halaman Dodo Payments, penjual Motivebox di luar negeri. Mereka menambahkan pajak penjualan negaramu kalau ada, dan mengirim fakturnya.",
   "You pick the words": "Kata-katanya kamu yang pilih",
   "You said this is fine: {title}": "Kamu bilang ini aman: {title}",
@@ -1434,5 +1432,8 @@
   "License of Supertonic 3": "Lisensi Supertonic 3",
   "Man {n}": "Pria {n}",
   "Woman {n}": "Wanita {n}",
-  "Motivebox, free": "Motivebox, gratis"
+  "Motivebox, free": "Motivebox, gratis",
+  "By continuing you accept the {terms} and the {privacy}.": "Dengan melanjutkan, kamu menerima {terms} dan {privacy}.",
+  "terms of service": "syarat layanan",
+  "privacy policy": "kebijakan privasi"
 }
