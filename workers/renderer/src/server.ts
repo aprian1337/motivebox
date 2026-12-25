@@ -19,6 +19,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /** Exports that take turns, for each one that can run at once. */
 const SHARED_BY = 3;
 const PROGRESS_INTERVAL_MS = 5000;
+/** No part, mastering or upload takes this long. An export that stands still for it is broken. */
+const STUCK_MS = 20 * 60 * 1000;
 /** Ten minutes of scenes with their drawings, every word and a link to every file. */
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
@@ -320,11 +322,12 @@ async function executeRenderPipeline(
       config.hmacSecret
     );
   } catch (err) {
-    if (heartbeat.signal.aborted) {
+    if (heartbeat.signal.aborted && !(heartbeat.signal.reason instanceof StuckExport)) {
       console.log(`[renderer] job ${payload.job_id} is no longer wanted; stopped`);
       return;
     }
-    const errorMessage = err instanceof Error ? err.message : String(err);
+    const problem = heartbeat.signal.aborted ? heartbeat.signal.reason : err;
+    const errorMessage = problem instanceof Error ? problem.message : String(problem);
     await postSigned(
       payload.callback_url,
       {
@@ -355,7 +358,13 @@ async function executeRenderPipeline(
 function startHeartbeat(payload: RenderJobPayload, secret: string) {
   const controller = new AbortController();
   let pct = 0;
+  let movedAt = Date.now();
   const beat = async () => {
+    // Without this a browser that hangs would keep the job alive for ever.
+    if (Date.now() - movedAt > STUCK_MS) {
+      controller.abort(new StuckExport());
+      return;
+    }
     if (!payload.progress_url) return;
     try {
       const resp = await postSigned(
@@ -375,6 +384,7 @@ function startHeartbeat(payload: RenderJobPayload, secret: string) {
   return {
     signal: controller.signal,
     report: (next: number) => {
+      movedAt = Date.now();
       pct = Math.max(pct, Math.min(100, next));
     },
     stop: () => clearInterval(timer),
@@ -435,6 +445,12 @@ export async function deliver(
 }
 
 class DeliveryRefused extends Error {}
+
+class StuckExport extends Error {
+  constructor() {
+    super("the export stood still for 20 minutes and was ended");
+  }
+}
 
 function readRequestBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
