@@ -7,6 +7,18 @@
     contain: strict;
   }
 
+  /* A page of Studio settles in when it is opened. */
+  .mb-page {
+    animation: page-in 240ms var(--mb-ease);
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+
   .mb-look {
     display: flex;
     flex-direction: column;

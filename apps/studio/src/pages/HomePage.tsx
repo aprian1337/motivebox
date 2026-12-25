@@ -1,7 +1,14 @@
 import { LanguageSwitch } from "../components/LanguageSwitch.js";
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Moon, Pause, Play, Plus, Sun } from "@phosphor-icons/react";
-import { BrandMark, Modal, type ResolvedTheme } from "@motivebox/ui";
+import {
+  BrandMark,
+  Modal,
+  changeView,
+  nowOnPage,
+  type ResolvedTheme,
+  type ToggleTheme,
+} from "@motivebox/ui";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { Raka } from "../components/Raka.js";
 import {
@@ -342,7 +349,9 @@ const Looks: React.FC = () => {
               type="button"
               className="look-option"
               aria-pressed={i === picked}
-              onClick={() => setPicked(i)}
+              onClick={() => {
+                if (i !== picked) changeView("look", nowOnPage(() => setPicked(i)));
+              }}
             >
               <i aria-hidden="true">
                 {[
@@ -360,7 +369,10 @@ const Looks: React.FC = () => {
       </div>
       <div ref={frames} className="look-frames" aria-hidden="true">
         {[2000, 7800, 10700].map((ms) => (
-          <div key={ms} style={{ background: LOOKS[picked].tokens.surface_color }}>
+          <div
+            key={ms}
+            style={{ background: LOOKS[picked].tokens.surface_color }}
+          >
             {near ? (
               <ErrorBoundary fallback={null}>
                 <Suspense fallback={null}>
@@ -377,8 +389,9 @@ const Looks: React.FC = () => {
 
 export interface HomePageProps {
   resolvedTheme: ResolvedTheme;
-  onToggleTheme: () => void;
-  onOpenStudio: () => void;
+  onToggleTheme: ToggleTheme;
+  /** Studio grows out of the pressed button. */
+  onOpenStudio: (press: { currentTarget: Element }) => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -501,7 +514,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div key={plan.name} className="plan">
                 <h3 className="text-xl">{plan.name}</h3>
                 <p className="mt-6 font-display text-6xl leading-none font-extrabold tracking-[-0.05em]">
-                  {plan.price[currency]}
+                  <span key={currency} className="plan-price">
+                    {plan.price[currency]}
+                  </span>
                 </p>
                 <p className="mt-6 text-base font-semibold">{plan.audience}</p>
                 <ul className="mt-2 text-base leading-relaxed text-ink-secondary">

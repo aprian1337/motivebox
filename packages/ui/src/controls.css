@@ -249,6 +249,58 @@
     color: var(--mb-ink);
   }
 
+  /* The white pill slides to the picked button. Without anchors it moves at once. */
+  @supports (anchor-scope: all) {
+    .mb-segmented {
+      position: relative;
+      isolation: isolate;
+      anchor-scope: --picked;
+    }
+
+    .mb-segmented button[aria-pressed="true"] {
+      anchor-name: --picked;
+      background: none;
+    }
+
+    .mb-segmented:has(button[aria-pressed="true"])::before {
+      content: "";
+      position: absolute;
+      position-anchor: --picked;
+      top: anchor(top);
+      right: anchor(right);
+      bottom: anchor(bottom);
+      left: anchor(left);
+      z-index: -1;
+      border-radius: 9999px;
+      background: var(--mb-surface);
+      transition:
+        left 240ms var(--mb-ease),
+        right 240ms var(--mb-ease);
+    }
+  }
+
+  /* Details open to their height. Older browsers open them at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+
+    details::details-content {
+      height: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        height 320ms var(--mb-ease),
+        opacity 240ms,
+        content-visibility 320ms allow-discrete;
+    }
+
+    details[open]::details-content {
+      height: auto;
+      opacity: 1;
+    }
+  }
+
   .mb-check {
     display: flex;
     align-items: center;

@@ -331,7 +331,6 @@
     animation: wall 64s linear infinite;
   }
 
-  .wall:hover .wall-track,
   .wall[data-paused="true"] .wall-track {
     animation-play-state: paused;
   }
@@ -547,7 +546,71 @@
     transform: translateY(36px);
   }
 
+  /* A new look wipes over the three frames, one after another. */
+  [data-motion="look"] .look-frames > div {
+    view-transition-class: look-frame;
+  }
+
+  [data-motion="look"] .look-frames > div:nth-child(1) {
+    view-transition-name: look-1;
+  }
+
+  [data-motion="look"] .look-frames > div:nth-child(2) {
+    view-transition-name: look-2;
+  }
+
+  [data-motion="look"] .look-frames > div:nth-child(3) {
+    view-transition-name: look-3;
+  }
+
+  /* Its own layer, or the frames would pass over it. */
+  [data-motion="look"] .home-nav {
+    view-transition-name: home-nav;
+  }
+
+  ::view-transition-group(home-nav),
+  ::view-transition-old(home-nav),
+  ::view-transition-new(home-nav),
+  ::view-transition-old(.look-frame) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-new(.look-frame) {
+    animation: look-wipe 520ms var(--mb-ease) both;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-new(look-2) {
+    animation-delay: 80ms;
+  }
+
+  ::view-transition-new(look-3) {
+    animation-delay: 160ms;
+  }
+
+  @keyframes look-wipe {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+
   /* Pricing, questions, closing */
+  .plan-price {
+    display: inline-block;
+    animation: price-in 320ms var(--mb-ease);
+  }
+
+  @keyframes price-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.35em);
+    }
+  }
+
   .plan {
     display: flex;
     flex-direction: column;

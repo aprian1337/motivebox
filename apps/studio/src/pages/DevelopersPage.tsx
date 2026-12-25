@@ -1,6 +1,6 @@
 import React from "react";
 import { Moon, Sun } from "@phosphor-icons/react";
-import { Lockup, type ResolvedTheme } from "@motivebox/ui";
+import { Lockup, type ResolvedTheme, type ToggleTheme } from "@motivebox/ui";
 import { CopyButton } from "../components/CopyButton.js";
 import { EXAMPLES, RECEIVER, RUN_SCRIPT, SCRIPT, setUp } from "../content/apiExamples.js";
 import { API_ORIGIN, STUDIO_URL } from "../lib/site.js";
@@ -285,7 +285,7 @@ const steps = [
 /** How to make episodes from another program. Public, so it can be read before signing up. */
 export const DevelopersPage: React.FC<{
   resolvedTheme: ResolvedTheme;
-  onToggleTheme: () => void;
+  onToggleTheme: ToggleTheme;
 }> = ({ resolvedTheme, onToggleTheme }) => {
   return (
     <div className="docs">

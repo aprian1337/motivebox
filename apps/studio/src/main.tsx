@@ -6,6 +6,7 @@ import "@fontsource-variable/geist-mono";
 import "@motivebox/compositions/fonts";
 import "@motivebox/ui/tokens.css";
 import "@motivebox/ui/controls.css";
+import "@motivebox/ui/motion.css";
 import "./styles/studio.css";
 import { loadLanguage, t } from "./lib/i18n.js";
 import { keepReferral } from "./lib/referral.js";
