@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CoinVertical,
   FilmStrip,
+  PlayCircle,
   Flask,
   Lightbulb,
   Moon,
@@ -29,6 +30,7 @@ import { arrivesAtConnections } from "./lib/connect.js";
 import { ConnectionsWorkspace } from "./workspaces/ConnectionsWorkspace.js";
 import { CreditsWorkspace } from "./workspaces/CreditsWorkspace.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
+import { ExamplesWorkspace } from "./workspaces/ExamplesWorkspace.js";
 import { EditorWorkspace, type EditorStart } from "./workspaces/EditorWorkspace.js";
 import { IdeasWorkspace } from "./workspaces/IdeasWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
@@ -41,11 +43,20 @@ import { isPublicSite, STUDIO_URL } from "./lib/site.js";
 import { numberLocale, t } from "./lib/i18n.js";
 
 type Page =
-  "episodes" | "ideas" | "identity" | "costs" | "credits" | "labs" | "connections" | "workspace";
+  | "episodes"
+  | "ideas"
+  | "examples"
+  | "identity"
+  | "costs"
+  | "credits"
+  | "labs"
+  | "connections"
+  | "workspace";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "episodes", label: t("Episodes"), icon: FilmStrip },
   { id: "ideas", label: t("Ideas"), icon: Lightbulb },
+  { id: "examples", label: t("Examples"), icon: PlayCircle },
   { id: "identity", label: t("Identity"), icon: Palette },
 ];
 const COSTS_PAGE = { id: "costs", label: t("Costs"), icon: Receipt } as const;
@@ -361,6 +372,7 @@ const Screens: React.FC<
   const [dialog, setDialog] = useState<"project" | "episode" | null>(null);
   // The demo has a single episode, so visitors land inside it.
   const [demoOpen, setDemoOpen] = useState(true);
+  const [exampleId, setExampleId] = useState<string | null>(null);
 
   if (studio.connection === "connecting") {
     return (
@@ -500,7 +512,10 @@ const Screens: React.FC<
               ref={(el) => {
                 if (page === id) el?.scrollIntoView({ block: "nearest", inline: "nearest" });
               }}
-              onClick={() => setPage(id)}
+              onClick={() => {
+                setExampleId(null);
+                setPage(id);
+              }}
             >
               <Icon
                 size={20}
@@ -598,6 +613,8 @@ const Screens: React.FC<
               <CostsWorkspace studio={studio} />
             ) : page === "ideas" && (studio.demo || studio.project) ? (
               <IdeasWorkspace studio={studio} />
+            ) : page === "examples" ? (
+              <ExamplesWorkspace studio={studio} openId={exampleId} onOpen={setExampleId} />
             ) : page === "identity" && (studio.demo || studio.project) ? (
               <IdentityWorkspace studio={studio} />
             ) : (
@@ -606,6 +623,10 @@ const Screens: React.FC<
                 onNewProject={() => setDialog("project")}
                 onNewEpisode={() => setDialog("episode")}
                 onFindTopic={() => setPage("ideas")}
+                onOpenExample={(id) => {
+                  setExampleId(id);
+                  setPage("examples");
+                }}
                 onOpenEpisode={(id) => (id ? void studio.openVideo(id) : setDemoOpen(true))}
               />
             )}

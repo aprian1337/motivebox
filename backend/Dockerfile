@@ -23,6 +23,7 @@ COPY --from=builder /app/backend/target/release/motivebox-server /usr/local/bin/
 COPY config/ /app/config/
 COPY assets/audio/ /app/assets/audio/
 COPY assets/cast/ /app/assets/cast/
+COPY assets/examples/ /app/assets/examples/
 USER motivebox
 EXPOSE 8080
 ENTRYPOINT ["motivebox-server"]

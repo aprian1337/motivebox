@@ -1,4 +1,4 @@
-//! Registers the music and host sprites shipped in `assets/` so scene documents can reference
+//! Registers the music, host sprites and voices of the examples shipped in `assets/` so scene documents can reference
 //! them like any other owned asset. Without this every export using the default score was
 //! rejected for pointing at an asset that did not exist.
 
@@ -51,6 +51,19 @@ struct BgmEntry {
     duration_sec: u32,
 }
 
+#[derive(Debug, Deserialize)]
+struct ExampleCatalog {
+    voices: Vec<ExampleVoice>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExampleVoice {
+    asset_id: Uuid,
+    title: String,
+    file: String,
+    duration_ms: u32,
+}
+
 /// Idempotent. A file that is new in this version takes the place of the old one.
 pub async fn register(pool: &PgPool, storage: &MediaStorage, assets_dir: &Path) -> Result<()> {
     let catalog_path = assets_dir.join("audio/catalog.json");
@@ -93,6 +106,26 @@ pub async fn register(pool: &PgPool, storage: &MediaStorage, assets_dir: &Path) 
             AssetKind::Sprite,
             &path,
             "image/svg+xml",
+            meta,
+        )
+        .await?;
+    }
+    let examples_dir = assets_dir.join("examples");
+    let raw = tokio::fs::read(examples_dir.join("catalog.json"))
+        .await
+        .map_err(|err| MotiveboxError::Storage(format!("cannot read the examples: {err}")))?;
+    let examples: ExampleCatalog = serde_json::from_slice(&raw)
+        .map_err(|err| MotiveboxError::Validation(format!("invalid example catalog: {err}")))?;
+    for voice in examples.voices {
+        let path = examples_dir.join(&voice.file);
+        let meta = json!({ "title": voice.title, "duration_ms": voice.duration_ms });
+        added += register_one(
+            pool,
+            storage,
+            voice.asset_id,
+            AssetKind::Narration,
+            &path,
+            "audio/mpeg",
             meta,
         )
         .await?;
