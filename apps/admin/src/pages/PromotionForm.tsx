@@ -13,13 +13,11 @@ import { count, idr, plural } from "../format.js";
 import {
   FACTS,
   NEW_PLAN,
-  PACK_ITEMS,
-  PASSES,
-  PASS_ITEMS,
+  ITEMS,
+  PLANS,
   TIERS,
   audienceText,
   isGift,
-  itemName,
   rewardText,
   type Fact,
   type PassPlan,
@@ -31,9 +29,9 @@ import { FormError, useLoad, useSubmit } from "../shared.js";
 
 const REWARDS: { kind: Reward["kind"]; label: string; text: string; icon: Icon }[] = [
   { kind: "credits", label: "Promo credits", text: "Kept apart from bought ones", icon: Coins },
-  { kind: "pass_days", label: "Days of a pass", text: "Runs once it is opened", icon: Ticket },
-  { kind: "pack_bonus", label: "More with a pack", text: "Promo credits on top", icon: TrendUp },
-  { kind: "discount", label: "Lower price", text: "On packs and passes", icon: Percent },
+  { kind: "pass_days", label: "Days of a plan", text: "Runs once it is opened", icon: Ticket },
+  { kind: "pack_bonus", label: "More with a top-up", text: "Promo credits on top", icon: TrendUp },
+  { kind: "discount", label: "Lower price", text: "On plans and top-ups", icon: Percent },
 ];
 const FRESH: Record<Reward["kind"], Reward> = {
   credits: { kind: "credits", credits: 100, valid_days: 30 },
@@ -44,11 +42,11 @@ const FRESH: Record<Reward["kind"], Reward> = {
 const HEADLINES: Record<Reward["kind"], string> = {
   credits: "A gift for you",
   pass_days: "A gift for you",
-  pack_bonus: "More credits with your next pack",
+  pack_bonus: "More credits with your next top-up",
   discount: "A lower price for you",
 };
 
-/** Below this a pack earns less than the plan for launch expects. */
+/** Below this a purchase earns less than the plan for launch expects. */
 const THIN_MARGIN = 20;
 
 const Part: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -138,7 +136,7 @@ const Items: React.FC<{
             onChange(value.includes(item) ? value.filter((i) => i !== item) : [...value, item])
           }
         >
-          {itemName(item)}
+          {ITEMS[item]}
         </button>
       ))}
     </div>
@@ -190,7 +188,7 @@ const RewardFields: React.FC<{ reward: Reward; onChange: (reward: Reward) => voi
         <div className="grid gap-x-4 sm:grid-cols-2">
           <div className="mb-field">
             <label className="mb-label" htmlFor="reward-plan">
-              Pass
+              Plan
             </label>
             <select
               id="reward-plan"
@@ -198,7 +196,7 @@ const RewardFields: React.FC<{ reward: Reward; onChange: (reward: Reward) => voi
               value={reward.plan}
               onChange={(e) => onChange({ ...reward, plan: e.target.value as PassPlan })}
             >
-              {Object.entries(PASSES).map(([id, name]) => (
+              {Object.entries(PLANS).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
@@ -233,11 +231,6 @@ const RewardFields: React.FC<{ reward: Reward; onChange: (reward: Reward) => voi
             />
             {days(reward.valid_days, (valid_days) => ({ ...reward, valid_days }))}
           </div>
-          <Items
-            all={PACK_ITEMS}
-            value={reward.items}
-            onChange={(items) => onChange({ ...reward, items })}
-          />
           {every(reward.every_purchase, (every_purchase) => ({ ...reward, every_purchase }))}
         </>
       );
@@ -257,7 +250,7 @@ const RewardFields: React.FC<{ reward: Reward; onChange: (reward: Reward) => voi
             />
           </div>
           <Items
-            all={[...PACK_ITEMS, ...PASS_ITEMS]}
+            all={Object.keys(ITEMS) as ShopItem[]}
             value={reward.items}
             onChange={(items) => onChange({ ...reward, items })}
           />

@@ -8,32 +8,24 @@ export type Tier = Segment["tiers"][number];
 export type ShopItem = Extract<Reward, { kind: "discount" }>["items"][number];
 export type PassPlan = Extract<Reward, { kind: "pass_days" }>["plan"];
 
-export const PASSES: Record<PassPlan, string> = {
-  editor: "Editor Pass",
-  pro: "Pro Pass",
-  studio: "Studio Pass",
+export const PLANS: Record<PassPlan, string> = {
+  own_key: "Own key plan",
+  editor: "Editor plan",
+  pro: "Pro plan",
+  studio: "Studio plan",
 };
-export const PACK_ITEMS: ShopItem[] = [
-  "starter_pack",
-  "creator_pack",
-  "pro_pack",
-  "studio_pack",
-  "long_pack",
-  "channel_pack",
-];
-export const PASS_ITEMS: ShopItem[] = ["editor_pass", "pro_pass", "studio_pass"];
-export const itemName = (item: ShopItem) =>
-  item
-    .split("_")
-    .map((word) => word[0]!.toUpperCase() + word.slice(1))
-    .join(" ");
+export const ITEMS: Record<ShopItem, string> = {
+  top_up: "Credit top-up",
+  own_key_pass: PLANS.own_key,
+  editor_pass: PLANS.editor,
+  pro_pass: PLANS.pro,
+  studio_pass: PLANS.studio,
+};
 
 export const TIERS: Record<Tier, string> = {
-  trial: "Never paid",
-  credits: "Credits only",
-  editor: "Editor Pass",
-  pro: "Pro Pass",
-  studio: "Studio Pass",
+  free: "Free plan",
+  credits: "Top-ups only",
+  ...PLANS,
 };
 
 /** What a rule asks about, and the unit of its number. */
@@ -47,8 +39,8 @@ export const FACTS: Record<Fact, { label: string; unit: string }> = {
   days_since_export: { label: "Last export", unit: "days ago" },
   credits_left: { label: "Credits left", unit: "" },
   credits_used30d: { label: "Credits used in 30 days", unit: "" },
-  days_to_pass_end: { label: "Pass ends in", unit: "days" },
-  days_since_pass_end: { label: "Pass ended", unit: "days ago" },
+  days_to_pass_end: { label: "Plan ends in", unit: "days" },
+  days_since_pass_end: { label: "Plan ended", unit: "days ago" },
 };
 
 export const STATES: Record<string, { label: string; tone: string }> = {
@@ -73,9 +65,9 @@ export function rewardText(reward: Reward): string {
     case "credits":
       return `${plural(reward.credits, "promo credit")} for ${plural(reward.valid_days, "day")}`;
     case "pass_days":
-      return `${plural(reward.days, "day")} of ${PASSES[reward.plan]}`;
+      return `${plural(reward.days, "day")} of ${PLANS[reward.plan]}`;
     case "pack_bonus":
-      return `${reward.percent}% more credits with a pack`;
+      return `${reward.percent}% more credits with a top-up`;
     case "discount":
       return `${reward.percent}% off`;
   }

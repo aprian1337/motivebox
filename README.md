@@ -17,7 +17,7 @@ Motivebox is a creative production platform that helps creators and small studio
 
 ## Core Blueprint Documentation (v3.0)
 
-- **[MOTIVEBOX.md](./MOTIVEBOX.md)** — Master product, business, commercial model (PAYG QRIS Credits + Studio Pass BYOK), credit economics, Admin vision, and 6-phase roadmap.
+- **[MOTIVEBOX.md](./MOTIVEBOX.md)** — Master product, business, commercial model (plans with monthly credits, top-ups of any amount, own keys), credit economics, Admin vision, and 6-phase roadmap.
 - **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)** — Definitive Rust (`axum` / `tokio` / `sqlx`) modular monolith + Node.js Remotion Renderer, dual-mode Local/Cloud seam, cross-language contracts, and provider-agnostic AI architecture.
 - **[docs/PHASE_0_SPEC.md](./docs/PHASE_0_SPEC.md)** — 3-week Phase 0 validation plan, 9-table schema, `SceneDocumentV1` spec, Docker Compose topology, and 8 Go/No-Go acceptance criteria.
 - **[DESIGN.md](./DESIGN.md)** — Design system: references, color and type tokens, motion, components + vector assets in [assets/brand/](./assets/brand/).
@@ -75,7 +75,7 @@ the media folder that was there next to the restored one.
 All six phases of the [roadmap](./MOTIVEBOX.md) are built: idea to mastered 1080p export, a versioned Project
 Identity (look, cast, voice, script rules), AI character drawings, a publishing log, crash recovery, backups, and
 the cloud mode with accounts, isolated workspaces, encrypted provider keys and an operations console, credits and
-passes paid in rupiah or dollars, suggestions learned from edits, YouTube uploads, AI video clips, review links,
+plans paid in rupiah or dollars, suggestions learned from edits, YouTube uploads, AI video clips, review links,
 12 languages, own recordings, and an API with webhooks. All of it is tested against stand-ins for the AI provider,
 R2, the payment gateways and YouTube. The exit gates still need real accounts, videos and paying customers
 ([criteria](./docs/PHASE_0_SPEC.md#8-measurable-phase-0-acceptance-criteria-gono-go-exit-gate)).

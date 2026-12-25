@@ -4731,6 +4731,16 @@ components:
         kind:
           type: string
           description: '`invite`, `signup`, `member` or `password_reset`.'
+        plan:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/PassPlan'
+            description: The plan that an invitation comes with, and for how many days.
+        plan_days:
+          type:
+          - integer
+          - 'null'
+          format: int64
         workspace_name:
           type:
           - string
@@ -5169,15 +5179,7 @@ components:
       - month_start
       - render_seconds
       - render_seconds_left
-      - ai_edits
-      - ai_edits_left
       properties:
-        ai_edits:
-          type: integer
-          format: int64
-        ai_edits_left:
-          type: integer
-          format: int64
         month_start:
           type: string
           format: date-time
@@ -5502,7 +5504,7 @@ components:
       type: object
       required:
       - pays_with_credits
-      - trial
+      - is_free
       - wallet
       - offers
       - usage
@@ -5518,6 +5520,9 @@ components:
           - $ref: '#/components/schemas/Allowance'
         character_price:
           $ref: '#/components/schemas/Price'
+        is_free:
+          type: boolean
+          description: 'No plan and no bought credits: the saver AI, and exports in 720p with a watermark.'
         limits:
           oneOf:
           - type: 'null'
@@ -5537,9 +5542,6 @@ components:
           description: False for local mode and for invited workspaces, which pay nothing.
         topic_ideas:
           $ref: '#/components/schemas/WorkLevels'
-        trial:
-          type: boolean
-          description: True until the first purchase.
         usage:
           $ref: '#/components/schemas/ResourceUsage'
         wallet:
@@ -5964,6 +5966,13 @@ components:
           type:
           - string
           - 'null'
+        plan:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/InvitePlan'
+            description: |-
+              A plan for them to start with, when they use credits. Without one they start with the free
+              credits of every month.
         send_email:
           type: boolean
           description: Also emails the link to them. Refused while email is not set up.
@@ -6126,15 +6135,6 @@ components:
         retail_idr:
           type: integer
           format: int64
-    CreditPack:
-      type: string
-      enum:
-      - starter
-      - creator
-      - pro
-      - studio
-      - long
-      - channel
     CustomScene:
       type: object
       description: Takes the place of the layout of a scene while it is set.
@@ -6310,12 +6310,17 @@ components:
       type: object
       required:
       - minutes
-      - credits
+      - footage_credits
+      - film_credits
       properties:
-        credits:
+        film_credits:
           type: integer
           format: int64
-          description: What an episode of this length usually takes, from topic to export.
+          description: The same with every scene edited by AI.
+        footage_credits:
+          type: integer
+          format: int64
+          description: What an episode of camera footage usually takes, from topic to export.
         minutes:
           type: integer
           format: int32
@@ -6635,6 +6640,18 @@ components:
       - pixabay
       - commons
       - nasa
+    FreePlan:
+      type: object
+      description: Working without a plan.
+      required:
+      - credits_per_month
+      - limits
+      properties:
+        credits_per_month:
+          type: integer
+          format: int64
+        limits:
+          $ref: '#/components/schemas/Limits'
     FullEpisode:
       type: object
       description: The longer episode a Short is a part of.
@@ -6914,6 +6931,17 @@ components:
         role:
           type: string
           description: '`admin`, `editor` or `viewer`.'
+    InvitePlan:
+      type: object
+      required:
+      - plan
+      - days
+      properties:
+        days:
+          type: integer
+          format: int32
+        plan:
+          $ref: '#/components/schemas/PassPlan'
     InviteRow:
       type: object
       required:
@@ -6952,6 +6980,16 @@ components:
           type:
           - string
           - 'null'
+        plan:
+          type:
+          - string
+          - 'null'
+          description: The plan that the workspace starts with, and for how many days.
+        plan_days:
+          type:
+          - integer
+          - 'null'
+          format: int32
         used_at:
           type:
           - string
@@ -7212,7 +7250,11 @@ components:
       - level
       - model
       - price
+      - is_locked
       properties:
+        is_locked:
+          type: boolean
+          description: Needs a plan or bought credits.
         level:
           $ref: '#/components/schemas/Level'
         model:
@@ -7524,7 +7566,7 @@ components:
           format: int64
         ai_cost_usd:
           type: string
-          description: What providers billed Motivebox, trials and invited workspaces included.
+          description: What providers billed Motivebox, free and invited workspaces included.
         fees_idr:
           type: integer
           format: int64
@@ -7537,31 +7579,6 @@ components:
           type: integer
           format: int64
         revenue_idr:
-          type: integer
-          format: int64
-    MoneyPack:
-      type: object
-      required:
-      - name
-      - price_idr
-      - credits
-      - sold
-      properties:
-        credits:
-          type: integer
-          format: int64
-        margin_percent:
-          type:
-          - number
-          - 'null'
-          format: double
-          description: Share of the price left after the fee and the AI, if every credit is used at today's cost.
-        name:
-          type: string
-        price_idr:
-          type: integer
-          format: int64
-        sold:
           type: integer
           format: int64
     MoneyPasses:
@@ -7588,6 +7605,32 @@ components:
           type: integer
           format: int64
           description: First paid pass in the last 30 days.
+    MoneyPrice:
+      type: object
+      required:
+      - name
+      - price_idr
+      - credits
+      - sold
+      properties:
+        credits:
+          type: integer
+          format: int64
+        margin_percent:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Share of the price left after the fee and the AI, if every credit is used at today's cost.
+        name:
+          type: string
+        price_idr:
+          type: integer
+          format: int64
+        sold:
+          type: integer
+          format: int64
+          description: Payments in the last 30 days.
     MoneyResponse:
       type: object
       required:
@@ -7595,7 +7638,8 @@ components:
       - costly
       - months
       - tiers
-      - packs
+      - top_ups
+      - plans
       - outstanding_credits
       - paying_workspaces
       - idr_per_usd
@@ -7623,20 +7667,26 @@ components:
           type: integer
           format: int64
           description: Credits that were paid for and not used yet.
-        packs:
-          type: array
-          items:
-            $ref: '#/components/schemas/MoneyPack'
         passes:
           $ref: '#/components/schemas/MoneyPasses'
         paying_workspaces:
           type: integer
           format: int64
+        plans:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyPrice'
+          description: A month of each plan.
         tiers:
           type: array
           items:
             $ref: '#/components/schemas/MoneyTier'
           description: The last 30 days.
+        top_ups:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyPrice'
+          description: Each amount from which credits get cheaper. `sold` counts the amounts up to the next one.
         usd_per_episode:
           type:
           - string
@@ -7665,7 +7715,7 @@ components:
           format: int64
         tier:
           type: string
-          description: '`editor`, `pro`, `studio`, `credits` (paid, no pass), `trial` or `invited`.'
+          description: '`own_key`, `editor`, `pro`, `studio`, `credits` (paid, no plan), `free` or `invited`.'
         workspaces:
           type: integer
           format: int64
@@ -8297,52 +8347,6 @@ components:
         url:
           type: string
           description: Short-lived address to show it.
-    PackOffer:
-      type: object
-      required:
-      - pack
-      - name
-      - price_idr
-      - price_usd_cents
-      - credits
-      - bonus
-      - list_idr
-      - list_usd_cents
-      - promo_credits
-      properties:
-        bonus:
-          type: integer
-          format: int64
-          description: Extra credits for a pass holder, included in `credits`.
-        credits:
-          type: integer
-          format: int64
-        list_idr:
-          type: integer
-          format: int64
-          description: The prices without an offer.
-        list_usd_cents:
-          type: integer
-          format: int64
-        name:
-          type: string
-        offer:
-          oneOf:
-          - type: 'null'
-          - $ref: '#/components/schemas/AppliedOffer'
-            description: The offer that counts for this pack.
-        pack:
-          $ref: '#/components/schemas/CreditPack'
-        price_idr:
-          type: integer
-          format: int64
-        price_usd_cents:
-          type: integer
-          format: int64
-        promo_credits:
-          type: integer
-          format: int64
-          description: On top of `credits`, and they end earlier.
     PassOffer:
       type: object
       required:
@@ -8352,23 +8356,19 @@ components:
       - year_idr
       - month_usd_cents
       - year_usd_cents
-      - characters
-      - storage_bytes
-      - seats
+      - credits_per_month
       - render_minutes
-      - ai_edits
-      - pack_bonus_percent
+      - limits
       - month_list_idr
       - year_list_idr
       - month_list_usd_cents
       - year_list_usd_cents
       properties:
-        ai_edits:
+        credits_per_month:
           type: integer
           format: int64
-        characters:
-          type: integer
-          format: int64
+        limits:
+          $ref: '#/components/schemas/Limits'
         month_idr:
           type: integer
           format: int64
@@ -8389,25 +8389,12 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/AppliedOffer'
             description: The offer that counts for this pass.
-        pack_bonus_percent:
-          type: integer
-          format: int64
         plan:
           $ref: '#/components/schemas/PassPlan'
-        projects:
-          type:
-          - integer
-          - 'null'
-          format: int64
         render_minutes:
           type: integer
           format: int64
-        seats:
-          type: integer
-          format: int64
-        storage_bytes:
-          type: integer
-          format: int64
+          description: Minutes of export a month that take no credits.
         year_idr:
           type: integer
           format: int64
@@ -8423,6 +8410,7 @@ components:
     PassPlan:
       type: string
       enum:
+      - own_key
       - editor
       - pro
       - studio
@@ -8565,14 +8553,10 @@ components:
       required:
       - credits
       - pass_seconds
-      - pass_edit
       properties:
         credits:
           type: integer
           format: int64
-        pass_edit:
-          type: boolean
-          description: Taken from the monthly AI edits of the pass.
         pass_seconds:
           type: integer
           format: int64
@@ -8733,7 +8717,9 @@ components:
           format: date-time
     PromoLot:
       type: object
-      description: Promo credits that can be spent now, the ones that end first in front.
+      description: |-
+        Credits with an end of their own that can be spent now, the ones that end first in front: gifts,
+        and those of this month.
       required:
       - name
       - credits
@@ -8747,7 +8733,12 @@ components:
           format: date-time
         name:
           type: string
-          description: What the promotion is called.
+          description: What the promotion is called. Empty for the credits of a month.
+        plan:
+          type:
+          - string
+          - 'null'
+          description: '`free` or the plan, for the credits of a month.'
     PromotionPerson:
       type: object
       required:
@@ -9205,16 +9196,18 @@ components:
     Purchase:
       oneOf:
       - type: object
+        description: 'Credits for any amount: cents when it is paid by card, rupiah otherwise.'
         required:
-        - pack
+        - amount
         - kind
         properties:
+          amount:
+            type: integer
+            format: int64
           kind:
             type: string
             enum:
-            - pack
-          pack:
-            $ref: '#/components/schemas/CreditPack'
+            - top_up
       - type: object
         required:
         - plan
@@ -9457,7 +9450,7 @@ components:
             format: int64
             description: Counted from the day they are opened.
       - type: object
-        description: Days of a Studio Pass, which wait to be opened.
+        description: Days of a plan, which wait to be opened.
         required:
         - plan
         - days
@@ -9473,7 +9466,7 @@ components:
           plan:
             $ref: '#/components/schemas/PassPlan'
       - type: object
-        description: Promo credits on top of a pack.
+        description: Promo credits on top of a top-up.
         required:
         - percent
         - valid_days
@@ -9488,7 +9481,7 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/ShopItem'
-            description: Empty means every pack.
+            description: Empty means the same as a top-up.
           kind:
             type: string
             enum:
@@ -10196,12 +10189,8 @@ components:
       type: string
       description: Something in the shop.
       enum:
-      - starter_pack
-      - creator_pack
-      - pro_pack
-      - studio_pack
-      - long_pack
-      - channel_pack
+      - top_up
+      - own_key_pass
       - editor_pass
       - pro_pass
       - studio_pass
@@ -10210,7 +10199,8 @@ components:
       required:
       - idr_open
       - usd_open
-      - packs
+      - top_up
+      - free
       - passes
       - episode_sizes
       properties:
@@ -10218,17 +10208,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EpisodeSize'
+        free:
+          $ref: '#/components/schemas/FreePlan'
         idr_open:
           type: boolean
           description: Whether rupiah can be paid, by QRIS and bank transfer.
-        packs:
-          type: array
-          items:
-            $ref: '#/components/schemas/PackOffer'
         passes:
           type: array
           items:
             $ref: '#/components/schemas/PassOffer'
+        top_up:
+          $ref: '#/components/schemas/TopUpOffer'
         usd_open:
           type: boolean
           description: Whether dollars can be paid, by card.
@@ -10593,8 +10583,9 @@ components:
       type: string
       description: How a workspace pays now.
       enum:
-      - trial
+      - free
       - credits
+      - own_key
       - editor
       - pro
       - studio
@@ -10609,6 +10600,68 @@ components:
         why:
           type: string
           description: What it does to somebody who scrolls past.
+    TopUpOffer:
+      type: object
+      description: 'How credits are sold: for any amount, and cheaper from some amounts upwards.'
+      required:
+      - min_idr
+      - max_idr
+      - min_usd_cents
+      - max_usd_cents
+      - steps_idr
+      - steps_usd
+      - discount_percent
+      - bonus_percent
+      properties:
+        bonus_percent:
+          type: integer
+          format: int64
+          description: Promo credits on top, and they end earlier.
+        discount_percent:
+          type: integer
+          format: int64
+          description: Taken off the amount.
+        max_idr:
+          type: integer
+          format: int64
+        max_usd_cents:
+          type: integer
+          format: int64
+        min_idr:
+          type: integer
+          format: int64
+        min_usd_cents:
+          type: integer
+          format: int64
+        offer:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AppliedOffer'
+        steps_idr:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopUpStep'
+          description: Rupiah for a credit.
+        steps_usd:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopUpStep'
+          description: Credits for a dollar.
+    TopUpStep:
+      type: object
+      description: What credits cost from an amount upwards, the whole amount at that rate.
+      required:
+      - from
+      - rate
+      properties:
+        from:
+          type: integer
+          format: int64
+          description: In rupiah, or in cents.
+        rate:
+          type: integer
+          format: int64
+          description: Rupiah for a credit, or credits for a dollar.
     TopicIdea:
       type: object
       required:
@@ -10904,7 +10957,7 @@ components:
       - ai_edit
       - scene_voice
       - whole_episode
-      - trial_export
+      - is_export_marked
       - levels
       properties:
         ai_edit:
@@ -10923,6 +10976,9 @@ components:
         footage:
           $ref: '#/components/schemas/Price'
           description: Camera footage for a whole episode. Picking a clip by hand is free.
+        is_export_marked:
+          type: boolean
+          description: Exports are in 720p with a watermark.
         levels:
           type: array
           items:
@@ -10956,9 +11012,6 @@ components:
           description: Finding the parts of a long episode that work as Shorts. Making them is free.
         translate:
           $ref: '#/components/schemas/Price'
-        trial_export:
-          type: boolean
-          description: The trial exports once, in 720p with a watermark.
         voice:
           oneOf:
           - type: 'null'
@@ -11085,7 +11138,7 @@ components:
         balance:
           type: integer
           format: int64
-          description: Everything that can be spent now, bought and promo credits.
+          description: Everything that can be spent now.
         bought:
           type: integer
           format: int64
@@ -11099,7 +11152,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PromoLot'
-          description: Promo credits, used first. Each gift ends on a day of its own.
+          description: Gifts and the credits of this month, used first. Each ends on a day of its own.
         reserved:
           type: integer
           format: int64

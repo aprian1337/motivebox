@@ -8,7 +8,12 @@ import { FormError } from "../AccountLayout.js";
 import { shortDate } from "../PublishForm.js";
 import { Raka } from "../Raka.js";
 
-const PASSES = { editor: t("Editor Pass"), pro: t("Pro Pass"), studio: t("Studio Pass") };
+export const PLANS = {
+  own_key: t("Own key plan"),
+  editor: t("Editor plan"),
+  pro: t("Pro plan"),
+  studio: t("Studio plan"),
+};
 
 /** What is in it, in one or two sentences. */
 export function offerWords({ reward }: Offer): string {
@@ -21,12 +26,16 @@ export function offerWords({ reward }: Offer): string {
     case "pass_days":
       return t("{days} days of {pass}, from the moment you open it.", {
         days: reward.days,
-        pass: PASSES[reward.plan],
+        pass: PLANS[reward.plan],
       });
     case "pack_bonus":
       return reward.every_purchase
-        ? t("{percent}% more credits with every pack.", { percent: reward.percent })
-        : t("{percent}% more credits with your next pack.", { percent: reward.percent });
+        ? t("{percent}% more credits with every top-up.", {
+            percent: reward.percent,
+          })
+        : t("{percent}% more credits with your next top-up.", {
+            percent: reward.percent,
+          });
     case "discount":
       return reward.every_purchase
         ? t("{percent}% off every purchase.", { percent: reward.percent })
@@ -38,7 +47,7 @@ const opened = ({ reward }: Offer): string =>
   reward.kind === "credits"
     ? t("{credits} added", { credits: formatCredits(reward.credits) })
     : reward.kind === "pass_days"
-      ? t("{name} is on", { name: PASSES[reward.plan] })
+      ? t("{name} is on", { name: PLANS[reward.plan] })
       : t("The offer is on");
 
 /** A gift that waits to be opened, and what was in it afterwards. */
@@ -68,7 +77,7 @@ export const GiftPanel: React.FC<{
             {gift.reward.kind === "credits"
               ? t("They are used before the credits you bought, so nothing is wasted.")
               : gift.is_gift
-                ? t("Everything in the pass works right away.")
+                ? t("Everything in the plan works right away.")
                 : offerWords(gift)}
           </p>
         ) : (
@@ -223,7 +232,7 @@ export const GiftStrip: React.FC<{
         text={
           gift.reward.kind === "credits"
             ? t("They are used before the credits you bought, so nothing is wasted.")
-            : t("Everything in the pass works right away.")
+            : t("Everything in the plan works right away.")
         }
         onClose={onClose}
       />
@@ -233,7 +242,9 @@ export const GiftStrip: React.FC<{
   return (
     <Strip
       host={host}
-      title={t("There is a gift for you: {headline}", { headline: gift.headline })}
+      title={t("There is a gift for you: {headline}", {
+        headline: gift.headline,
+      })}
       text={`${offerWords(gift)} ${
         canOpen
           ? t("It waits until {day}.", { day })
@@ -254,10 +265,10 @@ export const GiftStrip: React.FC<{
 };
 
 /** The first thing on every page while a gift or an offer waits. */
-export const PromoBanner: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
-  studio,
-  onOpenBilling,
-}) => {
+export const PromoBanner: React.FC<{
+  studio: Studio;
+  onOpenBilling: () => void;
+}> = ({ studio, onOpenBilling }) => {
   const { billing, canBuy, account } = studio;
   const [openedGift, setOpenedGift] = useState<Offer | null>(null);
   const [isClosed, close] = useClosed();
@@ -335,15 +346,19 @@ export const PromoMark: React.FC<{ offers: Offer[] }> = ({ offers }) => {
   );
 };
 
-/** What is left of each gift, beside what was bought. The first line is spent first. */
+/** What is left of this month and of each gift, beside what was bought. The first line is spent first. */
 export const Lots: React.FC<{ billing: BillingResponse }> = ({ billing }) => {
-  const { wallet, trial } = billing;
+  const { wallet } = billing;
   if (!wallet.promo.length) return null;
   const rows = [
     ...wallet.promo.map((lot) => ({
-      key: `${lot.name}${lot.expires_at}`,
-      name: lot.name,
-      kind: t("Promo credits"),
+      key: `${lot.plan ?? lot.name}${lot.expires_at}`,
+      name: !lot.plan
+        ? lot.name
+        : lot.plan in PLANS
+          ? PLANS[lot.plan as keyof typeof PLANS]
+          : t("Free plan"),
+      kind: lot.plan ? t("This month") : t("Promo credits"),
       credits: lot.credits,
       until: lot.expires_at as string | null | undefined,
     })),
@@ -351,8 +366,8 @@ export const Lots: React.FC<{ billing: BillingResponse }> = ({ billing }) => {
       ? [
           {
             key: "bought",
-            name: trial ? t("Welcome credits") : t("Regular credits"),
-            kind: trial ? "" : t("Every purchase makes them last a year longer"),
+            name: t("Regular credits"),
+            kind: t("Every purchase makes them last a year longer"),
             credits: wallet.bought,
             until: wallet.expires_at,
           },

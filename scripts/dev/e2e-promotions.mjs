@@ -48,7 +48,7 @@ const credits = (count, valid_days = 30) => ({ kind: "credits", credits: count, 
 const offers = (browser) => browser.call("GET", "/billing").then((billing) => billing.offers);
 const pay = (order) => services(`/_orders/${order.id}/settlement`, { method: "POST" });
 const buy = (browser, purchase, method = "qris") => browser.call("POST", "/billing/orders", { purchase, method }, 201);
-const creator = { kind: "pack", pack: "creator" };
+const topUp = { kind: "top_up", amount: 99_000 };
 
 try {
   const { browser: ops } = await setUpOperator(await startCloud(), "10.0.0.2");
@@ -88,7 +88,7 @@ try {
   step("support can look, but gives nothing away");
 
   // Promo credits, by email, to one segment.
-  const comeBack = await launch(plan(credits(100), { headline: "We miss you", message: "Your channel waits.", audience: gone.audience, notify: true }));
+  const comeBack = await launch(plan(credits(100, 20), { headline: "We miss you", message: "Your channel waits.", audience: gone.audience, notify: true }));
   await delivered(comeBack);
   const mail = await mailTo(budi.email, "We miss you");
   assert.match(mail.text, /100 credits for you/);
@@ -96,51 +96,48 @@ try {
   assert.deepEqual(await offers(maya), []);
   const [gift] = await offers(budi);
   assert.ok(gift.is_gift);
-  assert.deepEqual(await amounts(budi), [75, 0, 0], "a gift counts from the day it is opened");
+  assert.deepEqual(await amounts(budi), [0, 60, 0], "a gift counts from the day it is opened");
   await maya.call("POST", `/billing/gifts/${gift.id}/open`, {}, 404);
   const giftsIn = async () => (await budi.call("GET", "/auth/session")).gifts_in;
   assert.deepEqual(await giftsIn(), [budi.org], "the banner finds it from any workspace");
   const opened = await Promise.all([1, 2, 3].map(() => budi.raw("POST", `/api/v1/billing/gifts/${gift.id}/open`)));
   assert.deepEqual(opened.map((resp) => resp.status).sort(), [200, 404, 404]);
-  assert.deepEqual(await amounts(budi), [75, 100, 0]);
-  assert.equal((await budi.call("GET", "/billing")).trial, true, "a gift is not a payment");
+  assert.deepEqual(await amounts(budi), [0, 160, 0]);
+  assert.equal((await budi.call("GET", "/billing")).is_free, true, "a gift is not a payment");
   assert.deepEqual(await giftsIn(), []);
   step("a gift goes to one segment and opens once");
 
   // Promo credits go first, and come back to where they were.
   const b = await newEpisode(budi, "Budi's channel");
   const research = await budi.call("POST", `/videos/${b.video.id}/stages/research`, { payload_json: {} });
-  assert.deepEqual((await amounts(budi))[0], 75);
   await finish(budi, research);
-  assert.deepEqual(await amounts(budi), [75, 97, 0]);
+  assert.deepEqual(await amounts(budi), [0, 157, 0]);
   await budi.call("PATCH", `/videos/${b.video.id}`, { topic_brief: "REFUSE THIS" });
   assert.equal((await finish(budi, await budi.call("POST", `/videos/${b.video.id}/stages/script`, { payload_json: {} }))).status, "failed");
-  assert.deepEqual(await amounts(budi), [75, 97, 0], "a failed step gives promo credits back");
+  assert.deepEqual(await amounts(budi), [0, 157, 0], "a failed step gives promo credits back");
   await budi.call("PATCH", `/videos/${b.video.id}`, { topic_brief: "Why muscles ache" });
-  db(`UPDATE promo_grants SET credits = credits - 94, remaining = 3 WHERE organization_id = '${budi.org}';
-      UPDATE credit_wallets SET promo = 3 WHERE organization_id = '${budi.org}';
-      INSERT INTO credit_ledger_entries (organization_id, kind, balance_change, balance_after, promo_change, item, idempotency_key) VALUES ('${budi.org}', 'adjustment', 0, 75, -94, 'test', 'test:1')`);
+  db(`UPDATE promo_grants SET credits = credits - 96, remaining = 1 WHERE organization_id = '${budi.org}' AND gift_id IS NOT NULL;
+      UPDATE credit_wallets SET promo = 61 WHERE organization_id = '${budi.org}';
+      INSERT INTO credit_ledger_entries (organization_id, kind, balance_change, balance_after, promo_change, item, idempotency_key) VALUES ('${budi.org}', 'adjustment', 0, 0, -96, 'test', 'test:1')`);
   await finish(budi, await budi.call("POST", `/videos/${b.video.id}/stages/script`, { payload_json: {} }));
-  assert.deepEqual(await amounts(budi), [70, 0, 0], "bought credits pay the rest");
+  assert.deepEqual(await amounts(budi), [0, 59, 0], "the credits of the month pay the rest");
   const history = await budi.call("GET", "/billing/history");
   assert.ok(history.some((entry) => entry.kind === "promo" && entry.credits === 100 && entry.note === "We miss you"));
   assert.deepEqual([(await see(comeBack)).opened, (await see(comeBack)).credits_left], [1, 0]);
   step("promo credits are used first and returned to their gift");
 
   // A discount at the till, for one purchase.
-  const sale = await launch(plan({ kind: "discount", percent: 20, items: ["creator_pack"], every_purchase: false }, { headline: "20% off", audience: chosen(maya) }));
+  const sale = await launch(plan({ kind: "discount", percent: 20, items: ["top_up"], every_purchase: false }, { headline: "20% off", audience: chosen(maya) }));
   await delivered(sale);
   const shop = await maya.call("GET", "/billing/shop");
-  const pack = (all, name) => all.packs.find((one) => one.pack === name);
-  assert.deepEqual([pack(shop, "creator").price_idr, pack(shop, "creator").list_idr, pack(shop, "creator").offer.headline], [79200, 99000, "20% off"]);
-  assert.equal(pack(shop, "starter").offer, null);
-  assert.equal(pack(await nia.call("GET", "/billing/shop"), "creator").price_idr, 99000);
-  const first = await buy(maya, creator);
+  assert.deepEqual([shop.top_up.discount_percent, shop.top_up.offer.headline, shop.passes[1].offer], [20, "20% off", null]);
+  assert.equal((await nia.call("GET", "/billing/shop")).top_up.offer, null);
+  const first = await buy(maya, topUp);
   assert.deepEqual([first.amount_idr, first.list_idr], [79200, 99000]);
   await pay(first);
-  assert.deepEqual(await amounts(maya), [595, 0, 0]);
-  assert.equal(pack(await maya.call("GET", "/billing/shop"), "creator").price_idr, 99000, "one purchase only");
-  assert.equal((await buy(maya, creator)).amount_idr, 99000);
+  assert.deepEqual(await amounts(maya), [495, 60, 0]);
+  assert.equal((await maya.call("GET", "/billing/shop")).top_up.offer, null, "one purchase only");
+  assert.equal((await buy(maya, topUp)).amount_idr, 99000);
   const sold = await see(sale);
   assert.deepEqual([sold.used, sold.orders, sold.revenue_idr, sold.discount_idr, sold.bought, sold.state], [1, 1, 79200, 19800, 1, sold.state]);
   step("a discount lowers the price once");
@@ -151,20 +148,20 @@ try {
   await delivered(small);
   await delivered(bonus);
   const both = await maya.call("GET", "/billing/shop");
-  assert.deepEqual([pack(both, "creator").offer.headline, pack(both, "creator").promo_credits, both.passes[0].offer.headline], ["Half more", 260, "10% off"]);
-  const withBonus = await buy(maya, creator);
-  assert.deepEqual([withBonus.amount_idr, withBonus.credits, withBonus.promo_credits], [99000, 520, 260]);
+  assert.deepEqual([both.top_up.offer.headline, both.top_up.bonus_percent, both.passes[0].offer.headline], ["Half more", 50, "10% off"]);
+  const withBonus = await buy(maya, topUp);
+  assert.deepEqual([withBonus.amount_idr, withBonus.credits, withBonus.promo_credits], [99000, 495, 247]);
   await change(bonus, "pause");
-  assert.equal(pack(await maya.call("GET", "/billing/shop"), "creator").offer.headline, "10% off");
+  assert.equal((await maya.call("GET", "/billing/shop")).top_up.offer.headline, "10% off");
   await Promise.all([pay(withBonus), pay(withBonus)]);
-  assert.deepEqual(await amounts(maya), [1115, 260, 0], "an opened payment keeps its promise");
-  assert.match((await mailTo(maya.email, "Receipt for Creator Pack")).text, /credits/);
+  assert.deepEqual(await amounts(maya), [990, 307, 0], "an opened payment keeps its promise");
+  assert.match((await mailTo(maya.email, "Receipt for Credit top-up")).text, /credits/);
   const card = await buy(maya, { kind: "pass", plan: "editor", term: "month" }, "card");
-  assert.equal(card.amount_usd_cents, both.passes[0].month_usd_cents);
+  assert.equal(card.amount_usd_cents, both.passes[1].month_usd_cents);
   await ops.call("POST", `/admin/payments/${withBonus.id}/resolve`, { note: "sent back", refunded: true });
-  assert.deepEqual(await amounts(maya), [595, 0, 0]);
+  assert.deepEqual(await amounts(maya), [495, 60, 0]);
   await change(small, "end");
-  assert.equal(pack(await maya.call("GET", "/billing/shop"), "creator").offer, null);
+  assert.equal((await maya.call("GET", "/billing/shop")).top_up.offer, null);
   step("the best offer counts and a refund takes its promo credits");
 
   // Codes: who may use them, how many, and once per person.
@@ -173,7 +170,7 @@ try {
   await ops.call("POST", "/admin/promotions", plan(credits(10), { delivery: "code", code: "Launch-Week" }), 409);
   await nia.call("POST", "/billing/codes", { code: "nothing" }, 404);
   assert.equal((await nia.call("POST", "/billing/codes", { code: " launch-week " })).headline, "Launch week");
-  assert.deepEqual(await amounts(nia), [75, 40, 0]);
+  assert.deepEqual(await amounts(nia), [0, 100, 0]);
   await maya.call("POST", "/billing/codes", { code: "launch-week" }, 409);
   await nia.call("POST", "/billing/codes", { code: "launch-week" }, 409);
   await launch(plan(credits(10), { delivery: "code", code: "ONLYMAYA", audience: chosen(maya) }));
@@ -181,12 +178,12 @@ try {
   await invited.call("POST", "/billing/codes", { code: "onlymaya" }, 409);
   step("a code works for the right people, up to its limit");
 
-  // A gifted pass lifts the trial and gets no second month from the same promotion.
+  // A gifted pass lifts the limits of the free plan and gets no second month from the same promotion.
   const pass = await launch(plan({ kind: "pass_days", plan: "pro", days: 30 }, { headline: "A month of Pro", audience: chosen(nia) }));
   await delivered(pass);
   await nia.call("POST", `/billing/gifts/${(await offers(nia))[0].id}/open`);
   const now = await nia.call("GET", "/billing");
-  assert.deepEqual([now.pass.plan, now.pass.state, now.trial], ["pro", "active", false]);
+  assert.deepEqual([now.pass.plan, now.pass.state, now.is_free], ["pro", "active", false]);
   assert.ok(Math.abs(new Date(now.pass.ends_at) - Date.now() - 30 * 86_400_000) < 600_000);
   step("a gifted pass runs from the day it is opened");
 
@@ -204,16 +201,16 @@ try {
 
   // What runs out leaves the wallet, and a mistake can be taken back.
   db(`UPDATE promo_grants SET expires_at = NOW() - INTERVAL '1 minute' WHERE organization_id = '${nia.org}'`);
-  assert.equal((await nia.call("GET", "/billing")).wallet.balance, 75, "gone the moment it ends");
+  assert.equal((await nia.call("GET", "/billing")).wallet.balance, 0, "gone the moment it ends");
   await until("the promo credits to leave the ledger", async () => db(`SELECT 1 FROM credit_ledger_entries WHERE organization_id = '${nia.org}' AND kind = 'promo_expiry'`), 90_000);
-  assert.deepEqual(await amounts(nia), [75, 0, 0]);
+  assert.deepEqual(await amounts(nia), [0, 0, 0]);
   const mistake = await launch(plan(credits(9000), { headline: "Oops", audience: chosen(maya) }));
   await delivered(mistake);
   await maya.call("POST", `/billing/gifts/${(await offers(maya)).find((one) => one.headline === "Oops").id}/open`);
-  assert.deepEqual((await amounts(maya))[1], 9000);
+  assert.deepEqual((await amounts(maya))[1], 9060);
   const ended = await change(mistake, "end", { take_back: true });
   assert.deepEqual([ended.state, ended.credits_left, ended.credits_expired], ["ended", 0, 9000]);
-  assert.deepEqual(await amounts(maya), [595, 0, 0]);
+  assert.deepEqual(await amounts(maya), [495, 60, 0]);
   step("promo credits end, and a mistake is taken back");
 
   // Whoever wants no offers gets no email, but still finds the gift in Studio.

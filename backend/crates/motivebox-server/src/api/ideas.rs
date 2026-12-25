@@ -199,10 +199,11 @@ pub(super) async fn find_ideas(
     }
     let config = state.config();
     let routing = &config.providers.routing;
-    let level = req
-        .level
-        .unwrap_or_else(|| routing.usual_level(Work::Ideas));
     let plan = Plan::load(&config, &state.pool, org).await?;
+    let level = plan.level(
+        req.level
+            .unwrap_or_else(|| routing.usual_level(Work::Ideas)),
+    );
     let job = state
         .jobs
         .enqueue(EnqueueJobRequest {

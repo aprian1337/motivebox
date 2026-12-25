@@ -74,11 +74,12 @@ impl CandidateRow {
         let since = |at: DateTime<Utc>| (now - at).num_days().max(0);
         let runs = self.pass_ends_at.is_some_and(|at| at > now);
         let tier = match self.plan.as_deref().filter(|_| runs) {
+            Some("own_key") => Tier::OwnKey,
             Some("editor") => Tier::Editor,
             Some("pro") => Tier::Pro,
             Some(_) => Tier::Studio,
             None if self.first_paid_at.is_some() => Tier::Credits,
-            None => Tier::Trial,
+            None => Tier::Free,
         };
         Candidate {
             facts: Facts {
@@ -425,7 +426,7 @@ pub fn describe(reward: &Reward) -> String {
             items,
             every_purchase,
         } => format!(
-            "{percent}% more credits on top of {} of a pack. The extra ones are good for {valid_days} days.{}",
+            "{percent}% more credits on top of {} of credits. The extra ones are good for {valid_days} days.{}",
             when(*every_purchase),
             only(items)
         ),
@@ -537,28 +538,32 @@ enum Grants {
     Over,
     OfOrder(Uuid),
     OfPromotion(Uuid),
+    /// The credits of a plan, not the free ones.
+    OfPlan,
 }
 
-/// The grants of a workspace to end. Locks its wallet first.
+/// The grants of a workspace to end, with the headline of a gift. Locks its wallet first.
 async fn open_grants(
     tx: &mut PgConnection,
     org: Uuid,
     which: Grants,
-) -> Result<Vec<(Uuid, String)>> {
+) -> Result<Vec<(Uuid, Option<String>)>> {
     lock_wallet(tx, org).await?;
     let (over, order, promotion) = match which {
         Grants::Over => (true, None, None),
         Grants::OfOrder(id) => (false, Some(id), None),
         Grants::OfPromotion(id) => (false, None, Some(id)),
+        Grants::OfPlan => (false, None, None),
     };
     sqlx::query_as(
         r#"
         SELECT g.id, p.headline FROM promo_grants g
-        JOIN promotion_gifts s ON s.id = g.gift_id
-        JOIN promotions p ON p.id = s.promotion_id
+        LEFT JOIN promotion_gifts s ON s.id = g.gift_id
+        LEFT JOIN promotions p ON p.id = s.promotion_id
         WHERE g.organization_id = $1 AND (
             ($2 AND g.remaining > 0 AND g.expires_at <= NOW())
             OR g.order_id = $3 OR s.promotion_id = $4
+            OR ($5 AND g.plan <> 'free' AND g.remaining > 0)
         ) AND g.taken_back_at IS NULL
         "#,
     )
@@ -566,6 +571,7 @@ async fn open_grants(
     .bind(over)
     .bind(order)
     .bind(promotion)
+    .bind(matches!(which, Grants::OfPlan))
     .fetch_all(tx)
     .await
     .map_err(db_err)
@@ -576,7 +582,7 @@ async fn open_grants(
 async fn remove(
     tx: &mut PgConnection,
     org: Uuid,
-    grants: &[(Uuid, String)],
+    grants: &[(Uuid, Option<String>)],
     actor: Option<&str>,
 ) -> Result<i64> {
     let mut total = 0;
@@ -606,7 +612,11 @@ async fn remove(
         }
         total += left;
         let entry = LedgerEntry {
-            kind: "promo_expiry",
+            kind: if headline.is_some() {
+                "promo_expiry"
+            } else {
+                "plan_expiry"
+            },
             balance_change: 0,
             promo_change: -left,
             reserved_change: 0,
@@ -616,7 +626,7 @@ async fn remove(
                 job_id: None,
                 video_id: None,
             },
-            note: Some(headline),
+            note: headline.as_deref(),
             actor,
             idempotency_key: format!("promo_expiry:{}", Uuid::now_v7()),
         };
@@ -633,6 +643,12 @@ pub async fn take_back_order(
     actor: &str,
 ) -> Result<i64> {
     let grants = open_grants(tx, org, Grants::OfOrder(order_id)).await?;
+    remove(tx, org, &grants, Some(actor)).await
+}
+
+/// A plan that an operator ended takes its credits of this month along.
+pub async fn take_back_plan(tx: &mut PgConnection, org: Uuid, actor: &str) -> Result<i64> {
+    let grants = open_grants(tx, org, Grants::OfPlan).await?;
     remove(tx, org, &grants, Some(actor)).await
 }
 
@@ -1065,13 +1081,13 @@ mod tests {
         let offers = [gift, discount(10), bonus(25), discount(20)];
         let best =
             |item, credits| best_deal(&offers, item, 99_000, 900, credits).map(|(gift, _)| gift.id);
-        assert_eq!(best(ShopItem::CreatorPack, 520), Some(offers[2].id));
+        assert_eq!(best(ShopItem::TopUp, 520), Some(offers[2].id));
         assert_eq!(
             best(ShopItem::EditorPass, 0),
             Some(offers[3].id),
             "a bonus is worth nothing on a pass"
         );
-        assert!(best_deal(&offers[..1], ShopItem::CreatorPack, 99_000, 900, 520).is_none());
+        assert!(best_deal(&offers[..1], ShopItem::TopUp, 99_000, 900, 520).is_none());
     }
 
     #[test]

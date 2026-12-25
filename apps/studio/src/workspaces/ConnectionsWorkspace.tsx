@@ -451,12 +451,12 @@ export const ConnectionsWorkspace: React.FC<{
                 mark="AI"
                 name="AI"
                 use={t(
-                  "Motivebox runs the AI and each step takes credits. A Studio Pass lets you use your own accounts instead."
+                  "Motivebox runs the AI and each step takes credits. A plan lets you use your own accounts instead, and there is one just for that."
                 )}
                 state={{ tone: "ok", text: t("Included, paid with credits") }}
                 actions={
                   <button type="button" className="mb-btn" onClick={onOpenBilling}>
-                    {t("Compare passes")}
+                    {t("Compare plans")}
                   </button>
                 }
               />

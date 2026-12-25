@@ -3,7 +3,16 @@ import { Plus } from "@phosphor-icons/react";
 import { ConfirmDialog, Modal } from "@motivebox/ui";
 import { adminApi, type InviteRow, type IssuedLink } from "../api.js";
 import { when } from "../format.js";
-import { AI_ACCESS, FormError, LinkBox, ListState, PageTitle, useLoad, useSubmit } from "../shared.js";
+import { PLANS } from "../promotions.js";
+import {
+  AI_ACCESS,
+  FormError,
+  LinkBox,
+  ListState,
+  PageTitle,
+  useLoad,
+  useSubmit,
+} from "../shared.js";
 
 type Sent = { link: IssuedLink; to: string; emailed: boolean };
 
@@ -17,12 +26,15 @@ const InviteForm: React.FC<{
   const [email, setEmail] = useState(again?.email ?? "");
   const [note, setNote] = useState(again?.note ?? "");
   const [access, setAccess] = useState(again?.ai_access ?? "byok");
+  const [plan, setPlan] = useState(again?.plan ?? "");
+  const [days, setDays] = useState(again?.plan_days ?? 30);
   const [byEmail, setByEmail] = useState(emailReady);
   const form = useSubmit(async () => {
     const link = await adminApi.invite({
       email,
       note: note || null,
       ai_access: access,
+      plan: access === "credits" && plan ? { plan: plan as keyof typeof PLANS, days } : null,
       send_email: byEmail,
     });
     onSent({ link, to: email.trim(), emailed: byEmail });
@@ -65,6 +77,46 @@ const InviteForm: React.FC<{
           ))}
         </div>
       </fieldset>
+      {access === "credits" ? (
+        <div className="grid gap-x-4 sm:grid-cols-2">
+          <div className="mb-field">
+            <label className="mb-label" htmlFor="invite-plan">
+              Starts with
+            </label>
+            <select
+              id="invite-plan"
+              className="mb-select"
+              value={plan}
+              onChange={(e) => setPlan(e.target.value)}
+            >
+              <option value="">Free plan</option>
+              {Object.entries(PLANS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}, a gift from us
+                </option>
+              ))}
+            </select>
+          </div>
+          {plan ? (
+            <div className="mb-field">
+              <label className="mb-label" htmlFor="invite-days">
+                Days
+                <span>From the day they join</span>
+              </label>
+              <input
+                id="invite-days"
+                type="number"
+                className="mb-input"
+                required
+                min={1}
+                max={366}
+                value={days || ""}
+                onChange={(e) => setDays(Number(e.target.value))}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div className="mb-field">
         <label className="mb-label" htmlFor="invite-note">
           Note
@@ -132,7 +184,8 @@ const InviteForm: React.FC<{
 
 function state(invite: InviteRow): { label: string; tone: string } {
   if (invite.used_at) return { label: `Joined ${when(invite.used_at)}`, tone: "text-ok" };
-  if (new Date(invite.expires_at) < new Date()) return { label: "Expired", tone: "text-ink-secondary" };
+  if (new Date(invite.expires_at) < new Date())
+    return { label: "Expired", tone: "text-ink-secondary" };
   return { label: `Open until ${when(invite.expires_at)}`, tone: "" };
 }
 
@@ -172,11 +225,7 @@ export const InvitesPage: React.FC<{ canChange: boolean; onSetUpEmail?: () => vo
     <>
       <PageTitle title="Invitations">
         {canChange ? (
-          <button
-            type="button"
-            className="mb-btn mb-btn-primary"
-            onClick={() => start(null)}
-          >
+          <button type="button" className="mb-btn mb-btn-primary" onClick={() => start(null)}>
             <Plus size={18} aria-hidden="true" />
             Invite a creator
           </button>
@@ -217,7 +266,14 @@ export const InvitesPage: React.FC<{ canChange: boolean; onSetUpEmail?: () => vo
                       <span className={tone}>{label}</span>
                       <EmailState invite={invite} />
                     </td>
-                    <td>{AI_ACCESS[invite.ai_access]}</td>
+                    <td>
+                      {AI_ACCESS[invite.ai_access]}
+                      {invite.plan ? (
+                        <span className="block text-sm text-ink-secondary">
+                          {PLANS[invite.plan as keyof typeof PLANS]}, {invite.plan_days} days
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="text-ink-secondary">{invite.created_by}</td>
                     <td className="text-right">
                       {canChange && !invite.used_at ? (
@@ -271,7 +327,12 @@ export const InvitesPage: React.FC<{ canChange: boolean; onSetUpEmail?: () => vo
             }
           />
         ) : services.error ? (
-          <ListState loading={false} error={services.error} empty={false} onRetry={services.reload} />
+          <ListState
+            loading={false}
+            error={services.error}
+            empty={false}
+            onRetry={services.reload}
+          />
         ) : !services.data ? (
           <ListState loading error={null} empty={false} onRetry={services.reload} />
         ) : (

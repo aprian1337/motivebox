@@ -6,7 +6,7 @@ import type { Studio } from "../../lib/useStudio.js";
 import { Checkout } from "./Checkout.js";
 import { CurrencyToggle } from "./CurrencyToggle.js";
 import { GiftStrip, LiveOffers } from "./Gifts.js";
-import { PackPicker, packWords, type Pack } from "./PackPicker.js";
+import { FIRST_AMOUNT, quoteTopUp, TopUpField } from "./TopUp.js";
 import { t } from "../../lib/i18n.js";
 
 /** Opens where the work stopped, so topping up does not lose the place. */
@@ -16,10 +16,11 @@ export const Paywall: React.FC<{
 }> = ({ studio, onOpenBilling }) => {
   const { paywall, canBuy, billing } = studio;
   const [shop, setShop] = useState<ShopResponse | null>(null);
-  const [selected, setSelected] = useState<Pack["pack"]>("creator");
   const [paying, setPaying] = useState(false);
   const [preferred, setCurrency] = useCurrency();
   const currency = shop ? sellingIn(preferred, shop) : preferred;
+  const [amounts, setAmounts] = useState(FIRST_AMOUNT);
+  const quote = shop ? quoteTopUp(shop.top_up, currency, amounts[currency]) : null;
   const full = paywall?.code === "plan_limit";
   const open = paywall !== null;
   const [openedGift, setOpenedGift] = useState<Offer | null>(null);
@@ -32,7 +33,6 @@ export const Paywall: React.FC<{
     studioApi.getShop().then(setShop, () => undefined);
   }, [full, open]);
 
-  const pack = shop?.packs.find((p) => p.pack === selected);
   const seePlans = () => {
     studio.dismissPaywall();
     onOpenBilling();
@@ -72,20 +72,16 @@ export const Paywall: React.FC<{
         </p>
       ) : full ? (
         <button type="button" className="mb-btn mb-btn-primary mb-btn-lg w-full" onClick={seePlans}>
-          {t("Compare passes")}
+          {t("Compare plans")}
         </button>
-      ) : !shop || !pack ? (
+      ) : !shop ? (
         <p role="status" className="py-10 text-center text-[15px] text-ink-secondary">
-          {t("Loading packs...")}
+          {t("Loading prices...")}
         </p>
-      ) : paying ? (
+      ) : paying && quote ? (
         <Checkout
-          purchase={{ kind: "pack", pack: pack.pack }}
-          name={pack.name}
-          detail={packWords(pack)}
+          {...quote}
           currency={currency}
-          amount={{ idr: pack.price_idr, usdCents: pack.price_usd_cents }}
-          list={{ idr: pack.list_idr, usdCents: pack.list_usd_cents }}
           onPaid={() => void studio.reloadBilling()}
           onDone={studio.dismissPaywall}
         />
@@ -97,23 +93,24 @@ export const Paywall: React.FC<{
             </div>
           ) : null}
           {gift ? null : <LiveOffers offers={billing?.offers ?? []} />}
-          <PackPicker
-            compact
-            packs={shop.packs}
+          <TopUpField
+            rules={shop.top_up}
             currency={currency}
-            value={selected}
-            onChange={setSelected}
+            amount={amounts[currency]}
+            size={shop.episode_sizes[0]}
+            onChange={(amount) => setAmounts((prev) => ({ ...prev, [currency]: amount }))}
           />
           <button
             type="button"
             className="mb-btn mb-btn-primary mb-btn-lg mt-6 w-full"
+            disabled={!quote}
             onClick={() => setPaying(true)}
           >
             {t("Continue to payment")}
           </button>
           {billing?.pass?.state === "active" ? null : (
             <button type="button" className="mb-text-btn mt-3 w-full" onClick={seePlans}>
-              {t("Or compare passes")}
+              {t("Or compare plans")}
             </button>
           )}
         </>

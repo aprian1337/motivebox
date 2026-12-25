@@ -64,7 +64,7 @@ pub(super) async fn stage_quote(
     }
     let routing = &state.config().providers.routing;
     let work = Work::of_stage(stage);
-    let level = work.map(|work| video.level(routing, work));
+    let level = work.map(|work| plan.level(video.level(routing, work)));
     let work_quote =
         |operation| plan.quote_work(routing, work.unwrap_or(Work::Checks), level, operation);
     let quote = match stage {
@@ -98,8 +98,7 @@ pub(super) async fn stage_quote(
                     MotiveboxError::Validation(format!("the scenes cannot be read: {err}"))
                 })?;
             payload["scene_document"] = document;
-            if plan.is_trial() {
-                check_trial_export(state, org).await?;
+            if plan.is_free() {
                 payload["preset"] = json!("720p_watermark");
             } else if plan.pays_with_credits() {
                 payload["preset"] = json!("1080p_mp4");
@@ -494,28 +493,6 @@ fn length_ms(document: &SceneDocumentV1) -> u32 {
         .fold(0, |sum, scene| scene.duration_ms.saturating_add(sum))
 }
 
-async fn check_trial_export(state: &AppState, org: Uuid) -> Result<(), ApiError> {
-    let used: bool = sqlx::query_scalar(
-        r#"
-        SELECT EXISTS (
-            SELECT 1 FROM jobs WHERE organization_id = $1 AND stage = 'render'
-              AND status IN ('queued', 'running', 'succeeded')
-        )
-        "#,
-    )
-    .bind(org)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(db_err)?;
-    if used {
-        return Err(MotiveboxError::PaymentRequired(
-            "the trial includes one export, buy credits to export again in 1080p".to_string(),
-        )
-        .into());
-    }
-    Ok(())
-}
-
 /// What a clip of one length costs.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ClipPrice {
@@ -530,6 +507,8 @@ pub struct LevelOption {
     /// The name of the model at OpenRouter.
     pub model: String,
     pub price: Price,
+    /// Needs a plan or bought credits.
+    pub is_locked: bool,
 }
 
 /// How clever the model for one kind of work is, and what the other levels would cost.
@@ -554,18 +533,18 @@ fn work_levels(
 ) -> WorkLevels {
     WorkLevels {
         work,
-        level,
-        usual: routing.usual_level(work),
+        level: plan.level(level),
+        usual: plan.level(routing.usual_level(work)),
         options: Level::ALL
             .into_iter()
             .map(|level| LevelOption {
                 level,
                 model: routing.levels.get(level).model.clone(),
                 price: Price::of(
-                    plan.quote_work(routing, work, Some(level), operation)
-                        .charge,
+                    plan.quote_work_at(routing, work, level, operation).charge,
                     left,
                 ),
+                is_locked: plan.level(level) != level,
             })
             .collect(),
     }
@@ -603,8 +582,8 @@ pub struct VideoPrices {
     pub scene_voice: Price,
     /// Everything up to planned scenes in one go. An estimate while there is no script.
     pub whole_episode: Price,
-    /// The trial exports once, in 720p with a watermark.
-    pub trial_export: bool,
+    /// Exports are in 720p with a watermark.
+    pub is_export_marked: bool,
     /// The levels of each kind of work a creator chooses for.
     pub levels: Vec<WorkLevels>,
 }
@@ -710,16 +689,16 @@ pub(super) async fn get_video_prices(
             credits: whole_episode,
             ..Price::of(Charge::Free, None)
         },
-        trial_export: plan.is_trial(),
+        is_export_marked: plan.is_free(),
     }))
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Wallet {
-    /// Everything that can be spent now, bought and promo credits.
+    /// Everything that can be spent now.
     pub balance: i64,
     pub bought: i64,
-    /// Promo credits, used first. Each gift ends on a day of its own.
+    /// Gifts and the credits of this month, used first. Each ends on a day of its own.
     pub promo: Vec<PromoLot>,
     /// Held by jobs that are still running.
     pub reserved: i64,
@@ -750,8 +729,8 @@ pub struct ResourceUsage {
 pub struct BillingResponse {
     /// False for local mode and for invited workspaces, which pay nothing.
     pub pays_with_credits: bool,
-    /// True until the first purchase.
-    pub trial: bool,
+    /// No plan and no bought credits: the saver AI, and exports in 720p with a watermark.
+    pub is_free: bool,
     pub wallet: Wallet,
     /// Gifts to open, and offers that are in the prices of the shop already.
     pub offers: Vec<OfferResponse>,
@@ -794,7 +773,7 @@ pub(super) async fn get_billing(
     );
     Ok(Json(BillingResponse {
         pays_with_credits: plan.pays_with_credits(),
-        trial: plan.is_trial(),
+        is_free: plan.is_free(),
         wallet,
         offers,
         pass: plan.pass().map(|pass| PassResponse {
@@ -880,15 +859,15 @@ pub(super) async fn check_limit(
     let usage = resource_usage(state, current_org()?).await?;
     let problem = match resource {
         Resource::Project if limits.projects.is_some_and(|max| usage.projects >= max) => {
-            "your plan has no room for another active project, archive one or get a bigger pass"
+            "your plan has no room for another active project, archive one or get a bigger plan"
         }
         Resource::Character if usage.characters >= limits.characters => {
-            "your plan has no room for another character, remove one or get a bigger pass"
+            "your plan has no room for another character, remove one or get a bigger plan"
         }
         Resource::File
             if usage.storage_bytes >= limits.storage_bytes && !plan.in_cleanup_window() =>
         {
-            "your storage is full, delete episodes you no longer need or get a bigger pass"
+            "your storage is full, delete episodes you no longer need or get a bigger plan"
         }
         _ => return Ok(()),
     };

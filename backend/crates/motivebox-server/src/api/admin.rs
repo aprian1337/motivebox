@@ -6,6 +6,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{AppendHeaders, IntoResponse};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
+use motivebox_core::commerce::{FREE_CREDITS_PER_MONTH, PassPlan};
 use motivebox_core::domain::LOCAL_ORGANIZATION_ID;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use qrcode::QrCode;
@@ -34,6 +35,7 @@ use crate::{ApiError, AppState};
 
 pub(super) const PAGE_SIZE: i64 = 50;
 const INVITE_DAYS: i32 = 14;
+const MAX_INVITE_PLAN_DAYS: i32 = 366;
 const RESET_DAYS: i32 = 2;
 const FORGOT_HOURS: i32 = 2;
 const NONCE_LEN: usize = 12;
@@ -1048,6 +1050,9 @@ pub struct InviteRow {
     pub email: String,
     pub note: Option<String>,
     pub ai_access: String,
+    /// The plan that the workspace starts with, and for how many days.
+    pub plan: Option<String>,
+    pub plan_days: Option<i32>,
     pub created_by: String,
     pub created_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
@@ -1065,7 +1070,7 @@ pub struct InviteRow {
 async fn list_invites(State(state): State<AppState>) -> Result<Json<Vec<InviteRow>>, ApiError> {
     let rows = sqlx::query_as(
         r#"
-        SELECT l.id, l.email, l.note, l.ai_access, l.created_by, l.created_at, l.expires_at, l.used_at,
+        SELECT l.id, l.email, l.note, l.ai_access, l.plan, l.plan_days, l.created_by, l.created_at, l.expires_at, l.used_at,
                m.status AS email_status, m.last_error AS email_error
         FROM account_links l
         LEFT JOIN email_outbox m ON m.dedupe_key = 'invite:' || l.id::TEXT
@@ -1079,12 +1084,55 @@ async fn list_invites(State(state): State<AppState>) -> Result<Json<Vec<InviteRo
     Ok(Json(rows))
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+pub struct InvitePlan {
+    pub plan: PassPlan,
+    pub days: i32,
+}
+
+impl InvitePlan {
+    fn problem(self, ai_access: &str) -> Option<String> {
+        if ai_access != "credits" {
+            Some("a plan is for workspaces that use credits".to_string())
+        } else if !(1..=MAX_INVITE_PLAN_DAYS).contains(&self.days) {
+            Some(format!(
+                "give the plan for 1 to {MAX_INVITE_PLAN_DAYS} days"
+            ))
+        } else {
+            None
+        }
+    }
+}
+
+/// What the invitation email says about paying.
+fn invite_brings(ai_access: &str, plan: Option<InvitePlan>) -> Option<String> {
+    match plan {
+        Some(InvitePlan { plan, days }) => {
+            let first = format!("It comes with the {} for {days} days", plan.name());
+            Some(match plan.credits_per_month() {
+                0 => format!("{first}. Connect your own AI accounts to make videos."),
+                credits => format!("{first}, with {credits} credits a month."),
+            })
+        }
+        None if ai_access == "credits" => Some(format!(
+            "It is free, with {FREE_CREDITS_PER_MONTH} credits every month."
+        )),
+        None if ai_access == "byok" => {
+            Some("Connect your own AI accounts to make videos.".to_string())
+        }
+        None => None,
+    }
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateInviteRequest {
     pub email: String,
     pub note: Option<String>,
     /// `managed`, `byok` or `credits`.
     pub ai_access: String,
+    /// A plan for them to start with, when they use credits. Without one they start with the free
+    /// credits of every month.
+    pub plan: Option<InvitePlan>,
     /// Also emails the link to them. Refused while email is not set up.
     #[serde(default)]
     pub send_email: bool,
@@ -1109,6 +1157,9 @@ async fn create_invite(
     let email = normalize_email(&req.email)?;
     if !matches!(req.ai_access.as_str(), "managed" | "byok" | "credits") {
         return Err(MotiveboxError::Validation("unknown AI access".to_string()).into());
+    }
+    if let Some(problem) = req.plan.and_then(|plan| plan.problem(&req.ai_access)) {
+        return Err(MotiveboxError::Validation(problem).into());
     }
     let config = state.config();
     // Without a key it would wait in the outbox while the operator thinks it is on its way.
@@ -1143,8 +1194,8 @@ async fn create_invite(
     let (token, token_hash) = new_token();
     let expires_at: DateTime<Utc> = sqlx::query_scalar(
         r#"
-        INSERT INTO account_links (token_hash, id, kind, email, note, ai_access, created_by, expires_at)
-        VALUES ($1, $2, 'invite', $3, $4, $5, $6, NOW() + make_interval(days => $7))
+        INSERT INTO account_links (token_hash, id, kind, email, note, ai_access, created_by, expires_at, plan, plan_days)
+        VALUES ($1, $2, 'invite', $3, $4, $5, $6, NOW() + make_interval(days => $7), $8, $9)
         RETURNING expires_at
         "#,
     )
@@ -1155,6 +1206,8 @@ async fn create_invite(
     .bind(&req.ai_access)
     .bind(&operator.email)
     .bind(INVITE_DAYS)
+    .bind(req.plan.map(|given| given.plan.as_str()))
+    .bind(req.plan.map(|given| given.days))
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
@@ -1167,18 +1220,28 @@ async fn create_invite(
             header: Header::Welcome,
             to: &email,
             subject: "You are invited to Motivebox Studio".to_string(),
-            paragraphs: vec![
+            paragraphs: [
                 "Bring an idea, and make it into a finished video with script, voice and motion."
                     .to_string(),
-                format!("The link creates your own studio. It works once, for {INVITE_DAYS} days."),
-            ],
+            ]
+            .into_iter()
+            .chain(invite_brings(&req.ai_access, req.plan))
+            .chain([format!(
+                "The link creates your own studio. It works once, for {INVITE_DAYS} days."
+            )])
+            .collect(),
             details: vec![],
             button: Some(("Create your studio", url.clone())),
             dedupe_key: format!("invite:{invite_id}"),
         };
         email::queue(&mut tx, message).await?;
     }
-    let detail = json!({ "ai_access": req.ai_access, "emailed": req.send_email });
+    let detail = json!({
+        "ai_access": req.ai_access,
+        "plan": req.plan.map(|given| given.plan),
+        "plan_days": req.plan.map(|given| given.days),
+        "emailed": req.send_email,
+    });
     audit(
         &mut tx,
         &operator,

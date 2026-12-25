@@ -486,7 +486,7 @@ async fn check_not_archived(pool: &PgPool, method: &Method, path: &str) -> Resul
         .map_err(db_error)?;
     if archived == Some(true) {
         return Err(MotiveboxError::PlanLimit(
-            "this project is archived, make it your active project or get a Studio Pass to change it"
+            "this project is archived, make it your active project or get a bigger plan to change it"
                 .to_string(),
         ));
     }

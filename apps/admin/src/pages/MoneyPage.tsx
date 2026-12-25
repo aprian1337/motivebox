@@ -1,14 +1,13 @@
 import React from "react";
+import { PLANS } from "../promotions.js";
 import { adminApi } from "../api.js";
 import { idr, idrShort, usd } from "../format.js";
 import { ListState, PageTitle, useLoad } from "../shared.js";
 
 const TIERS: Record<string, string> = {
-  studio: "Studio Pass",
-  pro: "Pro Pass",
-  editor: "Editor Pass",
-  credits: "Credits only",
-  trial: "Trying it out",
+  ...PLANS,
+  credits: "Top-ups only",
+  free: "Free plan",
   invited: "Invited, on us",
 };
 const MONTH = new Intl.DateTimeFormat("en-GB", {
@@ -82,6 +81,7 @@ export const MoneyPage: React.FC<{ onOpenWorkspace: (id: string) => void }> = ({
   const thisMonth = margin(now);
   const heading = "font-display text-2xl font-extrabold tracking-[-0.03em]";
   const note = "mt-2 mb-4 max-w-[64ch] text-[15px] text-ink-secondary";
+  const prices = [...data.plans, ...data.top_ups];
   return (
     <>
       <PageTitle title="Money" />
@@ -103,11 +103,11 @@ export const MoneyPage: React.FC<{ onOpenWorkspace: (id: string) => void }> = ({
           </dd>
         </div>
         <div>
-          <dt>Passes, every month</dt>
+          <dt>Plans, every month</dt>
           <dd>
             {idrShort(data.passes.monthly_idr)}
             <small>
-              {data.passes.paid} passes, {data.passes.started} new and {data.passes.ended} ended in
+              {data.passes.paid} plans, {data.passes.started} new and {data.passes.ended} ended in
               30 days
             </small>
           </dd>
@@ -135,9 +135,8 @@ export const MoneyPage: React.FC<{ onOpenWorkspace: (id: string) => void }> = ({
       <section className="mb-14">
         <h2 className={heading}>By month</h2>
         <p className={note}>
-          AI includes trials and invited workspaces, at {idr(data.idr_per_usd)} to the dollar.
-          Payment fees are estimated from the price lists of Midtrans and Dodo. Dollars count at Rp
-          18.500.
+          AI includes free and invited workspaces, at {idr(data.idr_per_usd)} to the dollar. Payment
+          fees are estimated from the price lists of Midtrans and Dodo. Dollars count at Rp 18.500.
         </p>
         <Table
           head={["Month", "Paid", "Fees", "AI", "Affiliates", "Left", "Margin"]}
@@ -196,19 +195,19 @@ export const MoneyPage: React.FC<{ onOpenWorkspace: (id: string) => void }> = ({
       </section>
 
       <section>
-        <h2 className={heading}>Credit packs</h2>
+        <h2 className={heading}>Prices</h2>
         <p className={note}>
           {data.credit_cost_idr == null
             ? "Margins appear once customers have used 100 credits in a month."
-            : `A used credit cost us ${idr(data.credit_cost_idr)} in the last 30 days. The margin is what remains if every credit in the pack is used at that cost.`}
+            : `A used credit cost us ${idr(data.credit_cost_idr)} in the last 30 days. The margin is what remains if every credit is used at that cost.`}
           {data.usd_per_episode == null
             ? ""
             : ` An exported episode took ${usd(data.usd_per_episode)} of AI.`}
         </p>
         <Table
-          head={["Pack", "Price", "Credits", "Sold in 30 days", "Margin"]}
-          keys={data.packs.map((p) => p.name)}
-          rows={data.packs.map((p) => [
+          head={["Sold as", "Price", "Credits", "Sold in 30 days", "Margin"]}
+          keys={prices.map((p) => `${p.name}${p.price_idr}`)}
+          rows={prices.map((p) => [
             p.name,
             idr(p.price_idr),
             p.credits.toLocaleString("en-US"),

@@ -1,4 +1,4 @@
-//! Buying credits and passes: in rupiah through Midtrans (QRIS and virtual accounts), in dollars by
+//! Buying credits and plans: in rupiah through Midtrans (QRIS and virtual accounts), in dollars by
 //! card through [`Dodo`].
 //!
 //! An order is only ever settled by [`apply`], which may be called any number of times with the
@@ -10,8 +10,9 @@ use std::time::Duration;
 use base64::Engine;
 use chrono::{DateTime, FixedOffset, Months, Utc};
 use motivebox_core::commerce::{
-    CREDIT_VALIDITY_MONTHS, CreditPack, IDR_PER_USD, Pass, PassPlan, PassState, PassTerm,
-    pack_credits,
+    CREDIT_VALIDITY_MONTHS, IDR_PER_USD, Pass, PassPlan, PassTerm, TOP_UP_MAX_IDR,
+    TOP_UP_MAX_USD_CENTS, TOP_UP_MIN_IDR, TOP_UP_MIN_USD_CENTS, top_up_credits_idr,
+    top_up_credits_usd,
 };
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::promotions::ShopItem;
@@ -76,35 +77,72 @@ impl PaymentMethod {
 #[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Purchase {
-    Pack { pack: CreditPack },
-    Pass { plan: PassPlan, term: PassTerm },
+    /// Credits for any amount: cents when it is paid by card, rupiah otherwise.
+    TopUp {
+        amount: i64,
+    },
+    Pass {
+        plan: PassPlan,
+        term: PassTerm,
+    },
+}
+
+/// A purchase at the prices of the shop, before any offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Listed {
+    idr: i64,
+    usd_cents: i64,
+    credits: i64,
 }
 
 impl Purchase {
     pub fn item(self) -> ShopItem {
         match self {
-            Self::Pack { pack } => pack.into(),
+            Self::TopUp { .. } => ShopItem::TopUp,
             Self::Pass { plan, .. } => plan.into(),
         }
     }
 
-    fn price_idr(self) -> i64 {
-        match self {
-            Self::Pack { pack } => pack.price_idr(),
-            Self::Pass { plan, term } => plan.price_idr(term),
+    fn listed(self, method: PaymentMethod) -> Result<Listed> {
+        let amount = match self {
+            Self::Pass { plan, term } => {
+                return Ok(Listed {
+                    idr: plan.price_idr(term),
+                    usd_cents: plan.price_usd_cents(term),
+                    credits: 0,
+                });
+            }
+            Self::TopUp { amount } => amount,
+        };
+        let within = |min: i64, max: i64, text: fn(i64) -> String| {
+            if (min..=max).contains(&amount) {
+                return Ok(());
+            }
+            Err(MotiveboxError::Validation(format!(
+                "choose an amount from {} to {}",
+                text(min),
+                text(max)
+            )))
+        };
+        if method == PaymentMethod::Card {
+            within(TOP_UP_MIN_USD_CENTS, TOP_UP_MAX_USD_CENTS, dollars)?;
+            return Ok(Listed {
+                idr: amount * IDR_PER_USD / 100,
+                usd_cents: amount,
+                credits: top_up_credits_usd(amount),
+            });
         }
-    }
-
-    fn price_usd_cents(self) -> i64 {
-        match self {
-            Self::Pack { pack } => pack.price_usd_cents(),
-            Self::Pass { plan, term } => plan.price_usd_cents(term),
-        }
+        within(TOP_UP_MIN_IDR, TOP_UP_MAX_IDR, rupiah)?;
+        Ok(Listed {
+            idr: amount,
+            usd_cents: amount * 100 / IDR_PER_USD,
+            credits: top_up_credits_idr(amount),
+        })
     }
 
     fn name(self) -> String {
         match self {
-            Self::Pack { pack } => pack.name().to_string(),
+            Self::TopUp { .. } => "Credit top-up".to_string(),
             Self::Pass { plan, term } => format!(
                 "{}, 1 {}",
                 plan.name(),
@@ -151,13 +189,11 @@ pub struct Order {
 impl Order {
     /// What was bought, from the stored columns.
     pub fn purchase(&self) -> Result<Purchase> {
-        let pack = CreditPack::ALL
-            .into_iter()
-            .find(|p| p.as_str() == self.item);
-        let plan = PassPlan::parse(&self.item);
-        match (self.kind.as_str(), pack, plan) {
-            ("pack", Some(pack), _) => Ok(Purchase::Pack { pack }),
-            ("pass", _, Some(plan)) => Ok(Purchase::Pass {
+        match (self.kind.as_str(), PassPlan::parse(&self.item)) {
+            ("pack", _) => Ok(Purchase::TopUp {
+                amount: self.amount_usd_cents.unwrap_or(self.amount_idr),
+            }),
+            ("pass", Some(plan)) => Ok(Purchase::Pass {
                 plan,
                 term: match self.term.as_deref() {
                     Some("year") => PassTerm::Year,
@@ -497,9 +533,10 @@ pub async fn create_order(
     method: PaymentMethod,
 ) -> Result<Order> {
     let (kind, item, term) = match purchase {
-        Purchase::Pack { pack } => ("pack", pack.as_str(), None),
+        Purchase::TopUp { .. } => ("pack", "top_up", None),
         Purchase::Pass { plan, term } => ("pass", plan.as_str(), Some(term.as_str())),
     };
+    let listed = purchase.listed(method)?;
     let mut conn = as_system(pool.acquire()).await.map_err(db_err)?;
     let open: Option<Order> = sqlx::query_as(
         r#"
@@ -517,16 +554,8 @@ pub async fn create_order(
     .fetch_optional(&mut *conn)
     .await
     .map_err(db_err)?;
-    let active = load_pass(&mut conn, organization_id)
-        .await?
-        .filter(|pass| pass.state(Utc::now()) == PassState::Active)
-        .map(|pass| pass.plan);
-    let credits = match purchase {
-        Purchase::Pack { pack } => pack_credits(pack, active),
-        Purchase::Pass { .. } => 0,
-    };
     let offers = promotions::live(&mut conn, organization_id).await?;
-    let (list_idr, list_cents) = (purchase.price_idr(), purchase.price_usd_cents());
+    let (list_idr, list_cents, credits) = (listed.idr, listed.usd_cents, listed.credits);
     let best = promotions::best_deal(&offers, purchase.item(), list_idr, list_cents, credits);
     let (price_idr, price_cents, promo_credits) = match best {
         Some((_, deal)) => (deal.price_idr, deal.price_usd_cents, deal.promo_credits),
@@ -850,7 +879,7 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
         .await
         .map_err(db_err)?;
     let (credits, pass) = match order.purchase()? {
-        Purchase::Pack { .. } => (order.credits, current),
+        Purchase::TopUp { .. } => (order.credits, current),
         Purchase::Pass { plan, term } => (0, Some(Pass::renewed(current, plan, term, now))),
     };
     let entry = LedgerEntry {
@@ -895,7 +924,15 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
 
     let got = match (order.purchase()?, pass) {
         (Purchase::Pass { plan, .. }, Some(pass)) => {
-            format!("Your {} runs until {}.", plan.name(), day(pass.ends_at))
+            let brings = match plan.credits_per_month() {
+                0 => String::new(),
+                credits => format!(" It brings {} every month.", credits_text(credits)),
+            };
+            format!(
+                "Your {} runs until {}.{brings}",
+                plan.name(),
+                day(pass.ends_at)
+            )
         }
         _ => format!("{} are in your wallet.", credits_text(credits)),
     };
@@ -1053,7 +1090,7 @@ mod tests {
             id: Uuid::nil(),
             organization_id: Uuid::nil(),
             kind: "pack".to_string(),
-            item: "creator".to_string(),
+            item: "top_up".to_string(),
             term: None,
             amount_idr: 166_500,
             amount_usd_cents: usd,
@@ -1078,6 +1115,22 @@ mod tests {
         assert!(!Received::Rupiah(166_500).covers(&order(Some(900))));
         assert!(!got(900, 0).covers(&order(None)));
         assert_eq!(order(Some(905)).amount(), "$9.05");
+    }
+
+    #[test]
+    fn a_top_up_is_any_amount_within_the_limits() {
+        let of = |amount, method| Purchase::TopUp { amount }.listed(method);
+        assert_eq!(of(137_500, PaymentMethod::Qris).unwrap().credits, 723);
+        let card = of(300, PaymentMethod::Card).unwrap();
+        assert_eq!((card.idr, card.usd_cents, card.credits), (55_500, 300, 252));
+        for (amount, method) in [
+            (19_999, PaymentMethod::Qris),
+            (10_000_001, PaymentMethod::Bca),
+            (299, PaymentMethod::Card),
+            (-5, PaymentMethod::Card),
+        ] {
+            assert!(of(amount, method).is_err());
+        }
     }
 
     #[test]

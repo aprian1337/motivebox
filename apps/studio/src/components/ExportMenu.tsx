@@ -95,7 +95,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
       : production && !production.narration
         ? t("Record the narration first. Until then you hear the original.")
         : exportBlocker(history.document, production?.narration?.duration_ms);
-  const scale = studio.prices?.trial_export ? 2 / 3 : 1;
+  const scale = studio.prices?.is_export_marked ? 2 / 3 : 1;
   const width = history.document.canvas.width * scale;
   const height = history.document.canvas.height * scale;
   const passSeconds = studio.prices?.export?.pass_seconds ?? 0;
@@ -156,13 +156,13 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                     v:
                       scale < 1
                         ? t(
-                            " The free trial includes one export with a small Motivebox mark. Any credit pack gives you 1080p without it."
+                            " On the free plan it has a small Motivebox mark. A plan or a top-up gives you 1080p without it."
                           )
                         : "",
                     v2:
                       passSeconds > 0
                         ? t(
-                            " Uses {passSeconds} seconds of this month's pass, which has {floor} minutes left.",
+                            " Uses {passSeconds} seconds of this month's plan, which has {floor} minutes left.",
                             {
                               passSeconds,
                               floor: Math.floor(

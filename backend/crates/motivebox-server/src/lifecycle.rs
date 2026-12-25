@@ -304,7 +304,8 @@ impl Lifecycle {
                         day(expires_at)
                     ),
                     paragraphs: vec![
-                        "Any purchase keeps the whole balance for another 12 months.".to_string(),
+                        "Any purchase keeps the credits you bought for another 12 months."
+                            .to_string(),
                     ],
                     button: "Open billing",
                 },
@@ -426,8 +427,8 @@ impl Lifecycle {
                         key: warned,
                         subject: format!("Old files are removed on {}", day(ends)),
                         paragraphs: vec![
-                            "Your workspace stores more than the 2 GB that pay per use includes. On that day we remove earlier exports and files that no episode uses, until it fits.".to_string(),
-                            "Projects, scripts, scenes and the newest export of every episode stay. Buy any credit pack to keep everything for another 90 days.".to_string(),
+                            "Your workspace stores more than the 2 GB you have without a plan. On that day we remove earlier exports and files that no episode uses, until it fits.".to_string(),
+                            "Projects, scripts, scenes and the newest export of every episode stay. Any purchase keeps everything for another 90 days.".to_string(),
                         ],
                         button: "Open Studio",
                     },
@@ -453,7 +454,7 @@ impl Lifecycle {
                         key: warned,
                         subject: "Old files are removed in two weeks".to_string(),
                         paragraphs: vec![
-                            "Your workspace stores more than the 2 GB that pay per use includes. In two weeks we remove earlier exports and files that no episode uses, until it fits.".to_string(),
+                            "Your workspace stores more than the 2 GB you have without a plan. In two weeks we remove earlier exports and files that no episode uses, until it fits.".to_string(),
                         ],
                         button: "Open Studio",
                     },
@@ -587,7 +588,7 @@ fn pass_notice(org: Uuid, pass: &Pass, now: DateTime<Utc>) -> Option<Notice> {
             "ended",
             format!("Your {name} is over, your work is not"),
             vec![
-                "Your workspace now pays per use with credits. Nothing was deleted.".to_string(),
+                "You have the free plan now, with its credits every month. Nothing was deleted.".to_string(),
                 "One project stays open for editing, and you can choose which one. The others are read-only: you can still open them and download their videos. Your own provider keys are kept but not used.".to_string(),
             ],
         )

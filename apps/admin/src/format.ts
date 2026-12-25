@@ -90,7 +90,7 @@ export const ACTIONS: Record<string, string> = {
   "organization.reactivate": "Reactivated a workspace",
   "organization.set_ai_access": "Changed AI access",
   "credits.adjust": "Adjusted credits",
-  "pass.set": "Changed a pass",
+  "pass.set": "Changed a plan",
   "payment.resolve": "Solved a payment",
   "payout.settle": "Settled a payout",
   "promotion.create": "Planned a promotion",

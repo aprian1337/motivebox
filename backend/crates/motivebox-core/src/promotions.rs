@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::commerce::{CreditPack, PassPlan, PassTerm};
+use crate::commerce::{PassPlan, PassTerm};
 
 /// What a credit costs Motivebox, from MOTIVEBOX.md section 4.1. Counts until enough was used to
 /// measure it.
@@ -14,7 +14,7 @@ const MAX_CREDITS: i64 = 10_000;
 const MAX_VALID_DAYS: i64 = 365;
 const MAX_PASS_DAYS: i64 = 366;
 const MAX_BONUS_PERCENT: i64 = 200;
-/// Above this a pack is sold below what its credits cost.
+/// Above this credits are sold below what its credits cost.
 const MAX_DISCOUNT_PERCENT: i64 = 70;
 const MAX_RULES: usize = 12;
 pub const MAX_CHOSEN: usize = 500;
@@ -23,33 +23,26 @@ pub const MAX_CHOSEN: usize = 500;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ShopItem {
-    StarterPack,
-    CreatorPack,
-    ProPack,
-    StudioPack,
-    LongPack,
-    ChannelPack,
+    /// Credits, for any amount. The names are of packs that were sold before.
+    #[serde(
+        alias = "starter_pack",
+        alias = "creator_pack",
+        alias = "pro_pack",
+        alias = "studio_pack",
+        alias = "long_pack",
+        alias = "channel_pack"
+    )]
+    TopUp,
+    OwnKeyPass,
     EditorPass,
     ProPass,
     StudioPass,
 }
 
-impl From<CreditPack> for ShopItem {
-    fn from(pack: CreditPack) -> Self {
-        match pack {
-            CreditPack::Starter => Self::StarterPack,
-            CreditPack::Creator => Self::CreatorPack,
-            CreditPack::Pro => Self::ProPack,
-            CreditPack::Studio => Self::StudioPack,
-            CreditPack::Long => Self::LongPack,
-            CreditPack::Channel => Self::ChannelPack,
-        }
-    }
-}
-
 impl From<PassPlan> for ShopItem {
     fn from(plan: PassPlan) -> Self {
         match plan {
+            PassPlan::OwnKey => Self::OwnKeyPass,
             PassPlan::Editor => Self::EditorPass,
             PassPlan::Pro => Self::ProPass,
             PassPlan::Studio => Self::StudioPass,
@@ -59,7 +52,7 @@ impl From<PassPlan> for ShopItem {
 
 impl ShopItem {
     fn is_pass(self) -> bool {
-        matches!(self, Self::EditorPass | Self::ProPass | Self::StudioPass)
+        self != Self::TopUp
     }
 }
 
@@ -72,13 +65,13 @@ pub enum Reward {
         /// Counted from the day they are opened.
         valid_days: i64,
     },
-    /// Days of a Studio Pass, which wait to be opened.
+    /// Days of a plan, which wait to be opened.
     PassDays { plan: PassPlan, days: i64 },
-    /// Promo credits on top of a pack.
+    /// Promo credits on top of a top-up.
     PackBonus {
         percent: i64,
         valid_days: i64,
-        /// Empty means every pack.
+        /// Empty means the same as a top-up.
         items: Vec<ShopItem>,
         /// Otherwise only the next purchase.
         every_purchase: bool,
@@ -142,7 +135,7 @@ impl Reward {
                 .or(items
                     .iter()
                     .any(|item| item.is_pass())
-                    .then(|| "a bonus goes with packs, a pass has no credits".to_string())),
+                    .then(|| "a bonus goes with top-ups, not with plans".to_string())),
             Self::Discount { percent, .. } => {
                 within("the discount in percent", *percent, MAX_DISCOUNT_PERCENT)
             }
@@ -197,9 +190,11 @@ impl Reward {
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
     /// Never paid.
-    Trial,
-    /// Paid before, no pass now.
+    #[serde(alias = "trial")]
+    Free,
+    /// Paid before, no plan now.
     Credits,
+    OwnKey,
     Editor,
     Pro,
     Studio,
@@ -373,7 +368,7 @@ pub fn presets() -> Vec<Preset> {
         segment(
             "exported_never_paid",
             "Made a video, never paid",
-            &[Tier::Trial],
+            &[Tier::Free],
             &[rule(Fact::Exports, Some(1), None)],
         ),
         segment(
@@ -388,13 +383,13 @@ pub fn presets() -> Vec<Preset> {
         ),
         segment(
             "pass_ending",
-            "Pass ends within a week",
+            "Plan ends within a week",
             &[],
             &[rule(Fact::DaysToPassEnd, None, Some(7))],
         ),
         segment(
             "pass_ended",
-            "Pass not renewed",
+            "Plan not renewed",
             &[],
             &[rule(Fact::DaysSincePassEnd, None, Some(60))],
         ),
@@ -460,7 +455,7 @@ mod tests {
         };
         assert_eq!(matching(&almost), ["big_spenders", "slipping_away"]);
         let newcomer = Facts {
-            tier: Tier::Trial,
+            tier: Tier::Free,
             days_since_signup: 1,
             paid_idr: 0,
             payments: 0,
@@ -514,9 +509,7 @@ mod tests {
             items: vec![],
             every_purchase: false,
         };
-        let deal = discount
-            .deal(ShopItem::CreatorPack, 99_000, 900, 520)
-            .unwrap();
+        let deal = discount.deal(ShopItem::EditorPass, 99_000, 900, 0).unwrap();
         assert_eq!(
             (deal.price_idr, deal.price_usd_cents, deal.promo_credits),
             (84_200, 765, 0)
@@ -524,21 +517,22 @@ mod tests {
         let bonus = Reward::PackBonus {
             percent: 50,
             valid_days: 30,
-            items: vec![ShopItem::ProPack],
+            items: vec![],
             every_purchase: true,
         };
-        assert_eq!(
-            bonus.deal(ShopItem::CreatorPack, 99_000, 900, 520),
-            None,
-            "only the chosen packs"
-        );
-        let deal = bonus
-            .deal(ShopItem::ProPack, 249_000, 1_900, 1_400)
-            .unwrap();
+        let deal = bonus.deal(ShopItem::TopUp, 249_000, 1_900, 1_400).unwrap();
         assert_eq!((deal.price_idr, deal.promo_credits), (249_000, 700));
         assert_eq!(deal.worth_idr, 124_500);
-        // A pass has no credits to add to.
+        // A plan has no credits to add to.
         assert!(bonus.deal(ShopItem::ProPass, 199_000, 1_900, 0).is_none());
+    }
+
+    #[test]
+    fn a_promotion_from_before_top_ups_still_reads() {
+        let old = r#"{"kind":"pack_bonus","percent":10,"valid_days":30,"items":["pro_pack"],"every_purchase":true}"#;
+        let bonus: Reward = serde_json::from_str(old).unwrap();
+        let deal = bonus.deal(ShopItem::TopUp, 50_000, 300, 250).unwrap();
+        assert_eq!(deal.promo_credits, 25);
     }
 
     #[test]

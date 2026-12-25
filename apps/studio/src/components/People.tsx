@@ -188,7 +188,7 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
       ) : canEdit ? (
         <p className="mt-6 text-sm text-ink-secondary">
           {seats === 1
-            ? t("Your plan is for one person. The Studio Pass has room for five.")
+            ? t("Your plan is for one person. The Studio plan has room for five.")
             : t("All {seats} places are taken.", { seats })}
         </p>
       ) : null}

@@ -9,7 +9,7 @@ import {
   STATES,
   audienceText,
   isGift,
-  itemName,
+  ITEMS,
   planOf,
   rewardText,
 } from "../promotions.js";
@@ -228,7 +228,7 @@ const Detail: React.FC<{
       ? ([
           [
             "Counts for",
-            `${reward.items.length ? reward.items.map(itemName).join(", ") : "everything it fits"}, ${
+            `${reward.items.length ? reward.items.map((item) => ITEMS[item]).join(", ") : "everything it fits"}, ${
               reward.every_purchase ? "every purchase" : "one purchase"
             }`,
           ],

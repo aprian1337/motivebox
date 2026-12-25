@@ -7,8 +7,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::{DateTime, Duration, Utc};
-use motivebox_core::commerce::{CreditPack, PassPlan, PassTerm};
-use motivebox_core::credits::{BillableOperation, estimate_operation_credits};
+use motivebox_core::commerce::{
+    PassPlan, PassTerm, TOP_UP_STEPS_IDR, TOP_UP_STEPS_USD, top_up_credits_idr,
+};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::promotions::{Audience, CREDIT_COST_IDR, Reward, ShopItem, Tier, presets};
 use serde::{Deserialize, Serialize};
@@ -227,34 +228,40 @@ pub struct PromotionPreview {
     pub margins: Vec<OfferMargin>,
 }
 
-/// The most the AI in a gift can cost. A pass has no credits, only edits.
+/// The most the AI in a gift can cost. A plan brings its credits by the day.
 fn cost_each(reward: &Reward, credit_cost: f64) -> Option<f64> {
     let credits = match reward {
         Reward::Credits { credits, .. } => *credits,
-        Reward::PassDays { plan, days } => {
-            let each = estimate_operation_credits(BillableOperation::AiCoEditorPatch);
-            plan.ai_edits_per_month() * each * days / 30
-        }
+        Reward::PassDays { plan, days } => plan.credits_per_month() * days / 30,
         _ => return None,
     };
     Some(credits as f64 * credit_cost)
 }
 
 fn margins(reward: &Reward, credit_cost: f64) -> Vec<OfferMargin> {
-    let edit = estimate_operation_credits(BillableOperation::AiCoEditorPatch);
-    let packs = CreditPack::ALL.into_iter().map(|pack| {
-        let name = pack.name().to_string();
-        let prices = (pack.price_idr(), pack.price_usd_cents());
-        (pack.into(), name, prices, pack.credits(), pack.credits())
-    });
-    let passes = PassPlan::ALL.into_iter().map(|plan| {
+    // The amounts from which credits get cheaper.
+    let top_ups = TOP_UP_STEPS_IDR[1..]
+        .iter()
+        .zip(&TOP_UP_STEPS_USD[1..])
+        .map(|(idr, usd)| {
+            let credits = top_up_credits_idr(idr.from);
+            let name = "Credit top-up".to_string();
+            (
+                ShopItem::TopUp,
+                name,
+                (idr.from, usd.from),
+                credits,
+                credits,
+            )
+        });
+    let plans = PassPlan::ALL.into_iter().map(|plan| {
         let month = PassTerm::Month;
         let prices = (plan.price_idr(month), plan.price_usd_cents(month));
-        let used = plan.ai_edits_per_month() * edit;
+        let used = plan.credits_per_month();
         (plan.into(), plan.name().to_string(), prices, 0, used)
     });
-    packs
-        .chain(passes)
+    top_ups
+        .chain(plans)
         .filter_map(|(item, name, (list_idr, list_cents), credits, used)| {
             let deal = reward.deal(item, list_idr, list_cents, credits)?;
             let margin = |price, credits: i64| margin_percent(price, credits as f64 * credit_cost);
@@ -872,7 +879,7 @@ mod tests {
     fn an_offer_shows_what_is_left_of_each_price() {
         let half = Reward::Discount {
             percent: 50,
-            items: vec![ShopItem::CreatorPack],
+            items: vec![ShopItem::EditorPass],
             every_purchase: false,
         };
         let rows = margins(&half, CREDIT_COST_IDR);
@@ -892,13 +899,11 @@ mod tests {
     }
 
     #[test]
-    fn a_gifted_pass_costs_the_edits_in_it() {
+    fn a_gifted_plan_costs_the_credits_of_its_days() {
         let gift = Reward::PassDays {
             plan: PassPlan::Editor,
-            days: 30,
+            days: 15,
         };
-        let edits = PassPlan::Editor.ai_edits_per_month();
-        let each = estimate_operation_credits(BillableOperation::AiCoEditorPatch);
-        assert_eq!(cost_each(&gift, 2.0), Some((edits * each * 2) as f64));
+        assert_eq!(cost_each(&gift, 2.0), Some(700.0));
     }
 }

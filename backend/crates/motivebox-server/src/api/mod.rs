@@ -631,11 +631,11 @@ async fn propose_co_editor_edit(
     let org = current_org()?;
     let config = state.config();
     let routing = &config.providers.routing;
-    let level = load_context(&state.pool, org, video_id)
-        .await?
-        .level(routing, Work::Edits);
+    let plan = Plan::load(&config, &state.pool, org).await?;
+    let video = load_context(&state.pool, org, video_id).await?;
+    let level = plan.level(video.level(routing, Work::Edits));
     let route = routing.levels.get(level);
-    let quote = Plan::load(&config, &state.pool, org).await?.quote_work(
+    let quote = plan.quote_work(
         routing,
         Work::Edits,
         Some(level),

@@ -3,7 +3,10 @@
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
-use motivebox_core::commerce::{CreditPack, IDR_PER_USD, Pass, PassPlan};
+use motivebox_core::commerce::{
+    CREDIT_VALIDITY_MONTHS, IDR_PER_USD, Pass, PassPlan, PassState, PassTerm, TOP_UP_MIN_IDR,
+    TOP_UP_STEPS_IDR, top_up_credits_idr,
+};
 use motivebox_core::domain::LOCAL_ORGANIZATION_ID;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use rust_decimal::Decimal;
@@ -75,7 +78,7 @@ pub struct AdminLedgerEntry {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AdminPass {
     pub plan: PassPlan,
-    pub state: motivebox_core::commerce::PassState,
+    pub state: PassState,
     pub started_at: DateTime<Utc>,
     pub ends_at: DateTime<Utc>,
 }
@@ -283,6 +286,22 @@ async fn adjust(
         ))
         .into());
     }
+    if credits > 0 {
+        // Credits that are given count for as long as bought ones, also in a wallet that ran out.
+        sqlx::query(
+            r#"
+            INSERT INTO credit_wallets (organization_id, expires_at)
+            VALUES ($1, NOW() + make_interval(months => $2))
+            ON CONFLICT (organization_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
+            WHERE credit_wallets.expires_at IS NULL OR credit_wallets.expires_at <= NOW()
+            "#,
+        )
+        .bind(org)
+        .bind(CREDIT_VALIDITY_MONTHS)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    }
     let entry = LedgerEntry {
         kind: "adjustment",
         balance_change: credits,
@@ -327,20 +346,29 @@ async fn set_pass(
     let now = Utc::now();
     if req.ends_at > now + chrono::Duration::days(3 * 366) {
         return Err(
-            MotiveboxError::Validation("a pass runs for three years at most".to_string()).into(),
+            MotiveboxError::Validation("a plan runs for three years at most".to_string()).into(),
         );
     }
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let current = load_pass(&mut tx, id).await?;
-    let started_at = current.map_or(now, |pass| pass.started_at).min(req.ends_at);
+    let started_at = current
+        .filter(|pass| pass.state(now) == PassState::Active)
+        .map_or(now, |pass| pass.started_at)
+        .min(req.ends_at);
     let pass = Pass {
         plan: req.plan,
         started_at,
         ends_at: req.ends_at,
     };
     save_pass(&mut tx, id, pass).await?;
+    let taken_back = if pass.state(now) == PassState::Active {
+        0
+    } else {
+        promotions::take_back_plan(&mut tx, id, &operator.email).await?
+    };
     let detail = json!({
         "plan": req.plan, "ends_at": req.ends_at, "reason": reason,
+        "credits_taken_back": taken_back,
         "before": current.map(|pass| json!({ "plan": pass.plan, "ends_at": pass.ends_at })),
     });
     audit(&mut tx, &operator, "pass.set", Some(id), None, detail).await?;
@@ -519,7 +547,7 @@ pub struct MoneyMonth {
     pub fees_idr: i64,
     /// Shares of affiliates.
     pub affiliates_idr: i64,
-    /// What providers billed Motivebox, trials and invited workspaces included.
+    /// What providers billed Motivebox, free and invited workspaces included.
     pub ai_cost_usd: Decimal,
     #[sqlx(skip)]
     pub ai_cost_idr: i64,
@@ -527,7 +555,7 @@ pub struct MoneyMonth {
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct MoneyTier {
-    /// `editor`, `pro`, `studio`, `credits` (paid, no pass), `trial` or `invited`.
+    /// `own_key`, `editor`, `pro`, `studio`, `credits` (paid, no plan), `free` or `invited`.
     pub tier: String,
     pub workspaces: i64,
     pub revenue_idr: i64,
@@ -538,10 +566,11 @@ pub struct MoneyTier {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct MoneyPack {
+pub struct MoneyPrice {
     pub name: String,
     pub price_idr: i64,
     pub credits: i64,
+    /// Payments in the last 30 days.
     pub sold: i64,
     /// Share of the price left after the fee and the AI, if every credit is used at today's cost.
     pub margin_percent: Option<f64>,
@@ -578,7 +607,10 @@ pub struct MoneyResponse {
     pub months: Vec<MoneyMonth>,
     /// The last 30 days.
     pub tiers: Vec<MoneyTier>,
-    pub packs: Vec<MoneyPack>,
+    /// Each amount from which credits get cheaper. `sold` counts the amounts up to the next one.
+    pub top_ups: Vec<MoneyPrice>,
+    /// A month of each plan.
+    pub plans: Vec<MoneyPrice>,
     /// What one used credit cost in the last 30 days. Nothing before enough was used.
     pub credit_cost_idr: Option<f64>,
     /// Credits that were paid for and not used yet.
@@ -677,7 +709,7 @@ async fn money(
                 WHEN o.ai_access <> 'credits' THEN 'invited'
                 WHEN s.ends_at > NOW() THEN s.plan
                 WHEN w.first_paid_at IS NOT NULL THEN 'credits'
-                ELSE 'trial'
+                ELSE 'free'
             END AS tier
             FROM organizations o
             LEFT JOIN studio_passes s ON s.organization_id = o.id
@@ -697,7 +729,7 @@ async fn money(
         FROM tiers LEFT JOIN income ON income.organization_id = tiers.id
                    LEFT JOIN cost ON cost.organization_id = tiers.id
         GROUP BY tier
-        ORDER BY ARRAY_POSITION(ARRAY['studio', 'pro', 'editor', 'credits', 'trial', 'invited'], tier)
+        ORDER BY ARRAY_POSITION(ARRAY['studio', 'pro', 'editor', 'own_key', 'credits', 'free', 'invited'], tier)
         "#
     ))
     .bind(LOCAL_ORGANIZATION_ID)
@@ -782,27 +814,57 @@ async fn money(
     .map_err(db_err)?;
     let credit_cost_idr = measured_credit_cost(&state.pool).await?;
 
-    let sold: Vec<(String, i64)> = sqlx::query_as(
+    let sold: Vec<(String, String, i64)> = sqlx::query_as(
         r#"
-        SELECT item, COUNT(*) FROM payment_orders
-        WHERE kind = 'pack' AND status = 'paid' AND paid_at > NOW() - INTERVAL '30 days' GROUP BY 1
+        SELECT kind, item, amount_idr FROM payment_orders
+        WHERE status = 'paid' AND paid_at > NOW() - INTERVAL '30 days'
         "#,
     )
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
-    let packs = CreditPack::ALL
+    let margin = |price_idr, credits: i64| {
+        credit_cost_idr.map(|cost| margin_percent(price_idr, credits as f64 * cost))
+    };
+    let from: Vec<i64> = TOP_UP_STEPS_IDR
+        .iter()
+        .map(|step| step.from.max(TOP_UP_MIN_IDR))
+        .collect();
+    let top_ups = from
+        .iter()
+        .enumerate()
+        .map(|(i, &price_idr)| {
+            let next = from.get(i + 1).copied().unwrap_or(i64::MAX);
+            // A discount can bring an amount below the smallest one.
+            let from = if i == 0 { 0 } else { price_idr };
+            let credits = top_up_credits_idr(price_idr);
+            MoneyPrice {
+                name: "Credit top-up".to_string(),
+                price_idr,
+                credits,
+                sold: sold
+                    .iter()
+                    .filter(|(kind, _, amount)| kind == "pack" && (from..next).contains(amount))
+                    .count() as i64,
+                margin_percent: margin(price_idr, credits),
+            }
+        })
+        .collect();
+    let plans = PassPlan::ALL
         .into_iter()
-        .map(|pack| MoneyPack {
-            name: pack.name().to_string(),
-            price_idr: pack.price_idr(),
-            credits: pack.credits(),
-            sold: sold
-                .iter()
-                .find(|(item, _)| item == pack.as_str())
-                .map_or(0, |(_, count)| *count),
-            margin_percent: credit_cost_idr
-                .map(|cost| margin_percent(pack.price_idr(), pack.credits() as f64 * cost)),
+        .map(|plan| {
+            let price_idr = plan.price_idr(PassTerm::Month);
+            let credits = plan.credits_per_month();
+            MoneyPrice {
+                name: plan.name().to_string(),
+                price_idr,
+                credits,
+                sold: sold
+                    .iter()
+                    .filter(|(kind, item, _)| kind == "pass" && item == plan.as_str())
+                    .count() as i64,
+                margin_percent: margin(price_idr, credits),
+            }
         })
         .collect();
     Ok(Json(MoneyResponse {
@@ -810,7 +872,8 @@ async fn money(
         costly,
         months,
         tiers,
-        packs,
+        top_ups,
+        plans,
         credit_cost_idr,
         outstanding_credits: used.outstanding,
         paying_workspaces: used.paying,

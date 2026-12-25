@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { PLANS } from "../promotions.js";
 import { Modal } from "@motivebox/ui";
 import { adminApi, type AdminPayment } from "../api.js";
 import { paid, when } from "../format.js";
@@ -27,9 +28,10 @@ const METHODS: Record<string, string> = {
   permata: "Permata",
   card: "Card",
 };
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const itemOf = (p: AdminPayment) =>
-  `${capital(p.item)} ${p.kind === "pack" ? "Pack" : "Pass"}${p.term ? `, 1 ${p.term}` : ""}`;
+  p.kind === "pack"
+    ? "Credit top-up"
+    : `${PLANS[p.item as keyof typeof PLANS] ?? p.item}${p.term ? `, 1 ${p.term}` : ""}`;
 
 const ResolveForm: React.FC<{ payment: AdminPayment; onDone: () => void }> = ({
   payment,
@@ -71,7 +73,7 @@ const ResolveForm: React.FC<{ payment: AdminPayment; onDone: () => void }> = ({
             <span className="block text-ink-secondary">
               {payment.kind === "pack"
                 ? "Takes back the credits that are still in the wallet."
-                : "Change the pass on the workspace page as well."}
+                : "End the plan on the workspace page as well. That takes back its credits."}
             </span>
           </span>
         </label>

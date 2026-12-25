@@ -188,6 +188,14 @@ pub fn film_episode_credits(minutes: u32) -> i64 {
     })
 }
 
+/// A whole episode that AI edits itself, from topic to export.
+pub fn film_total_credits(minutes: u32) -> i64 {
+    let footage = estimate_operation_credits(BillableOperation::FootageMatch {
+        seconds: minutes * 60,
+    });
+    typical_episode_credits(minutes) - footage + film_episode_credits(minutes)
+}
+
 pub fn estimate_video_credits(input: &VideoEstimateInput) -> VideoCreditEstimate {
     let mut items = Vec::new();
     let mut push = |label: &str, credits: i64| {
@@ -259,7 +267,6 @@ pub fn estimate_video_credits(input: &VideoEstimateInput) -> VideoCreditEstimate
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commerce::CreditPack;
 
     #[test]
     fn matches_spec_worked_example_sprite_reuse_60s_video() {
@@ -300,12 +307,12 @@ mod tests {
     }
 
     #[test]
-    fn a_long_pack_makes_thirty_four_episodes_of_ten_minutes() {
+    fn what_an_episode_takes_from_topic_to_export() {
         assert_eq!(
             [1, 3, 5, 10].map(typical_episode_credits),
             [34, 55, 89, 174]
         );
-        assert_eq!(CreditPack::Long.credits() / typical_episode_credits(10), 34);
+        assert_eq!(film_total_credits(1), 418);
     }
 
     #[test]

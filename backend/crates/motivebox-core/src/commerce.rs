@@ -6,9 +6,12 @@ use utoipa::ToSchema;
 
 use crate::credits::EXPORT_PER_HALF_MINUTE;
 
-/// Credits given once to an account that signed up by itself.
-pub const TRIAL_CREDITS: i64 = 75;
-pub const TRIAL_DAYS: i32 = 7;
+/// Credits a workspace without a plan gets every month: three videos of a minute with camera
+/// footage, made by the saver models.
+pub const FREE_CREDITS_PER_MONTH: i64 = 60;
+/// Work without a plan stays at every level, and without the mark, for this long after a top-up
+/// even when its credits are used up, so that a video that took the last ones can be exported.
+pub const TOP_UP_PERKS_DAYS: i64 = 30;
 /// Any purchase restarts this for the whole balance.
 pub const CREDIT_VALIDITY_MONTHS: i32 = 12;
 /// After a pass ends, everything stays as it was for this long.
@@ -41,97 +44,73 @@ pub const IDR_PER_USD: i64 = 18_500;
 
 const GB: i64 = 1024 * 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum CreditPack {
-    Starter,
-    Creator,
-    Pro,
-    Studio,
-    /// For episodes of many minutes.
-    Long,
-    Channel,
+/// A top-up of credits is any amount between these. Rupiah stop at what QRIS takes at once.
+pub const TOP_UP_MIN_IDR: i64 = 20_000;
+pub const TOP_UP_MAX_IDR: i64 = 10_000_000;
+pub const TOP_UP_MIN_USD_CENTS: i64 = 300;
+pub const TOP_UP_MAX_USD_CENTS: i64 = 50_000;
+
+/// What credits cost from an amount upwards, the whole amount at that rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TopUpStep {
+    /// In rupiah, or in cents.
+    pub from: i64,
+    /// Rupiah for a credit, or credits for a dollar.
+    pub rate: i64,
 }
 
-impl CreditPack {
-    pub const ALL: [Self; 6] = [
-        Self::Starter,
-        Self::Creator,
-        Self::Pro,
-        Self::Studio,
-        Self::Long,
-        Self::Channel,
-    ];
+const fn step(from: i64, rate: i64) -> TopUpStep {
+    TopUpStep { from, rate }
+}
 
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Starter => "starter",
-            Self::Creator => "creator",
-            Self::Pro => "pro",
-            Self::Studio => "studio",
-            Self::Long => "long",
-            Self::Channel => "channel",
-        }
-    }
+pub const TOP_UP_STEPS_IDR: [TopUpStep; 6] = [
+    step(0, 200),
+    step(100_000, 190),
+    step(250_000, 178),
+    step(500_000, 166),
+    step(900_000, 150),
+    step(1_750_000, 146),
+];
+pub const TOP_UP_STEPS_USD: [TopUpStep; 6] = [
+    step(0, 84),
+    step(600, 87),
+    step(1_500, 94),
+    step(3_000, 104),
+    step(5_000, 115),
+    step(9_500, 126),
+];
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Starter => "Starter Pack",
-            Self::Creator => "Creator Pack",
-            Self::Pro => "Pro Pack",
-            Self::Studio => "Studio Pack",
-            Self::Long => "Long Pack",
-            Self::Channel => "Channel Pack",
-        }
-    }
+fn rate_at(steps: &[TopUpStep], amount: i64) -> i64 {
+    steps
+        .iter()
+        .rfind(|step| amount >= step.from)
+        .map_or(steps[0].rate, |step| step.rate)
+}
 
-    pub fn price_idr(self) -> i64 {
-        match self {
-            Self::Starter => 50_000,
-            Self::Creator => 99_000,
-            Self::Pro => 249_000,
-            Self::Studio => 499_000,
-            Self::Long => 899_000,
-            Self::Channel => 1_749_000,
-        }
-    }
+pub fn top_up_credits_idr(amount: i64) -> i64 {
+    amount / rate_at(&TOP_UP_STEPS_IDR, amount)
+}
 
-    pub fn price_usd_cents(self) -> i64 {
-        match self {
-            Self::Starter => 300,
-            Self::Creator => 600,
-            Self::Pro => 1_500,
-            Self::Studio => 2_900,
-            Self::Long => 5_200,
-            Self::Channel => 9_500,
-        }
-    }
-
-    pub fn credits(self) -> i64 {
-        match self {
-            Self::Starter => 250,
-            Self::Creator => 520,
-            Self::Pro => 1_400,
-            Self::Studio => 3_000,
-            Self::Long => 6_000,
-            Self::Channel => 12_000,
-        }
-    }
+pub fn top_up_credits_usd(cents: i64) -> i64 {
+    cents * rate_at(&TOP_UP_STEPS_USD, cents) / 100
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PassPlan {
+    /// Motivebox without credits: the workspace pays its AI providers itself.
+    OwnKey,
     Editor,
     Pro,
     Studio,
 }
 
 impl PassPlan {
-    pub const ALL: [Self; 3] = [Self::Editor, Self::Pro, Self::Studio];
+    pub const ALL: [Self; 4] = [Self::OwnKey, Self::Editor, Self::Pro, Self::Studio];
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::OwnKey => "own_key",
             Self::Editor => "editor",
             Self::Pro => "pro",
             Self::Studio => "studio",
@@ -144,14 +123,16 @@ impl PassPlan {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Editor => "Editor Pass",
-            Self::Pro => "Pro Pass",
-            Self::Studio => "Studio Pass",
+            Self::OwnKey => "Own key plan",
+            Self::Editor => "Editor plan",
+            Self::Pro => "Pro plan",
+            Self::Studio => "Studio plan",
         }
     }
 
     pub fn price_idr(self, term: PassTerm) -> i64 {
         let (month, month_of_year) = match self {
+            Self::OwnKey => (49_000, 39_000),
             Self::Editor => (99_000, 79_000),
             Self::Pro => (199_000, 159_000),
             Self::Studio => (399_000, 319_000),
@@ -164,9 +145,10 @@ impl PassPlan {
 
     pub fn price_usd_cents(self, term: PassTerm) -> i64 {
         let (month, month_of_year) = match self {
-            Self::Editor => (900, 700),
-            Self::Pro => (1_900, 1_500),
-            Self::Studio => (3_900, 3_100),
+            Self::OwnKey => (400, 320),
+            Self::Editor => (700, 560),
+            Self::Pro => (1_400, 1_120),
+            Self::Studio => (2_800, 2_240),
         };
         match term {
             PassTerm::Month => month,
@@ -174,33 +156,27 @@ impl PassPlan {
         }
     }
 
+    /// Credits that come with every month of the plan and end with it.
+    pub fn credits_per_month(self) -> i64 {
+        match self {
+            Self::OwnKey => 0,
+            Self::Editor => 700,
+            Self::Pro => 1_500,
+            Self::Studio => 3_200,
+        }
+    }
+
+    /// Exports on our servers that take no credits. The other plans pay for them with theirs.
     pub fn render_seconds_per_month(self) -> i64 {
-        60 * match self {
-            Self::Editor => 30,
-            Self::Pro => 90,
-            Self::Studio => 240,
-        }
-    }
-
-    pub fn ai_edits_per_month(self) -> i64 {
         match self {
-            Self::Editor => 50,
-            Self::Pro => 150,
-            Self::Studio => 400,
-        }
-    }
-
-    pub fn pack_bonus_percent(self) -> i64 {
-        match self {
-            Self::Editor => 10,
-            Self::Pro => 15,
-            Self::Studio => 20,
+            Self::OwnKey => 30 * 60,
+            _ => 0,
         }
     }
 
     pub fn limits(self) -> Limits {
         match self {
-            Self::Editor => Limits {
+            Self::OwnKey | Self::Editor => Limits {
                 projects: Some(3),
                 characters: 10,
                 storage_bytes: 15 * GB,
@@ -304,16 +280,31 @@ impl Pass {
         now < self.ends_at + Duration::days(OWN_KEYS_PAUSE_DAY - 1)
     }
 
-    /// Start of the current month of allowances. They renew on the day of the month the pass began.
-    pub fn usage_month(&self, now: DateTime<Utc>) -> DateTime<Utc> {
-        let mut start = self.started_at;
-        for month in 1.. {
-            match self.started_at.checked_add_months(Months::new(month)) {
-                Some(next) if next <= now => start = next,
-                _ => break,
-            }
-        }
-        start
+    /// The current month of allowances, which begin on the day of the month the pass began. The end
+    /// may lie after the end of the pass.
+    pub fn usage_month(&self, now: DateTime<Utc>) -> PlanMonth {
+        PlanMonth::at(self.started_at, now)
+    }
+
+    /// Credits of the current month, whole from 30 days on. A shorter one counts by its days, so that days carried over from another plan are worth what they were.
+    pub fn credits_this_month(&self, now: DateTime<Utc>) -> i64 {
+        let month = self.usage_month(now);
+        let whole = (month.ends_at - month.starts_at)
+            .num_seconds()
+            .min(30 * 86_400);
+        let runs = (self.ends_at.min(month.ends_at) - month.starts_at).num_seconds();
+        (self.plan.credits_per_month() * runs.clamp(0, whole) + whole - 1) / whole
+    }
+
+    /// Time that is carried over when the plan changes. The credits of this month were handed out
+    /// and stay, so only the months after it count.
+    fn carried_seconds(&self, now: DateTime<Utc>) -> i64 {
+        let from = if self.plan.credits_per_month() > 0 {
+            self.usage_month(now).ends_at
+        } else {
+            now
+        };
+        (self.ends_at - from).num_seconds().max(0)
     }
 
     /// The pass after somebody was given days of one. A better pass that runs already keeps its plan
@@ -328,7 +319,7 @@ impl Pass {
             },
             other => {
                 let carried = other.map_or(0, |pass| {
-                    (pass.ends_at - now).num_seconds() * price(pass.plan) / price(plan)
+                    pass.carried_seconds(now) * price(pass.plan) / price(plan)
                 });
                 Self {
                     plan,
@@ -354,7 +345,7 @@ impl Pass {
             },
             other => {
                 let carried = other.map_or(0, |pass| {
-                    (pass.ends_at - now).num_seconds() * pass.plan.price_idr(PassTerm::Month)
+                    pass.carried_seconds(now) * pass.plan.price_idr(PassTerm::Month)
                         / plan.price_idr(PassTerm::Month)
                 });
                 Self {
@@ -367,10 +358,29 @@ impl Pass {
     }
 }
 
-/// Credits of a pack for a workspace with this active pass.
-pub fn pack_credits(pack: CreditPack, plan: Option<PassPlan>) -> i64 {
-    let bonus = plan.map_or(0, PassPlan::pack_bonus_percent);
-    pack.credits() + pack.credits() * bonus / 100
+/// A month of a plan, or of the free credits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlanMonth {
+    pub starts_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+}
+
+impl PlanMonth {
+    /// The month that `now` is in, counted from the day it all began.
+    pub fn at(began: DateTime<Utc>, now: DateTime<Utc>) -> Self {
+        let mut month = 0;
+        loop {
+            // Counted from the first day each time: the 31st does not turn into the 28th for good.
+            let ends_at = began + Months::new(month + 1);
+            if ends_at > now {
+                return Self {
+                    starts_at: began + Months::new(month),
+                    ends_at,
+                };
+            }
+            month += 1;
+        }
+    }
 }
 
 /// Splits an export between the minutes left in a pass and credits for the rest.
@@ -406,13 +416,34 @@ mod tests {
     }
 
     #[test]
-    fn a_bigger_pack_makes_each_credit_cheaper_in_both_currencies() {
-        for pair in CreditPack::ALL.windows(2) {
-            let (small, big) = (pair[0], pair[1]);
-            assert!(big.price_idr() * small.credits() < small.price_idr() * big.credits());
-            assert!(
-                big.price_usd_cents() * small.credits() < small.price_usd_cents() * big.credits()
+    fn paying_more_never_gives_fewer_credits() {
+        for (steps, credits) in [
+            (TOP_UP_STEPS_IDR, top_up_credits_idr as fn(i64) -> i64),
+            (TOP_UP_STEPS_USD, top_up_credits_usd),
+        ] {
+            for step in &steps[1..] {
+                assert!(credits(step.from) > credits(step.from - 1));
+            }
+        }
+        assert_eq!(top_up_credits_idr(20_000), 100);
+        assert_eq!(top_up_credits_idr(50_000), 250);
+        assert_eq!(top_up_credits_idr(137_500), 723);
+        assert_eq!(top_up_credits_idr(900_000), 6_000);
+        assert_eq!(top_up_credits_usd(300), 252);
+    }
+
+    #[test]
+    fn credits_are_cheaper_in_a_plan_than_in_a_top_up() {
+        for plan in PassPlan::ALL
+            .into_iter()
+            .filter(|p| p.credits_per_month() > 0)
+        {
+            let (idr, cents) = (
+                plan.price_idr(PassTerm::Month),
+                plan.price_usd_cents(PassTerm::Month),
             );
+            assert!(plan.credits_per_month() > top_up_credits_idr(idr));
+            assert!(plan.credits_per_month() > top_up_credits_usd(cents));
         }
     }
 
@@ -441,17 +472,44 @@ mod tests {
     }
 
     #[test]
-    fn changing_plan_carries_the_days_left_by_value() {
-        // Ten days of the 199k plan are worth a little under five days of the 399k plan.
-        let upgraded = Pass::renewed(
-            Some(pass(PassPlan::Pro)),
-            PassPlan::Studio,
-            PassTerm::Month,
-            at(20),
-        );
+    fn changing_plan_carries_the_months_that_did_not_begin() {
+        let start = at(0);
+        let quarter = Pass {
+            ends_at: start + Months::new(3),
+            ..pass(PassPlan::Pro)
+        };
+        let change =
+            |current| Pass::renewed(Some(current), PassPlan::Studio, PassTerm::Month, at(20));
+        let upgraded = change(quarter);
+        let left = (quarter.ends_at - (start + Months::new(1))).num_seconds();
         let extra = upgraded.ends_at - (at(20) + Months::new(1));
-        assert_eq!(extra.num_seconds(), 10 * 86_400 * 199 / 399);
+        assert_eq!(extra.num_seconds(), left * 199 / 399);
         assert_eq!(upgraded.started_at, at(20));
+        // The credits of a month that began were given already.
+        assert_eq!(change(pass(PassPlan::Pro)).ends_at, at(20) + Months::new(1));
+        // A plan without credits is worth its days.
+        let own = change(pass(PassPlan::OwnKey)).ends_at - (at(20) + Months::new(1));
+        assert_eq!(own.num_seconds(), 10 * 86_400 * 49 / 399);
+    }
+
+    #[test]
+    fn a_month_that_is_cut_short_has_fewer_credits() {
+        let whole = Pass {
+            ends_at: at(0) + Months::new(1),
+            ..pass(PassPlan::Editor)
+        };
+        assert_eq!(whole.credits_this_month(at(3)), 700);
+        let month = Pass {
+            ends_at: at(30),
+            ..whole
+        };
+        assert_eq!(month.credits_this_month(at(3)), 700);
+        let days = (whole.ends_at - at(0)).num_days().min(30);
+        let week = Pass {
+            ends_at: at(7),
+            ..whole
+        };
+        assert_eq!(week.credits_this_month(at(3)), (700 * 7 + days - 1) / days);
     }
 
     #[test]
@@ -470,8 +528,9 @@ mod tests {
         let bigger = given(Some(pass(PassPlan::Editor)), PassPlan::Studio);
         assert_eq!(bigger.plan, PassPlan::Studio);
         assert_eq!(
-            (bigger.ends_at - at(50)).num_seconds(),
-            10 * 86_400 * 99 / 399
+            bigger.ends_at,
+            at(50),
+            "the credits of the month that runs are there already"
         );
     }
 
@@ -493,8 +552,8 @@ mod tests {
             ends_at: at(0) + Months::new(12),
             ..pass(PassPlan::Editor)
         };
-        assert_eq!(year.usage_month(at(5)), at(0));
-        assert_eq!(year.usage_month(at(65)), at(0) + Months::new(2));
+        assert_eq!(year.usage_month(at(5)).starts_at, at(0));
+        assert_eq!(year.usage_month(at(65)).starts_at, at(0) + Months::new(2));
     }
 
     #[test]
@@ -514,19 +573,6 @@ mod tests {
                 pass_seconds: 25,
                 credits: 4
             }
-        );
-    }
-
-    #[test]
-    fn pass_holders_get_a_pack_bonus() {
-        assert_eq!(pack_credits(CreditPack::Creator, None), 520);
-        assert_eq!(
-            pack_credits(CreditPack::Creator, Some(PassPlan::Editor)),
-            572
-        );
-        assert_eq!(
-            pack_credits(CreditPack::Studio, Some(PassPlan::Studio)),
-            3_600
         );
     }
 }

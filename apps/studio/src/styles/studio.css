@@ -447,6 +447,18 @@
     line-height: 1.4;
   }
 
+  .mb-level-menu button[aria-disabled="true"] {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .mb-level-menu > p {
+    padding: 10px 12px;
+    color: var(--mb-ink-2);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
   .mb-level-menu strong {
     color: var(--mb-ink);
     font-size: 15px;

@@ -5,6 +5,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{AppendHeaders, IntoResponse};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
+use motivebox_core::commerce::{Pass, PassPlan};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,7 @@ use crate::auth::{
     Account, MAX_SESSIONS, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password,
     hash_token, new_token, set_cookie, throttle, verify_password,
 };
+use crate::payments::save_pass;
 use crate::promotions;
 use crate::providers::{
     KeyProvider, check_provider_key, credential_context, openrouter_key_from_code,
@@ -316,9 +318,17 @@ pub(super) struct AccountLink {
     pub organization_id: Option<Uuid>,
     pub role: Option<String>,
     affiliate_code: Option<String>,
+    /// The plan an invitation comes with.
+    plan: Option<String>,
+    plan_days: Option<i32>,
 }
 
 impl AccountLink {
+    fn given_plan(&self) -> Option<(PassPlan, i64)> {
+        let plan = self.plan.as_deref().and_then(PassPlan::parse)?;
+        Some((plan, self.plan_days?.into()))
+    }
+
     /// For an address that is confirmed without a link.
     pub fn sign_up(email: &str, affiliate_code: Option<String>) -> Self {
         Self {
@@ -329,6 +339,8 @@ impl AccountLink {
             organization_id: None,
             role: None,
             affiliate_code,
+            plan: None,
+            plan_days: None,
         }
     }
 }
@@ -339,7 +351,8 @@ pub(super) async fn use_link(tx: &mut PgConnection, token: &str) -> Result<Accou
         r#"
         UPDATE account_links SET used_at = NOW()
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
-        RETURNING kind, email, user_id, ai_access, organization_id, role, affiliate_code
+        RETURNING kind, email, user_id, ai_access, organization_id, role, affiliate_code, plan,
+               plan_days
         "#,
     )
     .bind(hash_token(token))
@@ -360,6 +373,9 @@ pub struct AccountLinkResponse {
     pub has_account: bool,
     /// Whether they can use their Google account instead of a password.
     pub google: bool,
+    /// The plan that an invitation comes with, and for how many days.
+    pub plan: Option<PassPlan>,
+    pub plan_days: Option<i64>,
 }
 
 /// What a one-time link is for, so its page can greet the right person.
@@ -377,7 +393,8 @@ pub(super) async fn get_link(
     throttle(&state.pool, &headers, "link").await?;
     let link: AccountLink = sqlx::query_as(
         r#"
-        SELECT kind, email, user_id, ai_access, organization_id, role, affiliate_code FROM account_links
+        SELECT kind, email, user_id, ai_access, organization_id, role, affiliate_code, plan,
+               plan_days FROM account_links
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
         "#,
     )
@@ -400,6 +417,8 @@ pub(super) async fn get_link(
     Ok(Json(AccountLinkResponse {
         has_account: has_account && link.kind == "member",
         google: link.kind != "password_reset" && state.google.client().await?.is_some(),
+        plan: link.given_plan().map(|(plan, _)| plan),
+        plan_days: link.given_plan().map(|(_, days)| days),
         kind: link.kind,
         email: link.email,
         workspace_name,
@@ -531,8 +550,12 @@ pub(super) async fn create_account(
         members::check_seat(state, tx, organization_id).await?;
     }
     members::add(tx, organization_id, user_id, role).await?;
-    if link.kind == "signup" {
-        let new_here = members::grant_trial(tx, organization_id, &link.email).await?;
+    if link.organization_id.is_none() {
+        if let Some((plan, days)) = link.given_plan() {
+            let pass = Pass::gifted(None, plan, days, Utc::now());
+            save_pass(tx, organization_id, pass).await?;
+        }
+        let new_here = members::claim_free_credits(tx, organization_id, &link.email).await?;
         // A second account of one mailbox brings nobody new.
         if let Some(code) = link.affiliate_code.as_deref().filter(|_| new_here) {
             affiliates::refer(tx, organization_id, code).await?;

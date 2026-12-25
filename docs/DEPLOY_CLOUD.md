@@ -94,7 +94,7 @@ are four levels (Saver, Balanced, Smart, Best). You pick the model behind each, 
 Creators can choose another level for a step, which moves its credits. The level you start a step at always costs
 the normal credits, so look at the Money page after a change.
 
-With the settings so far only people you invite can come in. To sell credits and Studio Passes, add Resend and at
+With the settings so far only people you invite can come in. To sell credits and plans, add Resend and at
 least one of the two payment services, then open **Sign-up**.
 
 **Resend** sends invitations, confirmation links, receipts and reminders. Verify a domain there first. Sign-up
@@ -105,7 +105,7 @@ stays closed without it.
 1. Create an account and save the *sandbox* server key in test mode.
 2. In the Midtrans dashboard, under Settings, Payment, set the notification URL to
    `https://studio.example.com/api/v1/webhooks/midtrans`.
-3. Buy a pack in Studio and pay it with the Midtrans payment simulator. The
+3. Top up in Studio and pay it with the Midtrans payment simulator. The
    credits must arrive, and the payment must show as paid on the console's Payments page.
 4. When Midtrans has approved your business, save the production key in live mode. Set the notification URL in the production dashboard too.
 
@@ -118,7 +118,7 @@ adds the sales tax, sends the invoice and pays out to you.
 3. Add a webhook to `https://studio.example.com/api/v1/webhooks/dodo` for the payment, refund and
    dispute events, and copy its signing secret (`whsec_...`).
 4. Leave "Adaptive pricing" off. A payment in another currency cannot be matched to its order.
-5. Save all three in the console and buy a pack in US dollars with one of Dodo's test cards. When Dodo has
+5. Save all three in the console and top up in US dollars with one of Dodo's test cards. When Dodo has
    approved your business, replace the key, the product and the secret with the live ones in live mode.
 
 Buyers see rupiah or dollars, whichever suits where they are, and can switch when both are set up.
@@ -128,7 +128,7 @@ credits. A payment that does not match its order is never paid out: it waits und
 console. Refunds are made in the Midtrans or Dodo dashboard, then recorded in the console.
 
 The Services page of the console shows what is set up and what is missing. The Money page shows the
-margin per month, plan and pack. Look at it before you change a price.
+margin per month, plan and top-up. Look at it before you change a price.
 
 ## 6. Google: sign-in and YouTube
 

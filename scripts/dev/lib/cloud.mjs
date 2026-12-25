@@ -176,7 +176,7 @@ export async function join(ops, email, aiAccess, address) {
   assert.ok(url.startsWith(`${APP}/welcome/`));
   const token = url.split("/welcome/")[1];
   const browser = new Browser(APP, address);
-  assert.deepEqual(await browser.call("GET", `/auth/links/${token}`), { kind: "invite", email, workspace_name: null, has_account: false, google: true });
+  assert.deepEqual(await browser.call("GET", `/auth/links/${token}`), { kind: "invite", email, workspace_name: null, has_account: false, google: true, plan: null, plan_days: null });
   const accept = { password: "a long password", name: email.split("@")[0], workspace_name: `${email} studio` };
   const session = await browser.call("POST", `/auth/links/${token}`, accept);
   await browser.call("POST", `/auth/links/${token}`, accept, 404);

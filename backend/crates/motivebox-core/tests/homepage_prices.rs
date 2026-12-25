@@ -1,9 +1,12 @@
 //! The homepage shows prices without asking the server, so its copy has to equal what we charge.
 
-use motivebox_core::commerce::{CreditPack, PassPlan, PassTerm, TRIAL_CREDITS};
+use motivebox_core::commerce::{
+    FREE_CREDITS_PER_MONTH, Limits, PassPlan, PassTerm, TOP_UP_MAX_IDR, TOP_UP_MAX_USD_CENTS,
+    TOP_UP_MIN_IDR, TOP_UP_MIN_USD_CENTS, TOP_UP_STEPS_IDR, TOP_UP_STEPS_USD, TopUpStep,
+};
 use motivebox_core::credits::{
     BillableOperation as Op, elevenlabs_episode_credits, estimate_operation_credits as credits,
-    film_episode_credits, typical_episode_credits,
+    film_total_credits, typical_episode_credits,
 };
 use serde_json::{Value, json};
 
@@ -13,68 +16,52 @@ fn the_homepage_shows_what_we_charge() {
         "../../../../apps/studio/src/content/prices.json"
     ))
     .unwrap();
-    let packs: Vec<Value> = CreditPack::ALL
-        .into_iter()
-        .map(|pack| {
-            json!({
-                "name": pack.name(),
-                "credits": pack.credits(),
-                "price": { "idr": pack.price_idr(), "usdCents": pack.price_usd_cents() },
-            })
+    let limits = |limits: Limits| {
+        json!({
+            "projects": limits.projects,
+            "characters": limits.characters,
+            "seats": limits.seats,
+            "storageGb": limits.storage_bytes / 1024_i64.pow(3),
         })
-        .collect();
-    let passes: Vec<Value> = PassPlan::ALL
+    };
+    let plans: Vec<Value> = PassPlan::ALL
         .into_iter()
         .map(|plan| {
-            let limits = plan.limits();
             json!({
                 "plan": plan.as_str(),
                 "price": {
                     "idr": plan.price_idr(PassTerm::Month),
                     "usdCents": plan.price_usd_cents(PassTerm::Month),
                 },
-                "projects": limits.projects,
-                "seats": limits.seats,
-                "storageGb": limits.storage_bytes / 1024_i64.pow(3),
+                "limits": limits(plan.limits()),
+                "credits": plan.credits_per_month(),
                 "exportMinutes": plan.render_seconds_per_month() / 60,
-                "aiEdits": plan.ai_edits_per_month(),
-                "packBonusPercent": plan.pack_bonus_percent(),
             })
         })
         .collect();
     let episodes: Vec<Value> = [1, 3, 5, 10]
         .into_iter()
         .map(|minutes| {
-            let seconds = minutes * 60;
-            let steps = json!({
-                "research": credits(Op::TopicResearch),
-                "script": credits(Op::ScriptAndHooks { seconds }),
-                "scenes": credits(Op::ScenePlan { seconds }),
-                "footage": credits(Op::FootageMatch { seconds }),
-                "titles": credits(Op::PublishKit),
-                "export": credits(Op::PaygExport1080p { duration_sec: seconds }),
-            });
-            let sum: i64 = steps
-                .as_object()
-                .unwrap()
-                .values()
-                .filter_map(Value::as_i64)
-                .sum();
-            assert_eq!(sum, typical_episode_credits(minutes));
             json!({
                 "minutes": minutes,
-                "steps": steps,
-                "film": film_episode_credits(minutes),
+                "footage": typical_episode_credits(minutes),
+                "film": film_total_credits(minutes),
                 "elevenlabs": elevenlabs_episode_credits(minutes),
             })
         })
         .collect();
+    let steps = |steps: [TopUpStep; 6]| steps.map(|step| [step.from, step.rate]);
     let charged = json!({
-        "trialCredits": TRIAL_CREDITS,
+        "free": { "credits": FREE_CREDITS_PER_MONTH, "limits": limits(Limits::PAYG) },
         "customScene": credits(Op::CustomScene),
         "shortestClip": credits(Op::SceneClip { seconds: 4 }),
-        "packs": packs,
-        "passes": passes,
+        "plans": plans,
+        "topUp": {
+            "max": { "idr": TOP_UP_MAX_IDR, "usdCents": TOP_UP_MAX_USD_CENTS },
+            "min": { "idr": TOP_UP_MIN_IDR, "usdCents": TOP_UP_MIN_USD_CENTS },
+            "stepsIdr": steps(TOP_UP_STEPS_IDR),
+            "stepsUsd": steps(TOP_UP_STEPS_USD),
+        },
         "episodes": episodes,
     });
     assert!(

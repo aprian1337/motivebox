@@ -1,296 +1,170 @@
 import React, { useState } from "react";
-import {
-  IDR_PER_USD,
-  PASS_TEXTS,
-  PRICES,
-  RIVALS,
-  RIVALS_CHECKED,
-  STEPS,
-  fromUsd,
-} from "../../content/pricing.js";
-import { formatIdr, formatMoney, useCurrency, type Money } from "../../lib/currency.js";
-import { dateLocale, numberLocale, t, tx } from "../../lib/i18n.js";
+import { CaretDown } from "@phosphor-icons/react";
+import { ONE_MINUTE, PLAN_NAMES, PRICES, SAVER_MINUTE, TOP_UP } from "../../content/pricing.js";
+import { formatCredits } from "../../lib/api.js";
+import { formatMoney, useCurrency, type Money } from "../../lib/currency.js";
+import { t } from "../../lib/i18n.js";
 import { CurrencyToggle } from "../billing/CurrencyToggle.js";
+import { FIRST_AMOUNT, TopUpField, videosFrom } from "../billing/TopUp.js";
 
-const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
-const [smallest] = PRICES.packs;
-/** What credits cost in the smallest pack, where each one is dearest. */
-const worth = (credits: number): Money => ({
-  idr: (smallest.price.idr / smallest.credits) * credits,
-  usdCents: (smallest.price.usdCents / smallest.credits) * credits,
-});
-const count = (n: number) => n.toLocaleString(numberLocale());
-
-const videosIn = (credits: number, perVideo: number) => {
-  const videos = Math.floor(credits / perVideo);
-  if (videos === 0) return t("Part of one video");
-  return videos === 1 ? t("About 1 video") : t("About {count} videos", { count: count(videos) });
-};
-
-function Choice<T extends string | number>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: Array<{ value: T; name: string }>;
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div>
-      <p className="mb-2.5 text-[15px] font-semibold">{label}</p>
-      <div role="group" aria-label={label} className="mb-segmented w-full whitespace-nowrap">
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={option.value === value}
-            onClick={() => onChange(option.value)}
-          >
-            {option.name}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+interface Plan {
+  id: string;
+  name: string;
+  price: Money | null;
+  credits: number;
+  videos: string;
+  facts: Array<[string, string]>;
 }
 
-const Comparison: React.FC<{ price: (money: Money) => string }> = ({ price }) => {
-  const ours = sum(Object.values(PRICES.episodes[0].steps));
-  const checked = new Date(`${RIVALS_CHECKED}T12:00:00`).toLocaleDateString(
-    dateLocale() ?? "en-US",
-    { day: "numeric", month: "long", year: "numeric" }
-  );
-  return (
-    <div className="mt-24 grid gap-8 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
-      <div>
-        <h3 className="price-title">{t("One minute of video, compared")}</h3>
-        <p className="mt-4 max-w-[44ch] text-base leading-relaxed text-ink-secondary">
-          {t(
-            "The other tools here sell subscriptions, from {price} a month. Credits are paid once, and you use them when you make a video.",
-            { price: price(fromUsd(Math.min(...RIVALS.map((rival) => rival.usdCents)))) }
-          )}
-        </p>
-      </div>
-      <div>
-        <table className="price-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("Tool")}</th>
-              <th scope="col">{t("Smallest purchase")}</th>
-              <th scope="col">{t("One-minute video")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr data-ours>
-              <th scope="row">{"Motivebox"}</th>
-              <td>{t("{price} once", { price: price(smallest.price) })}</td>
-              <td>{price(worth(ours))}</td>
-            </tr>
-            {RIVALS.map((rival) => (
-              <tr key={rival.name}>
-                <th scope="row">
-                  <a href={rival.url} target="_blank" rel="noreferrer">
-                    {rival.name}
-                  </a>
-                </th>
-                <td>{t("{price} a month", { price: price(fromUsd(rival.usdCents)) })}</td>
-                <td>
-                  {[...rival.videos]
-                    .reverse()
-                    .map((videos) => price(fromUsd(rival.usdCents / videos)))
-                    .join(" – ")}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-5 max-w-[70ch] text-sm leading-relaxed text-ink-secondary">
-          {t(
-            "From each company's price page on {date}: the cheapest plan listed in dollars, paid by the month and used up completely. They cost less by the year, and Fliki has a cheaper plan in some countries. Voices and pictures differ from tool to tool. Ours is counted with our own voice and free camera footage. A dollar is counted as {rate}.",
-            { date: checked, rate: formatIdr(IDR_PER_USD) }
-          )}
-        </p>
-      </div>
-    </div>
-  );
-};
+interface PlanLimits {
+  projects: number | null;
+  characters: number;
+  storageGb: number;
+  seats: number;
+}
 
-/** What a video costs in credits, what credits cost, how others charge, and the passes. */
+const facts = (limits: PlanLimits, paid: boolean, first: boolean): Plan["facts"] => [
+  [t("AI levels"), paid ? t("All four") : t("Saver")],
+  [t("Export"), paid ? "1080p" : "720p"],
+  [t("Motivebox mark"), paid ? t("None") : t("Small")],
+  [t("Projects"), limits.projects ? String(limits.projects) : t("Unlimited")],
+  [t("Characters"), String(limits.characters)],
+  [t("Storage"), `${limits.storageGb} GB`],
+  [t("People"), String(limits.seats)],
+  [t("Your own logo"), paid ? t("Yes") : t("No")],
+  [t("Place in the queue"), first ? t("First") : t("Normal")],
+];
+
+const PLANS: Plan[] = [
+  {
+    id: "free",
+    name: t("Free"),
+    price: null,
+    credits: PRICES.free.credits,
+    videos: t("About {count} videos with footage", {
+      count: Math.floor(PRICES.free.credits / SAVER_MINUTE),
+    }),
+    facts: facts(PRICES.free.limits, false, false),
+  },
+  ...PRICES.plans
+    .filter((plan) => plan.credits > 0)
+    .map((plan) => ({
+      id: plan.plan,
+      name: PLAN_NAMES[plan.plan],
+      price: plan.price,
+      credits: plan.credits,
+      videos: videosFrom(plan.credits, ONE_MINUTE),
+      facts: facts(plan.limits, true, plan.plan !== "editor"),
+    })),
+];
+const OWN_KEY = PRICES.plans.find((plan) => plan.credits === 0) ?? PRICES.plans[0];
+
+/** The plans with their credits, topping up, and the plan for people with their own AI accounts. */
 export const Pricing: React.FC = () => {
   const [currency, setCurrency] = useCurrency();
-  const [minutes, setMinutes] = useState(1);
-  const [voice, setVoice] = useState<"own" | "elevenlabs">("own");
-  const episode = PRICES.episodes.find((one) => one.minutes === minutes) ?? PRICES.episodes[0];
-  const [pictures, setPictures] = useState<"footage" | "film">("footage");
-  const steps: Array<[string, number]> = STEPS.map(([step, name]) =>
-    step === "footage" && pictures === "film"
-      ? [t("Editing by the AI"), episode.film]
-      : [name, episode.steps[step]]
-  );
-  const spoken = voice === "elevenlabs" ? episode.elevenlabs : 0;
-  const total = sum(steps.map(([, credits]) => credits)) + spoken;
+  // On phones one plan is open at a time.
+  const [opened, setOpened] = useState("editor");
+  const [amounts, setAmounts] = useState(FIRST_AMOUNT);
   // A price never breaks over two lines.
   const price = (money: Money) => formatMoney(currency, money).replaceAll(" ", "\u00a0");
 
   return (
     <section id="pricing" className="home-wrap pb-28">
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
-        <h2 className="max-w-[12ch]">{t("Pay for the videos you make")}</h2>
-        <p className="max-w-[48ch] text-lg leading-relaxed text-ink-secondary">
-          {t(
-            "Motivebox runs on credits. You buy a pack once, and each step of a video takes a few. Motivebox is open by invitation for now and nothing is on sale yet. These are the prices we plan to open with."
-          )}
-        </p>
-      </div>
-      <div className="mt-10 flex">
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+        <div>
+          <h2 className="max-w-[17ch]">{t("Start free. Pay when you need more.")}</h2>
+          <p className="mt-4 max-w-[56ch] text-lg leading-relaxed text-ink-secondary">
+            {t(
+              "Every plan comes with credits, and the AI uses them for each step. Motivebox is open by invitation for now and nothing is on sale yet. These are the prices we plan to open with."
+            )}
+          </p>
+        </div>
         <CurrencyToggle value={currency} onChange={setCurrency} />
       </div>
 
-      <div className="price-example">
-        <div className="flex flex-col gap-7">
-          <h3 className="price-title">{t("What one video takes")}</h3>
-          <Choice
-            label={t("Length")}
-            value={minutes}
-            onChange={setMinutes}
-            options={PRICES.episodes.map((one) => ({
-              value: one.minutes,
-              name: t("{count} min", { count: one.minutes }),
-            }))}
-          />
-          <div>
-            <Choice
-              label={t("Pictures")}
-              value={pictures}
-              onChange={setPictures}
-              options={[
-                { value: "footage", name: t("Camera footage") },
-                { value: "film", name: t("Edited by the AI") },
-              ]}
-            />
-            <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              {t(
-                "With camera footage, clips from free libraries fill the layouts you pick. Edited by the AI means that it draws, animates, cuts and adds sound to every scene itself."
-              )}
-            </p>
-          </div>
-          <Choice
-            label={t("Narration")}
-            value={voice}
-            onChange={setVoice}
-            options={[
-              { value: "own", name: t("Our voice, free") },
-              { value: "elevenlabs", name: t("ElevenLabs") },
-            ]}
-          />
-          <ul className="price-facts">
-            <li>{t("You see the price of a step before you press it.")}</li>
-            <li>{t("A step that fails gives its credits back.")}</li>
-            <li>{t("Edits by hand are free, as often as you like.")}</li>
-          </ul>
-        </div>
-        <div className="price-receipt">
-          <dl>
-            {steps.map(([name, credits]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{count(credits)}</dd>
-              </div>
-            ))}
-            <div>
-              <dt>{t("Narration")}</dt>
-              <dd>{spoken || t("Free")}</dd>
-            </div>
-          </dl>
-          <p className="price-total" aria-live="polite">
-            <span key={total} className="plan-price">
-              {t("{count} credits", { count: count(total) })}
-            </span>
-            <span className="text-lg font-semibold">
-              {t("about {price}", { price: price(worth(total)) })}
-            </span>
-          </p>
-        </div>
-      </div>
-      <p className="mt-5 max-w-[80ch] text-sm leading-relaxed text-ink-secondary">
+      <ul className="price-plans">
+        {PLANS.map((plan) => {
+          const open = plan.id === opened;
+          return (
+            <li key={plan.id} data-open={open} data-pick={plan.id === "editor"}>
+              <h3 className="price-head">
+                <span>{plan.name}</span>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={`plan-${plan.id}`}
+                  aria-label={t("Details of {name}", { name: plan.name })}
+                  onClick={() => setOpened(open ? "" : plan.id)}
+                >
+                  <CaretDown size={18} weight="bold" aria-hidden="true" />
+                </button>
+              </h3>
+              <p className="price-amount">
+                <span key={currency} className="plan-price">
+                  {price(plan.price ?? { idr: 0, usdCents: 0 })}
+                </span>
+                {plan.price ? <small>{t("a month")}</small> : null}
+              </p>
+              <p className="price-credits">
+                <strong>
+                  {t("{credits} a month", {
+                    credits: formatCredits(plan.credits),
+                  })}
+                </strong>
+                <span>{plan.videos}</span>
+              </p>
+              <dl id={`plan-${plan.id}`}>
+                {plan.facts.map(([name, value]) => (
+                  <div key={name}>
+                    <dt>{name}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-5 max-w-[90ch] text-base leading-relaxed text-ink-secondary">
         {t(
-          "Counted at the usual AI level of each step and the price of the smallest pack. A cheaper or cleverer AI changes the price of its step. Extras only when you ask for them: a scene drawn from scratch takes {scene} credits, a short AI video clip {clip}.",
-          { scene: PRICES.customScene, clip: PRICES.shortestClip }
+          "Counted for videos of one minute. With clips from free libraries one takes {footage} credits. When the AI draws, animates and cuts every scene itself it takes {film}. You see the price of a step before you press it, a step that fails is free, and so are edits by hand.",
+          {
+            footage: ONE_MINUTE.footage_credits,
+            film: ONE_MINUTE.film_credits,
+          }
         )}
       </p>
 
-      <div className="mt-20 flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
-        <h3 className="price-title">{t("Credit packs")}</h3>
-        <p className="max-w-[56ch] text-base leading-relaxed text-ink-secondary">
-          {t(
-            "Paid once, no subscription. Credits last 12 months, and every purchase starts those months again for all of them. New accounts will get {trial} free credits to try.",
-            { trial: PRICES.trialCredits }
-          )}
-        </p>
-      </div>
-      <ul className="price-packs">
-        {PRICES.packs.map((pack) => (
-          <li key={pack.name}>
-            <span className="font-display text-3xl leading-none font-extrabold tracking-[-0.04em]">
-              <span key={currency} className="plan-price">
-                {price(pack.price)}
-              </span>
+      <div className="price-more">
+        <section aria-label={t("Top up credits")}>
+          <h3>{t("Need more? Top up any amount")}</h3>
+          <TopUpField
+            rules={TOP_UP}
+            currency={currency}
+            amount={amounts[currency]}
+            size={ONE_MINUTE}
+            onChange={(amount) => setAmounts((prev) => ({ ...prev, [currency]: amount }))}
+          />
+        </section>
+        <section aria-label={t("Own key plan")}>
+          <h3>{t("Have your own AI accounts?")}</h3>
+          <p className="price-amount">
+            <span key={currency} className="plan-price">
+              {price(OWN_KEY.price)}
             </span>
-            <span className="mt-3 text-base font-semibold">
-              {t("{count} credits", { count: count(pack.credits) })}
-            </span>
-            <span className="text-base text-ink-secondary">
-              {tx("{videos} of {minutes} min", {
-                videos: videosIn(pack.credits, total),
-                minutes,
-              })}
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      <Comparison price={price} />
-
-      <div className="mt-24 grid gap-4 lg:grid-cols-2 lg:items-end lg:gap-6">
-        <h3 className="price-title max-w-[18ch]">{t("Several channels? Add a pass")}</h3>
-        <p className="max-w-[56ch] text-base leading-relaxed text-ink-secondary">
-          {t(
-            "You never need a pass to make videos. It adds projects, storage and export minutes, and lets you connect your own AI accounts, which bill you separately. What your accounts do not cover still takes credits."
-          )}
-        </p>
-      </div>
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
-        {PRICES.passes.map((pass) => (
-          <div key={pass.plan} className="plan">
-            <h4 className="font-display text-xl font-extrabold tracking-[-0.02em]">
-              {PASS_TEXTS[pass.plan].name}
-            </h4>
-            <p className="mt-6 flex flex-wrap items-baseline gap-x-2">
-              <span
-                key={currency}
-                className="plan-price font-display text-4xl leading-none font-extrabold tracking-[-0.045em] xl:text-5xl"
-              >
-                {price(pass.price)}
-              </span>
-              <span className="text-base text-ink-secondary">{t("a month")}</span>
-            </p>
-            <p className="mt-6 text-base font-semibold">{PASS_TEXTS[pass.plan].audience}</p>
-            <ul className="mt-2 text-base leading-relaxed text-ink-secondary">
-              <li>
-                {pass.projects
-                  ? t("{count} projects", { count: pass.projects })
-                  : t("Unlimited projects, {seats} people", { seats: pass.seats })}
-              </li>
-              <li>{t("{count} GB storage", { count: pass.storageGb })}</li>
-              <li>{t("{count} export minutes a month", { count: pass.exportMinutes })}</li>
-              <li>{t("{count} requested edits a month", { count: pass.aiEdits })}</li>
-              <li>{t("{count}% more credits in every pack", { count: pass.packBonusPercent })}</li>
-            </ul>
-          </div>
-        ))}
+            <small>{t("a month, without credits")}</small>
+          </p>
+          <p className="text-base leading-relaxed text-ink-secondary">
+            {t(
+              "Connect OpenRouter and ElevenLabs, and they bill you directly. You get {minutes} minutes of 1080p export a month, {projects} projects and {storage} GB.",
+              {
+                minutes: OWN_KEY.exportMinutes,
+                projects: OWN_KEY.limits.projects ?? 0,
+                storage: OWN_KEY.limits.storageGb,
+              }
+            )}
+          </p>
+        </section>
       </div>
     </section>
   );

@@ -1,5 +1,5 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { CaretDown, Check } from "@phosphor-icons/react";
+import { CaretDown, Check, LockSimple } from "@phosphor-icons/react";
 import { useDismiss } from "@motivebox/ui";
 import { Cost } from "./billing/Cost.js";
 import { LEVELS, modelName, type Level, type Work, type WorkLevels } from "../lib/levels.js";
@@ -102,13 +102,15 @@ export const LevelMenu: React.FC<{
           aria-label={label}
           className="mb-menu mb-level-menu"
         >
-          {levels.options.map(({ level, model, price }) => (
+          {levels.options.map(({ level, model, price, is_locked }) => (
             <button
               key={level}
               type="button"
               role="menuitemradio"
               aria-checked={level === levels.level}
+              aria-disabled={is_locked}
               onClick={() => {
+                if (is_locked) return;
                 close();
                 if (level !== levels.level) onChange(level);
               }}
@@ -125,11 +127,16 @@ export const LevelMenu: React.FC<{
               <Cost price={price} />
               {level === levels.level ? (
                 <Check size={16} weight="bold" aria-hidden="true" />
+              ) : is_locked ? (
+                <LockSimple size={16} aria-hidden="true" />
               ) : (
                 <i aria-hidden="true" />
               )}
             </button>
           ))}
+          {levels.options.some((option) => option.is_locked) ? (
+            <p>{t("The other levels come with a plan or a top-up.")}</p>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -148,11 +155,11 @@ const LABELS: Partial<Record<Work, string>> = {
 };
 
 /** The level of one kind of work, kept for this episode and the ones after it. */
-export const LevelPicker: React.FC<{ studio: Studio; work: Work; disabled?: boolean }> = ({
-  studio,
-  work,
-  disabled,
-}) => (
+export const LevelPicker: React.FC<{
+  studio: Studio;
+  work: Work;
+  disabled?: boolean;
+}> = ({ studio, work, disabled }) => (
   <LevelMenu
     levels={studio.prices?.levels.find((one) => one.work === work)}
     label={LABELS[work] ?? work}

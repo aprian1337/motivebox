@@ -2385,6 +2385,9 @@ export interface components {
             has_account: boolean;
             /** @description `invite`, `signup`, `member` or `password_reset`. */
             kind: string;
+            plan?: null | components["schemas"]["PassPlan"];
+            /** Format: int64 */
+            plan_days?: number | null;
             /** @description The workspace a `member` link leads to. */
             workspace_name?: string | null;
         };
@@ -2590,10 +2593,6 @@ export interface components {
         };
         /** @description What is left this month in an active pass. */
         Allowance: {
-            /** Format: int64 */
-            ai_edits: number;
-            /** Format: int64 */
-            ai_edits_left: number;
             /** Format: date-time */
             month_start: string;
             /** Format: int64 */
@@ -2745,6 +2744,8 @@ export interface components {
             ai_edit_price: components["schemas"]["Price"];
             allowance?: null | components["schemas"]["Allowance"];
             character_price: components["schemas"]["Price"];
+            /** @description No plan and no bought credits: the saver AI, and exports in 720p with a watermark. */
+            is_free: boolean;
             limits?: null | components["schemas"]["Limits"];
             /** @description Gifts to open, and offers that are in the prices of the shop already. */
             offers: components["schemas"]["OfferResponse"][];
@@ -2752,8 +2753,6 @@ export interface components {
             /** @description False for local mode and for invited workspaces, which pay nothing. */
             pays_with_credits: boolean;
             topic_ideas: components["schemas"]["WorkLevels"];
-            /** @description True until the first purchase. */
-            trial: boolean;
             usage: components["schemas"]["ResourceUsage"];
             wallet: components["schemas"]["Wallet"];
         };
@@ -2933,6 +2932,7 @@ export interface components {
             ai_access: string;
             email: string;
             note?: string | null;
+            plan?: null | components["schemas"]["InvitePlan"];
             /** @description Also emails the link to them. Refused while email is not set up. */
             send_email?: boolean;
         };
@@ -3001,8 +3001,6 @@ export interface components {
             /** Format: int64 */
             retail_idr: number;
         };
-        /** @enum {string} */
-        CreditPack: "starter" | "creator" | "pro" | "studio" | "long" | "channel";
         /** @description Takes the place of the layout of a scene while it is set. */
         CustomScene: {
             /** @description JavaScript with a function `draw(t)`. */
@@ -3081,9 +3079,14 @@ export interface components {
         EpisodeSize: {
             /**
              * Format: int64
-             * @description What an episode of this length usually takes, from topic to export.
+             * @description The same with every scene edited by AI.
              */
-            credits: number;
+            film_credits: number;
+            /**
+             * Format: int64
+             * @description What an episode of camera footage usually takes, from topic to export.
+             */
+            footage_credits: number;
             /** Format: int32 */
             minutes: number;
         };
@@ -3212,6 +3215,12 @@ export interface components {
         };
         /** @enum {string} */
         FootageSource: "pexels" | "pixabay" | "commons" | "nasa";
+        /** @description Working without a plan. */
+        FreePlan: {
+            /** Format: int64 */
+            credits_per_month: number;
+            limits: components["schemas"]["Limits"];
+        };
         /** @description The longer episode a Short is a part of. */
         FullEpisode: {
             /** Format: uuid */
@@ -3345,6 +3354,11 @@ export interface components {
             /** @description `admin`, `editor` or `viewer`. */
             role: string;
         };
+        InvitePlan: {
+            /** Format: int32 */
+            days: number;
+            plan: components["schemas"]["PassPlan"];
+        };
         InviteRow: {
             ai_access: string;
             /** Format: date-time */
@@ -3359,6 +3373,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             note?: string | null;
+            /** @description The plan that the workspace starts with, and for how many days. */
+            plan?: string | null;
+            /** Format: int32 */
+            plan_days?: number | null;
             /** Format: date-time */
             used_at?: string | null;
         };
@@ -3472,6 +3490,8 @@ export interface components {
         Level: "saver" | "balanced" | "smart" | "best";
         /** @description One of the levels a piece of work can be done at. */
         LevelOption: {
+            /** @description Needs a plan or bought credits. */
+            is_locked: boolean;
             level: components["schemas"]["Level"];
             /** @description The name of the model at OpenRouter. */
             model: string;
@@ -3617,7 +3637,7 @@ export interface components {
             affiliates_idr: number;
             /** Format: int64 */
             ai_cost_idr: number;
-            /** @description What providers billed Motivebox, trials and invited workspaces included. */
+            /** @description What providers billed Motivebox, free and invited workspaces included. */
             ai_cost_usd: string;
             /**
              * Format: int64
@@ -3633,20 +3653,6 @@ export interface components {
             payments: number;
             /** Format: int64 */
             revenue_idr: number;
-        };
-        MoneyPack: {
-            /** Format: int64 */
-            credits: number;
-            /**
-             * Format: double
-             * @description Share of the price left after the fee and the AI, if every credit is used at today's cost.
-             */
-            margin_percent?: number | null;
-            name: string;
-            /** Format: int64 */
-            price_idr: number;
-            /** Format: int64 */
-            sold: number;
         };
         /** @description What passes bring in every month, as if a year were paid in twelve parts. */
         MoneyPasses: {
@@ -3668,6 +3674,23 @@ export interface components {
              */
             started: number;
         };
+        MoneyPrice: {
+            /** Format: int64 */
+            credits: number;
+            /**
+             * Format: double
+             * @description Share of the price left after the fee and the AI, if every credit is used at today's cost.
+             */
+            margin_percent?: number | null;
+            name: string;
+            /** Format: int64 */
+            price_idr: number;
+            /**
+             * Format: int64
+             * @description Payments in the last 30 days.
+             */
+            sold: number;
+        };
         MoneyResponse: {
             /** @description Paying workspaces whose AI cost more than they ever paid, the largest loss first. */
             costly: components["schemas"]["CostlyWorkspace"][];
@@ -3685,12 +3708,15 @@ export interface components {
              * @description Credits that were paid for and not used yet.
              */
             outstanding_credits: number;
-            packs: components["schemas"]["MoneyPack"][];
             passes: components["schemas"]["MoneyPasses"];
             /** Format: int64 */
             paying_workspaces: number;
+            /** @description A month of each plan. */
+            plans: components["schemas"]["MoneyPrice"][];
             /** @description The last 30 days. */
             tiers: components["schemas"]["MoneyTier"][];
+            /** @description Each amount from which credits get cheaper. `sold` counts the amounts up to the next one. */
+            top_ups: components["schemas"]["MoneyPrice"][];
             /** @description AI cost of an episode that was exported in the last 30 days. */
             usd_per_episode?: string | null;
         };
@@ -3702,7 +3728,7 @@ export interface components {
             fees_idr: number;
             /** Format: int64 */
             revenue_idr: number;
-            /** @description `editor`, `pro`, `studio`, `credits` (paid, no pass), `trial` or `invited`. */
+            /** @description `own_key`, `editor`, `pro`, `studio`, `credits` (paid, no plan), `free` or `invited`. */
             tier: string;
             /** Format: int64 */
             workspaces: number;
@@ -3990,39 +4016,10 @@ export interface components {
             /** @description Short-lived address to show it. */
             url: string;
         };
-        PackOffer: {
-            /**
-             * Format: int64
-             * @description Extra credits for a pass holder, included in `credits`.
-             */
-            bonus: number;
-            /** Format: int64 */
-            credits: number;
-            /**
-             * Format: int64
-             * @description The prices without an offer.
-             */
-            list_idr: number;
-            /** Format: int64 */
-            list_usd_cents: number;
-            name: string;
-            offer?: null | components["schemas"]["AppliedOffer"];
-            pack: components["schemas"]["CreditPack"];
-            /** Format: int64 */
-            price_idr: number;
-            /** Format: int64 */
-            price_usd_cents: number;
-            /**
-             * Format: int64
-             * @description On top of `credits`, and they end earlier.
-             */
-            promo_credits: number;
-        };
         PassOffer: {
             /** Format: int64 */
-            ai_edits: number;
-            /** Format: int64 */
-            characters: number;
+            credits_per_month: number;
+            limits: components["schemas"]["Limits"];
             /** Format: int64 */
             month_idr: number;
             /**
@@ -4036,17 +4033,12 @@ export interface components {
             month_usd_cents: number;
             name: string;
             offer?: null | components["schemas"]["AppliedOffer"];
-            /** Format: int64 */
-            pack_bonus_percent: number;
             plan: components["schemas"]["PassPlan"];
-            /** Format: int64 */
-            projects?: number | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Minutes of export a month that take no credits.
+             */
             render_minutes: number;
-            /** Format: int64 */
-            seats: number;
-            /** Format: int64 */
-            storage_bytes: number;
             /** Format: int64 */
             year_idr: number;
             /** Format: int64 */
@@ -4057,7 +4049,7 @@ export interface components {
             year_usd_cents: number;
         };
         /** @enum {string} */
-        PassPlan: "editor" | "pro" | "studio";
+        PassPlan: "own_key" | "editor" | "pro" | "studio";
         PassResponse: {
             /** Format: date-time */
             ends_at: string;
@@ -4113,8 +4105,6 @@ export interface components {
         Price: {
             /** Format: int64 */
             credits: number;
-            /** @description Taken from the monthly AI edits of the pass. */
-            pass_edit: boolean;
             /**
              * Format: int64
              * @description Export seconds taken from the pass.
@@ -4188,14 +4178,19 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description Promo credits that can be spent now, the ones that end first in front. */
+        /**
+         * @description Credits with an end of their own that can be spent now, the ones that end first in front: gifts,
+         *     and those of this month.
+         */
         PromoLot: {
             /** Format: int64 */
             credits: number;
             /** Format: date-time */
             expires_at: string;
-            /** @description What the promotion is called. */
+            /** @description What the promotion is called. Empty for the credits of a month. */
             name: string;
+            /** @description `free` or the plan, for the credits of a month. */
+            plan?: string | null;
         };
         PromotionPerson: {
             /** Format: int64 */
@@ -4449,9 +4444,10 @@ export interface components {
             thumbnail?: null | components["schemas"]["ThumbnailResponse"];
         };
         Purchase: {
+            /** Format: int64 */
+            amount: number;
             /** @enum {string} */
-            kind: "pack";
-            pack: components["schemas"]["CreditPack"];
+            kind: "top_up";
         } | {
             /** @enum {string} */
             kind: "pass";
@@ -4570,7 +4566,7 @@ export interface components {
         } | {
             /** @description Otherwise only the next purchase. */
             every_purchase: boolean;
-            /** @description Empty means every pack. */
+            /** @description Empty means the same as a top-up. */
             items: components["schemas"]["ShopItem"][];
             /** @enum {string} */
             kind: "pack_bonus";
@@ -4867,13 +4863,14 @@ export interface components {
          * @description Something in the shop.
          * @enum {string}
          */
-        ShopItem: "starter_pack" | "creator_pack" | "pro_pack" | "studio_pack" | "long_pack" | "channel_pack" | "editor_pass" | "pro_pass" | "studio_pass";
+        ShopItem: "top_up" | "own_key_pass" | "editor_pass" | "pro_pass" | "studio_pass";
         ShopResponse: {
             episode_sizes: components["schemas"]["EpisodeSize"][];
+            free: components["schemas"]["FreePlan"];
             /** @description Whether rupiah can be paid, by QRIS and bank transfer. */
             idr_open: boolean;
-            packs: components["schemas"]["PackOffer"][];
             passes: components["schemas"]["PassOffer"][];
+            top_up: components["schemas"]["TopUpOffer"];
             /** @description Whether dollars can be paid, by card. */
             usd_open: boolean;
         };
@@ -5026,11 +5023,50 @@ export interface components {
          * @description How a workspace pays now.
          * @enum {string}
          */
-        Tier: "trial" | "credits" | "editor" | "pro" | "studio";
+        Tier: "free" | "credits" | "own_key" | "editor" | "pro" | "studio";
         TitleOption: {
             text: string;
             /** @description What it does to somebody who scrolls past. */
             why: string;
+        };
+        /** @description How credits are sold: for any amount, and cheaper from some amounts upwards. */
+        TopUpOffer: {
+            /**
+             * Format: int64
+             * @description Promo credits on top, and they end earlier.
+             */
+            bonus_percent: number;
+            /**
+             * Format: int64
+             * @description Taken off the amount.
+             */
+            discount_percent: number;
+            /** Format: int64 */
+            max_idr: number;
+            /** Format: int64 */
+            max_usd_cents: number;
+            /** Format: int64 */
+            min_idr: number;
+            /** Format: int64 */
+            min_usd_cents: number;
+            offer?: null | components["schemas"]["AppliedOffer"];
+            /** @description Rupiah for a credit. */
+            steps_idr: components["schemas"]["TopUpStep"][];
+            /** @description Credits for a dollar. */
+            steps_usd: components["schemas"]["TopUpStep"][];
+        };
+        /** @description What credits cost from an amount upwards, the whole amount at that rate. */
+        TopUpStep: {
+            /**
+             * Format: int64
+             * @description In rupiah, or in cents.
+             */
+            from: number;
+            /**
+             * Format: int64
+             * @description Rupiah for a credit, or credits for a dollar.
+             */
+            rate: number;
         };
         TopicIdea: {
             ad_note: string;
@@ -5148,6 +5184,8 @@ export interface components {
             film: components["schemas"]["Price"];
             /** @description Camera footage for a whole episode. Picking a clip by hand is free. */
             footage: components["schemas"]["Price"];
+            /** @description Exports are in 720p with a watermark. */
+            is_export_marked: boolean;
             /** @description The levels of each kind of work a creator chooses for. */
             levels: components["schemas"]["WorkLevels"][];
             /** @description Titles, a description, tags and lines for a thumbnail. */
@@ -5166,8 +5204,6 @@ export interface components {
             /** @description Finding the parts of a long episode that work as Shorts. Making them is free. */
             short_moments: components["schemas"]["Price"];
             translate: components["schemas"]["Price"];
-            /** @description The trial exports once, in 720p with a watermark. */
-            trial_export: boolean;
             voice?: null | components["schemas"]["Price"];
             /** @description Everything up to planned scenes in one go. An estimate while there is no script. */
             whole_episode: components["schemas"]["Price"];
@@ -5219,7 +5255,7 @@ export interface components {
         Wallet: {
             /**
              * Format: int64
-             * @description Everything that can be spent now, bought and promo credits.
+             * @description Everything that can be spent now.
              */
             balance: number;
             /** Format: int64 */
@@ -5229,7 +5265,7 @@ export interface components {
              * @description The end of the bought credits.
              */
             expires_at?: string | null;
-            /** @description Promo credits, used first. Each gift ends on a day of its own. */
+            /** @description Gifts and the credits of this month, used first. Each ends on a day of its own. */
             promo: components["schemas"]["PromoLot"][];
             /**
              * Format: int64

@@ -111,19 +111,19 @@ try {
   assert.equal((await new Browser(APP, "10.1.0.15").call("POST", `/auth/links/${forTono}`, { password: "a long password" })).workspace.id, budi.org);
   step("people joined a workspace with Google");
 
-  // Open sign-up, with the trial.
+  // Open sign-up, with the free credits.
   const open = await startServer("open", 4931, { GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", MOTIVEBOX_SIGNUP: "open" });
   const nia = new Browser(APP, "10.1.0.16");
   nia.server = open.url;
   assert.equal(await signIn(nia, "nia@example.com"), "/studio");
-  assert.equal((await nia.call("GET", "/billing")).wallet.balance, 75);
+  assert.equal((await nia.call("GET", "/billing")).wallet.balance, 60);
   const from = sql(ownerDb, "INSERT INTO affiliate_links (organization_id, code) SELECT organization_id, 'friend' FROM credit_wallets LIMIT 1 RETURNING organization_id").split("\n")[0];
   const brought = new Browser(APP, "10.1.0.17");
   brought.server = open.url;
   await signIn(brought, "brought@example.com", undefined, "friend");
   assert.equal(sql(ownerDb, "SELECT affiliate_id FROM referrals"), from, "Google brings the affiliate's code along");
   open.child.kill();
-  step("with open sign-up a Google account is enough, and brings the trial");
+  step("with open sign-up a Google account is enough, and brings the free credits");
 
   await ops.call("DELETE", "/admin/google", undefined, 204);
   assert.equal((await who(nobody)).google, false);

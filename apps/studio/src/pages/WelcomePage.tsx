@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AccountLayout, FormError, PasswordField } from "../components/AccountLayout.js";
+import { PLANS } from "../components/billing/Gifts.js";
 import { GoogleSignIn, takeGoogleProblem } from "../components/GoogleSignIn.js";
 import { ApiError, studioApi, type AccountLinkResponse } from "../lib/api.js";
 import { useSubmit } from "../lib/useSubmit.js";
@@ -82,7 +83,7 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
           </>
         ) : link.kind === "signup" ? (
           <>
-            {tx("{bold} is confirmed. Name your studio and your 75 free credits are ready.", {
+            {tx("{bold} is confirmed. Name your studio and your free credits are ready.", {
               bold: <strong className="text-ink">{link.email}</strong>,
             })}
           </>
@@ -91,6 +92,12 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
             {tx("This invitation is for {bold}. You sign in with that address.", {
               bold: <strong className="text-ink">{link.email}</strong>,
             })}
+            {link.plan && link.plan_days
+              ? ` ${t("It comes with the {plan} for {days} days.", {
+                  plan: PLANS[link.plan],
+                  days: link.plan_days,
+                })}`
+              : null}
           </>
         ) : (
           <>

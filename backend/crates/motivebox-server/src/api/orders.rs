@@ -1,4 +1,4 @@
-//! The shop: packs, passes and their payments.
+//! The shop: plans, credits and their payments.
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
@@ -6,10 +6,14 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use chrono::{DateTime, Duration, Utc};
-use motivebox_core::commerce::{CreditPack, PassPlan, PassState, PassTerm, pack_credits};
-use motivebox_core::credits::typical_episode_credits;
+use motivebox_core::commerce::{
+    FREE_CREDITS_PER_MONTH, Limits, PassPlan, PassTerm, TOP_UP_MAX_IDR, TOP_UP_MAX_USD_CENTS,
+    TOP_UP_MIN_IDR, TOP_UP_MIN_USD_CENTS, TOP_UP_STEPS_IDR, TOP_UP_STEPS_USD, TopUpStep,
+    top_up_credits_idr,
+};
+use motivebox_core::credits::{film_total_credits, typical_episode_credits};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
-use motivebox_core::promotions::Reward;
+use motivebox_core::promotions::{Reward, ShopItem};
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::{Deserialize, Serialize};
@@ -20,28 +24,34 @@ use uuid::Uuid;
 use super::account::require_role;
 use super::db_err;
 use crate::auth::{Account, OrgRole};
-use crate::billing::load_pass;
 use crate::payments::{self, Midtrans, Order, PaymentMethod, Purchase, closed};
 use crate::promotions::{self, Gift, best_deal};
 use crate::tenancy::{as_system, current_org};
 use crate::{ApiError, AppState};
 
+/// How credits are sold: for any amount, and cheaper from some amounts upwards.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct PackOffer {
-    pub pack: CreditPack,
-    pub name: String,
-    pub price_idr: i64,
-    pub price_usd_cents: i64,
-    pub credits: i64,
-    /// Extra credits for a pass holder, included in `credits`.
-    pub bonus: i64,
-    /// The prices without an offer.
-    pub list_idr: i64,
-    pub list_usd_cents: i64,
-    /// On top of `credits`, and they end earlier.
-    pub promo_credits: i64,
-    /// The offer that counts for this pack.
+pub struct TopUpOffer {
+    pub min_idr: i64,
+    pub max_idr: i64,
+    pub min_usd_cents: i64,
+    pub max_usd_cents: i64,
+    /// Rupiah for a credit.
+    pub steps_idr: Vec<TopUpStep>,
+    /// Credits for a dollar.
+    pub steps_usd: Vec<TopUpStep>,
+    /// Taken off the amount.
+    pub discount_percent: i64,
+    /// Promo credits on top, and they end earlier.
+    pub bonus_percent: i64,
     pub offer: Option<AppliedOffer>,
+}
+
+/// Working without a plan.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FreePlan {
+    pub credits_per_month: i64,
+    pub limits: Limits,
 }
 
 /// An offer that is in the prices already.
@@ -74,13 +84,10 @@ pub struct PassOffer {
     pub year_idr: i64,
     pub month_usd_cents: i64,
     pub year_usd_cents: i64,
-    pub projects: Option<i64>,
-    pub characters: i64,
-    pub storage_bytes: i64,
-    pub seats: i64,
+    pub credits_per_month: i64,
+    /// Minutes of export a month that take no credits.
     pub render_minutes: i64,
-    pub ai_edits: i64,
-    pub pack_bonus_percent: i64,
+    pub limits: Limits,
     /// The prices without an offer.
     pub month_list_idr: i64,
     pub year_list_idr: i64,
@@ -90,14 +97,16 @@ pub struct PassOffer {
     pub offer: Option<AppliedOffer>,
 }
 
-/// Lengths a person can compare packs by.
+/// Lengths a person can compare plans by.
 const EPISODE_MINUTES: [u32; 4] = [1, 3, 5, 10];
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EpisodeSize {
     pub minutes: u32,
-    /// What an episode of this length usually takes, from topic to export.
-    pub credits: i64,
+    /// What an episode of camera footage usually takes, from topic to export.
+    pub footage_credits: i64,
+    /// The same with every scene edited by AI.
+    pub film_credits: i64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -106,7 +115,8 @@ pub struct ShopResponse {
     pub idr_open: bool,
     /// Whether dollars can be paid, by card.
     pub usd_open: bool,
-    pub packs: Vec<PackOffer>,
+    pub top_up: TopUpOffer,
+    pub free: FreePlan,
     pub passes: Vec<PassOffer>,
     pub episode_sizes: Vec<EpisodeSize>,
 }
@@ -123,38 +133,43 @@ pub(super) async fn get_shop(
     let mut conn = as_system(state.pool.acquire()).await.map_err(db_err)?;
     let org = current_org()?;
     let offers = promotions::live(&mut conn, org).await?;
-    let active = load_pass(&mut conn, org)
-        .await?
-        .filter(|pass| pass.state(Utc::now()) == PassState::Active)
-        .map(|pass| pass.plan);
+    // Offers are a share of the price, so one amount tells which of them is the best for all.
+    let sample = 100_000;
+    let on_credits = best_deal(
+        &offers,
+        ShopItem::TopUp,
+        sample,
+        sample,
+        top_up_credits_idr(sample),
+    )
+    .map(|(gift, _)| gift);
     Ok(Json(ShopResponse {
         idr_open: state.gateways().midtrans.is_some(),
         usd_open: state.gateways().dodo.is_some(),
-        packs: CreditPack::ALL
-            .into_iter()
-            .map(|pack| {
-                let credits = pack_credits(pack, active);
-                let (list_idr, list_usd_cents) = (pack.price_idr(), pack.price_usd_cents());
-                let best = best_deal(&offers, pack.into(), list_idr, list_usd_cents, credits);
-                let deal = best.map(|(_, deal)| deal);
-                PackOffer {
-                    pack,
-                    name: pack.name().to_string(),
-                    price_idr: deal.map_or(list_idr, |deal| deal.price_idr),
-                    price_usd_cents: deal.map_or(list_usd_cents, |deal| deal.price_usd_cents),
-                    credits,
-                    bonus: credits - pack.credits(),
-                    list_idr,
-                    list_usd_cents,
-                    promo_credits: deal.map_or(0, |deal| deal.promo_credits),
-                    offer: best.map(|(gift, _)| gift.into()),
-                }
-            })
-            .collect(),
+        top_up: TopUpOffer {
+            min_idr: TOP_UP_MIN_IDR,
+            max_idr: TOP_UP_MAX_IDR,
+            min_usd_cents: TOP_UP_MIN_USD_CENTS,
+            max_usd_cents: TOP_UP_MAX_USD_CENTS,
+            steps_idr: TOP_UP_STEPS_IDR.to_vec(),
+            steps_usd: TOP_UP_STEPS_USD.to_vec(),
+            discount_percent: match on_credits.map(|gift| &*gift.reward) {
+                Some(Reward::Discount { percent, .. }) => *percent,
+                _ => 0,
+            },
+            bonus_percent: match on_credits.map(|gift| &*gift.reward) {
+                Some(Reward::PackBonus { percent, .. }) => *percent,
+                _ => 0,
+            },
+            offer: on_credits.map(Into::into),
+        },
+        free: FreePlan {
+            credits_per_month: FREE_CREDITS_PER_MONTH,
+            limits: Limits::PAYG,
+        },
         passes: PassPlan::ALL
             .into_iter()
             .map(|plan| {
-                let limits = plan.limits();
                 let list = |term| (plan.price_idr(term), plan.price_usd_cents(term));
                 let (month_list_idr, month_list_usd_cents) = list(PassTerm::Month);
                 let (year_list_idr, year_list_usd_cents) = list(PassTerm::Year);
@@ -170,13 +185,9 @@ pub(super) async fn get_shop(
                         .map_or(month_list_usd_cents, |(_, deal)| deal.price_usd_cents),
                     year_usd_cents: year
                         .map_or(year_list_usd_cents, |(_, deal)| deal.price_usd_cents),
-                    projects: limits.projects,
-                    characters: limits.characters,
-                    storage_bytes: limits.storage_bytes,
-                    seats: limits.seats,
+                    credits_per_month: plan.credits_per_month(),
                     render_minutes: plan.render_seconds_per_month() / 60,
-                    ai_edits: plan.ai_edits_per_month(),
-                    pack_bonus_percent: plan.pack_bonus_percent(),
+                    limits: plan.limits(),
                     month_list_idr,
                     year_list_idr,
                     month_list_usd_cents,
@@ -189,7 +200,8 @@ pub(super) async fn get_shop(
             .into_iter()
             .map(|minutes| EpisodeSize {
                 minutes,
-                credits: typical_episode_credits(minutes),
+                footage_credits: typical_episode_credits(minutes),
+                film_credits: film_total_credits(minutes),
             })
             .collect(),
     }))

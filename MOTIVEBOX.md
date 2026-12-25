@@ -43,7 +43,7 @@ Motivebox serves two sequential purposes:
   2. **Character & Visual Consistency Pipeline:** Canonical Character Turnaround Sheets + Layered Sprite Reuse (100% visual consistency at ~50% lower image cost) + Multi-Reference image conditioning (never relying on text prompts alone).
   3. **Structured Scene DSL (`SceneDocumentV1`):** AI generates validated declarative JSON constrained to studio-crafted Remotion motion-graphics templates. A creator may ask for a scene of its own: then AI writes a small drawing program for that one scene, which runs in a sealed interpreter (QuickJS in WebAssembly) without page, network, files or clock, may only return a list of shapes, and has to pass an automatic check before it is shown.
   4. **Human-in-the-Loop Creative Studio + Deterministic AI Co-Editor:** Instant client-side `@remotion/player` preview (zero server compute cost), in-Studio live style & transcript caption editors, TikTok/Reels/Shorts safe-zone guides, single-scene visual regeneration, **natural-language AI Co-Editor (`Cmd+K`) emitting validated `SceneDocumentV1` JSON Patches with dry-run preview & Undo/Redo**, and FFmpeg audio mastering (BGM ducking + `-14 LUFS`)—eliminating the "export to CapCut" finishing tax.
-  5. **Provider-Agnostic AI & Flexible Purchasing:** Works seamlessly with both zero-setup **Managed AI (PAYG QRIS Credits)** and power-user **BYOK (Studio Pass)** across OpenRouter, native APIs, and OpenAI-compatible endpoints.
+  5. **Provider-Agnostic AI & Flexible Purchasing:** Works seamlessly with both zero-setup **Managed AI (credits)** and power-user **BYOK (own keys, in every plan)** across OpenRouter, native APIs, and OpenAI-compatible endpoints.
   6. **Human-Approved Creative Learning (Phase 4):** Logs structured manual edits from Phase 1 onward and later surfaces auditable identity-update suggestions that always require explicit human approval.
 
 ---
@@ -68,7 +68,7 @@ Motivebox Studio explicitly **does not** chase hobbyist zero-budget creators loo
 1. **Dogfood-First Proof (Phases 0–1):** Operate 2 real Indonesian channels produced 100% with Motivebox Studio. Publish behind-the-scenes production breakdowns showing consistent characters created in under 20 minutes.
 2. **Direct Sample Outreach (Phase 2):** Reach out to 50 active Indonesian educational/storytelling channel owners and micro-agencies with a bespoke 30-second sample produced in their own channel's visual style.
 3. **Founder-Led Beta Cohort (Phase 2–3):** Onboard 15–30 private beta creators with direct WhatsApp support to refine Bahasa Indonesia TTS pacing, templates, and pricing conversion before public launch.
-4. **Affiliate & Creator Community Loop (Phase 4):** 20% recurring/pack affiliate program with Indonesian creator educators once onboarding is self-serve. *Built Dec 25, 2026:* every workspace that pays with credits has a link. It earns 20% of each pack and pass a new customer pays for in the 12 months after signing up. Earnings wait 14 days for refunds, then go out as credits (Rp 150 each) or, from Rp 100,000, as a bank transfer an operator makes by hand. A commission comes on top of the AI cost, so the two large packs keep about 26% to 28%, and 14% to 18% with the 20% bonus of the largest pass (estimates).
+4. **Affiliate & Creator Community Loop (Phase 4):** 20% recurring/pack affiliate program with Indonesian creator educators once onboarding is self-serve. *Built Dec 25, 2026:* every workspace that pays with credits has a link. It earns 20% of each top-up and plan a new customer pays for in the 12 months after signing up. Earnings wait 14 days for refunds, then go out as credits (Rp 150 each) or, from Rp 100,000, as a bank transfer an operator makes by hand. A commission comes on top of the AI cost, so the two large packs keep about 26% to 28%, and 14% to 18% with the 20% bonus of the largest pass (estimates).
 
 ---
 
@@ -100,55 +100,54 @@ To eliminate the "export raw video to CapCut" retention leak while competing dir
 
 ## 4. Commercial & Monetization Model (Approved v3.0 Structure)
 
-Motivebox uses a **Unified Two-Track Commercial Model** engineered specifically for Indonesia's QRIS push-payment economy and USD-denominated AI costs (verified FX rate: **1 USD = Rp 18,443** as of Dec 17, 2026; modeled conservatively at **Rp 18,500 / USD**).
+Motivebox sells **plans with monthly credits, and credits by any amount**, engineered specifically for Indonesia's QRIS push-payment economy and USD-denominated AI costs (verified FX rate: **1 USD = Rp 18,443** as of Dec 17, 2026; modeled conservatively at **Rp 18,500 / USD**).
 
-### 4.1 Track B — Motivebox PAYG (Managed AI Credits · Rp 0/mo Platform Fee)
-Designed for frictionless adoption by non-technical Indonesian creators who do not hold international USD credit cards or developer API accounts.
-- **Entry:** Free account registration (Email/WhatsApp OTP) + **One-Time Verified Trial** (75 credits, 1 watermarked 720p export, expires in 7 days). No recurring free tier.
-- **Purchasing:** Prepaid **QRIS / VA Credit Packs** with zero monthly subscription commitment.
-- **Full Core Product Access:** Includes full Motivebox Studio Editor, Project Identity, Character Bible, live `@remotion/player` preview, single-scene regeneration, and clean 1080p MP4 export.
-- **Platform Resource Boundaries:**
-  - **1 Active Project** (max 3 Characters).
-  - **2 GB Active Storage** with **90-day rolling asset retention** (every new credit pack purchase extends retention of all assets by 90 days; automated warnings sent at Day 75 so users can download MP4s or top up).
-  - Both **AI operations** and **Final 1080p MP4 Renders** consume credits.
-  - Managed AI routing only (BYOK requires Studio Pass).
+### 4.1 Plans (rebuilt Dec 26, 2026, asked for by Dwiky)
+Every workspace has a plan, and every plan but one brings credits each month. This replaces the seven-day trial, the six credit packs and the Studio Pass without credits. Nothing was on sale before the change.
 
-#### Approved QRIS Credit Packs
+| Plan | Price a month, IDR / USD (a year: 20% less) | Credits a month | AI levels | Export | Projects · characters · seats | Storage |
+|---|---|---|---|---|---|---|
+| **Free** | Rp 0 | **60** | Saver only | 720p with a small mark | 1 · 3 · 1 | 2 GB |
+| **Editor** | **Rp 99,000 / $7** | **700** | all four | 1080p | 3 · 10 · 1 | 15 GB |
+| **Pro** | **Rp 199,000 / $14** | **1,500** | all four | 1080p, first in the queue | 10 · 30 · 1 | 50 GB |
+| **Studio** | **Rp 399,000 / $28** | **3,200** | all four | 1080p, first in the queue | unlimited · 50 · 5 | 150 GB |
+| **Own key** | **Rp 49,000 / $4** | none | all four, billed by the provider | 30 minutes of 1080p a month | 3 · 10 · 1 | 15 GB |
 
-| Credit Pack | Price (IDR / USD) | Credits Granted | Effective Price / Credit | Approx. 60s Videos | BI QRIS MDR Tier (Eff. Oct 1, 2026) |
-|---|---|---|---|---|---|
-| **Starter Pack** | **Rp 50,000** / **$3** | **250 cr** | Rp 200 | ~7 videos | **0% MDR** (≤ Rp 100k, all categories)* |
-| **Creator Pack** | **Rp 99,000** / **$6** | **520 cr** | Rp 190 | ~15 videos | **0% MDR** (≤ Rp 100k, all categories)* |
-| **Pro Pack** | **Rp 249,000** / **$15** | **1,400 cr** | Rp 178 | ~41 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
-| **Studio Pack** | **Rp 499,000** / **$29** | **3,000 cr** | Rp 166 | ~88 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
-| **Long Pack** (added Dec 25, 2026) | **Rp 899,000** / **$52** | **6,000 cr** | Rp 150 | ~176 videos | **0.7%** Regular |
-| **Channel Pack** (added Dec 25, 2026) | **Rp 1,749,000** / **$95** | **12,000 cr** | Rp 146 | ~352 videos | **0.7%** Regular |
+- **Paid up front:** a month or a year by QRIS, bank transfer or card. No plan renews by itself.
+- **Credits of a month** end with that month and are used before the ones that were bought. They stand in `promo_grants` with the plan and the month they belong to, and are handed out when the workspace is used. Free credits go to one account of each mailbox.
+- **A change of plan** starts a new month right away. Months that did not begin yet are exchanged for time in the new plan. The credits of the running month stay.
+- **What makes a workspace free:** no running plan, no bought credits left, and no top-up in the last 30 days. Someone who tops up therefore works at every level and exports in 1080p without the mark.
+- **Own AI keys** work in every plan. The Own key plan is for people who want nothing else: no credits, but export minutes.
+- **An invitation** can bring a plan for some days, chosen in the console.
 
-*Repriced Dec 25, 2026 after a comparison (Dwiky asked to be cheaper than the competition). A video at the usual AI levels, with the built-in voice and camera footage, takes 34 credits for 1 minute, 55 for 3, 89 for 5 and 174 for 10 (before: 50, 91, 149 and 294). An ElevenLabs voice adds 20, 60, 100 and 190. Dollar packs went from $5/9/19/39/69/129 to the prices above.*
+### 4.2 Topping up
+Any amount from Rp 20,000 to Rp 10,000,000, or from $3 to $500, with or without a plan. The whole amount is counted at one rate. Bought credits last 12 months, and each purchase starts those months again.
+
+| From | Rupiah a credit | From | Credits a dollar |
+|---|---|---|---|
+| Rp 20,000 | 200 | $3 | 84 |
+| Rp 100,000 | 190 | $6 | 87 |
+| Rp 250,000 | 178 | $15 | 94 |
+| Rp 500,000 | 166 | $30 | 104 |
+| Rp 900,000 | 150 | $50 | 115 |
+| Rp 1,750,000 | 146 | $95 | 126 |
+
+*A video at the usual AI levels, with the built-in voice and camera footage, takes 34 credits for 1 minute, 55 for 3, 89 for 5 and 174 for 10. When AI edits every scene itself it takes 418, 1,155, 1,901 and 3,766. An ElevenLabs voice adds 20, 60, 100 and 190. So Editor makes about 20 one-minute videos with footage, or 1 edited by AI. Every place that counts videos has to say which kind.*
 
 *Compared on Dec 25, 2026, for one minute of video, on the cheapest monthly plan listed in dollars and used up completely: Motivebox $0.33 to $0.41 (Rp 4,960 to Rp 6,800); [Fliki](https://fliki.ai/pricing) $0.47 ($28, 60 one-minute videos by its own count, up to 90 minutes in all); [Pictory](https://pictory.ai/pricing) $0.97; [Golpo](https://video.golpoai.com/pricing) $2.00; [Revid](https://www.revid.ai/pricing) $1.56 to $3.12. Fliki gets cheaper than us with standard voices and stock clips only, 0.5 credits a minute, for somebody who uses up a whole month.*
 
-*Estimated cost: about Rp 1,900 for the 34 credits (Rp 56 each), and at most about Rp 81 a credit for the dearest steps (AI pictures and clips). The cheapest credit we sell is Rp 146, or about Rp 96 after the 20% pass bonus and an affiliate's 20%, so no pack sells below cost. These are estimates until real models have made episodes; the console shows the measured cost.*
+*Estimated cost: about Rp 1,900 for the 34 credits (Rp 56 each), and at most about Rp 81 a credit for the dearest steps (AI pictures, clips and AI editing). A plan sells its credits at Rp 125 to 141, or about Rp 100 after an affiliate's 20%, so no plan and no top-up sells below cost. These are estimates until real models have made episodes; the console shows the measured cost.*
 
 *The homepage reads its prices from `apps/studio/src/content/prices.json`. A test in motivebox-core fails when it differs from the code.*
 
 *\*Note: Bank Indonesia Press Release No. 28/159/DKom reduced QRIS MDR to 0% on transactions ≤ Rp 100,000 effective Oct 1, 2026 (and 0% ≤ Rp 500,000 for Usaha Mikro). Written confirmation with Midtrans on PJP fee pass-through is tracked in Section 9.*
 
-### 4.2 Track A — Motivebox Studio Pass (Recurring Platform Subscription + BYOK)
-Designed for active multi-channel creators, technical creators with their own AI API accounts, and Indonesian studios/agencies. *(The earlier Rp 49,000 recurring hypothesis is formally retired—Rp 50,000 serves instead as the PAYG Starter Pack.)*
-
-| Studio Pass Tier | Monthly Price (Annual -20%) | BYOK & Studio Finishing | Projects & Seats | Permanent Storage (Fair-Use) | Included Cloud Render Mins/Mo | Included Managed AI Co-Editor / Bonus |
-|---|---|---|---|---|---|---|
-| **Editor Pass** | **Rp 99,000/mo** (Rp 79k/mo yr) | **BYOK + Custom Watermark + Asset Library** | 3 Projects · 10 Characters · 1 Seat | **15 GB** | **30 mins/mo** | **50 AI edits/mo** *(~Rp 450–1.1k COGS)* · **+10% pack bonus** |
-| **Pro Pass** | **Rp 199,000/mo** (Rp 159k/mo yr) | **BYOK + Custom Watermark + Brand Kits** | 10 Projects · 30 Characters · 1 Seat | **50 GB** | **90 mins/mo** (Priority Queue) | **150 AI edits/mo** *(~Rp 1.5k–3.3k COGS)* · **+15% pack bonus** |
-| **Studio / Agency Pass** | **Rp 399,000/mo** (Rp 319k/mo yr) | **BYOK + Shared Brand Kits & Templates** | Unlimited Projects · 50 Characters · 5 Seats | **150 GB** | **240 mins/mo** (Priority Queue) | **400 AI edits/mo** *(~Rp 3.6k–8.8k COGS)* · **+20% pack bonus** |
-
-**Fair-Use & Add-On Policies:**
-- **Mixed Mode Supported:** Studio Pass subscribers may mix BYOK and Managed Credits per capability (e.g., BYOK OpenRouter for LLM + Managed Credits for ElevenLabs voice). Included monthly AI Co-Editor edits apply to fast-tier JSON Patch edits (`SceneDocumentV1` styling, captions, copy, templates, timing) and cost Motivebox <1% of Pass revenue—giving non-BYOK Indonesian creators a clear reason to upgrade from PAYG and replace CapCut Pro (Rp 144k–188k/mo) + Submagic (Rp 352k+/mo).
-- **Render Overage:** Additional cloud render minutes beyond monthly Pass allowance consume **2 credits / 30s** (or extra render packs). Concurrency caps: 1 concurrent render (PAYG / Editor Pass), 2 (Pro Pass), 3 (Studio Pass). Hard render timeout: 5 minutes per 90s clip.
+**Fair use and add-ons:**
+- **Mixed mode:** each AI service runs on the workspace's own key if it has a plan and a key, and on credits otherwise (for example an own OpenRouter key, and credits for an ElevenLabs voice).
+- **Exports** take **2 credits / 30s**, also beyond the 30 minutes of the Own key plan. Concurrency caps: 1 concurrent render (PAYG / Editor Pass), 2 (Pro Pass), 3 (Studio Pass). Hard render timeout: 5 minutes per 90s clip.
 - **Storage Add-On:** Permanent storage is governed by explicit GB quotas (15 / 50 / 150 GB) plus automated cleanup of 24-hour intermediate render chunks; extra storage add-on priced at **Rp 25,000 / 50 GB/mo**.
 
-### 4.3 Studio Pass Subscription Expiration & Downgrade Policy (Mandatory Governance)
+### 4.3 Plan Expiration & Downgrade Policy (Mandatory Governance)
 Motivebox never holds customer creative work hostage upon subscription lapse:
 1. **Days 1–7 (Grace Period):** Account remains readable; renewal reminders sent via **transactional Email + In-App banners** (no fragile/ToS-violating unofficial WhatsApp bots). BYOK execution pauses on **Day 4**; existing exported MP4s remain freely downloadable.
 2. **Days 8–30 (Automatic Transition to PAYG Track):**
@@ -200,7 +199,7 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 ### 5.2 Transparent Execution Rules & Financial Governance
 1. **Upfront Estimation Required:** Every billable action (AI generation, regeneration, or PAYG cloud export) displays an itemized credit estimate *before* execution (`POST /api/v1/videos/{id}/estimate`).
 2. **Atomic Two-Phase Commit Ledger:** `Reserve` (row-level DB lock) -> `Execute` -> `Capture Actual / Refund Excess`. Permanent job failures automatically reverse 100% of reserved credits with an immutable ledger row (`refund_failure`).
-3. **12-Month Rolling Credit Validity:** Purchased credits remain valid for **12 months**, and **any subsequent credit pack purchase or active Studio Pass resets the 12-month expiration for the entire balance**. This satisfies IFRS 15 / PSAK 72 deferred-revenue accounting (clean breakage closure without eternal balance-sheet liability) and bounds multi-year USD/IDR FX exposure while feeling non-expiring to active creators.
+3. **12-Month Rolling Credit Validity:** Purchased credits remain valid for **12 months**, and **any later top-up or plan resets the 12-month expiration for the entire balance**. This satisfies IFRS 15 / PSAK 72 deferred-revenue accounting (clean breakage closure without eternal balance-sheet liability) and bounds multi-year USD/IDR FX exposure while feeling non-expiring to active creators.
 4. **Promo Credits (Built Dec 25, 2026):** credits that were given stand in their own grants (`promo_grants`), beside the 12-month balance. They are used first, soonest ending first, end on their own date, and go back to their grant when a job fails. They are no revenue: margin reports count only what was sold, and the promotion shows what its used credits cost. Offers do not stack, the best one counts for each purchase, and a discount is at most 70%.
 5. **QRIS Refund Policy:** Failed platform/AI jobs refund instantaneously in Motivebox Credits. Cash refunds apply strictly to duplicate or erroneous unused payment settlements processed manually within 7 business days (since QRIS lacks universal automated issuer API refunds) and recorded in the Admin audit ledger.
 
@@ -243,7 +242,7 @@ Motivebox enforces an absolute architectural and legal boundary between two runt
 | **FinOps & Cost Monitoring** | Per-video USD log | Cost per video, cost per org, gross margin by pack/tier | Loss-making account alerts, cohort breakage reports |
 | **Security, Safety & Audit** | — | Admin RBAC + MFA, immutable audit logs, manual org takedown | Content moderation queue, session revocation, compliance exports |
 
-*Promotions (built Dec 25, 2026):* operators give promo credits, pass days, extra credits with packs or discounts to everyone, to a segment (tier, last visit, payments, balance, exports, pass) or to chosen workspaces; once, for as long as it runs, or by a code. Nine ready audiences cover the usual cases, such as loyal customers and people away for six months. Before a launch the page shows who it reaches, the most it can cost and what is left of each pack's margin. A cap, a quiet period between promotions and a group that gets nothing keep the cost and the result measurable. Only `finance` and `super_admin` launch, and every step is in the audit log.
+*Promotions (built Dec 25, 2026):* operators give promo credits, plan days, extra credits with a top-up or discounts to everyone, to a segment (tier, last visit, payments, balance, exports, pass) or to chosen workspaces; once, for as long as it runs, or by a code. Nine ready audiences cover the usual cases, such as loyal customers and people away for six months. Before a launch the page shows who it reaches, the most it can cost and what is left of each pack's margin. A cap, a quiet period between promotions and a group that gets nothing keep the cost and the result measurable. Only `finance` and `super_admin` launch, and every step is in the audit log.
 
 *UI Discipline:* Unreleased modules are documented in a clean **`Roadmap & Modules`** view with explicit `NEXT` / `SOON` / `LATER` badges—never cluttering the active incident-response sidebar with 60 disabled controls and never showing fake operational data.
 

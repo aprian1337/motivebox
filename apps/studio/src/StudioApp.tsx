@@ -17,7 +17,7 @@ import {
 } from "@phosphor-icons/react";
 import { BrandMark, Lockup, type ResolvedTheme, type ToggleTheme } from "@motivebox/ui";
 import { AccountMenu } from "./components/AccountMenu.js";
-import { PromoBanner, PromoMark } from "./components/billing/Gifts.js";
+import { PLANS, PromoBanner, PromoMark } from "./components/billing/Gifts.js";
 import { Paywall } from "./components/billing/Paywall.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
@@ -64,9 +64,17 @@ const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "identity", label: t("Identity"), icon: Palette },
 ];
 const COSTS_PAGE = { id: "costs", label: t("Costs"), icon: Receipt } as const;
-const CREDITS_PAGE = { id: "credits", label: t("Credits"), icon: CoinVertical } as const;
+const CREDITS_PAGE = {
+  id: "credits",
+  label: t("Credits"),
+  icon: CoinVertical,
+} as const;
 const LABS_PAGE = { id: "labs", label: t("Labs"), icon: Flask } as const;
-const CONNECTIONS_PAGE = { id: "connections", label: t("Connections"), icon: Plugs } as const;
+const CONNECTIONS_PAGE = {
+  id: "connections",
+  label: t("Connections"),
+  icon: Plugs,
+} as const;
 const WORKSPACE_PAGE = {
   id: "workspace",
   label: t("Workspace"),
@@ -81,9 +89,10 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
   const { billing, project } = studio;
   const [error, setError] = useState<string | null>(null);
   if (!billing?.pays_with_credits) return null;
-  const { pass, wallet, trial } = billing;
+  const { pass, wallet, is_free } = billing;
+  // The credits of a month end every month, which is nothing to interrupt for.
   const ending = wallet.promo.find(
-    (lot) => Date.parse(lot.expires_at) - Date.now() < 5 * 86_400_000
+    (lot) => !lot.plan && Date.parse(lot.expires_at) - Date.now() < 5 * 86_400_000
   );
   const daysLeft = pass ? (Date.parse(pass.ends_at) - Date.now()) / 86_400_000 : 0;
   let text: string | null = null;
@@ -100,18 +109,22 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
     };
   } else if (pass?.state === "grace") {
     text = pass.own_keys_active
-      ? t("Your {name} has ended. Everything keeps working for a few days.", { name: pass.name })
+      ? t("Your {name} has ended. Everything keeps working for a few days.", {
+          name: PLANS[pass.plan],
+        })
       : t("Your {name} has ended and your own AI keys are paused. New work uses credits.", {
-          name: pass.name,
+          name: PLANS[pass.plan],
         });
   } else if (pass?.state === "active" && daysLeft < 5) {
     text = t("Your {name} ends {v}.", {
-      name: pass.name,
+      name: PLANS[pass.plan],
       v: daysLeft < 1 ? t("today") : t("in {daysLeft} days", { daysLeft: Math.ceil(daysLeft) }),
     });
     action = t("Add time");
   } else if (wallet.balance < 8 && !pass?.own_keys_active) {
-    text = t("You have {balance} left.", { balance: formatCredits(wallet.balance) });
+    text = t("You have {balance} left.", {
+      balance: formatCredits(wallet.balance),
+    });
     action = t("Buy credits");
   } else if (ending) {
     text = t('{credits} from "{name}" end on {day}. They are used first.', {
@@ -120,12 +133,10 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
       day: shortDate(ending.expires_at),
     });
     action = t("See your credits");
-  } else if (!billing.offers.length && trial && wallet.expires_at) {
-    text = t("{balance} to try Motivebox with, until {expiresat}.", {
+  } else if (!billing.offers.length && is_free) {
+    text = t("Free plan: {balance} left this month.", {
       balance: formatCredits(wallet.balance),
-      expiresat: shortDate(wallet.expires_at),
     });
-    action = t("See prices");
   }
   return text ? (
     <div className="mb-8 rounded-md bg-accent-soft px-5 py-3 text-[15px]">

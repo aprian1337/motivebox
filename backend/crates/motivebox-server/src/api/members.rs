@@ -4,7 +4,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
-use motivebox_core::commerce::{TRIAL_CREDITS, TRIAL_DAYS};
+use motivebox_core::commerce::FREE_CREDITS_PER_MONTH;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
@@ -17,7 +17,7 @@ use super::account::{
 use super::db_err;
 use crate::affiliates;
 use crate::auth::{Account, OrgRole, hash_token, mailbox, new_token, throttle, verify_password};
-use crate::billing::{Hold, LedgerEntry, Plan, post};
+use crate::billing::Plan;
 use crate::email::{self, Header, Message};
 use crate::tenancy::{as_system, current_org};
 use crate::{ApiError, AppState};
@@ -114,7 +114,7 @@ pub(super) async fn sign_up(
             to: &email,
             subject: "Confirm your email".to_string(),
             paragraphs: vec![format!(
-                "Open this link to choose a password and start with {TRIAL_CREDITS} free credits. It works once, for {SIGNUP_HOURS} hours. If this was not you, ignore this email."
+                "Open this link to choose a password and start with {FREE_CREDITS_PER_MONTH} free credits every month. It works once, for {SIGNUP_HOURS} hours. If this was not you, ignore this email."
             )],
             details: vec![],
             button: Some(("Create my account", format!("{app}/welcome/{token}"))),
@@ -226,8 +226,8 @@ async fn issue(tx: &mut PgConnection, link: NewLink<'_>) -> Result<String, ApiEr
     Ok(token)
 }
 
-/// The free credits of a new account, once for each mailbox. False if it had them before.
-pub(super) async fn grant_trial(
+/// The free credits of every month, for one account of each mailbox. False if another has them.
+pub(super) async fn claim_free_credits(
     tx: &mut PgConnection,
     org: Uuid,
     email: &str,
@@ -240,34 +240,14 @@ pub(super) async fn grant_trial(
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
-    if claimed.rows_affected() == 0 {
-        return Ok(false);
-    }
-    let entry = LedgerEntry {
-        kind: "trial",
-        balance_change: TRIAL_CREDITS,
-        promo_change: 0,
-        reserved_change: 0,
-        source: Hold {
-            organization_id: org,
-            item: "trial",
-            job_id: None,
-            video_id: None,
-        },
-        note: None,
-        actor: None,
-        idempotency_key: "trial".to_string(),
-    };
-    post(tx, entry).await?;
-    sqlx::query(
-        "UPDATE credit_wallets SET expires_at = NOW() + make_interval(days => $2) WHERE organization_id = $1",
-    )
-    .bind(org)
-    .bind(TRIAL_DAYS)
-    .execute(tx)
-    .await
-    .map_err(db_err)?;
-    Ok(true)
+    let is_new = claimed.rows_affected() > 0;
+    sqlx::query("UPDATE organizations SET free_credits = $2 WHERE id = $1")
+        .bind(org)
+        .bind(is_new)
+        .execute(tx)
+        .await
+        .map_err(db_err)?;
+    Ok(is_new)
 }
 
 /// Someone with an account accepts a workspace invitation with the password they have. None if
@@ -357,7 +337,7 @@ pub(super) async fn check_seat(
             .map_err(db_err)?;
     if taken >= limits.seats {
         return Err(MotiveboxError::PlanLimit(match limits.seats {
-            1 => "working with others needs a Studio Pass".to_string(),
+            1 => "working with others needs the Studio plan".to_string(),
             seats => format!("all {seats} seats of this workspace are taken"),
         })
         .into());
@@ -681,11 +661,8 @@ mod tests {
     use super::mailbox;
 
     #[test]
-    fn one_mailbox_gets_one_trial() {
-        assert_eq!(
-            mailbox("d.wi+trial2@gmail.com"),
-            mailbox("dwi@googlemail.com")
-        );
+    fn one_mailbox_gets_free_credits_once() {
+        assert_eq!(mailbox("d.wi+two@gmail.com"), mailbox("dwi@googlemail.com"));
         assert_eq!(mailbox("a+b@example.com"), "a@example.com");
         assert_ne!(mailbox("a.b@example.com"), mailbox("ab@example.com"));
     }

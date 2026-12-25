@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { PLANS } from "../promotions.js";
 import { Gift } from "@phosphor-icons/react";
 import { Modal } from "@motivebox/ui";
 import { adminApi, type OrganizationBilling } from "../api.js";
@@ -7,7 +8,6 @@ import { FormError, ListState, useLoad, useSubmit } from "../shared.js";
 import { PaymentTable } from "./PaymentsPage.js";
 import { GIFT_STATUSES } from "../promotions.js";
 
-const PASSES = { editor: "Editor Pass", pro: "Pro Pass", studio: "Studio Pass" };
 const STATES = { active: "Active", grace: "Grace period", ended: "Ended" };
 const KINDS: Record<string, string> = {
   trial: "Trial",
@@ -21,6 +21,8 @@ const KINDS: Record<string, string> = {
   affiliate: "Affiliate earnings",
   promo: "Promo credits",
   promo_expiry: "Promo credits ended",
+  plan: "Credits of the month",
+  plan_expiry: "Credits of the month ended",
 };
 
 const Reason: React.FC<{ value: string; onChange: (value: string) => void }> = ({
@@ -95,7 +97,7 @@ const PassForm: React.FC<{
   onDone: (next: OrganizationBilling) => void;
 }> = ({ id, pass, onDone }) => {
   const inAMonth = new Date(Date.now() + 30 * 86_400_000).toISOString();
-  const [plan, setPlan] = useState<keyof typeof PASSES>(pass?.plan ?? "editor");
+  const [plan, setPlan] = useState<keyof typeof PLANS>(pass?.plan ?? "editor");
   const [endsOn, setEndsOn] = useState((pass?.ends_at ?? inAMonth).slice(0, 10));
   const [reason, setReason] = useState("");
   const form = useSubmit(async () =>
@@ -113,15 +115,15 @@ const PassForm: React.FC<{
       <div className="grid gap-x-4 sm:grid-cols-2">
         <div className="mb-field">
           <label className="mb-label" htmlFor="pass-plan">
-            Pass
+            Plan
           </label>
           <select
             id="pass-plan"
             className="mb-select"
             value={plan}
-            onChange={(e) => setPlan(e.target.value as keyof typeof PASSES)}
+            onChange={(e) => setPlan(e.target.value as keyof typeof PLANS)}
           >
-            {Object.entries(PASSES).map(([value, label]) => (
+            {Object.entries(PLANS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -145,7 +147,7 @@ const PassForm: React.FC<{
       <Reason value={reason} onChange={setReason} />
       <FormError error={form.error} />
       <button type="submit" className="mb-btn mb-btn-primary" disabled={form.busy}>
-        {form.busy ? "Saving..." : "Save pass"}
+        {form.busy ? "Saving..." : "Save plan"}
       </button>
     </form>
   );
@@ -189,7 +191,7 @@ export const BillingSection: React.FC<{
                 Adjust credits
               </button>
               <button type="button" className="mb-btn" onClick={() => setOpen("pass")}>
-                {pass ? "Change pass" : "Give a pass"}
+                {pass ? "Change plan" : "Give a plan"}
               </button>
             </div>
           ) : null}
@@ -206,16 +208,16 @@ export const BillingSection: React.FC<{
             </dd>
           </div>
           <div>
-            <dt>Promo credits</dt>
+            <dt>Monthly and promo credits</dt>
             <dd>
               {count(wallet.promo)}
-              <small>used before regular ones</small>
+              <small>used first, a month's part comes with its first visit</small>
             </dd>
           </div>
           <div>
-            <dt>Pass</dt>
+            <dt>Plan</dt>
             <dd>
-              {pass ? PASSES[pass.plan].replace(" Pass", "") : "None"}
+              {pass ? PLANS[pass.plan].replace(" plan", "") : "Free"}
               {pass ? (
                 <small>
                   {STATES[pass.state]}, {pass.state === "active" ? "until" : "ended"}{" "}
@@ -335,8 +337,8 @@ export const BillingSection: React.FC<{
       <Modal
         open={open === "pass"}
         onOpenChange={() => setOpen(null)}
-        title={pass ? "Change the pass" : "Give a pass"}
-        description="No money moves. A date in the past ends the pass."
+        title={pass ? "Change the plan" : "Give a plan"}
+        description="No money moves. A date in the past ends the plan."
       >
         <PassForm id={id} pass={pass} onDone={done} />
       </Modal>

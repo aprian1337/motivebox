@@ -5,7 +5,10 @@
 //! that answer at once are paid on the spot and refunded if they do not finish ([`spend`]).
 
 use chrono::{DateTime, Duration, Utc};
-use motivebox_core::commerce::{CLEANUP_DAYS, Limits, Pass, PassPlan, PassState, export_charge};
+use motivebox_core::commerce::{
+    CLEANUP_DAYS, FREE_CREDITS_PER_MONTH, Limits, Pass, PassPlan, PassState, PlanMonth,
+    TOP_UP_PERKS_DAYS, export_charge,
+};
 use motivebox_core::credits::{BillableOperation, VoiceQualityTier, estimate_operation_credits};
 use motivebox_core::domain::BillingMode;
 use motivebox_core::error::{MotiveboxError, Result};
@@ -29,8 +32,8 @@ pub struct Plan {
     own_keys: Vec<KeyProvider>,
     /// Providers this server has no key for.
     missing: Vec<KeyProvider>,
-    /// Never paid anything: exports are small and watermarked.
-    trial: bool,
+    /// No plan and no bought credits: the saver models, and exports are small and watermarked.
+    free: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,8 +56,6 @@ pub enum Charge {
     Export {
         duration_sec: i64,
     },
-    /// Uses the monthly AI edits of a pass first.
-    AiEdit,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -81,17 +82,14 @@ pub struct Price {
     pub credits: i64,
     /// Export seconds taken from the pass.
     pub pass_seconds: i64,
-    /// Taken from the monthly AI edits of the pass.
-    pub pass_edit: bool,
 }
 
 impl Price {
-    /// The price a person sees. A pass can still cover an export or an AI edit.
+    /// The price a person sees. A pass can still cover an export.
     pub fn of(charge: Charge, allowance: Option<&Allowance>) -> Self {
         let mut price = Self {
             credits: 0,
             pass_seconds: 0,
-            pass_edit: false,
         };
         match charge {
             Charge::Free => {}
@@ -100,12 +98,6 @@ impl Price {
                 let split = export_charge(duration_sec, allowance.map(|a| a.render_seconds_left));
                 price.credits = split.credits;
                 price.pass_seconds = split.pass_seconds;
-            }
-            Charge::AiEdit => {
-                price.pass_edit = allowance.is_some_and(|a| a.ai_edits_left > 0);
-                if !price.pass_edit {
-                    price.credits = estimate_operation_credits(BillableOperation::AiCoEditorPatch);
-                }
             }
         }
         price
@@ -118,8 +110,6 @@ pub struct Allowance {
     pub month_start: DateTime<Utc>,
     pub render_seconds: i64,
     pub render_seconds_left: i64,
-    pub ai_edits: i64,
-    pub ai_edits_left: i64,
 }
 
 #[derive(FromRow)]
@@ -161,22 +151,23 @@ async fn allowance_in(conn: &mut PgConnection, org: Uuid) -> Result<Option<Allow
     if pass.state(now) != PassState::Active {
         return Ok(None);
     }
-    let month_start = pass.usage_month(now);
-    let used: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT render_seconds, ai_edits FROM pass_usage WHERE organization_id = $1 AND month_start = $2",
+    let render_seconds = pass.plan.render_seconds_per_month();
+    if render_seconds == 0 {
+        return Ok(None);
+    }
+    let month_start = pass.usage_month(now).starts_at;
+    let used: Option<i64> = sqlx::query_scalar(
+        "SELECT render_seconds FROM pass_usage WHERE organization_id = $1 AND month_start = $2",
     )
     .bind(org)
     .bind(month_start)
     .fetch_optional(conn)
     .await
     .map_err(db_err)?;
-    let (render_seconds, ai_edits) = used.unwrap_or_default();
     Ok(Some(Allowance {
         month_start,
-        render_seconds: pass.plan.render_seconds_per_month(),
-        render_seconds_left: (pass.plan.render_seconds_per_month() - render_seconds).max(0),
-        ai_edits: pass.plan.ai_edits_per_month(),
-        ai_edits_left: (pass.plan.ai_edits_per_month() - ai_edits).max(0),
+        render_seconds,
+        render_seconds_left: (render_seconds - used.unwrap_or(0)).max(0),
     }))
 }
 
@@ -188,16 +179,17 @@ impl Plan {
                 pass: None,
                 own_keys: vec![],
                 missing: vec![],
-                trial: false,
+                free: false,
             });
         }
         let mut conn = pool.acquire().await.map_err(db_err)?;
-        let ai_access: String =
-            sqlx::query_scalar("SELECT ai_access FROM organizations WHERE id = $1")
-                .bind(org)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(db_err)?;
+        let (ai_access, free_credits, created_at): (String, bool, DateTime<Utc>) = sqlx::query_as(
+            "SELECT ai_access, free_credits, created_at FROM organizations WHERE id = $1",
+        )
+        .bind(org)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(db_err)?;
         let access = match ai_access.as_str() {
             "managed" => Access::Managed,
             "byok" => Access::Byok,
@@ -210,15 +202,30 @@ impl Plan {
         .fetch_all(&mut *conn)
         .await
         .map_err(db_err)?;
-        let paid: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM credit_wallets WHERE organization_id = $1 AND first_paid_at IS NOT NULL)",
+        let holds_bought: bool = sqlx::query_scalar(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM credit_wallets WHERE organization_id = $1 AND balance > 0
+                  AND first_paid_at IS NOT NULL AND expires_at > NOW()
+            ) OR EXISTS (
+                SELECT 1 FROM payment_orders WHERE organization_id = $1 AND kind = 'pack'
+                  AND status = 'paid' AND paid_at > NOW() - make_interval(days => $2)
+            )
+            "#,
         )
         .bind(org)
+        .bind(TOP_UP_PERKS_DAYS as i32)
         .fetch_one(&mut *conn)
         .await
         .map_err(db_err)?;
         let pass = load_pass(&mut conn, org).await?;
-        let has_pass = pass.is_some_and(|pass| pass.state(Utc::now()) == PassState::Active);
+        if access == Access::Credits {
+            let free_since = free_credits.then_some(created_at);
+            if let Some(due) = MonthCredits::due(pass.as_ref(), free_since, Utc::now()) {
+                due.hand_out(&mut conn, pool, org).await?;
+            }
+        }
+        let has_plan = pass.is_some_and(|pass| pass.state(Utc::now()) != PassState::Ended);
         Ok(Self {
             access,
             pass,
@@ -234,8 +241,7 @@ impl Plan {
             .filter(|(_, key)| key.is_none())
             .map(|(provider, _)| provider)
             .collect(),
-            // Somebody who was given a pass gets what a pass promises.
-            trial: access == Access::Credits && !paid && !has_pass,
+            free: access == Access::Credits && !holds_bought && !has_plan,
         })
     }
 
@@ -243,8 +249,13 @@ impl Plan {
         self.access == Access::Credits
     }
 
-    pub fn is_trial(&self) -> bool {
-        self.trial
+    pub fn is_free(&self) -> bool {
+        self.free
+    }
+
+    /// The level that work is done at when this one was chosen.
+    pub fn level(&self, chosen: Level) -> Level {
+        if self.free { Level::Saver } else { chosen }
     }
 
     pub fn pass(&self) -> Option<Pass> {
@@ -317,20 +328,24 @@ impl Plan {
         level: Option<Level>,
         operation: BillableOperation,
     ) -> Quote {
+        let level = self.level(level.unwrap_or_else(|| routing.usual_level(work)));
+        self.quote_work_at(routing, work, level, operation)
+    }
+
+    /// The price at exactly this level, also when the workspace cannot choose it yet.
+    pub fn quote_work_at(
+        &self,
+        routing: &RoutingConfig,
+        work: Work,
+        level: Level,
+        operation: BillableOperation,
+    ) -> Quote {
         let usual = routing.levels.get(routing.usual_level(work));
-        let model = level.map_or(usual, |level| routing.levels.get(level));
+        let model = routing.levels.get(level);
         let mut quote = self.quote(KeyProvider::of_adapter(&model.provider), operation);
-        let base = estimate_operation_credits(operation);
-        quote.charge = match quote.charge {
-            Charge::Credits(credits) => {
-                Charge::Credits(scaled(credits, model.weight, usual.weight))
-            }
-            // A pass includes edits by the usual model, not by a dearer one.
-            Charge::AiEdit if model.weight > usual.weight => {
-                Charge::Credits(scaled(base, model.weight, usual.weight))
-            }
-            charge => charge,
-        };
+        if let Charge::Credits(credits) = quote.charge {
+            quote.charge = Charge::Credits(scaled(credits, model.weight, usual.weight));
+        }
         quote
     }
 
@@ -338,10 +353,7 @@ impl Plan {
     pub fn quote(&self, provider: KeyProvider, operation: BillableOperation) -> Quote {
         let own = self.uses_own_key(provider);
         let charge = match self.access {
-            Access::Credits if !own => match operation {
-                BillableOperation::AiCoEditorPatch => Charge::AiEdit,
-                operation => Charge::Credits(estimate_operation_credits(operation)),
-            },
+            Access::Credits if !own => Charge::Credits(estimate_operation_credits(operation)),
             _ => Charge::Free,
         };
         Quote {
@@ -414,12 +426,11 @@ pub struct Held {
     pub promo_credits: i64,
     /// Finds the promo credits that were used, to return them.
     use_key: Uuid,
-    pass_edit: bool,
 }
 
 impl Held {
     pub fn is_free(&self) -> bool {
-        self.credits == 0 && self.pass_seconds == 0 && !self.pass_edit
+        self.credits == 0 && self.pass_seconds == 0
     }
 }
 
@@ -482,15 +493,8 @@ pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Re
         };
         post(tx, entry).await?;
     }
-    if let Some(allowance) = allowance.filter(|_| price.pass_seconds > 0 || price.pass_edit) {
-        use_allowance(
-            tx,
-            org,
-            allowance.month_start,
-            price.pass_seconds,
-            i64::from(price.pass_edit),
-        )
-        .await?;
+    if let Some(allowance) = allowance.filter(|_| price.pass_seconds > 0) {
+        use_allowance(tx, org, allowance.month_start, price.pass_seconds).await?;
     }
     Ok(Held {
         credits: price.credits,
@@ -498,17 +502,19 @@ pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Re
         pass_month: allowance.map(|a| a.month_start),
         promo_credits,
         use_key,
-        pass_edit: price.pass_edit,
     })
 }
 
-/// Promo credits that can be spent now, the ones that end first in front.
+/// Credits with an end of their own that can be spent now, the ones that end first in front: gifts,
+/// and those of this month.
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct PromoLot {
     #[serde(skip)]
     pub id: Uuid,
-    /// What the promotion is called.
+    /// What the promotion is called. Empty for the credits of a month.
     pub name: String,
+    /// `free` or the plan, for the credits of a month.
+    pub plan: Option<String>,
     pub credits: i64,
     pub expires_at: DateTime<Utc>,
 }
@@ -516,10 +522,10 @@ pub struct PromoLot {
 pub async fn open_promo(conn: &mut PgConnection, org: Uuid) -> Result<Vec<PromoLot>> {
     sqlx::query_as(
         r#"
-        SELECT g.id, p.headline AS name, g.remaining AS credits, g.expires_at
+        SELECT g.id, COALESCE(p.headline, '') AS name, g.plan, g.remaining AS credits, g.expires_at
         FROM promo_grants g
-        JOIN promotion_gifts s ON s.id = g.gift_id
-        JOIN promotions p ON p.id = s.promotion_id
+        LEFT JOIN promotion_gifts s ON s.id = g.gift_id
+        LEFT JOIN promotions p ON p.id = s.promotion_id
         WHERE g.organization_id = $1 AND g.remaining > 0 AND g.expires_at > NOW()
         ORDER BY g.expires_at, g.id
         "#,
@@ -620,25 +626,127 @@ async fn use_allowance(
     org: Uuid,
     month: DateTime<Utc>,
     render_seconds: i64,
-    ai_edits: i64,
 ) -> Result<()> {
     sqlx::query(
         r#"
-        INSERT INTO pass_usage (organization_id, month_start, render_seconds, ai_edits)
-        VALUES ($1, $2, GREATEST($3, 0), GREATEST($4, 0))
+        INSERT INTO pass_usage (organization_id, month_start, render_seconds) VALUES ($1, $2, $3)
         ON CONFLICT (organization_id, month_start) DO UPDATE
-        SET render_seconds = GREATEST(pass_usage.render_seconds + $3, 0),
-            ai_edits = GREATEST(pass_usage.ai_edits + $4, 0)
+        SET render_seconds = pass_usage.render_seconds + $3
         "#,
     )
     .bind(org)
     .bind(month)
     .bind(render_seconds)
-    .bind(ai_edits)
     .execute(conn)
     .await
     .map_err(db_err)?;
     Ok(())
+}
+
+/// The credits of the current month, of a plan or of working without one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MonthCredits {
+    plan: &'static str,
+    credits: i64,
+    month_start: DateTime<Utc>,
+    ends_at: DateTime<Utc>,
+}
+
+impl MonthCredits {
+    fn due(
+        pass: Option<&Pass>,
+        free_since: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Option<Self> {
+        if let Some(pass) = pass.filter(|pass| pass.state(now) == PassState::Active) {
+            let month = pass.usage_month(now);
+            let credits = pass.credits_this_month(now);
+            return (credits > 0).then(|| Self {
+                plan: pass.plan.as_str(),
+                credits,
+                month_start: month.starts_at,
+                ends_at: month.ends_at.min(pass.ends_at),
+            });
+        }
+        let month = PlanMonth::at(free_since?, now);
+        Some(Self {
+            plan: "free",
+            credits: FREE_CREDITS_PER_MONTH,
+            month_start: month.starts_at,
+            ends_at: month.ends_at,
+        })
+    }
+
+    /// Hands them out once. A month that grew, because the plan was renewed or became a larger one,
+    /// gets the difference.
+    async fn hand_out(self, conn: &mut PgConnection, pool: &PgPool, org: Uuid) -> Result<()> {
+        if self.handed_out(conn, org).await? >= self.credits {
+            return Ok(());
+        }
+        // Tenants can look at credits but not make them.
+        as_system(async {
+            let mut tx = pool.begin().await.map_err(db_err)?;
+            lock_wallet(&mut tx, org).await?;
+            let more = self.credits - self.handed_out(&mut tx, org).await?;
+            if more <= 0 {
+                return Ok(());
+            }
+            sqlx::query(
+                r#"
+                INSERT INTO promo_grants (
+                    id, organization_id, plan, month_start, credits, remaining, expires_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $5, $6)
+                ON CONFLICT (organization_id, month_start) WHERE plan IS NOT NULL DO UPDATE
+                SET plan = $3, credits = promo_grants.credits + $5,
+                    remaining = promo_grants.remaining + $5,
+                    expires_at = GREATEST(promo_grants.expires_at, $6)
+                "#,
+            )
+            .bind(Uuid::now_v7())
+            .bind(org)
+            .bind(self.plan)
+            .bind(self.month_start)
+            .bind(more)
+            .bind(self.ends_at)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+            let entry = LedgerEntry {
+                kind: "plan",
+                balance_change: 0,
+                promo_change: more,
+                reserved_change: 0,
+                source: Hold {
+                    organization_id: org,
+                    item: self.plan,
+                    job_id: None,
+                    video_id: None,
+                },
+                note: None,
+                actor: None,
+                // The lock and the count above see to it that this happens once.
+                idempotency_key: format!("plan:{}", Uuid::now_v7()),
+            };
+            post(&mut tx, entry).await?;
+            tx.commit().await.map_err(db_err)
+        })
+        .await
+    }
+
+    async fn handed_out(&self, conn: &mut PgConnection, org: Uuid) -> Result<i64> {
+        sqlx::query_scalar(
+            r#"
+            SELECT COALESCE(SUM(credits), 0)::BIGINT FROM promo_grants
+            WHERE organization_id = $1 AND month_start = $2 AND plan IS NOT NULL
+            "#,
+        )
+        .bind(org)
+        .bind(self.month_start)
+        .fetch_one(conn)
+        .await
+        .map_err(db_err)
+    }
 }
 
 pub struct LedgerEntry<'a> {
@@ -805,9 +913,6 @@ async fn refund(
         };
         post(&mut tx, entry).await?;
     }
-    if let Some(month) = held.pass_month.filter(|_| held.pass_edit) {
-        use_allowance(&mut tx, organization_id, month, 0, -1).await?;
-    }
     tx.commit().await.map_err(db_err)
 }
 
@@ -830,7 +935,7 @@ mod tests {
             }),
             own_keys,
             missing: vec![],
-            trial: false,
+            free: false,
         }
     }
 
@@ -892,16 +997,41 @@ mod tests {
         let scripts = Level::ALL.map(|l| charge(&with_pass, Work::Script, Some(l), script));
         assert_eq!(scripts, [2, 6, 8, 16].map(Charge::Credits));
         assert_eq!(charge(&with_pass, Work::Script, None, script), scripts[2]);
-        // A pass includes edits by the usual model only.
         let edit = BillableOperation::AiCoEditorPatch;
         let edits =
             [Level::Saver, Level::Smart].map(|l| charge(&with_pass, Work::Edits, Some(l), edit));
-        assert_eq!(edits, [Charge::AiEdit, Charge::Credits(4)]);
+        assert_eq!(edits, [1, 4].map(Charge::Credits));
+        // Without a plan everything is done by the saver models, whatever was chosen.
+        let mut free = plan(Access::Credits, None, vec![]);
+        free.free = true;
+        for level in [None, Some(Level::Best)] {
+            assert_eq!(charge(&free, Work::Script, level, script), scripts[0]);
+        }
         let invited = plan(Access::Managed, None, vec![]);
         assert_eq!(
             charge(&invited, Work::Script, Some(Level::Best), script),
             Charge::Free
         );
+    }
+
+    #[test]
+    fn a_month_brings_the_credits_of_the_plan_or_the_free_ones() {
+        let now = Utc::now();
+        let joined = now - Duration::days(100);
+        let of = |plan, ends_in| Pass {
+            plan,
+            started_at: now - Duration::days(1),
+            ends_at: now + Duration::days(ends_in),
+        };
+        let due = |pass: Option<Pass>, free: bool| {
+            MonthCredits::due(pass.as_ref(), free.then_some(joined), now)
+                .map(|due| (due.plan, due.credits))
+        };
+        assert_eq!(due(None, true), Some(("free", 60)));
+        assert_eq!(due(None, false), None);
+        assert_eq!(due(Some(of(PassPlan::Pro, 60)), true), Some(("pro", 1_500)));
+        assert_eq!(due(Some(of(PassPlan::OwnKey, 60)), true), None);
+        assert_eq!(due(Some(of(PassPlan::Pro, -1)), true), Some(("free", 60)));
     }
 
     #[test]

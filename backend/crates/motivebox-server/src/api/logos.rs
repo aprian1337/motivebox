@@ -99,7 +99,9 @@ pub(super) async fn add_logo(
     }
     let plan = Plan::load(&state.config(), &state.pool, org).await?;
     if !plan.has_own_logo() {
-        return Err(MotiveboxError::PlanLimit("your own logo comes with a pass".into()).into());
+        return Err(
+            MotiveboxError::PlanLimit("your own logo comes with a paid plan".into()).into(),
+        );
     }
     check_limit(&state, &plan, Resource::File).await?;
     let kind = sniff(&bytes)
