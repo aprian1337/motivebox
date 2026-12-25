@@ -1,21 +1,10 @@
 import React, { useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, Copy } from "@phosphor-icons/react";
+import { ArrowLeft, Check, Copy } from "@phosphor-icons/react";
 import { ConfirmDialog } from "@motivebox/ui";
 import { adminApi } from "../api.js";
 import { when } from "../format.js";
+import { Outside, Step } from "../Steps.js";
 import { FormError, ListState, PageTitle, useLoad, useSubmit } from "../shared.js";
-
-const Outside: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => (
-  <a
-    href={href}
-    target="_blank"
-    rel="noreferrer"
-    className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
-  >
-    {children}
-    <ArrowUpRight size={14} aria-hidden="true" />
-  </a>
-);
 
 const CopyLine: React.FC<{ label: string; text: string }> = ({ label, text }) => {
   const [copied, setCopied] = useState(false);
@@ -34,25 +23,6 @@ const CopyLine: React.FC<{ label: string; text: string }> = ({ label, text }) =>
   );
 };
 
-const Step: React.FC<{ number: number; title: string; children: React.ReactNode }> = ({
-  number,
-  title,
-  children,
-}) => (
-  <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 border-t border-line py-7">
-    <span
-      aria-hidden="true"
-      className="w-6 font-display text-2xl leading-7 font-extrabold tracking-[-0.03em] text-ink-muted"
-    >
-      {number}
-    </span>
-    <div className="max-w-[64ch] text-[15px] leading-relaxed text-ink-secondary">
-      <h2 className="mb-2 text-[17px] leading-7 font-bold text-ink">{title}</h2>
-      {children}
-    </div>
-  </li>
-);
-
 /** Walks an operator through the OAuth client at Google and stores it. */
 export const GooglePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { data, error, setData, reload } = useLoad(adminApi.google, "google");
@@ -67,7 +37,11 @@ export const GooglePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
   return (
     <>
-      <button type="button" className="mb-text-btn mb-4 inline-flex min-h-11 items-center gap-1.5" onClick={onBack}>
+      <button
+        type="button"
+        className="mb-text-btn mb-4 inline-flex min-h-11 items-center gap-1.5"
+        onClick={onBack}
+      >
         <ArrowLeft size={16} aria-hidden="true" />
         Services
       </button>

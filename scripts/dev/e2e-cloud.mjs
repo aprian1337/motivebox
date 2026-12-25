@@ -311,7 +311,7 @@ try {
   const asTenant = (org, query) => sql(db, `SELECT set_config('role','motivebox_tenant',false); SELECT set_config('app.current_org_id','${org}',false); ${query}`).split("\n").at(-1);
   const refused = (org, query) => assert.throws(() => asTenant(org, query), /row-level security|permission denied/);
   for (const table of tables) {
-    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox", "referrals"].includes(table)) {
+    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox", "referrals", "refused_texts"].includes(table)) {
       refused(budi.org, `SELECT * FROM ${table}`);
       continue;
     }
@@ -362,6 +362,13 @@ try {
   const actions = (await ops.call("GET", "/admin/audit-logs")).map((row) => row.action);
   for (const action of ["organization.suspend", "organization.reactivate", "invite.create", "operator.invite", "admin.sign_in"]) assert.ok(actions.includes(action), action);
   assert.throws(() => sql(ownerDb, "DELETE FROM audit_logs"), /append-only/);
+  const day = 86_400_000;
+  const log = await ops.raw("GET", `/api/v1/admin/audit-logs/export?from=${new Date(Date.now() - day).toISOString()}&to=${new Date(Date.now() + day).toISOString()}`);
+  const lines = (await log.text()).trim().split("\n");
+  assert.equal(lines[0], "when,who,what,workspace,target,details");
+  assert.equal(lines.length - 1, Number(sql(ownerDb, "SELECT COUNT(*) FROM audit_logs")));
+  await support.call("GET", "/admin/telegram", undefined, 403);
+  assert.equal((await support.raw("GET", "/api/v1/admin/audit-logs/export?from=2026-01-01T00:00:00Z&to=2027-01-01T00:00:00Z")).status, 403);
   step("roles, suspension and the audit log hold");
 
   // Lost and guessed passwords.
@@ -379,6 +386,17 @@ try {
   assert.deepEqual([statuses[0], statuses.at(-1)], [401, 429]);
   await citra.call("POST", "/auth/login", { email: citra.email, password: "a long password" });
   step("a reset signs out old devices, and guessing is stopped without locking the owner out");
+
+  // An account is for one person.
+  const devices = [];
+  for (let i = 0; i < 6; i += 1) {
+    devices.push(new Browser(APP, `10.0.9.${i}`));
+    await devices[i].call("POST", "/auth/login", { email: citra.email, password: "a long password" });
+  }
+  await devices[5].call("GET", "/projects");
+  await devices[1].call("GET", "/projects");
+  await devices[0].call("GET", "/projects", undefined, 401);
+  step("the sixth device signs out the one that was quiet the longest");
   keepNoLogs();
 } finally {
   await stopCloud();

@@ -251,6 +251,8 @@ function structured(name, user, asked) {
     const refused = /REFUSE THIS/.test(user);
     return { allowed: !refused, reason: refused ? "It asks for something harmful." : null };
   }
+  // One of the four expressions comes out wrong the first time.
+  if (name === "DrawingCheckV1") return { problems: /eyebrow raised/.test(user) ? ["The hand has six fingers."] : [] };
   if (/patch|editor/i.test(name)) {
     return {
       summary_id: "Made the first headline shorter.",

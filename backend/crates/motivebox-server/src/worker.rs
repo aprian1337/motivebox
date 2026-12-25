@@ -23,8 +23,9 @@ use motivebox_core::domain::{
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::footage::{self, FootageClip, FootagePlan, FootageSource, FootageWish};
 use motivebox_core::providers::{
-    ImageGenRequest, SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse,
-    SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest, VideoGenState,
+    ImageGenRequest, ImageGenResponse, SearchRequest, SearchResponse, StructuredLlmRequest,
+    StructuredLlmResponse, SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest,
+    VideoGenState,
 };
 use motivebox_core::retime::{fit_to_recording, spelled_as_written};
 use motivebox_core::scene_dsl::{
@@ -407,7 +408,7 @@ async fn check_text(ctx: &StageContext<'_>, job: &JobRecord, content: String) ->
     let (allowed, reason) = match known {
         Some(answer) => answer,
         None => {
-            let answer = judge_content(ctx, job, content).await?;
+            let answer = judge_content(ctx, job, &content).await?;
             as_system(
                 sqlx::query(
                     "INSERT INTO moderation_checks (content_hash, allowed, reason) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
@@ -426,16 +427,35 @@ async fn check_text(ctx: &StageContext<'_>, job: &JobRecord, content: String) ->
         return Ok(());
     }
     warn!(job_id = %job.id, organization_id = %job.organization_id, "content was refused");
+    let reason = reason.unwrap_or_else(|| "not allowed".to_string());
+    // An operator looks at it, because the check is sometimes wrong.
+    as_system(
+        sqlx::query(
+            r#"
+            INSERT INTO refused_texts (id, organization_id, content_hash, stage, content, reason)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (organization_id, content_hash) DO UPDATE SET tries = refused_texts.tries + 1
+            "#,
+        )
+        .bind(Uuid::now_v7())
+        .bind(job.organization_id)
+        .bind(&hash)
+        .bind(&job.stage)
+        .bind(&content)
+        .bind(&reason)
+        .execute(&ctx.pool),
+    )
+    .await
+    .map_err(db)?;
     Err(MotiveboxError::Validation(format!(
-        "this is against our content rules: {}",
-        reason.unwrap_or_else(|| "not allowed".to_string())
+        "this is against our content rules: {reason}"
     )))
 }
 
 async fn judge_content(
     ctx: &StageContext<'_>,
     job: &JobRecord,
-    content: String,
+    content: &str,
 ) -> Result<(bool, Option<String>)> {
     let routing = &ctx.config.providers.routing.co_editor;
     let res = complete_llm_with_fallback(
@@ -2213,8 +2233,6 @@ async fn run_character_sheet_stage(
         .and_then(|v| v.as_str())
         .unwrap_or("#0C0E12");
 
-    let routing = &ctx.config.providers.routing.image;
-    let provider = ctx.providers.image_gen(&routing.provider)?;
     let mut drawings = serde_json::Map::new();
     let mut reference: Option<String> = None;
     for (i, (expression, pose)) in EXPRESSION_POSES.iter().enumerate() {
@@ -2228,23 +2246,24 @@ async fn run_character_sheet_stage(
                 } else {
                     ""
                 };
-                let res = provider
-                    .generate(ImageGenRequest {
-                        model: routing.model.clone(),
-                        prompt: format!(
-                            "{same}Flat 2D character illustration for an animated explainer. \
+                let prompt = format!(
+                    "{same}Flat 2D character illustration for an animated explainer. \
                              {description}\nExpression and pose: {pose}\nFraming: one person, front \
                              view, from the waist up, cut off by the bottom edge, centered, both \
                              shoulders and hands inside the frame. Clean shapes, even line weight, \
                              soft two-tone shading. It is shown on the color {surface}, so keep the \
                              outline readable against it. Transparent background: no scenery, shadow, \
                              text, border or logo."
-                        ),
-                        quality: routing.quality.clone(),
-                        reference_image_urls: reference.clone().into_iter().collect(),
-                        transparent_bg: true,
-                    })
-                    .await?;
+                );
+                let res = draw_expression(
+                    ctx,
+                    job,
+                    &prompt,
+                    description,
+                    (expression, pose),
+                    reference.as_deref(),
+                )
+                .await?;
                 let asset_id = Uuid::now_v7();
                 let stored = ctx
                     .storage
@@ -2271,17 +2290,6 @@ async fn run_character_sheet_stage(
                 .execute(&ctx.pool)
                 .await
                 .map_err(|e| MotiveboxError::Internal(format!("failed to save drawing: {e}")))?;
-                record_cost_event(
-                    ctx,
-                    job,
-                    CapabilityKind::ImageGen,
-                    &res.provider,
-                    &res.model,
-                    res.input_tokens as i64,
-                    res.output_tokens as i64,
-                    res.usd_cost,
-                )
-                .await;
                 let drawing = SavedDrawing {
                     asset_id,
                     storage_key: stored.storage_key,
@@ -2325,6 +2333,134 @@ async fn run_character_sheet_stage(
         "character_id": character_id,
         "sprites": drawings
     })))
+}
+
+/// Draws one expression and looks at it. A drawing that came out wrong is made once more, with what
+/// was wrong with it. A check that cannot answer holds nothing up.
+async fn draw_expression(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    prompt: &str,
+    description: &str,
+    (expression, pose): (&str, &str),
+    reference: Option<&str>,
+) -> Result<ImageGenResponse> {
+    let routing = &ctx.config.providers.routing.image;
+    let provider = ctx.providers.image_gen(&routing.provider)?;
+    let draw = async |prompt: String| {
+        let res = provider
+            .generate(ImageGenRequest {
+                model: routing.model.clone(),
+                prompt,
+                quality: routing.quality.clone(),
+                reference_image_urls: reference.map(str::to_string).into_iter().collect(),
+                transparent_bg: true,
+            })
+            .await?;
+        record_cost_event(
+            ctx,
+            job,
+            CapabilityKind::ImageGen,
+            &res.provider,
+            &res.model,
+            res.input_tokens as i64,
+            res.output_tokens as i64,
+            res.usd_cost,
+        )
+        .await;
+        Ok::<_, MotiveboxError>(res)
+    };
+    let first = draw(prompt.to_string()).await?;
+    let problems = match look_at_drawing(ctx, job, &first, description, pose, reference).await {
+        Ok(problems) => problems,
+        Err(err) => {
+            warn!(job_id = %job.id, error = %err, "a drawing could not be checked");
+            return Ok(first);
+        }
+    };
+    if problems.is_empty() {
+        return Ok(first);
+    }
+    info!(job_id = %job.id, expression, ?problems, "drawing once more");
+    let again = format!(
+        "{prompt}\nAn earlier try was wrong. Avoid this: {}",
+        problems.join("; ")
+    );
+    // The first one is still a drawing of the right person when the second try fails.
+    Ok(draw(again).await.unwrap_or(first))
+}
+
+/// What is wrong with a drawing, seen the way the creator will see it.
+async fn look_at_drawing(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    drawing: &ImageGenResponse,
+    description: &str,
+    pose: &str,
+    reference: Option<&str>,
+) -> Result<Vec<String>> {
+    let picture = format!(
+        "data:{};base64,{}",
+        drawing.mime_type,
+        base64::engine::general_purpose::STANDARD.encode(&drawing.image_bytes)
+    );
+    let routing = &ctx.config.providers.routing.co_editor;
+    let compared = if reference.is_some() {
+        "The first image is the new drawing, the second the same person drawn before. "
+    } else {
+        ""
+    };
+    let res = complete_llm_with_fallback(
+        ctx,
+        &routing.provider,
+        routing.fallback_provider.as_deref(),
+        routing.fallback_model.as_deref(),
+        StructuredLlmRequest {
+            model: routing.model.clone(),
+            system_prompt: "You check one drawing of the host of an animated video before anybody \
+                sees it. Name only what a viewer would notice at once: a different person, face, \
+                hair, skin or clothes than before; an extra, missing or broken hand, arm or face; \
+                an expression or pose that reads as another one; more than one person; letters, a \
+                logo or scenery; a head or hand cut off by an edge other than the bottom one. Small \
+                differences in line or shade are fine. Each problem is one short sentence. No \
+                problem means an empty list."
+                .to_string(),
+            user_prompt: format!(
+                "{compared}The person: {description}\nThe expression and pose asked for: {pose}"
+            ),
+            json_schema_name: "DrawingCheckV1".to_string(),
+            json_schema: json!({
+                "type": "object",
+                "properties": { "problems": { "type": "array", "items": { "type": "string" } } },
+                "required": ["problems"],
+                "additionalProperties": false
+            }),
+            temperature: Some(0.0),
+            images: std::iter::once(picture)
+                .chain(reference.map(str::to_string))
+                .collect(),
+        },
+    )
+    .await?;
+    record_cost_event(
+        ctx,
+        job,
+        CapabilityKind::ImageVision,
+        &res.provider,
+        &res.model,
+        res.input_tokens as i64,
+        res.output_tokens as i64,
+        res.reported_usd_cost,
+    )
+    .await;
+    #[derive(Deserialize)]
+    struct Seen {
+        problems: Vec<String>,
+    }
+    let mut problems = parsed::<Seen>(&res)?.problems;
+    problems.truncate(4);
+    problems.retain(|problem| !problem.trim().is_empty());
+    Ok(problems)
 }
 
 /// The expressions a host needs, and how each is drawn. The first one is the reference.

@@ -1,4 +1,5 @@
 pub mod affiliates;
+pub mod alerts;
 pub mod api;
 pub mod audio;
 pub mod auth;
@@ -132,6 +133,9 @@ impl IntoResponse for ApiError {
             MotiveboxError::Storage(_) => (StatusCode::INTERNAL_SERVER_ERROR, "storage_error"),
             MotiveboxError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
         };
+        if status == StatusCode::INTERNAL_SERVER_ERROR {
+            alerts::note_server_error();
+        }
         let body = ErrorBody {
             code: code.to_string(),
             message: self.0.public_message(),

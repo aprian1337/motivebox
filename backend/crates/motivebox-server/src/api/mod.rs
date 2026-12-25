@@ -1,5 +1,6 @@
 mod account;
 mod admin;
+mod admin_alerts;
 mod admin_money;
 mod affiliates;
 mod billing;
@@ -176,6 +177,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             account::delete_provider_key
         ))
         .merge(admin::router())
+        .merge(admin_alerts::router())
         .merge(admin_money::router())
         .merge(google::router())
         .merge(reviews::router())

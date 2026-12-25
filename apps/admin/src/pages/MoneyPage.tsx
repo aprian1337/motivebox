@@ -57,7 +57,9 @@ const Table: React.FC<{ head: string[]; rows: React.ReactNode[][]; keys: string[
   </div>
 );
 
-export const MoneyPage: React.FC = () => {
+export const MoneyPage: React.FC<{ onOpenWorkspace: (id: string) => void }> = ({
+  onOpenWorkspace,
+}) => {
   const { data, error, reload } = useLoad(adminApi.money, "money");
   if (!data) {
     return (
@@ -98,6 +100,16 @@ export const MoneyPage: React.FC = () => {
           <dd>
             {thisMonth === null ? "No sales" : `${Math.round(thisMonth)}%`}
             <small>target {TARGET}%</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Passes, every month</dt>
+          <dd>
+            {idrShort(data.passes.monthly_idr)}
+            <small>
+              {data.passes.paid} passes, {data.passes.started} new and {data.passes.ended} ended in
+              30 days
+            </small>
           </dd>
         </div>
         <div>
@@ -143,6 +155,29 @@ export const MoneyPage: React.FC = () => {
             ])}
         />
       </section>
+
+      {data.costly.length ? (
+        <section className="mb-14">
+          <h2 className={heading}>Cost more than they paid</h2>
+          <p className={note}>Paying workspaces, since they started. AI only, without fees.</p>
+          <Table
+            head={["Workspace", "Paid", "AI", "Loss"]}
+            keys={data.costly.map((w) => w.organization_id)}
+            rows={data.costly.map((w) => [
+              <button
+                type="button"
+                className="mb-text-btn"
+                onClick={() => onOpenWorkspace(w.organization_id)}
+              >
+                {w.name}
+              </button>,
+              idr(w.revenue_idr),
+              idr(w.ai_cost_idr),
+              <span className="text-err">{idr(w.ai_cost_idr - w.revenue_idr)}</span>,
+            ])}
+          />
+        </section>
+      ) : null}
 
       <section className="mb-14">
         <h2 className={heading}>By plan, last 30 days</h2>

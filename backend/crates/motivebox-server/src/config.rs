@@ -84,6 +84,8 @@ pub struct AppConfig {
     pub google_client_secret: Option<SecretString>,
     /// Overrides Google's addresses, e.g. for `scripts/dev/mock-services.mjs`.
     pub google_base_url: Option<String>,
+    /// Stands in for Telegram on this computer.
+    pub telegram_base_url: Option<String>,
     /// Free stock libraries for camera footage, beside the open archives that need no key.
     pub pexels_api_key: Option<SecretString>,
     pub pixabay_api_key: Option<SecretString>,
@@ -203,6 +205,7 @@ impl AppConfig {
             google_client_id: non_empty_env("GOOGLE_CLIENT_ID"),
             google_client_secret: non_empty_env("GOOGLE_CLIENT_SECRET").map(SecretString::from),
             google_base_url: non_empty_env("GOOGLE_BASE_URL"),
+            telegram_base_url: non_empty_env("TELEGRAM_BASE_URL"),
             pexels_api_key: non_empty_env("PEXELS_API_KEY").map(SecretString::from),
             pixabay_api_key: non_empty_env("PIXABAY_API_KEY").map(SecretString::from),
             footage_contact: non_empty_env("FOOTAGE_CONTACT"),

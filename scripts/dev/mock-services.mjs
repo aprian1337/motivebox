@@ -20,6 +20,32 @@ const grants = new Map();
 const uploads = new Map();
 const google = { drops: 0, revoked: new Set(), person: "rani@example.com" };
 
+// The operators' Telegram bot. `/_telegram/start/<code>` presses Start, `/_telegram` lists what it said.
+const telegram = { heard: [], said: [] };
+
+/** Answers Telegram's part. Returns false for anything else. */
+function answerTelegram(res, url, body) {
+  const answer = (result) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
+  const [, first, method, code] = url.pathname.split("/");
+  if (first === "_telegram") {
+    if (method === "start") telegram.heard.push(`/start ${code}`);
+    answer(telegram.said);
+  } else if (!first?.startsWith("bot")) {
+    return false;
+  } else if (!first.endsWith("-good")) {
+    answer({ ok: false, error_code: 401, description: "Unauthorized" });
+  } else if (method === "getMe") {
+    answer({ ok: true, result: { id: 1, is_bot: true, username: "motivebox_ops_bot" } });
+  } else if (method === "getUpdates") {
+    const chat = { id: 77, type: "private", first_name: "Rani" };
+    answer({ ok: true, result: telegram.heard.map((text, i) => ({ update_id: i, message: { chat, text } })) });
+  } else {
+    telegram.said.push(JSON.parse(body.toString()));
+    answer({ ok: true, result: {} });
+  }
+  return true;
+}
+
 /** Answers Google's part. Returns false for anything else. */
 function answerGoogle(req, res, url, body) {
   const json = (status, value, headers = {}) => res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(value));
@@ -223,6 +249,7 @@ http
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks);
     const url = new URL(req.url, "http://mock");
+    if (answerTelegram(res, url, body)) return;
     if (answerGoogle(req, res, url, body) !== false) return;
     if ((await answerDodo(req, res, url, body)) !== false) return;
     if ((await answerFootage(req, res, url)) !== false) return;

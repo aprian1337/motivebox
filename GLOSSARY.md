@@ -91,6 +91,9 @@ A clip or photo the creator uploads. It belongs to the Project, so every episode
 ### Shot
 One clip or photo behind a Scene. A Scene has up to five, which share its time evenly.
 
+### Refused Text
+A text that the content check did not let through, kept for an operator who can overrule the check.
+
 ### Take
 One recording of the words of a single Scene: said by the voice of the Project, spoken into a microphone, or uploaded. It replaces that stretch of the narration.
 

@@ -26,6 +26,8 @@ use crate::{ApiError, AppState};
 pub const SESSION_COOKIE: &str = "__Host-motivebox_session";
 pub const ADMIN_COOKIE: &str = "__Host-motivebox_admin";
 pub const SESSION_DAYS: i64 = 30;
+/// On how many devices one person is signed in at a time.
+pub const MAX_SESSIONS: i64 = 5;
 pub const ADMIN_SESSION_HOURS: i64 = 24;
 const ADMIN_IDLE_HOURS: i32 = 8;
 /// So that leaked keys can be found by searching for them.

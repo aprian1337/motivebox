@@ -140,7 +140,16 @@ Two stock libraries find more, each with a free key for the whole server:
 Pexels allows 200 requests an hour and 20,000 a month, Pixabay 100 a minute, all workspaces together. Ask
 Pexels for more before you invite many people. Results are kept for 24 hours, as Pixabay asks.
 
-## 8. Backups
+## 8. Messages about problems
+
+In the console, open Services, then Telegram, and follow the three steps. The bot writes when a job is stuck, exports
+fail, the storage or the server does not answer, AI costs several times a usual day, a payment does not add up, or the
+daily copy of the database is missing. With Resend set up, super admins and ops get the same by email.
+
+`.github/workflows/uptime.yml` checks both addresses from outside every half hour. Change them there when yours are
+different. GitHub sends its email about a failed run to whoever last changed the schedule.
+
+## 9. Backups
 
 Every day at 20:17, by the clock of the server, the database is saved twice: in `backups` on the server, which keeps
 two weeks, and in the R2 bucket as `backups/database-<day>.sql.gz`. There is one name for each day of the month, so R2

@@ -25,6 +25,36 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AuditRow'
+  /api/v1/admin/audit-logs/export:
+    get:
+      summary: The audit log of a period as a table for a spreadsheet.
+      operationId: export_audit_logs
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: ''
+          content:
+            text/csv:
+              schema:
+                type: string
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/auth/enroll:
     post:
       summary: Creates the authenticator secret. It counts only once a code from it is accepted.
@@ -734,6 +764,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/refused-texts:
+    get:
+      summary: Texts that the content check refused, newest first.
+      operationId: list_refused_texts
+      parameters:
+      - name: decided
+        in: query
+        description: Those that were decided, instead of those that wait.
+        required: false
+        schema:
+          type: boolean
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RefusedText'
+  /api/v1/admin/refused-texts/{refused_id}:
+    post:
+      operationId: decide_refused_text
+      parameters:
+      - name: refused_id
+        in: path
+        description: Refused text
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideRefusedRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/services:
     get:
       operationId: services
@@ -744,6 +832,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServicesResponse'
+  /api/v1/admin/telegram:
+    get:
+      summary: The bot that tells operators about problems. Notices when somebody pressed Start in it.
+      operationId: get_telegram
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    put:
+      summary: Checks the bot with Telegram and stores its token encrypted.
+      operationId: save_telegram
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveTelegramRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      operationId: delete_telegram
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/telegram/test:
+    post:
+      summary: Sends a message to see that it arrives.
+      operationId: test_telegram
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/users/{user_id}/password-reset:
     post:
       operationId: create_password_reset
@@ -5090,6 +5253,28 @@ components:
             $ref: '#/components/schemas/ProviderCostRow'
         total_usd_cost:
           type: string
+    CostlyWorkspace:
+      type: object
+      required:
+      - organization_id
+      - name
+      - revenue_idr
+      - ai_cost_usd
+      - ai_cost_idr
+      properties:
+        ai_cost_idr:
+          type: integer
+          format: int64
+        ai_cost_usd:
+          type: string
+        name:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        revenue_idr:
+          type: integer
+          format: int64
     CreateApiKeyRequest:
       type: object
       required:
@@ -5355,6 +5540,14 @@ components:
           format: int64
         usd_cost:
           type: string
+    DecideRefusedRequest:
+      type: object
+      required:
+      - allow
+      properties:
+        allow:
+          type: boolean
+          description: True lets this text through from now on, for every workspace.
     DeferredMediaAction:
       type: object
       description: |-
@@ -6623,9 +6816,35 @@ components:
         sold:
           type: integer
           format: int64
+    MoneyPasses:
+      type: object
+      description: What passes bring in every month, as if a year were paid in twelve parts.
+      required:
+      - monthly_idr
+      - paid
+      - started
+      - ended
+      properties:
+        ended:
+          type: integer
+          format: int64
+          description: Ran out in the last 30 days and were not renewed.
+        monthly_idr:
+          type: integer
+          format: int64
+        paid:
+          type: integer
+          format: int64
+          description: Passes that run and were paid for.
+        started:
+          type: integer
+          format: int64
+          description: First paid pass in the last 30 days.
     MoneyResponse:
       type: object
       required:
+      - passes
+      - costly
       - months
       - tiers
       - packs
@@ -6633,6 +6852,11 @@ components:
       - paying_workspaces
       - idr_per_usd
       properties:
+        costly:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostlyWorkspace'
+          description: Paying workspaces whose AI cost more than they ever paid, the largest loss first.
         credit_cost_idr:
           type:
           - number
@@ -6655,6 +6879,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MoneyPack'
+        passes:
+          $ref: '#/components/schemas/MoneyPasses'
         paying_workspaces:
           type: integer
           format: int64
@@ -7097,21 +7323,18 @@ components:
       required:
       - totals
       - days
-      - configured_providers
-      - backup_missing
+      - problems
       properties:
-        backup_missing:
-          type: boolean
-          description: No copy of the database left this server in the last two days.
-        configured_providers:
-          type: array
-          items:
-            type: string
         days:
           type: array
           items:
             $ref: '#/components/schemas/DailyActivity'
           description: The last 14 days in Jakarta time, oldest first.
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/Problem'
+          description: What needs an operator now.
         totals:
           $ref: '#/components/schemas/OverviewTotals'
     OverviewTotals:
@@ -7438,6 +7661,19 @@ components:
           type: integer
           format: int64
           description: Export seconds taken from the pass.
+    Problem:
+      type: object
+      description: Something that needs an operator.
+      required:
+      - message
+      properties:
+        message:
+          type: string
+        page:
+          type:
+          - string
+          - 'null'
+          description: The page of the console that shows more.
     ProductionResponse:
       type: object
       required:
@@ -7750,6 +7986,47 @@ components:
         source_count:
           type: integer
           minimum: 0
+    RefusedText:
+      type: object
+      required:
+      - id
+      - organization_id
+      - organization_name
+      - stage
+      - content
+      - reason
+      - tries
+      - created_at
+      properties:
+        content:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        decided_by:
+          type:
+          - string
+          - 'null'
+        decision:
+          type:
+          - string
+          - 'null'
+          description: '`allowed` or `refused`, once an operator decided.'
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        reason:
+          type: string
+        stage:
+          type: string
+        tries:
+          type: integer
+          format: int32
     ReliabilityResponse:
       type: object
       description: How dependable production was over the last 30 days. Canceled jobs are left out.
@@ -7990,6 +8267,14 @@ components:
       properties:
         script_text:
           type: string
+    SaveTelegramRequest:
+      type: object
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          description: What BotFather shows after making a bot.
     SceneControl:
       type: object
       required:
@@ -8242,6 +8527,7 @@ components:
       - dollars_sandbox
       - email
       - google
+      - telegram
       - open_signup
       - models
       - stages
@@ -8286,6 +8572,9 @@ components:
           items:
             $ref: '#/components/schemas/StageHealth'
           description: The last 24 hours.
+        telegram:
+          type: boolean
+          description: A bot writes to an operator.
     SessionResponse:
       type: object
       required:
@@ -8667,6 +8956,29 @@ components:
         workspace_id:
           type: string
           format: uuid
+    TelegramResponse:
+      type: object
+      required:
+      - by_email
+      properties:
+        by_email:
+          type: boolean
+          description: Operators get the same messages by email.
+        chat_name:
+          type:
+          - string
+          - 'null'
+          description: Who gets the messages.
+        start_url:
+          type:
+          - string
+          - 'null'
+          description: Opens the bot. Pressing Start there connects the chat.
+        username:
+          type:
+          - string
+          - 'null'
+          description: The name of the bot, once there is one.
     ThumbnailDesign:
       type: object
       description: A thumbnail made from a frame of the episode.

@@ -20,6 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The audit log of a period as a table for a spreadsheet. */
+        get: operations["export_audit_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/auth/enroll": {
         parameters: {
             query?: never;
@@ -427,6 +444,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/refused-texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Texts that the content check refused, newest first. */
+        get: operations["list_refused_texts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/refused-texts/{refused_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decide_refused_text"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/services": {
         parameters: {
             query?: never;
@@ -437,6 +487,41 @@ export interface paths {
         get: operations["services"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The bot that tells operators about problems. Notices when somebody pressed Start in it. */
+        get: operations["get_telegram"];
+        /** Checks the bot with Telegram and stores its token encrypted. */
+        put: operations["save_telegram"];
+        post?: never;
+        delete: operations["delete_telegram"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/telegram/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a message to see that it arrives. */
+        post: operations["test_telegram"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2479,6 +2564,16 @@ export interface components {
             breakdown: components["schemas"]["ProviderCostRow"][];
             total_usd_cost: string;
         };
+        CostlyWorkspace: {
+            /** Format: int64 */
+            ai_cost_idr: number;
+            ai_cost_usd: string;
+            name: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: int64 */
+            revenue_idr: number;
+        };
         CreateApiKeyRequest: {
             name: string;
         };
@@ -2590,6 +2685,10 @@ export interface components {
             /** Format: int64 */
             failed_jobs: number;
             usd_cost: string;
+        };
+        DecideRefusedRequest: {
+            /** @description True lets this text through from now on, for every workspace. */
+            allow: boolean;
         };
         /**
          * @description Optional higher-cost media regeneration proposed by the AI Co-Editor.
@@ -3168,7 +3267,29 @@ export interface components {
             /** Format: int64 */
             sold: number;
         };
+        /** @description What passes bring in every month, as if a year were paid in twelve parts. */
+        MoneyPasses: {
+            /**
+             * Format: int64
+             * @description Ran out in the last 30 days and were not renewed.
+             */
+            ended: number;
+            /** Format: int64 */
+            monthly_idr: number;
+            /**
+             * Format: int64
+             * @description Passes that run and were paid for.
+             */
+            paid: number;
+            /**
+             * Format: int64
+             * @description First paid pass in the last 30 days.
+             */
+            started: number;
+        };
         MoneyResponse: {
+            /** @description Paying workspaces whose AI cost more than they ever paid, the largest loss first. */
+            costly: components["schemas"]["CostlyWorkspace"][];
             /**
              * Format: double
              * @description What one used credit cost in the last 30 days. Nothing before enough was used.
@@ -3184,6 +3305,7 @@ export interface components {
              */
             outstanding_credits: number;
             packs: components["schemas"]["MoneyPack"][];
+            passes: components["schemas"]["MoneyPasses"];
             /** Format: int64 */
             paying_workspaces: number;
             /** @description The last 30 days. */
@@ -3361,11 +3483,10 @@ export interface components {
             title: string;
         };
         OverviewResponse: {
-            /** @description No copy of the database left this server in the last two days. */
-            backup_missing: boolean;
-            configured_providers: string[];
             /** @description The last 14 days in Jakarta time, oldest first. */
             days: components["schemas"]["DailyActivity"][];
+            /** @description What needs an operator now. */
+            problems: components["schemas"]["Problem"][];
             totals: components["schemas"]["OverviewTotals"];
         };
         OverviewTotals: {
@@ -3527,6 +3648,12 @@ export interface components {
              */
             pass_seconds: number;
         };
+        /** @description Something that needs an operator. */
+        Problem: {
+            message: string;
+            /** @description The page of the console that shows more. */
+            page?: string | null;
+        };
         ProductionResponse: {
             /** @description Short-lived playable URL for every asset the scenes and the project cast reference. */
             asset_urls: {
@@ -3658,6 +3785,23 @@ export interface components {
             has_scenes: boolean;
             source_count: number;
         };
+        RefusedText: {
+            content: string;
+            /** Format: date-time */
+            created_at: string;
+            decided_by?: string | null;
+            /** @description `allowed` or `refused`, once an operator decided. */
+            decision?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            organization_name: string;
+            reason: string;
+            stage: string;
+            /** Format: int32 */
+            tries: number;
+        };
         /** @description How dependable production was over the last 30 days. Canceled jobs are left out. */
         ReliabilityResponse: {
             /** Format: int64 */
@@ -3768,6 +3912,10 @@ export interface components {
         };
         SaveScriptRequest: {
             script_text: string;
+        };
+        SaveTelegramRequest: {
+            /** @description What BotFather shows after making a bot. */
+            token: string;
         };
         SceneControl: {
             /** @description The name the code reads it by, as `scene.set.key`. */
@@ -3886,6 +4034,8 @@ export interface components {
             providers: string[];
             /** @description The last 24 hours. */
             stages: components["schemas"]["StageHealth"][];
+            /** @description A bot writes to an operator. */
+            telegram: boolean;
         };
         SessionResponse: {
             /** @description Whether people can sign in with Google. */
@@ -4040,6 +4190,16 @@ export interface components {
         SwitchWorkspaceRequest: {
             /** Format: uuid */
             workspace_id: string;
+        };
+        TelegramResponse: {
+            /** @description Operators get the same messages by email. */
+            by_email: boolean;
+            /** @description Who gets the messages. */
+            chat_name?: string | null;
+            /** @description Opens the bot. Pressing Start there connects the chat. */
+            start_url?: string | null;
+            /** @description The name of the bot, once there is one. */
+            username?: string | null;
         };
         /** @description A thumbnail made from a frame of the episode. */
         ThumbnailDesign: {
@@ -4363,6 +4523,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditRow"][];
+                };
+            };
+        };
+    };
+    export_audit_logs: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -5302,6 +5492,69 @@ export interface operations {
             };
         };
     };
+    list_refused_texts: {
+        parameters: {
+            query?: {
+                /** @description Those that were decided, instead of those that wait. */
+                decided?: boolean;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusedText"][];
+                };
+            };
+        };
+    };
+    decide_refused_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Refused text */
+                refused_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideRefusedRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     services: {
         parameters: {
             query?: never;
@@ -5317,6 +5570,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServicesResponse"];
+                };
+            };
+        };
+    };
+    get_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTelegramRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

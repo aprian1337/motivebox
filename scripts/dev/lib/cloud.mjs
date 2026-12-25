@@ -63,6 +63,7 @@ const env = {
   GOOGLE_CLIENT_ID: "mock",
   GOOGLE_CLIENT_SECRET: "mock",
   GOOGLE_BASE_URL: `http://127.0.0.1:${servicesPort}`,
+  TELEGRAM_BASE_URL: `http://127.0.0.1:${servicesPort}`,
   FOOTAGE_BASE_URL: `http://127.0.0.1:${servicesPort}`,
   EMAIL_FROM: "Motivebox <hello@example.com>",
 };

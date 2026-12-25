@@ -67,6 +67,12 @@ http
       if (dir && existsSync(file(key))) rmSync(file(key));
       return res.writeHead(204).end();
     }
+    if (url.searchParams.get("list-type") === "2") {
+      const files = [...objects].filter(([name]) => name.startsWith(url.searchParams.get("prefix") ?? ""));
+      const rows = files.map(([name, o]) => `<Contents><Key>${name}</Key><LastModified>${new Date(o.modified).toISOString()}</LastModified><ETag>${o.etag.replaceAll('"', "&quot;")}</ETag><Size>${o.body.length}</Size></Contents>`);
+      res.writeHead(200, { "content-type": "application/xml" });
+      return res.end(`<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated><KeyCount>${rows.length}</KeyCount>${rows.join("")}</ListBucketResult>`);
+    }
     const found = objects.get(key);
     if (!found) {
       res.writeHead(404, { "content-type": "application/xml" });

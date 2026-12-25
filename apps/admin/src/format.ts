@@ -90,6 +90,11 @@ export const ACTIONS: Record<string, string> = {
   "invite.revoke": "Withdrew an invitation",
   "job.retry": "Retried a job",
   "job.cancel": "Canceled a job",
+  "google.save": "Set up Google",
+  "google.remove": "Removed Google",
+  "telegram.save": "Set up Telegram",
+  "telegram.remove": "Removed Telegram",
+  "content.decide": "Judged a refused text",
   "operator.invite": "Added an operator",
   "operator.update": "Changed an operator",
 };
