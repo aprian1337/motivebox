@@ -208,6 +208,27 @@ try {
   assert.deepEqual((await objects()).filter((key) => key.includes(heavyClip.id)), [`${alice.org}/clips/${heavyClip.id}.mp4`]);
   step("an own clip went to storage in parts and came back playable");
 
+  // A logo for the project, which the identity then puts on episodes.
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const logos = `/api/v1/projects/${a.project.id}/logos`;
+  assert.equal((await alice.upload(logos, Buffer.from("<svg/>"))).status, 400);
+  const logoSent = await alice.upload(logos, pixel);
+  assert.equal(logoSent.status, 201);
+  const logo = { asset_id: (await logoSent.json()).id, corner: "top_left", size_pct: 12, opacity_pct: 80 };
+  const branded = (story) => ({
+    style_bible_json: a.identity.style_bible_json,
+    voice_bible_json: a.identity.voice_bible_json,
+    storytelling_bible_json: { ...a.identity.storytelling_bible_json, episode_defaults: story },
+  });
+  await alice.call("POST", `/projects/${a.project.id}/identity`, branded({ logo: { ...logo, asset_id: a.video.id } }), 400);
+  const withLogo = await alice.call("POST", `/projects/${a.project.id}/identity`, branded({ logo, footage_look: "film" }), 201);
+  await alice.call("PUT", `/videos/${a.video.id}/identity`, { identity_version_id: withLogo.id });
+  const { scene_document: marked, asset_urls } = await alice.call("GET", `/videos/${a.video.id}/production`);
+  assert.deepEqual([marked.logo, marked.footage_look], [logo, "film"]);
+  assert.ok(asset_urls[logo.asset_id]);
+  assert.equal((await alice.call("GET", `/projects/${a.project.id}/media`)).length, 1, "a logo is no footage");
+  step("a logo went from the project's identity onto its episode");
+
   // Every route with somebody else's ids.
   const b = await newEpisode(budi, "Budi's channel");
   const production = await alice.call("GET", `/videos/${a.video.id}/production`);
@@ -290,7 +311,7 @@ try {
   const asTenant = (org, query) => sql(db, `SELECT set_config('role','motivebox_tenant',false); SELECT set_config('app.current_org_id','${org}',false); ${query}`).split("\n").at(-1);
   const refused = (org, query) => assert.throws(() => asTenant(org, query), /row-level security|permission denied/);
   for (const table of tables) {
-    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox", "referrals"].includes(table)) {
+    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox", "referrals", "refused_texts"].includes(table)) {
       refused(budi.org, `SELECT * FROM ${table}`);
       continue;
     }
@@ -341,6 +362,13 @@ try {
   const actions = (await ops.call("GET", "/admin/audit-logs")).map((row) => row.action);
   for (const action of ["organization.suspend", "organization.reactivate", "invite.create", "operator.invite", "admin.sign_in"]) assert.ok(actions.includes(action), action);
   assert.throws(() => sql(ownerDb, "DELETE FROM audit_logs"), /append-only/);
+  const day = 86_400_000;
+  const log = await ops.raw("GET", `/api/v1/admin/audit-logs/export?from=${new Date(Date.now() - day).toISOString()}&to=${new Date(Date.now() + day).toISOString()}`);
+  const lines = (await log.text()).trim().split("\n");
+  assert.equal(lines[0], "when,who,what,workspace,target,details");
+  assert.equal(lines.length - 1, Number(sql(ownerDb, "SELECT COUNT(*) FROM audit_logs")));
+  await support.call("GET", "/admin/telegram", undefined, 403);
+  assert.equal((await support.raw("GET", "/api/v1/admin/audit-logs/export?from=2026-01-01T00:00:00Z&to=2027-01-01T00:00:00Z")).status, 403);
   step("roles, suspension and the audit log hold");
 
   // Lost and guessed passwords.
@@ -358,6 +386,17 @@ try {
   assert.deepEqual([statuses[0], statuses.at(-1)], [401, 429]);
   await citra.call("POST", "/auth/login", { email: citra.email, password: "a long password" });
   step("a reset signs out old devices, and guessing is stopped without locking the owner out");
+
+  // An account is for one person.
+  const devices = [];
+  for (let i = 0; i < 6; i += 1) {
+    devices.push(new Browser(APP, `10.0.9.${i}`));
+    await devices[i].call("POST", "/auth/login", { email: citra.email, password: "a long password" });
+  }
+  await devices[5].call("GET", "/projects");
+  await devices[1].call("GET", "/projects");
+  await devices[0].call("GET", "/projects", undefined, 401);
+  step("the sixth device signs out the one that was quiet the longest");
   keepNoLogs();
 } finally {
   await stopCloud();

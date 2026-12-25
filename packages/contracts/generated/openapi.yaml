@@ -25,6 +25,36 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AuditRow'
+  /api/v1/admin/audit-logs/export:
+    get:
+      summary: The audit log of a period as a table for a spreadsheet.
+      operationId: export_audit_logs
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: ''
+          content:
+            text/csv:
+              schema:
+                type: string
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/auth/enroll:
     post:
       summary: Creates the authenticator secret. It counts only once a code from it is accepted.
@@ -734,6 +764,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/refused-texts:
+    get:
+      summary: Texts that the content check refused, newest first.
+      operationId: list_refused_texts
+      parameters:
+      - name: decided
+        in: query
+        description: Those that were decided, instead of those that wait.
+        required: false
+        schema:
+          type: boolean
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RefusedText'
+  /api/v1/admin/refused-texts/{refused_id}:
+    post:
+      operationId: decide_refused_text
+      parameters:
+      - name: refused_id
+        in: path
+        description: Refused text
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideRefusedRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/services:
     get:
       operationId: services
@@ -744,6 +832,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServicesResponse'
+  /api/v1/admin/telegram:
+    get:
+      summary: The bot that tells operators about problems. Notices when somebody pressed Start in it.
+      operationId: get_telegram
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    put:
+      summary: Checks the bot with Telegram and stores its token encrypted.
+      operationId: save_telegram
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveTelegramRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelegramResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      operationId: delete_telegram
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/telegram/test:
+    post:
+      summary: Sends a message to see that it arrives.
+      operationId: test_telegram
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/users/{user_id}/password-reset:
     post:
       operationId: create_password_reset
@@ -2160,6 +2323,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/logos:
+    get:
+      summary: Every logo that was uploaded for a project, newest first. Episodes may still show an older one.
+      operationId: list_logos
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectLogo'
+    put:
+      summary: Adds a logo to a project. The identity puts it on episodes.
+      operationId: add_logo
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: PNG, WebP or JPEG up to 4 MB
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectLogo'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/media:
     get:
       summary: The clips and photos that were uploaded for a project, newest first.
@@ -3029,7 +3260,9 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/narration:
     put:
-      summary: Stores a recording and starts writing down its words. It becomes the narration once that is done.
+      summary: |-
+        Stores a recording and starts writing down its words. It becomes the narration once that is
+        done, or the part of it that belongs to one scene.
       operationId: upload_narration
       parameters:
       - name: video_id
@@ -3039,6 +3272,14 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: scene_id
+        in: query
+        description: Only this scene is said by the recording. It replaces what was said there.
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
       requestBody:
         description: MP3, M4A or WAV, up to 25 MB and 10 minutes
         content:
@@ -4716,6 +4957,11 @@ components:
       - word_highlight_pill
       - clean_subtitle_bar
       - kinetic_pop
+      - karaoke_fill
+      - word_by_word
+      - marker_swipe
+      - bold_impact
+      - soft_cinema
     CaptionTrack:
       type: object
       required:
@@ -5007,6 +5253,28 @@ components:
             $ref: '#/components/schemas/ProviderCostRow'
         total_usd_cost:
           type: string
+    CostlyWorkspace:
+      type: object
+      required:
+      - organization_id
+      - name
+      - revenue_idr
+      - ai_cost_usd
+      - ai_cost_idr
+      properties:
+        ai_cost_idr:
+          type: integer
+          format: int64
+        ai_cost_usd:
+          type: string
+        name:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        revenue_idr:
+          type: integer
+          format: int64
     CreateApiKeyRequest:
       type: object
       required:
@@ -5242,6 +5510,9 @@ components:
           items:
             $ref: '#/components/schemas/SceneControl'
           description: What the creator can change without asking anybody.
+        over:
+          type: boolean
+          description: Drawn on top of the footage of the scene, which stays visible behind it.
         request:
           type: string
           description: What the creator asked for.
@@ -5269,6 +5540,14 @@ components:
           format: int64
         usd_cost:
           type: string
+    DecideRefusedRequest:
+      type: object
+      required:
+      - allow
+      properties:
+        allow:
+          type: boolean
+          description: True lets this text through from now on, for every workspace.
     DeferredMediaAction:
       type: object
       description: |-
@@ -5537,6 +5816,8 @@ components:
       enum:
       - same_words
       - same_opening
+      - slow_opening
+      - still_opening
       - same_shape
       - reused_shots
       - repeated_shot
@@ -5647,6 +5928,14 @@ components:
           description: Such as "CC BY 4.0". Empty in proof from before this was kept.
         licence_url:
           type: string
+    FootageLook:
+      type: string
+      enum:
+      - warm
+      - cool
+      - vivid
+      - film
+      - mono
     FootageResults:
       type: object
       required:
@@ -5720,11 +6009,15 @@ components:
       - status
       - mode
       - configured_providers
+      - default_voice_provider
       properties:
         configured_providers:
           type: array
           items:
             type: string
+        default_voice_provider:
+          type: string
+          description: Who speaks in a project that chose no voice.
         mode:
           type: string
         status:
@@ -6107,6 +6400,7 @@ components:
       - voice
       - transcribe
       - scene_plan
+      - scene_voice
       - translate
       - character_sheet
       - scene_visuals
@@ -6244,6 +6538,34 @@ components:
           type: string
         password:
           type: string
+    Logo:
+      type: object
+      description: 'Both corners are at the top: apps cover the bottom of an upright video with their own buttons.'
+      required:
+      - asset_id
+      - size_pct
+      - opacity_pct
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        corner:
+          $ref: '#/components/schemas/LogoCorner'
+        opacity_pct:
+          type: integer
+          format: int32
+          minimum: 0
+        size_pct:
+          type: integer
+          format: int32
+          description: Its longest side, in percent of the short side of the video.
+          minimum: 0
+      additionalProperties: false
+    LogoCorner:
+      type: string
+      enum:
+      - top_left
+      - top_right
     Look:
       type: object
       required:
@@ -6431,6 +6753,13 @@ components:
         why:
           type: string
           description: Why it works without the rest.
+    MomentEffect:
+      type: string
+      description: What the picture does on the word that matters.
+      enum:
+      - freeze
+      - drain
+      - punch
     MoneyMonth:
       type: object
       required:
@@ -6491,9 +6820,35 @@ components:
         sold:
           type: integer
           format: int64
+    MoneyPasses:
+      type: object
+      description: What passes bring in every month, as if a year were paid in twelve parts.
+      required:
+      - monthly_idr
+      - paid
+      - started
+      - ended
+      properties:
+        ended:
+          type: integer
+          format: int64
+          description: Ran out in the last 30 days and were not renewed.
+        monthly_idr:
+          type: integer
+          format: int64
+        paid:
+          type: integer
+          format: int64
+          description: Passes that run and were paid for.
+        started:
+          type: integer
+          format: int64
+          description: First paid pass in the last 30 days.
     MoneyResponse:
       type: object
       required:
+      - passes
+      - costly
       - months
       - tiers
       - packs
@@ -6501,6 +6856,11 @@ components:
       - paying_workspaces
       - idr_per_usd
       properties:
+        costly:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostlyWorkspace'
+          description: Paying workspaces whose AI cost more than they ever paid, the largest loss first.
         credit_cost_idr:
           type:
           - number
@@ -6523,6 +6883,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MoneyPack'
+        passes:
+          $ref: '#/components/schemas/MoneyPasses'
         paying_workspaces:
           type: integer
           format: int64
@@ -6698,10 +7060,14 @@ components:
       - duration_ms
       - words
       - matches_script
+      - built_in_voice
       properties:
         asset_id:
           type: string
           format: uuid
+        built_in_voice:
+          type: boolean
+          description: Spoken by the built-in voice, whose license asks to say that the speech is generated.
         duration_ms:
           type: integer
           format: int32
@@ -6965,17 +7331,18 @@ components:
       required:
       - totals
       - days
-      - configured_providers
+      - problems
       properties:
-        configured_providers:
-          type: array
-          items:
-            type: string
         days:
           type: array
           items:
             $ref: '#/components/schemas/DailyActivity'
           description: The last 14 days in Jakarta time, oldest first.
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/Problem'
+          description: What needs an operator now.
         totals:
           $ref: '#/components/schemas/OverviewTotals'
     OverviewTotals:
@@ -7302,6 +7669,19 @@ components:
           type: integer
           format: int64
           description: Export seconds taken from the pass.
+    Problem:
+      type: object
+      description: Something that needs an operator.
+      required:
+      - message
+      properties:
+        message:
+          type: string
+        page:
+          type:
+          - string
+          - 'null'
+          description: The page of the console that shows more.
     ProductionResponse:
       type: object
       required:
@@ -7375,6 +7755,30 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/YoutubeUpload'
             description: The newest upload to YouTube.
+    ProjectLogo:
+      type: object
+      required:
+      - id
+      - width
+      - height
+      - created_at
+      - url
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        height:
+          type: integer
+          format: int32
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: Short-lived address to show it.
+        width:
+          type: integer
+          format: int32
     ProjectResponse:
       type: object
       required:
@@ -7590,6 +7994,47 @@ components:
         source_count:
           type: integer
           minimum: 0
+    RefusedText:
+      type: object
+      required:
+      - id
+      - organization_id
+      - organization_name
+      - stage
+      - content
+      - reason
+      - tries
+      - created_at
+      properties:
+        content:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        decided_by:
+          type:
+          - string
+          - 'null'
+        decision:
+          type:
+          - string
+          - 'null'
+          description: '`allowed` or `refused`, once an operator decided.'
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        reason:
+          type: string
+        stage:
+          type: string
+        tries:
+          type: integer
+          format: int32
     ReliabilityResponse:
       type: object
       description: How dependable production was over the last 30 days. Canceled jobs are left out.
@@ -7830,6 +8275,14 @@ components:
       properties:
         script_text:
           type: string
+    SaveTelegramRequest:
+      type: object
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          description: What BotFather shows after making a bot.
     SceneControl:
       type: object
       required:
@@ -7871,9 +8324,22 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Direction'
             description: How the scenes were directed. Absent in documents from before there was a choice.
+        footage_look:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/FootageLook'
+            description: Gives clips and photos from different cameras the same colors.
         identity_version_id:
           type: string
           format: uuid
+        logo:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Logo'
+            description: The creator's own mark, on every scene.
+        progress_bar:
+          type: boolean
+          description: A thin line that fills up while the episode plays.
         scenes:
           type: array
           items:
@@ -7902,6 +8368,23 @@ components:
         made_at:
           type: string
           format: date-time
+    SceneMoment:
+      type: object
+      required:
+      - word
+      - effect
+      properties:
+        effect:
+          $ref: '#/components/schemas/MomentEffect'
+        quiet:
+          type: boolean
+          description: Without the sound that belongs to the effect.
+        word:
+          type: integer
+          format: int32
+          description: Which word of the scene, counted from 0. A new recording moves the moment along with it.
+          minimum: 0
+      additionalProperties: false
     SceneOverlay:
       type: object
       properties:
@@ -7917,6 +8400,22 @@ components:
           type:
           - string
           - 'null'
+      additionalProperties: false
+    SceneSound:
+      type: object
+      required:
+      - sound
+      properties:
+        at_ms:
+          type: integer
+          format: int32
+          description: Counted from the start of the scene. A sound that starts after its end is not heard.
+          minimum: 0
+        level_db:
+          type: integer
+          format: int32
+        sound:
+          $ref: '#/components/schemas/SoundEffect'
       additionalProperties: false
     SceneSpec:
       type: object
@@ -7967,6 +8466,14 @@ components:
             filling an upright screen with its middle.
         hide_captions:
           type: boolean
+        inverted:
+          type: boolean
+          description: Swaps the background and the text color, for a scene that should stand out.
+        moment:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/SceneMoment'
+            description: The word on which the picture reacts.
         more_shots:
           type: array
           items:
@@ -7982,8 +8489,21 @@ components:
           oneOf:
           - type: 'null'
           - $ref: '#/components/schemas/SceneOverlay'
+        quiet_exit:
+          type: boolean
+          description: Leaves without the sound that belongs to `transition_out`.
         scene_id:
           type: string
+        shown_as:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/ShownAs'
+            description: Absent when the layout with its words is enough.
+        sounds:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneSound'
+          description: Up to 4 sounds of its own.
         start_ms:
           type: integer
           format: int32
@@ -8015,6 +8535,7 @@ components:
       - dollars_sandbox
       - email
       - google
+      - telegram
       - open_signup
       - models
       - stages
@@ -8059,6 +8580,9 @@ components:
           items:
             $ref: '#/components/schemas/StageHealth'
           description: The last 24 hours.
+        telegram:
+          type: boolean
+          description: A bot writes to an operator.
     SessionResponse:
       type: object
       required:
@@ -8209,6 +8733,12 @@ components:
         usd_open:
           type: boolean
           description: Whether dollars can be paid, by card.
+    ShownAs:
+      type: string
+      description: How the scene planner meant a scene to be seen, before anybody made it.
+      enum:
+      - camera
+      - drawing
     SignUpRequest:
       type: object
       required:
@@ -8239,6 +8769,26 @@ components:
           format: uuid
         name:
           type: string
+    SoundEffect:
+      type: string
+      description: A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
+      enum:
+      - whoosh
+      - lift
+      - swell
+      - riser
+      - impact
+      - pop
+      - snap
+      - tick
+      - chime
+      - bell
+      - sparkle
+      - shutter
+      - typing
+      - page_turn
+      - heartbeat
+      - glitch
     StageHealth:
       type: object
       required:
@@ -8414,6 +8964,29 @@ components:
         workspace_id:
           type: string
           format: uuid
+    TelegramResponse:
+      type: object
+      required:
+      - by_email
+      properties:
+        by_email:
+          type: boolean
+          description: Operators get the same messages by email.
+        chat_name:
+          type:
+          - string
+          - 'null'
+          description: Who gets the messages.
+        start_url:
+          type:
+          - string
+          - 'null'
+          description: Opens the bot. Pressing Start there connects the chat.
+        username:
+          type:
+          - string
+          - 'null'
+          description: The name of the bot, once there is one.
     ThumbnailDesign:
       type: object
       description: A thumbnail made from a frame of the episode.
@@ -8734,6 +9307,7 @@ components:
       - publish_kit
       - short_moments
       - ai_edit
+      - scene_voice
       - whole_episode
       - trial_export
       properties:
@@ -8768,6 +9342,9 @@ components:
         scene_visual:
           $ref: '#/components/schemas/Price'
           description: One scene.
+        scene_voice:
+          $ref: '#/components/schemas/Price'
+          description: The words of one scene said again, for a text of the usual length.
         script:
           $ref: '#/components/schemas/Price'
         short_moments:

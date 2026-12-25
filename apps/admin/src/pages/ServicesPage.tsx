@@ -17,7 +17,7 @@ const CAPABILITIES: Record<string, string> = {
 };
 
 /** Whether what Motivebox stands on works, and what it costs. */
-export const ServicesPage: React.FC<{ onOpenGoogle?: () => void }> = ({ onOpenGoogle }) => {
+export const ServicesPage: React.FC<{ onSetUp?: (part: string) => void }> = ({ onSetUp }) => {
   const { data, error, reload } = useLoad(adminApi.services, "services", 30_000);
   if (!data) {
     return (
@@ -51,7 +51,13 @@ export const ServicesPage: React.FC<{ onOpenGoogle?: () => void }> = ({ onOpenGo
       name: "Google",
       on: data.google,
       note: "Sign-in, and uploads to YouTube channels",
-      open: onOpenGoogle,
+      open: onSetUp && (() => onSetUp("google")),
+    },
+    {
+      name: "Telegram",
+      on: data.telegram,
+      note: "Tells you when something is wrong",
+      open: onSetUp && (() => onSetUp("telegram")),
     },
     { name: "Open sign-up", on: data.open_signup, note: "Anyone can create a workspace" },
   ];

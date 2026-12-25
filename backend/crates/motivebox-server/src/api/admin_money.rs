@@ -504,8 +504,33 @@ pub struct MoneyPack {
     pub margin_percent: Option<f64>,
 }
 
+/// What passes bring in every month, as if a year were paid in twelve parts.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct MoneyPasses {
+    pub monthly_idr: i64,
+    /// Passes that run and were paid for.
+    pub paid: i64,
+    /// First paid pass in the last 30 days.
+    pub started: i64,
+    /// Ran out in the last 30 days and were not renewed.
+    pub ended: i64,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct CostlyWorkspace {
+    pub organization_id: Uuid,
+    pub name: String,
+    pub revenue_idr: i64,
+    pub ai_cost_usd: Decimal,
+    #[sqlx(skip)]
+    pub ai_cost_idr: i64,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MoneyResponse {
+    pub passes: MoneyPasses,
+    /// Paying workspaces whose AI cost more than they ever paid, the largest loss first.
+    pub costly: Vec<CostlyWorkspace>,
     /// The last 6 months, oldest first.
     pub months: Vec<MoneyMonth>,
     /// The last 30 days.
@@ -615,6 +640,55 @@ async fn money(
         row.ai_cost_idr = to_idr(row.ai_cost_usd);
     }
 
+    let passes: MoneyPasses = sqlx::query_as(
+        r#"
+        WITH paid AS (
+            SELECT DISTINCT ON (organization_id) organization_id,
+                   amount_idr / CASE term WHEN 'year' THEN 12 ELSE 1 END AS monthly
+            FROM payment_orders WHERE kind = 'pass' AND status = 'paid'
+            ORDER BY organization_id, paid_at DESC
+        ), first_paid AS (
+            SELECT organization_id, MIN(paid_at) AS at
+            FROM payment_orders WHERE kind = 'pass' AND status = 'paid' GROUP BY 1
+        )
+        SELECT
+            COALESCE(SUM(monthly) FILTER (WHERE s.ends_at > NOW()), 0)::BIGINT AS monthly_idr,
+            COUNT(*) FILTER (WHERE s.ends_at > NOW()) AS paid,
+            COUNT(*) FILTER (WHERE f.at > NOW() - INTERVAL '30 days') AS started,
+            COUNT(*) FILTER (WHERE s.ends_at BETWEEN NOW() - INTERVAL '30 days' AND NOW()) AS ended
+        FROM paid
+        JOIN first_paid f USING (organization_id)
+        JOIN studio_passes s USING (organization_id)
+        "#,
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
+
+    let mut costly: Vec<CostlyWorkspace> = sqlx::query_as(
+        r#"
+        SELECT o.id AS organization_id, o.name, p.revenue_idr, c.ai_cost_usd
+        FROM (
+            SELECT organization_id, SUM(amount_idr)::BIGINT AS revenue_idr
+            FROM payment_orders WHERE status = 'paid' GROUP BY 1
+        ) AS p
+        JOIN (
+            SELECT organization_id, SUM(actual_usd_cost) AS ai_cost_usd
+            FROM usage_cost_events WHERE billing_mode = 'managed' GROUP BY 1
+        ) AS c USING (organization_id)
+        JOIN organizations o ON o.id = p.organization_id
+        WHERE c.ai_cost_usd * $1 > p.revenue_idr
+        ORDER BY c.ai_cost_usd * $1 - p.revenue_idr DESC LIMIT 10
+        "#,
+    )
+    .bind(Decimal::from(IDR_PER_USD))
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db_err)?;
+    for row in &mut costly {
+        row.ai_cost_idr = to_idr(row.ai_cost_usd);
+    }
+
     #[derive(FromRow)]
     struct Used {
         credits: i64,
@@ -677,6 +751,8 @@ async fn money(
         })
         .collect();
     Ok(Json(MoneyResponse {
+        passes,
+        costly,
         months,
         tiers,
         packs,
@@ -733,6 +809,8 @@ pub struct ServicesResponse {
     pub email: bool,
     /// Sign-in and uploads to YouTube.
     pub google: bool,
+    /// A bot writes to an operator.
+    pub telegram: bool,
     pub open_signup: bool,
     /// What the models cost over the last 30 days, all workspaces.
     pub models: Vec<ModelCost>,
@@ -790,6 +868,11 @@ async fn services(State(state): State<AppState>) -> Result<Json<ServicesResponse
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
+    let telegram: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM telegram_bot WHERE chat_id IS NOT NULL)")
+            .fetch_one(&state.pool)
+            .await
+            .map_err(db_err)?;
     Ok(Json(ServicesResponse {
         providers: state.providers.managed().configured_provider_ids(),
         payments: state.gateways.midtrans.is_some(),
@@ -798,6 +881,7 @@ async fn services(State(state): State<AppState>) -> Result<Json<ServicesResponse
         payments_sandbox: state.gateways.midtrans.is_some() && !state.config.midtrans_production,
         email: state.config.resend_api_key.is_some(),
         google: state.google.client().await?.is_some(),
+        telegram,
         open_signup: state.config.open_signup,
         models,
         stages,

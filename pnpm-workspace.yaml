@@ -5,3 +5,9 @@ packages:
 
 allowBuilds:
   esbuild: true
+  # Only fetches files for graphics cards.
+  onnxruntime-node: false
+
+# Fixes GHSA-rfgr-cjwv-66j6 until Remotion takes the new version itself.
+overrides:
+  semver@>=7.0.0 <7.8.6: ^7.8.6

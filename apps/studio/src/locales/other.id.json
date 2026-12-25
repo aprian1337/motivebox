@@ -151,5 +151,13 @@
   "enter the name on the account": "isi nama pemilik rekening",
   "name the bank or e-wallet": "isi nama bank atau e-wallet",
   "there is nothing to pay out yet": "belum ada yang bisa dicairkan",
-  "this workspace does not pay with credits": "ruang kerja ini tidak memakai kredit"
+  "this workspace does not pay with credits": "ruang kerja ini tidak memakai kredit",
+  "record the narration first": "rekam narasinya dulu",
+  "this scene has changed": "adegan ini sudah berubah",
+  "this scene is gone": "adegan ini sudah tidak ada",
+  "write what is said in this scene, in at most 1500 characters": "tulis yang diucapkan di adegan ini, paling banyak 1500 karakter",
+  "your own logo comes with a pass": "logo sendiri tersedia dengan pass",
+  "upload the logo as PNG, WebP or JPEG": "unggah logo dalam PNG, WebP, atau JPEG",
+  "this logo cannot be read": "logo ini tidak bisa dibaca",
+  "the logo is larger than 16 megapixels": "logonya lebih besar dari 16 megapiksel"
 }

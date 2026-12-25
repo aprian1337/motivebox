@@ -199,6 +199,23 @@ export function proposeLocalCoEditorEdit(
     }
   }
 
+  // Sounds and swapped colors
+  if (lower.includes("sound") || lower.includes("suara")) {
+    const sounds = { kinetic_stat_callout: "impact", split_compare: "snap", outro_cta: "chime" } as const;
+    next.scenes.forEach((scene, i) => {
+      if (scene.sounds?.length) return;
+      const sound = sounds[scene.template as keyof typeof sounds] ?? "pop";
+      scene.sounds = [{ sound, at_ms: 200, level_db: -10 }];
+      patches.push({ op: "add", path: `/scenes/${i}/sounds`, value: scene.sounds });
+    });
+    notes.push("A sound in every scene");
+  }
+  if (activeScene && (lower.includes("swap") || lower.includes("tukar"))) {
+    activeScene.inverted = !activeScene.inverted;
+    patches.push({ op: "add", path: `/scenes/${sceneIdx}/inverted`, value: activeScene.inverted });
+    notes.push(`Colors swapped in scene ${sceneIdx + 1}`);
+  }
+
   // 6. Optional visual regeneration request -> NEVER auto-executed, proposed as opt-in media job (8 cr)
   if (
     lower.includes("regenerate") ||

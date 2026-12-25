@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { DownloadSimple } from "@phosphor-icons/react";
 import { adminApi, type AuditRow } from "../api.js";
 import { ACTIONS, when } from "../format.js";
 import { ListState, PageTitle, Pager, useLoad } from "../shared.js";
@@ -41,7 +42,57 @@ export const AuditTable: React.FC<{ rows: AuditRow[] }> = ({ rows }) => (
   </div>
 );
 
-export const AuditPage: React.FC = () => {
+const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The rows of a period as a file, for an accountant or a lawyer. */
+const Download: React.FC = () => {
+  const [from, setFrom] = useState(() => isoDay(new Date(Date.now() - 30 * DAY_MS)));
+  const [to, setTo] = useState(() => isoDay(new Date()));
+  const ready = from && to && from <= to;
+  const day = "mb-input !w-auto";
+  return (
+    <div className="mb-8 flex flex-wrap items-end gap-3">
+      <label className="mb-label">
+        From
+        <input
+          type="date"
+          className={`${day} mt-1.5 block`}
+          max={to}
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+      </label>
+      <label className="mb-label">
+        Until
+        <input
+          type="date"
+          className={`${day} mt-1.5 block`}
+          min={from}
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
+      </label>
+      <a
+        className="mb-btn mb-1.5"
+        aria-disabled={!ready}
+        href={
+          ready
+            ? adminApi.auditExportUrl(
+                new Date(`${from}T00:00:00+07:00`),
+                new Date(new Date(`${to}T00:00:00+07:00`).getTime() + DAY_MS)
+              )
+            : undefined
+        }
+      >
+        <DownloadSimple size={18} aria-hidden="true" />
+        Download
+      </a>
+    </div>
+  );
+};
+
+export const AuditPage: React.FC<{ canExport: boolean }> = ({ canExport }) => {
   const [page, setPage] = useState(0);
   const { data, error, reload } = useLoad(() => adminApi.auditLogs(page), String(page));
   return (
@@ -50,6 +101,7 @@ export const AuditPage: React.FC = () => {
       <p className="-mt-3 mb-6 max-w-[60ch] text-[15px] text-ink-secondary">
         Every change made here. The database refuses to edit or delete these rows.
       </p>
+      {canExport ? <Download /> : null}
       <ListState
         loading={!data}
         error={error}

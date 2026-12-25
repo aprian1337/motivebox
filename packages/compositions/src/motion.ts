@@ -277,14 +277,46 @@ export function shotsOf(scene: SceneSpec): BackgroundClip[] {
 export const shotStart = (total: number, count: number, index: number): number =>
   Math.round((total * index) / count);
 
+/** Whether the type of a scene stands on camera footage. */
+export const isOnFootage = (scene: SceneSpec | undefined): boolean =>
+  Boolean(scene?.background_clip?.filmed && !scene.custom && !scene.framed);
+
+/** Moves a color toward `toward` until it can be read on `surface`. */
+export function readableOn(color: string, surface: string, toward: string): string {
+  for (let amount = 0; amount < 1; amount += 0.1) {
+    const mixed = amount === 0 ? color : mixHex(color, toward, amount);
+    if (calculateWcagContrast(mixed, surface) >= 3) return mixed;
+  }
+  return toward;
+}
+
+/** Background and text change places. The accents move only as far as the new background needs. */
+function invertTokens(tokens: StyleTokens): StyleTokens {
+  const surface = tokens.text_primary;
+  const ink = tokens.surface_color;
+  return {
+    ...tokens,
+    surface_color: surface,
+    text_primary: ink,
+    brand_accent: readableOn(tokens.brand_accent, surface, ink),
+    highlight_accent: readableOn(tokens.highlight_accent, surface, ink),
+  };
+}
+
 /**
  * The colors of a scene. Type on camera footage is white over a dark shade, because no palette is
  * readable on every picture. The accent stays, so the scene still belongs to the episode. A framed
  * picture has no type on it.
  */
 export function sceneTokens(scene: SceneSpec | undefined, styleTokens: StyleTokens): StyleTokens {
-  if (!scene?.background_clip?.filmed || scene.custom || scene.framed) return styleTokens;
-  return { ...styleTokens, surface_color: "#0B0C0E", text_primary: "#FFFFFF" };
+  if (!isOnFootage(scene)) return scene?.inverted ? invertTokens(styleTokens) : styleTokens;
+  const [surface, ink] = ["#0B0C0E", "#FFFFFF"];
+  return {
+    ...styleTokens,
+    surface_color: surface,
+    text_primary: ink,
+    highlight_accent: readableOn(styleTokens.highlight_accent, surface, ink),
+  };
 }
 
 /**

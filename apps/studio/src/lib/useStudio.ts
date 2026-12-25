@@ -16,6 +16,7 @@ import {
   type MakeShortRequest,
   type Language,
   type ProductionResponse,
+  type ProjectLogo,
   type ProjectResponse,
   type ProviderKeyResponse,
   type RunResponse,
@@ -482,9 +483,9 @@ export function useStudio(enabled: boolean) {
   );
 
   const run = useCallback(
-    async (stage: JobStage, payload: Record<string, unknown> = {}) => {
+    async (stage: JobStage, payload: Record<string, unknown> = {}): Promise<boolean> => {
       const id = current.current.videoId;
-      if (!id) return;
+      if (!id) return false;
       setError(null);
       try {
         // Every stage reads what is stored, so store the latest edits first.
@@ -492,23 +493,25 @@ export function useStudio(enabled: boolean) {
         const job = await studioApi.enqueueStage(id, stage, payload);
         track(job, typeof payload.scene_id === "string" ? payload.scene_id : null);
         await reloadBilling();
+        return true;
       } catch (err) {
         // A missing payment has a dialog of its own.
         if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
+        return false;
       }
     },
     [flush, reloadBilling, track]
   );
 
-  /** Uses the creator's own voice. The script follows it when it says something else. */
+  /** Uses the creator's own voice, for the episode or one scene. The script follows what is said. */
   const uploadNarration = useCallback(
-    async (recording: File) => {
+    async (recording: Blob, sceneId?: string) => {
       const id = current.current.videoId;
       if (!id) return;
       setError(null);
       try {
         await flush();
-        track(await studioApi.uploadNarration(id, recording));
+        track(await studioApi.uploadNarration(id, recording, sceneId), sceneId ?? null);
         await reloadBilling();
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
@@ -825,6 +828,27 @@ export function useStudio(enabled: boolean) {
   );
 
   const online = connection === "online";
+  const [logos, setLogos] = useState<ProjectLogo[]>([]);
+  useEffect(() => {
+    setLogos([]);
+    if (!projectId || !online) return;
+    let stale = false;
+    studioApi.listLogos(projectId).then(
+      (found) => {
+        if (!stale) setLogos(found);
+      },
+      () => undefined
+    );
+    return () => {
+      stale = true;
+    };
+  }, [online, projectId]);
+  const addLogo = async (file: File) => {
+    if (!projectId) throw new Error(t("Open a channel first."));
+    const logo = await studioApi.addLogo(projectId, file);
+    setLogos((prev) => [logo, ...prev]);
+    return logo;
+  };
   const project =
     projects.find((p) => p.id === (production?.video.project_id ?? projectId)) ?? null;
   const readOnly = Boolean(project?.archived_at);
@@ -838,11 +862,12 @@ export function useStudio(enabled: boolean) {
       ? {
           ...DEFAULT_BGM_ASSET_URLS,
           ...(Object.fromEntries(cast) as Record<string, string>),
+          ...Object.fromEntries(logos.map((logo) => [logo.id, logo.url])),
           ...Object.fromEntries((ownMedia.media ?? []).map((m) => [m.id, m.url])),
           ...production?.asset_urls,
         }
       : { ...DEFAULT_BGM_ASSET_URLS, ...STARTER_ASSET_URLS };
-  }, [characters, online, ownMedia.media, production?.asset_urls]);
+  }, [characters, logos, online, ownMedia.media, production?.asset_urls]);
 
   return {
     connection,
@@ -914,6 +939,8 @@ export function useStudio(enabled: boolean) {
     stopWholeEpisode,
     cancel,
     assetUrls,
+    logos,
+    addLogo,
     error,
     dismissError: () => setError(null),
   };

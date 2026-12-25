@@ -1,0 +1,40 @@
+name: Restore the database
+
+# Brings back a daily copy from the bucket, for example on a new server. It replaces everything that is in the
+# database now, which is saved in backups/ on the server first.
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Day of the month of the copy, 01 to 31"
+        required: true
+      confirm:
+        description: "Type REPLACE to replace the database of now"
+        required: true
+
+permissions: {}
+
+concurrency:
+  # Never at the same time as a deployment.
+  group: package-refs/heads/main
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DAY: ${{ inputs.day }}
+      CONFIRM: ${{ inputs.confirm }}
+      SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+      SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+    steps:
+      - run: |
+          [ "$CONFIRM" = REPLACE ] || { echo "::error::Nothing was changed. Type REPLACE to go on."; exit 1; }
+          [[ "$DAY" =~ ^(0[1-9]|[12][0-9]|3[01])$ ]] || { echo "::error::The day is 01 to 31."; exit 1; }
+          umask 077
+          mkdir -p ~/.ssh
+          echo "$SERVER_SSH_KEY" > ~/.ssh/id_ed25519
+          echo "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          server="motivebox@$(cut -d' ' -f1 <<< "$SERVER_KNOWN_HOSTS" | head -1)"
+          ssh "$server" "cd /opt/motivebox && bash scripts/restore-offsite.sh $DAY"

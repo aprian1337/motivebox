@@ -7,6 +7,9 @@ export interface BgmTrackItem {
   durationSec: number;
 }
 
+/** The sound effects of `assets/audio/sfx`, copied here by `scripts/dev/make-sounds.mjs`. */
+export const SOUNDS_URL = "/audio/sfx";
+
 /**
  * Bundled CC0-1.0 background music loops matching assets/audio/catalog.json.
  * Deterministic UUIDs keep local Preview Mode and server exports aligned.

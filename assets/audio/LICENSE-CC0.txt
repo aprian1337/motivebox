@@ -8,3 +8,4 @@ They are cleared for commercial monetization across YouTube Shorts, TikTok, Inst
 and client productions with zero attribution required and zero Content ID claims.
 
 The music in `bgm/` is computed from scratch, without samples, by `scripts/dev/make-music.mjs`.
+So are most of the sounds in `sfx/`, by `scripts/dev/make-sounds.mjs`.

@@ -66,6 +66,15 @@
     { "id": "sfx_character_enter", "title": "Character Enter", "trigger": "character_explain", "file": "sfx/character-enter.wav" },
     { "id": "sfx_outro_resolve", "title": "Outro Resolve Chord", "trigger": "outro_cta", "file": "sfx/outro-resolve.wav" },
     { "id": "sfx_subtle_tick", "title": "Subtle Tick", "trigger": "caption_emphasis", "file": "sfx/subtle-tick.wav" },
-    { "id": "sfx_warm_riser", "title": "Warm Riser", "trigger": "scene_build", "file": "sfx/warm-riser.wav" }
+    { "id": "sfx_warm_riser", "title": "Warm Riser", "trigger": "scene_build", "file": "sfx/warm-riser.wav" },
+    { "id": "sfx_riser", "title": "Riser", "trigger": "scene_sound", "file": "sfx/riser.wav" },
+    { "id": "sfx_impact", "title": "Deep Impact", "trigger": "scene_sound", "file": "sfx/impact.wav" },
+    { "id": "sfx_bell", "title": "Bell", "trigger": "scene_sound", "file": "sfx/bell.wav" },
+    { "id": "sfx_sparkle", "title": "Sparkle", "trigger": "scene_sound", "file": "sfx/sparkle.wav" },
+    { "id": "sfx_shutter", "title": "Camera Shutter", "trigger": "scene_sound", "file": "sfx/shutter.wav" },
+    { "id": "sfx_typing", "title": "Typing", "trigger": "scene_sound", "file": "sfx/typing.wav" },
+    { "id": "sfx_page_turn", "title": "Page Turn", "trigger": "scene_sound", "file": "sfx/page-turn.wav" },
+    { "id": "sfx_heartbeat", "title": "Heartbeat", "trigger": "scene_sound", "file": "sfx/heartbeat.wav" },
+    { "id": "sfx_glitch", "title": "Glitch", "trigger": "scene_sound", "file": "sfx/glitch.wav" }
   ]
 }

@@ -65,57 +65,15 @@ const Bars: React.FC<{ days: Day[]; measure: Measure }> = ({ days, measure }) =>
   );
 };
 
-/** What needs a person now. Silence means nothing does. */
-interface Problem {
-  text: string;
-  link?: { label: string; to: string };
-}
-
-function problems({ totals, configured_providers }: Overview): Problem[] {
-  const list: Problem[] = [];
-  const failedJobs = { label: "See the failed jobs", to: "/jobs/failed" };
-  const waiting = Math.round((totals.oldest_queued_seconds ?? 0) / 60);
-  if (waiting >= 5) {
-    list.push({
-      text: `A job has been waiting for ${waiting} minutes. Check that a worker is running.`,
-    });
-  }
-  if (totals.failed_renders > 0) {
-    list.push({
-      text: `${totals.failed_renders} of ${totals.renders} exports failed in the last 24 hours.`,
-      link: failedJobs,
-    });
-  } else if (totals.failed_jobs > 0) {
-    list.push({
-      text: `${totals.failed_jobs} jobs failed in the last 24 hours.`,
-      link: failedJobs,
-    });
-  }
-  if (totals.payments_to_review > 0) {
-    list.push({
-      text: `${totals.payments_to_review} payments do not match what was asked.`,
-      link: { label: "Look at them", to: "/payments/review" },
-    });
-  }
-  if (totals.payouts_to_send > 0) {
-    list.push({
-      text: `${totals.payouts_to_send} affiliates wait for their money.`,
-      link: { label: "Send it", to: "/payouts" },
-    });
-  }
-  if (totals.failed_emails > 0) {
-    list.push({
-      text: `${totals.failed_emails} emails could not be sent in the last 24 hours.`,
-      link: { label: "See why", to: "/services" },
-    });
-  }
-  if (!configured_providers.includes("openrouter")) {
-    list.push({
-      text: "This server has no OpenRouter key, so workspaces on our accounts cannot work.",
-    });
-  }
-  return list;
-}
+const PAGE_LINKS: Record<string, string> = {
+  "/jobs/queued": "See the waiting jobs",
+  "/jobs/failed": "See the failed jobs",
+  "/payments/review": "Look at them",
+  "/payouts": "Send it",
+  "/services": "See the services",
+  "/workspaces": "See the workspaces",
+  "/refused": "Read them",
+};
 
 const GOALS = { creators: 10, videos: 30, returning: 50 };
 
@@ -130,7 +88,7 @@ export const OverviewPage: React.FC<{ onOpen: (path: string) => void }> = ({ onO
     );
   }
   const { totals, days } = data;
-  const issues = problems(data);
+  const issues = data.problems;
   const creators = totals.organizations;
   const returning = totals.previously_active_organizations
     ? Math.round((totals.returning_organizations / totals.previously_active_organizations) * 100)
@@ -150,7 +108,7 @@ export const OverviewPage: React.FC<{ onOpen: (path: string) => void }> = ({ onO
         ) : (
           <ul className="grid gap-2">
             {issues.map((issue) => (
-              <li key={issue.text} className="flex items-start gap-2.5 text-[17px]">
+              <li key={issue.message} className="flex items-start gap-2.5 text-[17px]">
                 <Warning
                   size={22}
                   weight="fill"
@@ -158,14 +116,14 @@ export const OverviewPage: React.FC<{ onOpen: (path: string) => void }> = ({ onO
                   aria-hidden="true"
                 />
                 <span>
-                  {issue.text}
-                  {issue.link ? (
+                  {issue.message}
+                  {issue.page ? (
                     <button
                       type="button"
                       className="mb-text-btn ml-3 text-[15px]"
-                      onClick={() => onOpen(issue.link!.to)}
+                      onClick={() => onOpen(issue.page!)}
                     >
-                      {issue.link.label}
+                      {PAGE_LINKS[issue.page] ?? "Open"}
                     </button>
                   ) : null}
                 </span>

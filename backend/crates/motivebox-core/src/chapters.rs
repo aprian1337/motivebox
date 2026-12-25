@@ -21,7 +21,7 @@ const MAX_TAKE_CHARS: usize = 2_600;
 pub const MAX_TITLE_CHARS: usize = 80;
 
 /// The title of a `## Title` line, empty when nobody wrote one yet.
-fn heading(line: &str) -> Option<&str> {
+pub(crate) fn heading(line: &str) -> Option<&str> {
     let line = line.trim();
     let title = line.trim_start_matches('#');
     let marks = line.len() - title.len();
@@ -356,6 +356,9 @@ mod tests {
             expression: None,
             camera_motion: CameraMotion::Static,
             transition_out: TransitionKind::Crossfade,
+            shown_as: None,
+            moment_word_index: None,
+            moment_effect: None,
         };
         let plan = |ends: &[usize], stressed: &[usize]| ScenePlan {
             direction: Direction::Story,

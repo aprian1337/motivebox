@@ -11,6 +11,7 @@ import {
   Pulse,
   QrCode,
   Scroll,
+  ShieldWarning,
   SignOut,
   Sun,
   Wallet,
@@ -20,6 +21,7 @@ import { adminApi, onSignedOut, type AdminSession } from "./api.js";
 import { MoneyPage } from "./pages/MoneyPage.js";
 import { PaymentsPage } from "./pages/PaymentsPage.js";
 import { PayoutsPage } from "./pages/PayoutsPage.js";
+import { RefusedPage } from "./pages/RefusedPage.js";
 import { RoadmapPage } from "./pages/RoadmapPage.js";
 import { ServicesPage } from "./pages/ServicesPage.js";
 import { AuditPage } from "./pages/AuditPage.js";
@@ -29,6 +31,7 @@ import { JobsPage } from "./pages/JobsPage.js";
 import { OperatorsPage } from "./pages/OperatorsPage.js";
 import { OverviewPage } from "./pages/OverviewPage.js";
 import { Setup, SignIn } from "./pages/SignIn.js";
+import { TelegramPage } from "./pages/TelegramPage.js";
 import { WorkspacesPage } from "./pages/WorkspacesPage.js";
 
 const PAGES = [
@@ -36,6 +39,7 @@ const PAGES = [
   { id: "workspaces", label: "Workspaces", icon: Buildings },
   { id: "invitations", label: "Invitations", icon: EnvelopeSimple },
   { id: "jobs", label: "Jobs", icon: ListChecks },
+  { id: "refused", label: "Refused texts", icon: ShieldWarning },
   { id: "payments", label: "Payments", icon: QrCode },
   { id: "payouts", label: "Payouts", icon: HandCoins },
   { id: "money", label: "Money", icon: Wallet },
@@ -194,6 +198,11 @@ export const App: React.FC = () => {
             <InvitesPage canChange={operates || role === "support"} />
           ) : page === "jobs" ? (
             <JobsPage key={detail ?? ""} initialStatus={detail ?? ""} canChange={operates} />
+          ) : page === "refused" ? (
+            <RefusedPage
+              canDecide={operates || role === "support"}
+              onOpenWorkspace={(id) => go(`/workspaces/${id}`)}
+            />
           ) : page === "payments" ? (
             <PaymentsPage
               key={detail ?? ""}
@@ -204,19 +213,21 @@ export const App: React.FC = () => {
           ) : page === "payouts" && paysOut ? (
             <PayoutsPage onOpenWorkspace={(id) => go(`/workspaces/${id}`)} />
           ) : page === "money" && seesMoney ? (
-            <MoneyPage />
+            <MoneyPage onOpenWorkspace={(id) => go(`/workspaces/${id}`)} />
           ) : page === "services" ? (
             detail === "google" && role === "super_admin" ? (
               <GooglePage onBack={() => go("/services")} />
+            ) : detail === "telegram" && role === "super_admin" ? (
+              <TelegramPage onBack={() => go("/services")} />
             ) : (
               <ServicesPage
-                onOpenGoogle={role === "super_admin" ? () => go("/services/google") : undefined}
+                onSetUp={role === "super_admin" ? (part) => go(`/services/${part}`) : undefined}
               />
             )
           ) : page === "roadmap" ? (
             <RoadmapPage />
           ) : page === "audit" ? (
-            <AuditPage />
+            <AuditPage canExport={role === "super_admin"} />
           ) : page === "operators" && role === "super_admin" ? (
             <OperatorsPage email={session.email ?? ""} />
           ) : (

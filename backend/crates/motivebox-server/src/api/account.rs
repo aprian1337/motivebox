@@ -15,8 +15,8 @@ use uuid::Uuid;
 use super::{db_err, google, members};
 use crate::affiliates;
 use crate::auth::{
-    Account, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password, hash_token,
-    new_token, set_cookie, throttle, verify_password,
+    Account, MAX_SESSIONS, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password,
+    hash_token, new_token, set_cookie, throttle, verify_password,
 };
 use crate::providers::{
     KeyProvider, check_provider_key, credential_context, openrouter_key_from_code,
@@ -168,6 +168,20 @@ pub(super) async fn open_session(
     .bind(user_id)
     .bind(organization_id)
     .bind(SESSION_DAYS as i32)
+    .execute(&state.pool)
+    .await
+    .map_err(db_err)?;
+    // An account belongs to one person. Whoever shares it signs the others out.
+    sqlx::query(
+        r#"
+        DELETE FROM sessions WHERE token_hash IN (
+            SELECT token_hash FROM sessions WHERE user_id = $1 AND expires_at > NOW()
+            ORDER BY GREATEST(created_at, last_seen_at) DESC OFFSET $2
+        )
+        "#,
+    )
+    .bind(user_id)
+    .bind(MAX_SESSIONS)
     .execute(&state.pool)
     .await
     .map_err(db_err)?;

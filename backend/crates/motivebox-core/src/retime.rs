@@ -59,18 +59,19 @@ pub fn fit_to_recording(
         start_ms = end_ms;
     }
 
-    let stressed: Vec<String> = document
-        .captions
-        .words
-        .iter()
-        .map(|w| spoken_form(&w.word))
-        .collect();
     next.captions.words = words.to_vec();
-    for (old, new) in same_words(&stressed, &new_words) {
-        next.captions.words[new].emphasis = document.captions.words[old].emphasis;
-    }
+    carry_emphasis(&document.captions.words, &mut next.captions.words);
     next.audio.narration_asset_id = narration_asset_id;
     Some(next)
+}
+
+/// A word that was stressed before stays stressed.
+pub(crate) fn carry_emphasis(old: &[WordCue], new: &mut [WordCue]) {
+    let forms =
+        |words: &[WordCue]| -> Vec<String> { words.iter().map(|w| spoken_form(&w.word)).collect() };
+    for (from, to) in same_words(&forms(old), &forms(new)) {
+        new[to].emphasis = old[from].emphasis;
+    }
 }
 
 /// Gives heard words the spelling of the script they were read from. Listening gets names and
@@ -125,6 +126,16 @@ pub(crate) fn word_positions(text: &str, heard: &[WordCue], at: &[usize]) -> Vec
         .collect()
 }
 
+/// Where these words of a recording are in the text it was read from.
+pub(crate) fn moved_word(said: &[WordCue], text: &[&str], at: &[usize]) -> Vec<usize> {
+    let said: Vec<String> = said.iter().map(|w| spoken_form(&w.word)).collect();
+    let written: Vec<String> = text.iter().map(|w| spoken_form(w)).collect();
+    let pairs = same_words(&said, &written);
+    at.iter()
+        .map(|&cut| moved_cut(&pairs, cut, said.len(), written.len()))
+        .collect()
+}
+
 /// Spreads words over a span in proportion to their length, for text nobody has spoken yet.
 pub fn estimated_words(text: &str, start_ms: u32, duration_ms: u32) -> Vec<WordCue> {
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -148,7 +159,7 @@ pub fn estimated_words(text: &str, start_ms: u32, duration_ms: u32) -> Vec<WordC
 }
 
 /// Shapes arrive at the same point of the scene as before.
-fn stretch(scene: &mut SceneSpec, duration_ms: u32) {
+pub(crate) fn stretch(scene: &mut SceneSpec, duration_ms: u32) {
     let old = u64::from(scene.duration_ms.max(1));
     for element in &mut scene.motion_elements {
         let delay = u64::from(element.delay_ms) * u64::from(duration_ms) / old;

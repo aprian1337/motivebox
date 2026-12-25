@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use super::account::{dead_link, normalize_email, required};
 use super::db_err;
+use crate::alerts::{self, Problem};
 use crate::auth::{
     ADMIN_COOKIE, ADMIN_SESSION_HOURS, AdminSession, Operator, clear_throttle, hash_password,
     hash_token, new_token, random_bytes, set_cookie, throttle, verify_password,
@@ -523,7 +524,8 @@ pub struct OverviewResponse {
     pub totals: OverviewTotals,
     /// The last 14 days in Jakarta time, oldest first.
     pub days: Vec<DailyActivity>,
-    pub configured_providers: Vec<String>,
+    /// What needs an operator now.
+    pub problems: Vec<Problem>,
 }
 
 #[utoipa::path(
@@ -600,10 +602,12 @@ async fn overview(State(state): State<AppState>) -> Result<Json<OverviewResponse
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
+    let signs = alerts::signs(&state.pool, &state.config, &state.storage).await?;
+    let problems = alerts::problems(&signs);
     Ok(Json(OverviewResponse {
         totals,
         days,
-        configured_providers: state.providers.managed().configured_provider_ids(),
+        problems,
     }))
 }
 

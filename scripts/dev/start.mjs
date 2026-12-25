@@ -34,9 +34,12 @@ const env = { ...parseEnv(readFileSync(envFile, "utf8")), ...process.env };
 if (!env.CHROME_EXECUTABLE_PATH) delete env.CHROME_EXECUTABLE_PATH;
 if (mock) {
   env.OPENROUTER_API_KEY = "mock";
+  // Quicker than the built-in voice, and it takes the paid way that needs more testing.
+  env.VOICE_PROVIDER ??= "openrouter_tts";
   env.OPENROUTER_BASE_URL = `http://127.0.0.1:${MOCK_PORT}`;
   env.GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_SECRET = "mock";
   env.GOOGLE_BASE_URL = `http://127.0.0.1:${SERVICES_PORT}`;
+  env.TELEGRAM_BASE_URL = `http://127.0.0.1:${SERVICES_PORT}`;
   env.PEXELS_API_KEY = env.PIXABAY_API_KEY = "mock";
   env.FOOTAGE_BASE_URL = `http://127.0.0.1:${SERVICES_PORT}`;
   env.MOTIVEBOX_PUBLIC_BASE_URL = "http://localhost:5173";

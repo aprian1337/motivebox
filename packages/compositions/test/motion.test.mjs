@@ -13,8 +13,12 @@ import {
   resolveCameraTransform,
   shotStart,
   shotsOf,
+  sceneTokens,
   splitComparisonPair,
 } from "../dist/motion.js";
+import { existsSync } from "node:fs";
+import { SOUND_FILES, soundCues } from "../dist/sounds.js";
+import { momentLook, momentMs } from "../dist/moments.js";
 import { fitFontSize } from "../dist/layout.js";
 
 test("calculateDurationInFrames matches exact fps and furthest scene end", () => {
@@ -181,8 +185,14 @@ test("caption lines restart at sentence ends", () => {
     end_ms: i * 100 + 90,
   }));
   const line = (ms) => resolveActiveCaptionWindow(words, ms, 4);
-  assert.deepEqual(line(50).words.map((w) => w.word), ["It", "heals."]);
-  assert.deepEqual(line(250).words.map((w) => w.word), ["Then", "it", "grows"]);
+  assert.deepEqual(
+    line(50).words.map((w) => w.word),
+    ["It", "heals."]
+  );
+  assert.deepEqual(
+    line(250).words.map((w) => w.word),
+    ["Then", "it", "grows"]
+  );
   assert.equal(line(350).activeIndex, 1);
 });
 
@@ -206,6 +216,90 @@ test("shots share a scene evenly and leave no gap", () => {
   const clip = (id) => ({ asset_id: id, duration_ms: 5000 });
   assert.deepEqual(shotsOf({ more_shots: [clip("b")] }), [], "further shots need a first one");
   const shots = shotsOf({ background_clip: clip("a"), more_shots: [clip("b"), clip("c")] });
-  assert.deepEqual(shots.map((s) => s.asset_id), ["a", "b", "c"]);
-  assert.deepEqual([0, 1, 2, 3].map((i) => shotStart(100, 3, i)), [0, 33, 67, 100]);
+  assert.deepEqual(
+    shots.map((s) => s.asset_id),
+    ["a", "b", "c"]
+  );
+  assert.deepEqual(
+    [0, 1, 2, 3].map((i) => shotStart(100, 3, i)),
+    [0, 33, 67, 100]
+  );
+});
+
+test("sounds play where the scene is, and a transition can be silent", () => {
+  const scene = (start_ms, more) => ({
+    start_ms,
+    duration_ms: 2000,
+    transition_out: "crossfade",
+    ...more,
+  });
+  const scenes = [
+    scene(0, {
+      sounds: [
+        { sound: "bell", at_ms: 500, level_db: -4 },
+        { sound: "pop", at_ms: 2500 },
+      ],
+    }),
+    scene(2000, { quiet_exit: true, sounds: [{ sound: "impact" }] }),
+    scene(4000),
+  ];
+  assert.deepEqual(
+    soundCues({ scenes, captions: { words: [] } }).map(({ sound, at_ms, level_db }) => [
+      sound,
+      at_ms,
+      level_db,
+    ]),
+    [
+      ["bell", 500, -4],
+      ["swell", 1820, -10],
+      ["impact", 2000, -10],
+    ]
+  );
+  for (const file of Object.values(SOUND_FILES)) {
+    for (const dir of ["assets/audio/sfx", "apps/studio/public/audio/sfx"]) {
+      assert.ok(existsSync(new URL(`../../../${dir}/${file}`, import.meta.url)), `${dir}/${file}`);
+    }
+  }
+});
+
+test("a scene with swapped colors stays readable", () => {
+  const tokens = {
+    surface_color: "#0C0E12",
+    text_primary: "#EEF2F6",
+    brand_accent: "#FFE94A",
+    highlight_accent: "#0B6BB0",
+  };
+  const swapped = sceneTokens({ inverted: true }, tokens);
+  assert.equal(swapped.surface_color, "#EEF2F6");
+  assert.equal(swapped.text_primary, "#0C0E12");
+  assert.equal(swapped.highlight_accent, "#0B6BB0", "a readable accent stays");
+  assert.ok(calculateWcagContrast(swapped.brand_accent, swapped.surface_color) >= 3);
+});
+
+test("a moment follows its word, sounds once and settles", () => {
+  const words = ["Its", "heart", "stops.", "Then", "it", "runs."].map((word, i) => ({
+    word,
+    start_ms: i * 500,
+    end_ms: i * 500 + 400,
+  }));
+  const scene = { start_ms: 1500, duration_ms: 1500, moment: { word: 1, effect: "freeze" } };
+  assert.equal(momentMs(scene, words), 500);
+  assert.equal(momentMs({ ...scene, moment: { word: 40, effect: "punch" } }, words), 1000);
+  assert.equal(momentMs({ ...scene, start_ms: 9000 }, words), null);
+  const heard = (extra) =>
+    soundCues({
+      captions: { words },
+      scenes: [{ transition_out: "cut", ...scene, ...extra }],
+    }).map(({ sound, at_ms }) => [sound, at_ms]);
+  assert.deepEqual(heard({}), [["impact", 2000]]);
+  assert.deepEqual(heard({ moment: { word: 1, effect: "freeze", quiet: true } }), []);
+  assert.deepEqual(heard({ sounds: [{ sound: "bell", at_ms: 400 }] }), [["bell", 1900]]);
+
+  assert.deepEqual(momentLook("freeze", 15, 14, 30, 1080), {});
+  const stopped = momentLook("freeze", 15, 40, 30, 1080);
+  assert.equal(stopped.freezeAt, 15);
+  assert.match(stopped.filter, /grayscale\(1\.000\)/);
+  const closer = momentLook("punch", 15, 40, 30, 1080);
+  assert.equal(closer.transform, "translate(0.00px, 0) scale(1.1600)");
+  assert.equal(closer.filter, undefined);
 });

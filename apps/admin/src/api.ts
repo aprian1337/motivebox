@@ -13,6 +13,7 @@ export type InviteRow = Schemas["InviteRow"];
 export type IssuedLink = Schemas["IssuedLink"];
 export type JobRow = Schemas["AdminJobRow"];
 export type AuditRow = Schemas["AuditRow"];
+export type RefusedText = Schemas["RefusedText"];
 export type OperatorRow = Schemas["OperatorRow"];
 
 let signedOut: (() => void) | null = null;
@@ -74,6 +75,16 @@ export const adminApi = {
   google: () => send<Schemas["GoogleClientResponse"]>("GET", "/google"),
   saveGoogle: (body: Schemas["SaveGoogleClientRequest"]) =>
     send<Schemas["GoogleClientResponse"]>("PUT", "/google", body),
+  telegram: () => send<Schemas["TelegramResponse"]>("GET", "/telegram"),
+  saveTelegram: (token: string) => send<Schemas["TelegramResponse"]>("PUT", "/telegram", { token }),
+  removeTelegram: () => send<void>("DELETE", "/telegram"),
+  testTelegram: () => send<void>("POST", "/telegram/test"),
+  refusedTexts: (decided: boolean, page: number) =>
+    send<RefusedText[]>("GET", `/refused-texts${query({ decided: String(decided), page })}`),
+  decideRefused: (id: string, allow: boolean) =>
+    send<void>("POST", `/refused-texts/${id}`, { allow }),
+  auditExportUrl: (from: Date, to: Date) =>
+    `/api/v1/admin/audit-logs/export?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })}`,
   removeGoogle: () => send<void>("DELETE", "/google"),
   resetPassword: (userId: string) => send<IssuedLink>("POST", `/users/${userId}/password-reset`),
 

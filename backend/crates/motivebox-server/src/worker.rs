@@ -1,4 +1,5 @@
 mod publishing;
+mod scene_voice;
 
 use std::collections::HashSet;
 use std::ops::Deref;
@@ -11,7 +12,10 @@ use futures_util::{StreamExt, TryStreamExt};
 use motivebox_core::chapters::{
     LONG_SCRIPT_SEC, Section, chapter_count, chapters, join_plans, sections, spoken, takes,
 };
-use motivebox_core::custom_scene::{CUSTOM_SCENE_GUIDE, CustomScene, SceneControl};
+use motivebox_core::craft;
+use motivebox_core::custom_scene::{
+    CUSTOM_SCENE_GUIDE, CustomScene, OVER_FOOTAGE_GUIDE, SceneControl,
+};
 use motivebox_core::director::{Direction, directing_rules};
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
@@ -19,8 +23,9 @@ use motivebox_core::domain::{
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::footage::{self, FootageClip, FootagePlan, FootageSource, FootageWish};
 use motivebox_core::providers::{
-    ImageGenRequest, SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse,
-    SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest, VideoGenState,
+    ImageGenRequest, ImageGenResponse, SearchRequest, SearchResponse, StructuredLlmRequest,
+    StructuredLlmResponse, SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest,
+    VideoGenState,
 };
 use motivebox_core::retime::{fit_to_recording, spelled_as_written};
 use motivebox_core::scene_dsl::{
@@ -57,6 +62,7 @@ use crate::productions::{
     load_host, recent_directions, remove_files, replace_document, script_hash, set_scene_clip,
     set_scene_custom, set_scene_motion, validate_document,
 };
+use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
@@ -315,6 +321,7 @@ async fn execute_stage(
         JobStage::Research => run_research_stage(ctx, job).await,
         JobStage::Script => run_script_stage(ctx, job).await,
         JobStage::Voice => run_voice_stage(ctx, job).await,
+        JobStage::SceneVoice => scene_voice::run(ctx, job).await,
         JobStage::Transcribe => run_transcribe_stage(ctx, job).await,
         JobStage::ScenePlan => run_scene_plan_stage(ctx, job).await,
         JobStage::Translate => run_translate_stage(ctx, job).await,
@@ -365,7 +372,8 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .flatten(),
         JobStage::CustomScene => from_payload("request"),
         JobStage::TopicIdeas => from_payload("wish"),
-        // Judged once the words are known.
+        // Judged once the words are known, unless they were written.
+        JobStage::SceneVoice => from_payload("text"),
         JobStage::Transcribe => None,
         // Made from a script that was judged before.
         JobStage::ScenePlan
@@ -401,7 +409,7 @@ async fn check_text(ctx: &StageContext<'_>, job: &JobRecord, content: String) ->
     let (allowed, reason) = match known {
         Some(answer) => answer,
         None => {
-            let answer = judge_content(ctx, job, content).await?;
+            let answer = judge_content(ctx, job, &content).await?;
             as_system(
                 sqlx::query(
                     "INSERT INTO moderation_checks (content_hash, allowed, reason) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
@@ -420,16 +428,35 @@ async fn check_text(ctx: &StageContext<'_>, job: &JobRecord, content: String) ->
         return Ok(());
     }
     warn!(job_id = %job.id, organization_id = %job.organization_id, "content was refused");
+    let reason = reason.unwrap_or_else(|| "not allowed".to_string());
+    // An operator looks at it, because the check is sometimes wrong.
+    as_system(
+        sqlx::query(
+            r#"
+            INSERT INTO refused_texts (id, organization_id, content_hash, stage, content, reason)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (organization_id, content_hash) DO UPDATE SET tries = refused_texts.tries + 1
+            "#,
+        )
+        .bind(Uuid::now_v7())
+        .bind(job.organization_id)
+        .bind(&hash)
+        .bind(&job.stage)
+        .bind(&content)
+        .bind(&reason)
+        .execute(&ctx.pool),
+    )
+    .await
+    .map_err(db)?;
     Err(MotiveboxError::Validation(format!(
-        "this is against our content rules: {}",
-        reason.unwrap_or_else(|| "not allowed".to_string())
+        "this is against our content rules: {reason}"
     )))
 }
 
 async fn judge_content(
     ctx: &StageContext<'_>,
     job: &JobRecord,
-    content: String,
+    content: &str,
 ) -> Result<(bool, Option<String>)> {
     let routing = &ctx.config.providers.routing.co_editor;
     let res = complete_llm_with_fallback(
@@ -594,7 +621,8 @@ async fn synthesize_voice_with_fallback(
     let primary = ctx.providers.voice_tts(provider)?;
     match primary.synthesize(req.clone()).await {
         Ok(res) => Ok(res),
-        Err(err) if err.is_retryable() => {
+        // The built-in voice was chosen because it is free. A paid one does not stand in for it.
+        Err(err) if err.is_retryable() && provider != BUILT_IN_VOICE => {
             if let (Some(fb_provider), Some(fb_model)) = (
                 voice_cfg.fallback_provider.as_deref(),
                 voice_cfg.fallback_model.as_deref(),
@@ -853,8 +881,9 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         .unwrap_or_default();
     // Conversational narration runs at roughly 150 words per minute.
     let word_target = (video.target_duration_sec * 150 / 60).max(20);
+    let seconds = video.target_duration_sec.unsigned_abs();
     let language = video.language_name();
-    if video.target_duration_sec.unsigned_abs() >= LONG_SCRIPT_SEC {
+    if seconds >= LONG_SCRIPT_SEC {
         let (hooks, script) = write_long_script(ctx, job, &video, &research, &hook).await?;
         save_new_script(ctx, job, video_id, &script, json!(hooks)).await?;
         return Ok(StageOutcome::Completed(
@@ -885,36 +914,87 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
             model: routing.model.clone(),
             system_prompt: format!(
                 "You write narration for short animated explainer videos. Write in {language}, the way \
-                 a person talks, not the way an article reads. Editorial rules for this channel: {}{}",
+                 a person talks, not the way an article reads. {}\nEditorial rules for this channel, \
+                 which win over the ones above: {}{}",
+                craft::script_rules(seconds),
                 video.tone_rules(),
                 video.content_rules()
             ),
             user_prompt: format!(
-                "Topic: {}\n\n{research}\n\nWrite 3 alternative opening hooks (one sentence each) and \
+                "Topic: {}\n\n{research}\n\nWrite 3 alternative opening hooks (one sentence each, \
+                 from three different sides of the topic, the strongest first) and \
                  one narration script of about {word_target} words for a {} second video. The script is \
                  spoken aloud, so return plain sentences only: no headings, stage directions, \
                  emoji or markdown. The script must open with the first hook.{hook}",
                 video.topic_brief, video.target_duration_sec
             ),
             json_schema_name: "ScriptDraftV1".to_string(),
-            json_schema: schema,
+            json_schema: schema.clone(),
             temperature: Some(0.6),
             images: vec![],
         },
     )
     .await?;
-
-    let script = draft.selected_script.trim();
-    if script.is_empty() {
+    if draft.selected_script.trim().is_empty() {
         return Err(MotiveboxError::provider_transient(
             "script",
             "the model returned an empty script",
         ));
     }
+
+    ctx.jobs
+        .mark_progress(job.id, job.attempt, 60, Some("reading_again"), None)
+        .await?;
+    let second: Result<Draft> = ask(
+        ctx,
+        job,
+        "edit",
+        StructuredLlmRequest {
+            model: routing.model.clone(),
+            system_prompt: format!(
+                "{}\nWrite in {language}. Rules of this channel, which win over the ones above: {}{}",
+                craft::editor_rules(seconds),
+                video.tone_rules(),
+                video.content_rules()
+            ),
+            user_prompt: format!(
+                "Topic: {}\n\n{research}\n\nThe draft, for {} seconds or about {word_target} \
+                 words:\n{}\n\nIts hooks:\n- {}\n\nReturn the finished script as plain spoken \
+                 sentences and the 3 best hooks. The script opens with the first hook.{hook}",
+                video.topic_brief,
+                video.target_duration_sec,
+                draft.selected_script.trim(),
+                draft.hook_options.join("\n- "),
+            ),
+            json_schema_name: "ScriptDraftV1".to_string(),
+            json_schema: schema,
+            temperature: Some(0.3),
+            images: vec![],
+        },
+    )
+    .await;
+    let draft = match second {
+        // An editor that cuts half of it has misunderstood the job.
+        Ok(edited)
+            if words_in(&edited.selected_script) * 3 >= words_in(&draft.selected_script) * 2 =>
+        {
+            edited
+        }
+        Ok(_) => draft,
+        Err(err) => {
+            warn!(job_id = %job.id, error = %err, "keeping the first draft of the script");
+            draft
+        }
+    };
+    let script = draft.selected_script.trim();
     save_new_script(ctx, job, video_id, script, json!(draft.hook_options)).await?;
     Ok(StageOutcome::Completed(
         json!({ "words": script.split_whitespace().count() }),
     ))
+}
+
+fn words_in(text: &str) -> usize {
+    text.split_whitespace().count()
 }
 
 async fn save_new_script(
@@ -977,9 +1057,10 @@ async fn write_long_script(
         "You write narration for factual videos of several minutes that people watch to the end. \
          Write in {}, the way a person talks, not the way an article reads. The script is spoken \
          aloud, so return plain sentences only: no headings, stage directions, emoji or markdown. \
-         Editorial rules for this channel, where a rule about the ending is only for the last \
+         {}\nEditorial rules for this channel, which win over the ones above and where a rule about the ending is only for the last \
          chapter: {}{}",
         video.language_name(),
+        craft::script_rules(seconds),
         video.tone_rules(),
         video.content_rules()
     );
@@ -1772,6 +1853,13 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                 i + 1
             )
         };
+        let opening = if i == 0 {
+            "The first scene ends with the first sentence, or in its middle when that takes longer \
+             than 4 seconds. Its picture shows the strange thing itself, close and moving, and its \
+             headline is the hook in at most 5 words. The next 2 scenes are short as well.\n"
+        } else {
+            ""
+        };
         let chapters = if titles.is_empty() {
             String::new()
         } else {
@@ -1793,6 +1881,18 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  - visual_prompt: one concrete image a vector illustrator could draw with simple \
                  shapes. Name the objects and how they move.\n\
                  - expression: only for character_explain, otherwise null. {expressions}\n\
+                 - shown_as: camera when real footage says it best: animals, people, places, \
+                 objects, weather. drawing when no camera can show it: the inside of a thing, a \
+                 process, a cause, a scale, an idea. null when a headline or a figure is enough. Use \
+                 both in one episode, let them take turns, and choose drawing for at most one scene \
+                 in four, where it explains the most. The best cut goes from the real thing to the \
+                 drawing of what happens inside it, so give both scenes the same subject.\n\
+                 - {opening}\
+                 - moment_word_index and moment_effect: the word on which the picture reacts. freeze \
+                 stops the picture dead and takes its color, for what stops, ends or dies. drain \
+                 takes the color and goes on, for a loss or a doubt. punch jumps closer, for a \
+                 surprise. Use it for at most one scene in four, on the one decisive word, never in \
+                 two scenes in a row. Otherwise both are null.\n\
                  - emphasis_word_indices: the few words worth stressing in captions.{}",
                 video.language_name(),
                 directing_rules(chosen, &recent, length_ms),
@@ -2135,8 +2235,6 @@ async fn run_character_sheet_stage(
         .and_then(|v| v.as_str())
         .unwrap_or("#0C0E12");
 
-    let routing = &ctx.config.providers.routing.image;
-    let provider = ctx.providers.image_gen(&routing.provider)?;
     let mut drawings = serde_json::Map::new();
     let mut reference: Option<String> = None;
     for (i, (expression, pose)) in EXPRESSION_POSES.iter().enumerate() {
@@ -2150,23 +2248,24 @@ async fn run_character_sheet_stage(
                 } else {
                     ""
                 };
-                let res = provider
-                    .generate(ImageGenRequest {
-                        model: routing.model.clone(),
-                        prompt: format!(
-                            "{same}Flat 2D character illustration for an animated explainer. \
+                let prompt = format!(
+                    "{same}Flat 2D character illustration for an animated explainer. \
                              {description}\nExpression and pose: {pose}\nFraming: one person, front \
                              view, from the waist up, cut off by the bottom edge, centered, both \
                              shoulders and hands inside the frame. Clean shapes, even line weight, \
                              soft two-tone shading. It is shown on the color {surface}, so keep the \
                              outline readable against it. Transparent background: no scenery, shadow, \
                              text, border or logo."
-                        ),
-                        quality: routing.quality.clone(),
-                        reference_image_urls: reference.clone().into_iter().collect(),
-                        transparent_bg: true,
-                    })
-                    .await?;
+                );
+                let res = draw_expression(
+                    ctx,
+                    job,
+                    &prompt,
+                    description,
+                    (expression, pose),
+                    reference.as_deref(),
+                )
+                .await?;
                 let asset_id = Uuid::now_v7();
                 let stored = ctx
                     .storage
@@ -2193,17 +2292,6 @@ async fn run_character_sheet_stage(
                 .execute(&ctx.pool)
                 .await
                 .map_err(|e| MotiveboxError::Internal(format!("failed to save drawing: {e}")))?;
-                record_cost_event(
-                    ctx,
-                    job,
-                    CapabilityKind::ImageGen,
-                    &res.provider,
-                    &res.model,
-                    res.input_tokens as i64,
-                    res.output_tokens as i64,
-                    res.usd_cost,
-                )
-                .await;
                 let drawing = SavedDrawing {
                     asset_id,
                     storage_key: stored.storage_key,
@@ -2247,6 +2335,134 @@ async fn run_character_sheet_stage(
         "character_id": character_id,
         "sprites": drawings
     })))
+}
+
+/// Draws one expression and looks at it. A drawing that came out wrong is made once more, with what
+/// was wrong with it. A check that cannot answer holds nothing up.
+async fn draw_expression(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    prompt: &str,
+    description: &str,
+    (expression, pose): (&str, &str),
+    reference: Option<&str>,
+) -> Result<ImageGenResponse> {
+    let routing = &ctx.config.providers.routing.image;
+    let provider = ctx.providers.image_gen(&routing.provider)?;
+    let draw = async |prompt: String| {
+        let res = provider
+            .generate(ImageGenRequest {
+                model: routing.model.clone(),
+                prompt,
+                quality: routing.quality.clone(),
+                reference_image_urls: reference.map(str::to_string).into_iter().collect(),
+                transparent_bg: true,
+            })
+            .await?;
+        record_cost_event(
+            ctx,
+            job,
+            CapabilityKind::ImageGen,
+            &res.provider,
+            &res.model,
+            res.input_tokens as i64,
+            res.output_tokens as i64,
+            res.usd_cost,
+        )
+        .await;
+        Ok::<_, MotiveboxError>(res)
+    };
+    let first = draw(prompt.to_string()).await?;
+    let problems = match look_at_drawing(ctx, job, &first, description, pose, reference).await {
+        Ok(problems) => problems,
+        Err(err) => {
+            warn!(job_id = %job.id, error = %err, "a drawing could not be checked");
+            return Ok(first);
+        }
+    };
+    if problems.is_empty() {
+        return Ok(first);
+    }
+    info!(job_id = %job.id, expression, ?problems, "drawing once more");
+    let again = format!(
+        "{prompt}\nAn earlier try was wrong. Avoid this: {}",
+        problems.join("; ")
+    );
+    // The first one is still a drawing of the right person when the second try fails.
+    Ok(draw(again).await.unwrap_or(first))
+}
+
+/// What is wrong with a drawing, seen the way the creator will see it.
+async fn look_at_drawing(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    drawing: &ImageGenResponse,
+    description: &str,
+    pose: &str,
+    reference: Option<&str>,
+) -> Result<Vec<String>> {
+    let picture = format!(
+        "data:{};base64,{}",
+        drawing.mime_type,
+        base64::engine::general_purpose::STANDARD.encode(&drawing.image_bytes)
+    );
+    let routing = &ctx.config.providers.routing.co_editor;
+    let compared = if reference.is_some() {
+        "The first image is the new drawing, the second the same person drawn before. "
+    } else {
+        ""
+    };
+    let res = complete_llm_with_fallback(
+        ctx,
+        &routing.provider,
+        routing.fallback_provider.as_deref(),
+        routing.fallback_model.as_deref(),
+        StructuredLlmRequest {
+            model: routing.model.clone(),
+            system_prompt: "You check one drawing of the host of an animated video before anybody \
+                sees it. Name only what a viewer would notice at once: a different person, face, \
+                hair, skin or clothes than before; an extra, missing or broken hand, arm or face; \
+                an expression or pose that reads as another one; more than one person; letters, a \
+                logo or scenery; a head or hand cut off by an edge other than the bottom one. Small \
+                differences in line or shade are fine. Each problem is one short sentence. No \
+                problem means an empty list."
+                .to_string(),
+            user_prompt: format!(
+                "{compared}The person: {description}\nThe expression and pose asked for: {pose}"
+            ),
+            json_schema_name: "DrawingCheckV1".to_string(),
+            json_schema: json!({
+                "type": "object",
+                "properties": { "problems": { "type": "array", "items": { "type": "string" } } },
+                "required": ["problems"],
+                "additionalProperties": false
+            }),
+            temperature: Some(0.0),
+            images: std::iter::once(picture)
+                .chain(reference.map(str::to_string))
+                .collect(),
+        },
+    )
+    .await?;
+    record_cost_event(
+        ctx,
+        job,
+        CapabilityKind::ImageVision,
+        &res.provider,
+        &res.model,
+        res.input_tokens as i64,
+        res.output_tokens as i64,
+        res.reported_usd_cost,
+    )
+    .await;
+    #[derive(Deserialize)]
+    struct Seen {
+        problems: Vec<String>,
+    }
+    let mut problems = parsed::<Seen>(&res)?.problems;
+    problems.truncate(4);
+    problems.retain(|problem| !problem.trim().is_empty());
+    Ok(problems)
 }
 
 /// The expressions a host needs, and how each is drawn. The first one is the reference.
@@ -2463,6 +2679,9 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
         request: String,
         /// The drawing to change. Absent when a new one is wanted.
         base: Option<CustomScene>,
+        /// Draw on top of the footage instead of in its place.
+        #[serde(default)]
+        over: bool,
     }
     let wanted: Wanted = serde_json::from_value(job.payload_json.clone())
         .map_err(|_| MotiveboxError::Validation("say what the scene shows".to_string()))?;
@@ -2471,10 +2690,22 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
         .await?
         .and_then(|v| v.scene_dsl_json)
         .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
-        .and_then(|doc| doc.only_scene(&wanted.scene_id))
+        .and_then(|doc| doc.scene_alone(&wanted.scene_id))
         .ok_or_else(|| MotiveboxError::Validation("this scene is gone".to_string()))?;
+    let over = wanted.over && doc.scenes[0].background_clip.is_some();
+    let doc = if over {
+        doc
+    } else {
+        // Nothing of the layout is seen behind the drawing.
+        doc.only_scene(&wanted.scene_id)
+            .ok_or_else(|| MotiveboxError::Validation("this scene is gone".to_string()))?
+    };
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
-    let task = custom_scene_task(&doc, &video, &wanted.request, wanted.base.as_ref());
+    let mut task = custom_scene_task(&doc, &video, &wanted.request, wanted.base.as_ref());
+    if over {
+        task.push_str("\n\n");
+        task.push_str(OVER_FOOTAGE_GUIDE);
+    }
 
     let mut latest: Option<(CustomScene, SceneCheck)> = None;
     let mut good: Option<CustomScene> = None;
@@ -2514,6 +2745,7 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
             request: wanted.request.clone(),
             code: drawing.code,
             controls: drawing.controls,
+            over,
         };
         let check = match custom.problem() {
             Some(problem) => SceneCheck {
@@ -2523,7 +2755,7 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
             None => {
                 let mut alone = doc.clone();
                 alone.scenes[0].custom = Some(custom.clone());
-                match check_custom_scene(ctx, &alone).await? {
+                match check_custom_scene(ctx, job.organization_id, &alone).await? {
                     Some(check) => check,
                     None => {
                         return Ok(StageOutcome::TryLater {
@@ -2687,12 +2919,26 @@ fn custom_scene_request(
 /// Has the renderer play a document with one custom scene. Absent while it has others to look at.
 async fn check_custom_scene(
     ctx: &StageContext<'_>,
+    org: Uuid,
     doc: &SceneDocumentV1,
 ) -> Result<Option<SceneCheck>> {
+    // Only a drawing over footage shows any file.
+    let asset_urls: serde_json::Map<String, serde_json::Value> = doc
+        .scenes
+        .iter()
+        .filter(|s| s.custom.as_ref().is_some_and(|c| c.over))
+        .flat_map(SceneSpec::shots)
+        .map(|clip| {
+            let url = ctx
+                .storage
+                .signed_media_url("GET", org, clip.asset_id, RENDER_URL_SECONDS);
+            (clip.asset_id.to_string(), json!(url))
+        })
+        .collect();
     let resp = ask_renderer(
         ctx,
         "check",
-        &json!({ "scene_document": doc, "asset_urls": {} }),
+        &json!({ "scene_document": doc, "asset_urls": asset_urls }),
         Duration::from_secs(3 * 60),
     )
     .await?;
@@ -3303,6 +3549,7 @@ fn footage_plan_request(
                 "seconds": f64::from(s.duration_ms) / 1000.0,
                 "narration": s.narration_segment,
                 "drawing": s.visual_prompt,
+                "planned_as": s.shown_as,
                 "has_host": s.character_layer.is_some(),
             })
         })
@@ -3317,6 +3564,8 @@ fn footage_plan_request(
              objects, weather, cities, hands at work. Leave out scenes about data, comparisons, \
              inner workings, history without pictures, or anything that needs a diagram.\n\
              - {}\n\
+             - planned_as says how the scene was planned. Choose every scene planned as camera that a \
+             free library can have, and leave out those planned as drawing.\n\
              - queries: two English searches of 2 to 5 words. The first names the exact subject, \
              action and light, such as 'surgeon washing hands close up'. The second is simpler, \
              such as 'washing hands'. Name what the lens sees, never an idea such as 'success'.\n\

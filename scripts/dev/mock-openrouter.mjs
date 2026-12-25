@@ -106,6 +106,9 @@ function scenePlan(prompt, { system, schema }) {
         expression,
         camera_motion: n % 2 ? "slow_push_in" : "static",
         transition_out: ["soft_wipe_left", "crossfade", "soft_wipe_up"][n % 3],
+        shown_as: [null, null, "camera", null, "drawing"][n % 5],
+        moment_word_index: n === 0 ? last : null,
+        moment_effect: n === 0 ? "punch" : null,
       };
     }),
   };
@@ -248,6 +251,8 @@ function structured(name, user, asked) {
     const refused = /REFUSE THIS/.test(user);
     return { allowed: !refused, reason: refused ? "It asks for something harmful." : null };
   }
+  // One of the four expressions comes out wrong the first time.
+  if (name === "DrawingCheckV1") return { problems: /eyebrow raised/.test(user) ? ["The hand has six fingers."] : [] };
   if (/patch|editor/i.test(name)) {
     return {
       summary_id: "Made the first headline shorter.",

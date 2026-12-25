@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { SceneDocumentV1, TransitionKind } from "@motivebox/contracts";
+import { soundCues } from "@motivebox/compositions";
+import type { SceneDocumentV1 } from "@motivebox/contracts";
 
 const execFileAsync = promisify(execFile);
 
@@ -25,12 +26,6 @@ export interface LoudnessMeasurement {
   target_offset: number;
 }
 
-const TRANSITION_SFX_MAP: Partial<Record<TransitionKind, string>> = {
-  soft_wipe_left: "sfx/soft-whoosh.wav",
-  soft_wipe_up: "sfx/lift-whoosh.wav",
-  crossfade: "sfx/gentle-crossfade.wav",
-};
-
 /**
  * Checks whether the `ffmpeg` binary is reachable on PATH.
  */
@@ -43,28 +38,12 @@ export async function checkFfmpegAvailable(): Promise<boolean> {
   }
 }
 
-/**
- * Resolves transition SFX cues `(timestampMs, filePath)` from bundled CC0 audio assets.
- */
-export function resolveTransitionSfxCues(
-  doc: SceneDocumentV1,
-  audioAssetsDir?: string
-): Array<{ delayMs: number; filePath: string }> {
-  if (!audioAssetsDir) {
-    return [];
-  }
-  const cues: Array<{ delayMs: number; filePath: string }> = [];
-  for (let i = 0; i < doc.scenes.length - 1; i += 1) {
-    const scene = doc.scenes[i];
-    const rel = TRANSITION_SFX_MAP[scene.transition_out];
-    if (!rel) continue;
-    const full = path.join(audioAssetsDir, rel);
-    if (existsSync(full)) {
-      const endMs = Math.max(0, scene.start_ms + scene.duration_ms - 180);
-      cues.push({ delayMs: endMs, filePath: full });
-    }
-  }
-  return cues;
+/** The sounds of the episode whose files are there. */
+function soundsOf(doc: SceneDocumentV1, audioAssetsDir?: string) {
+  if (!audioAssetsDir) return [];
+  return soundCues(doc)
+    .map((cue) => ({ ...cue, filePath: path.join(audioAssetsDir, "sfx", cue.file) }))
+    .filter((cue) => existsSync(cue.filePath));
 }
 
 /**
@@ -146,10 +125,10 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
   );
 
   const allowed = 120_000 + durationSec * 1000;
-  const sfxCues = resolveTransitionSfxCues(opts.sceneDocument, opts.audioAssetsDir);
+  const sfxCues = soundsOf(opts.sceneDocument, opts.audioAssetsDir);
   const premixWavPath = `${opts.outputMp4Path}.premix.wav`;
 
-  // Stage 1: Mix narration + sidechain-ducked BGM + delayed transition SFX into a stereo WAV premix.
+  // Stage 1: Mix narration + sidechain-ducked BGM + delayed sound effects into a stereo WAV premix.
   const mixInputs: string[] = ["-i", opts.narrationPath];
   const filterParts: string[] = [];
 
@@ -182,11 +161,11 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
     const sfxIdx = nextInputIdx++;
     const copies = cues.map((_, i) => `[sfx_${sfxIdx}_${i}]`);
     filterParts.push(
-      `[${sfxIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=-10dB,asplit=${cues.length}${copies.join("")}`
+      `[${sfxIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=${cues.length}${copies.join("")}`
     );
-    for (const [i, { delayMs }] of cues.entries()) {
+    for (const [i, { at_ms, level_db }] of cues.entries()) {
       const label = `[cue_${sfxIdx}_${i}]`;
-      filterParts.push(`${copies[i]}adelay=${delayMs}|${delayMs}${label}`);
+      filterParts.push(`${copies[i]}volume=${level_db}dB,adelay=${at_ms}|${at_ms}${label}`);
       mixLabels.push(label);
     }
   }

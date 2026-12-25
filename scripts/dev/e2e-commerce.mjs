@@ -325,10 +325,45 @@ try {
   assert.equal(account.wallet.balance, 30, "pressing twice adjusts once");
   assert.equal(account.entries[0].note, gift.reason);
   await ops.call("POST", `/admin/organizations/${twin.org}/credits`, { ...gift, request_id: crypto.randomUUID(), credits: -31 }, 409);
+  // The content check was wrong, says a person.
+  const [text] = await ops.call("GET", "/admin/refused-texts");
+  assert.deepEqual([text.organization_id, text.stage, text.tries, text.decision], [twin.org, "script", 1, null]);
+  assert.match(text.content, /REFUSE THIS/);
+  await ops.call("POST", `/admin/refused-texts/${text.id}`, { allow: true }, 204);
+  assert.deepEqual(await ops.call("GET", "/admin/refused-texts"), []);
+  assert.equal((await ops.call("GET", "/admin/refused-texts?decided=true"))[0].decision, "allowed");
+  assert.equal(inTheDatabase("SELECT string_agg(allowed::text, ',') FROM moderation_checks WHERE reason IS NOT NULL"), "true");
+  step("an operator let a refused text through");
+
+  // A bot tells what is wrong: a payment that nobody looked at, and a database without a copy.
+  await ops.call("PUT", "/admin/telegram", { token: "hello" }, 400);
+  await ops.call("PUT", "/admin/telegram", { token: "123456789:abcdefghijklmnopqrstuvwx-bad" }, 400);
+  await ops.call("POST", "/admin/telegram/test", undefined, 400);
+  const bot = await ops.call("PUT", "/admin/telegram", { token: "123456789:abcdefghijklmnopqrstuvwx-good" });
+  assert.deepEqual([bot.username, bot.chat_name], ["motivebox_ops_bot", null]);
+  assert.ok(!JSON.stringify(bot).includes("abcdef"));
+  await services("/_telegram/start/somebody-else");
+  assert.equal((await ops.call("GET", "/admin/telegram")).chat_name, null, "only our own link connects");
+  await services(`/_telegram/start/${bot.start_url.split("start=")[1]}`);
+  assert.equal((await ops.call("GET", "/admin/telegram")).chat_name, "Rani");
+  await ops.call("POST", "/admin/telegram/test", undefined, 204);
+  const { problems } = await ops.call("GET", "/admin/overview");
+  assert.ok(problems.some((p) => p.page === "/payments/review" && /^1 payment does not match/.test(p.message)), JSON.stringify(problems));
+  inTheDatabase("UPDATE operator_alerts SET told_at = NULL");
+  const heard = (what) => until(`Telegram says ${what}`, async () => (await services("/_telegram")).filter((m) => m.chat_id === 77 && m.text.includes(what)).at(-1), 90_000);
+  await heard("payment does not match");
+  await heard("no copy outside this server");
+  const told = (await services("/_telegram")).length;
+  await mailTo("boss@example.com", "Motivebox needs you");
+
   const review = await ops.call("GET", "/admin/payments?status=review");
   assert.deepEqual(review.map((p) => p.id), [starter.id]);
   await ops.call("POST", `/admin/payments/${starter.id}/resolve`, { note: "Money returned by the bank", refunded: false });
   assert.deepEqual(await ops.call("GET", "/admin/payments?status=review"), []);
+  inTheDatabase("UPDATE operator_alerts SET seen_at = NOW() - INTERVAL '1 hour' WHERE problem = 'payments'");
+  await heard("Over: 1 payment");
+  assert.equal((await services("/_telegram")).length, told + 1, "a problem is told once");
+  step("a bot told an operator what is wrong, and when it was over");
   const refund = await ops.call("POST", `/admin/payments/${order.id}/resolve`, { note: "Bought twice", refunded: true });
   assert.equal(refund.status, "refunded");
   assert.equal((await wallet(maya)).balance, 752, "a refund takes the credits back");
@@ -343,6 +378,9 @@ try {
   assert.equal(month.affiliates_idr, 19_800 + 349_800);
   assert.equal(month.revenue_idr, 99_000 + 1_749_000 + 50_000 + 50_000 + 50_000 + 92_500 + 99_000 + 399_000);
   assert.equal(month.fees_idr, 693 + 12_243 + 350 + 4000 + 4000 + 12_488 + 693 + 2793);
+  assert.deepEqual(money.passes, { monthly_idr: 0, paid: 0, started: 1, ended: 1 });
+  endPass(maya.org, "+ INTERVAL '5 days'");
+  assert.deepEqual((await ops.call("GET", "/admin/money")).passes, { monthly_idr: 399_000, paid: 1, started: 1, ended: 0 });
   assert.equal(money.tiers.reduce((sum, t) => sum + t.revenue_idr, 0), month.revenue_idr);
   assert.ok((await ops.call("GET", "/admin/services")).models.length > 0);
   const actions = (await ops.call("GET", "/admin/audit-logs")).map((row) => row.action);

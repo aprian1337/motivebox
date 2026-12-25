@@ -2,6 +2,7 @@ import React from "react";
 import {
   AbsoluteFill,
   Easing,
+  Freeze,
   Img,
   Loop,
   OffthreadVideo,
@@ -10,8 +11,10 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { BackgroundClip, SceneSpec, StyleTokens } from "@motivebox/contracts";
+import type { BackgroundClip, SceneSpec, StyleTokens, WordCue } from "@motivebox/contracts";
+import { useFootageFilter } from "../footageLook.js";
 import type { Box } from "../layout.js";
+import { momentLook, momentMs } from "../moments.js";
 import {
   mixHex,
   msToFrames,
@@ -21,6 +24,9 @@ import {
   shotStart,
   transitionFrames,
 } from "../motion.js";
+
+/** The spoken words, for what happens on one of them. */
+export const SpokenWords = React.createContext<readonly WordCue[]>([]);
 
 export interface SceneFrameProps {
   scene: SceneSpec;
@@ -72,8 +78,13 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
   children,
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width } = useVideoConfig();
   const duration = msToFrames(scene.duration_ms, fps);
+  const reactsAt = momentMs(scene, React.useContext(SpokenWords));
+  const look =
+    scene.moment && reactsAt !== null
+      ? momentLook(scene.moment.effect, msToStartFrame(reactsAt, fps), frame, fps, width)
+      : {};
   const exit = interpolate(
     frame,
     [duration, duration + Math.max(1, transitionFrames(scene, fps))],
@@ -94,6 +105,14 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
           ? `inset(0 0 ${pct}% 0)`
           : undefined;
 
+  const reacting = (picture: React.ReactNode) => (
+    // Always there, so that a clip is not loaded again at the moment itself.
+    <Freeze frame={look.freezeAt ?? 0} active={look.freezeAt !== undefined}>
+      <AbsoluteFill style={{ filter: look.filter, transform: look.transform }}>
+        {picture}
+      </AbsoluteFill>
+    </Freeze>
+  );
   const shots = background?.shots.map((shot, i, { length }) => {
     const from = shotStart(duration, length, i);
     const frames = shotStart(duration, length, i + 1) - from;
@@ -135,11 +154,11 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
           <div
             style={{ position: "absolute", ...pictureBox, overflow: "hidden", borderRadius: 28 }}
           >
-            {shots}
+            {reacting(shots)}
           </div>
         </>
       ) : shots ? (
-        shots
+        reacting(shots)
       ) : scene.custom ? null : (
         <Camera motion={scene.camera_motion} frames={duration}>
           <Backdrop styleTokens={styleTokens} seed={scene.scene_id} />
@@ -156,7 +175,14 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
           }}
         />
       ) : null}
-      {children}
+      {shots || !scene.moment ? (
+        children
+      ) : (
+        // Nothing is filmed here, so the drawing and its words react.
+        <AbsoluteFill style={{ filter: look.filter, transform: look.transform }}>
+          {children}
+        </AbsoluteFill>
+      )}
     </AbsoluteFill>
   );
 };
@@ -174,7 +200,9 @@ const Camera: React.FC<{
 
 const ShotPicture: React.FC<{ shot: Shot }> = ({ shot: { url, clip } }) => {
   const { fps } = useVideoConfig();
-  if (!clip || clip.still) return <Img src={url} style={COVER} />;
+  const filter = useFootageFilter(Boolean(clip?.filmed));
+  const style = filter ? { ...COVER, filter } : COVER;
+  if (!clip || clip.still) return <Img src={url} style={style} />;
   const start = clip.start_ms ?? 0;
   return (
     <Loop durationInFrames={msToFrames(clip.duration_ms - start, fps)}>
@@ -183,7 +211,7 @@ const ShotPicture: React.FC<{ shot: Shot }> = ({ shot: { url, clip } }) => {
         trimBefore={msToStartFrame(start, fps)}
         muted
         pauseWhenBuffering
-        style={COVER}
+        style={style}
       />
     </Loop>
   );

@@ -64,14 +64,14 @@ pub struct AddedMedia {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FileType {
-    mime: &'static str,
-    extension: &'static str,
-    still: bool,
+pub(super) struct FileType {
+    pub mime: &'static str,
+    pub extension: &'static str,
+    pub still: bool,
 }
 
 /// The type comes from the bytes. SVG is refused: served back, it could run scripts.
-fn sniff(head: &[u8]) -> Option<FileType> {
+pub(super) fn sniff(head: &[u8]) -> Option<FileType> {
     let (mime, extension, still) = match head {
         [0x89, b'P', b'N', b'G', ..] => ("image/png", "png", true),
         [0xFF, 0xD8, 0xFF, ..] => ("image/jpeg", "jpg", true),

@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tracing::{error, info};
 use uuid::Uuid;
 
+use crate::alerts;
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
 use crate::config::AppConfig;
 use crate::email::{self, Mailer, Message};
@@ -22,6 +23,7 @@ use crate::payments::{self, Gateways, billing_emails, day};
 use crate::productions::remove_files;
 use crate::storage::MediaStorage;
 use crate::tenancy::as_system;
+use crate::vault::Vault;
 use crate::webhooks::{self, Webhooks};
 
 /// Between two rounds of email and webhooks.
@@ -38,6 +40,7 @@ pub struct Lifecycle {
     pub gateways: Gateways,
     pub mailer: Option<Mailer>,
     pub webhooks: Option<Webhooks>,
+    pub vault: Option<Vault>,
 }
 
 impl Lifecycle {
@@ -81,13 +84,31 @@ impl Lifecycle {
         report("passes", self.follow_passes().await);
         report("retention", self.keep_retention().await);
         report("lost uploads", self.forget_lost_uploads().await);
+        report("old refused texts", self.forget_refused_texts().await);
         report("old webhooks", webhooks::forget_old(&self.pool).await);
         let app = &self.config.public_base_url;
         report(
             "payments",
             payments::reconcile(&self.pool, &self.gateways, app).await,
         );
+        let watched = alerts::watch(
+            &self.pool,
+            &self.config,
+            &self.storage,
+            self.vault.as_ref(),
+            self.mailer.is_some(),
+        );
+        report("alerts", watched.await);
         lock.commit().await.map_err(db_err)
+    }
+
+    /// What somebody wrote is kept only while an operator may still need it.
+    async fn forget_refused_texts(&self) -> Result<()> {
+        sqlx::query("DELETE FROM refused_texts WHERE created_at < NOW() - INTERVAL '90 days'")
+            .execute(&self.pool)
+            .await
+            .map_err(db_err)?;
+        Ok(())
     }
 
     async fn expire_credits(&self) -> Result<()> {

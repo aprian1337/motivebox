@@ -226,7 +226,8 @@ export interface DrawPanelProps {
   things: string[];
   pointed: string | null;
   onPoint: (name: string | null) => void;
-  onAsk: (request: string, change: boolean) => void;
+  /** `over` keeps the footage of the scene visible behind the drawing. */
+  onAsk: (request: string, change: boolean, over: boolean) => void;
   onSeek: (ms: number) => void;
   onChange: (custom: CustomScene | undefined) => void;
 }
@@ -252,6 +253,8 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
   const { custom } = scene;
   const [request, setRequest] = useState("");
   const [fresh, setFresh] = useState(false);
+  const [over, setOver] = useState(true);
+  const filmed = Boolean(scene.background_clip);
   const changing = Boolean(custom) && !fresh;
   const working = progress !== null;
   const problems = useProblems(document, scene);
@@ -265,7 +268,8 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
     if (!words || working || !canAsk) return;
     onAsk(
       changing && pointed ? t('The "{pointed}": {words}', { pointed, words }) : words,
-      changing
+      changing,
+      filmed && over
     );
     setRequest("");
     onPoint(null);
@@ -310,7 +314,9 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
               ? pointed
                 ? t("Make it twice as big and let it glow")
                 : t("Make it night and add falling snow")
-              : t("A forest at night whose trees turn into stars")
+              : filmed && over
+                ? t("A beating heart where the heart is, with its pulse below")
+                : t("A forest at night whose trees turn into stars")
           }
           value={request}
           disabled={readOnly}
@@ -340,6 +346,20 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
               </button>
             ))}
           </div>
+        </div>
+      ) : null}
+      {filmed && !changing ? (
+        <div role="group" aria-label={t("Behind the drawing")} className="mb-segmented mt-3">
+          {[true, false].map((stays) => (
+            <button
+              key={String(stays)}
+              type="button"
+              aria-pressed={over === stays}
+              onClick={() => setOver(stays)}
+            >
+              {stays ? t("On the footage") : t("Instead of it")}
+            </button>
+          ))}
         </div>
       ) : null}
       {working ? (
@@ -450,6 +470,17 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
             ))}
           </ul>
         </div>
+      ) : null}
+      {filmed ? (
+        <label className="mb-check">
+          <input
+            type="checkbox"
+            checked={Boolean(custom.over)}
+            disabled={readOnly}
+            onChange={(e) => onChange({ ...custom, over: e.target.checked || undefined })}
+          />
+          {t("Show the footage behind it")}
+        </label>
       ) : null}
       <div className="border-t border-line pt-5">{form}</div>
       {older.length > 0 ? (

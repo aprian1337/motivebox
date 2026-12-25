@@ -18,7 +18,7 @@ import {
   sceneTokens,
   splitComparisonPair,
 } from "../motion.js";
-import { resolveBackground, SceneFrame } from "./SceneFrame.js";
+import { resolveBackground, SceneFrame, SpokenWords } from "./SceneFrame.js";
 
 export interface TemplateSceneProps {
   scene: SceneSpec;
@@ -618,8 +618,15 @@ const centerColumn: React.CSSProperties = {
 export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (given) => {
   const props = { ...given, styleTokens: sceneTokens(given.scene, given.styleTokens) };
   const { custom } = props.scene;
-  if (custom) return <CustomSceneFrame key={custom.code} {...props} custom={custom} />;
-  return <TemplateRenderer {...props} />;
+  return (
+    <SpokenWords.Provider value={props.words ?? NO_WORDS}>
+      {custom ? (
+        <CustomSceneFrame key={custom.code} {...props} custom={custom} />
+      ) : (
+        <TemplateRenderer {...props} />
+      )}
+    </SpokenWords.Provider>
+  );
 };
 
 const NO_WORDS: readonly WordCue[] = [];
@@ -634,8 +641,12 @@ const CustomSceneFrame: React.FC<TemplateSceneProps & { custom: CustomScene }> =
   const fail = useCallback(() => setFailed(true), []);
   if (failed && !checkCustom) return <TemplateRenderer {...props} />;
   return (
-    // The clips of the scene wait behind it, for when the drawing goes.
-    <SceneFrame scene={scene} styleTokens={styleTokens}>
+    // The clips of the scene wait behind it, for when the drawing goes, or play under it.
+    <SceneFrame
+      scene={scene}
+      styleTokens={styleTokens}
+      background={custom.over ? resolveBackground(scene, props.assetUrls) : undefined}
+    >
       <CustomSceneLayer
         scene={scene}
         custom={custom}

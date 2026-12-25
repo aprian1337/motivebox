@@ -18,12 +18,13 @@ use motivebox_server::storage::MediaStorage;
 use motivebox_server::vault::Vault;
 use motivebox_server::webhooks::Webhooks;
 use motivebox_server::worker::{WorkerContext, run_worker_loop};
-use motivebox_server::{AppState, build_router, tenancy};
+use motivebox_server::{AppState, backups, build_router, tenancy};
 use secrecy::ExposeSecret;
 use sqlx::{Connection, PgConnection, PgPool};
 use tokio::sync::{broadcast, watch};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum RunMode {
@@ -57,6 +58,16 @@ enum Command {
         #[arg(long, default_value = "super_admin")]
         role: String,
     },
+    /// Store what comes in as the copy of the database of one day of the month.
+    BackupPut {
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=31))]
+        day: u32,
+    },
+    /// Print the copy of the database of one day of the month.
+    BackupGet {
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=31))]
+        day: u32,
+    },
 }
 
 #[tokio::main]
@@ -66,17 +77,37 @@ async fn main() -> anyhow::Result<()> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let _ = dotenvy::dotenv();
 
+    let cli = Cli::parse();
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
+        // A command answers on standard output, so what is said about it goes elsewhere.
+        .with_writer(if cli.command.is_some() {
+            BoxMakeWriter::new(std::io::stderr)
+        } else {
+            BoxMakeWriter::new(std::io::stdout)
+        })
         .init();
 
-    let cli = Cli::parse();
     let config = Arc::new(AppConfig::from_env().context("failed to load configuration")?);
     config
         .ensure_boot_safety()
         .context("boot safety check failed")?;
+
+    // These need no database: it may be the thing that is broken.
+    match cli.command {
+        Some(Command::BackupPut { day }) => {
+            let bytes = backups::put(&storage_of(&config)?, day, tokio::io::stdin()).await?;
+            eprintln!("Stored {bytes} bytes.");
+            return Ok(());
+        }
+        Some(Command::BackupGet { day }) => {
+            backups::get(&storage_of(&config)?, day, tokio::io::stdout()).await?;
+            return Ok(());
+        }
+        _ => {}
+    }
 
     // Migrations run on a connection of their own: the pool's connections switch to a role that
     // the migrations create.
@@ -106,6 +137,13 @@ async fn main() -> anyhow::Result<()> {
 
     // Everything below serves all workspaces. Requests and jobs narrow it to one.
     tenancy::as_system(serve(cli.mode, config, pool)).await
+}
+
+fn storage_of(config: &AppConfig) -> anyhow::Result<MediaStorage> {
+    Ok(MediaStorage::from_config(
+        config,
+        HmacSigner::new(config.media_signing_secret.clone()),
+    )?)
 }
 
 /// Ctrl+C in a terminal, or SIGTERM from Docker before a new version takes over.
@@ -179,6 +217,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 gateways: gateways.clone(),
                 mailer,
                 webhooks,
+                vault: vault.clone(),
             };
             let rx = shutdown_rx.clone();
             let lifecycle_rx = shutdown_rx.clone();

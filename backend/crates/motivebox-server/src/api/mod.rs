@@ -1,5 +1,6 @@
 mod account;
 mod admin;
+mod admin_alerts;
 mod admin_money;
 mod affiliates;
 mod billing;
@@ -11,6 +12,7 @@ mod ideas;
 mod identity;
 mod labs;
 mod learning;
+mod logos;
 mod media;
 mod members;
 mod orders;
@@ -175,6 +177,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             account::delete_provider_key
         ))
         .merge(admin::router())
+        .merge(admin_alerts::router())
         .merge(admin_money::router())
         .merge(google::router())
         .merge(reviews::router())
@@ -252,6 +255,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         )
         .routes(routes!(media::add_media).layer(DefaultBodyLimit::disable()))
         .routes(routes!(media::list_media))
+        .routes(routes!(logos::list_logos))
+        .routes(routes!(logos::add_logo).layer(DefaultBodyLimit::max(logos::MAX_LOGO_BYTES)))
         .routes(routes!(media::delete_media))
         .routes(routes!(propose_co_editor_edit))
         .routes(routes!(get_job))
@@ -311,6 +316,8 @@ pub struct HealthResponse {
     pub status: String,
     pub mode: String,
     pub configured_providers: Vec<String>,
+    /// Who speaks in a project that chose no voice.
+    pub default_voice_provider: String,
 }
 
 #[utoipa::path(
@@ -327,6 +334,7 @@ async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
             "cloud".to_string()
         },
         configured_providers: state.providers.managed().configured_provider_ids(),
+        default_voice_provider: state.config.providers.routing.voice.provider.clone(),
     })
 }
 

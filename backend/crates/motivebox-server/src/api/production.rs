@@ -17,7 +17,7 @@ use motivebox_core::scene_planner::CHARACTER_EXPRESSIONS;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -33,6 +33,7 @@ use crate::productions::{
     asset_duration_ms, delete_videos, ensure_latest_version, latest_version, narration_matches,
     remove_files, save_document, sprite_map, validate_document,
 };
+use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 
@@ -71,6 +72,25 @@ pub struct NarrationResponse {
     pub words: Vec<WordCue>,
     /// False once the script was edited after this narration was recorded.
     pub matches_script: bool,
+    /// Spoken by the built-in voice, whose license asks to say that the speech is generated.
+    pub built_in_voice: bool,
+}
+
+async fn has_built_in_voice(pool: &PgPool, org: Uuid, asset_id: Uuid) -> Result<bool, ApiError> {
+    sqlx::query_scalar(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM assets
+            WHERE id = $1 AND organization_id = $2 AND metadata_json->>'provider' = $3
+        )
+        "#,
+    )
+    .bind(asset_id)
+    .bind(org)
+    .bind(BUILT_IN_VOICE)
+    .fetch_one(pool)
+    .await
+    .map_err(db_err)
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -350,6 +370,12 @@ pub(super) async fn set_video_identity(
         UPDATE video_versions
         SET scene_dsl_json = scene_dsl_json || jsonb_build_object(
                 'identity_version_id', i.id::TEXT, 'style_tokens', i.style_bible_json
+            ,
+                'logo', i.storytelling_bible_json->'episode_defaults'->'logo',
+                'footage_look', i.storytelling_bible_json->'episode_defaults'->'footage_look',
+                'progress_bar', COALESCE(
+                    i.storytelling_bible_json->'episode_defaults'->'progress_bar', 'false'
+                )
             ),
             scene_dsl_revision = scene_dsl_revision + 1
         FROM project_identity_versions i
@@ -485,6 +511,7 @@ pub(super) async fn get_production(
                     .await?
                     .unwrap_or(0),
                 matches_script: narration_matches(&state.pool, org, asset_id, &script).await?,
+                built_in_voice: has_built_in_voice(&state.pool, org, asset_id).await?,
                 words: version
                     .word_timestamps_json
                     .and_then(|v| serde_json::from_value(v).ok())

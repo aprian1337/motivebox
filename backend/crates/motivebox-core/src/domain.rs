@@ -157,6 +157,8 @@ pub enum JobStage {
     /// Turns a recording the creator uploaded into the narration.
     Transcribe,
     ScenePlan,
+    /// Records the words of one scene again, inside the narration.
+    SceneVoice,
     /// Puts the words of another episode into this one's language.
     Translate,
     CharacterSheet,
@@ -192,6 +194,7 @@ impl JobStage {
             Self::Research => "research",
             Self::Script => "script",
             Self::Voice => "voice",
+            Self::SceneVoice => "scene_voice",
             Self::Transcribe => "transcribe",
             Self::ScenePlan => "scene_plan",
             Self::Translate => "translate",

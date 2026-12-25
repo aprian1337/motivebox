@@ -6,6 +6,7 @@ export const STAGE_LABELS: Record<string, { running: string }> = {
   topic_ideas: { running: t("Finding topics") },
   script: { running: t("Writing script") },
   voice: { running: t("Recording narration") },
+  scene_voice: { running: t("Recording one scene") },
   transcribe: { running: t("Listening to your recording") },
   scene_plan: { running: t("Planning scenes") },
   translate: { running: "Translating" },

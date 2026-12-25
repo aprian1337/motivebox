@@ -1,14 +1,24 @@
 import React, { useState } from "react";
 import { FONT_PAIRINGS, calculateWcagContrast } from "@motivebox/compositions";
 import type { StyleTokens } from "@motivebox/contracts";
+import type { ProjectLogo } from "../../lib/api.js";
+import { sameFinish, type Finish } from "../../lib/episodeDefaults.js";
 import { LookPicker } from "../LookPicker.js";
+import { FinishFields } from "./FinishFields.js";
 import { t, tx } from "../../lib/i18n.js";
 
 export interface StylePanelProps {
+  finish: Finish;
+  /** The finish the project starts episodes with. */
+  projectFinish: Finish;
+  logos: ProjectLogo[];
+  onUploadLogo: ((file: File) => Promise<ProjectLogo>) | null;
+  onChangeFinish: (patch: Partial<Finish>) => void;
   styleTokens: StyleTokens;
   /** The project's saved look, or null when there is none to compare with. */
   identityStyle: StyleTokens | null;
   onChangeStyle: (patch: Partial<StyleTokens>) => void;
+  onUseProjectLook: () => void;
   /** Null when there is no server to save to. */
   onSaveToIdentity: (() => Promise<void>) | null;
   /** The project keeps one look for every episode. */
@@ -126,16 +136,24 @@ export const StyleFields: React.FC<{
 };
 
 export const StylePanel: React.FC<StylePanelProps> = ({
+  finish,
+  projectFinish,
+  logos,
+  onUploadLogo,
+  onChangeFinish,
   styleTokens,
   identityStyle,
   onChangeStyle,
+  onUseProjectLook,
   onSaveToIdentity,
   locked,
   newerIdentity,
 }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const differs = identityStyle !== null && stylesDiffer(styleTokens, identityStyle);
+  const differs =
+    identityStyle !== null &&
+    (stylesDiffer(styleTokens, identityStyle) || !sameFinish(finish, projectFinish));
 
   const run = async (task: () => Promise<void>) => {
     setSaving(true);
@@ -177,15 +195,24 @@ export const StylePanel: React.FC<StylePanelProps> = ({
           )}
         </p>
       ) : (
-        <StyleFields styleTokens={styleTokens} onChangeStyle={onChangeStyle} />
+        <>
+          <StyleFields styleTokens={styleTokens} onChangeStyle={onChangeStyle} />
+          <h3 className="mt-7 mb-3 text-[15px] font-bold">{t("Finish")}</h3>
+          <FinishFields
+            value={finish}
+            logos={logos}
+            onUpload={onUploadLogo}
+            onChange={onChangeFinish}
+          />
+        </>
       )}
       {differs && !newerIdentity ? (
-        <div className="border-t border-line pt-4">
+        <div className="mt-5 border-t border-line pt-4">
           <p className="text-sm leading-relaxed text-ink-secondary">
             {t("This episode looks different from the rest of the project.")}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            <button type="button" className="mb-btn" onClick={() => onChangeStyle(identityStyle)}>
+            <button type="button" className="mb-btn" onClick={onUseProjectLook}>
               {t("Use project look")}
             </button>
             {onSaveToIdentity && !locked ? (

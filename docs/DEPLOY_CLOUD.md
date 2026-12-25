@@ -25,6 +25,13 @@ the bucket, so the timeline can draw the voice:
 [{ "AllowedOrigins": ["https://studio.example.com"], "AllowedMethods": ["GET"], "AllowedHeaders": ["*"] }]
 ```
 
+## Voice
+
+Narration works without any key: the renderer carries Supertonic 3, a voice for 31 languages. A minute of
+speech takes about 40 seconds on 2 cores and 330 MB of memory, which it gives back afterwards. Creators pick
+it under Identity as "Motivebox, free". Its license allows paid hosting and asks that its use restrictions
+reach your users, see `workers/renderer/VOICE-NOTICE.md`. Put them in your terms of service.
+
 ## 3. Install from GitHub Actions
 
 `.github/workflows/package.yml` builds the images, installs them on a clean machine, makes a video there, and on
@@ -43,8 +50,10 @@ the bucket, so the timeline can draw the voice:
 4. Run the workflow "Package and deploy" on `main`. From then on every push does it.
 
 The server makes the other secrets itself and keeps them in `/opt/motivebox/.env.cloud`. Other settings, such as
-Resend and payments, go into that file too. Keep a copy of `VAULT_KEY` somewhere safe and apart from the database
-backups. Without it nobody can open the provider keys that creators saved.
+Resend and payments, go into that file too. `VAULT_KEY` locks the provider keys that creators saved, so keep a copy:
+on the server, `sed -n 's/^VAULT_KEY=//p' /opt/motivebox/.env.cloud` shows it, and it goes into a GitHub secret named
+`VAULT_KEY`. Each deployment says whether the copy matches. A new server takes it over; a server that has a key always
+keeps its own.
 
 Visitors arrive through a Cloudflare Tunnel (`docker-compose.tunnel.yml`), so other programs can keep the ports 80 and
 443. The tunnel sends both domains to `http://web:80`. Without `TUNNEL_TOKEN` the web container takes the ports
@@ -140,11 +149,33 @@ Two stock libraries find more, each with a free key for the whole server:
 Pexels allows 200 requests an hour and 20,000 a month, Pixabay 100 a minute, all workspaces together. Ask
 Pexels for more before you invite many people. Results are kept for 24 hours, as Pixabay asks.
 
-## 8. Backups
+## 8. Messages about problems
 
-The install script saves the database every day in `backups` and keeps two weeks. Copy that folder to another
-place. To save it now, run `bash scripts/backup-local.sh --database-only`. Files in R2 are not part of it. To
-restore, stop `motivebox-server`, then run `bash scripts/restore-local.sh --database-only <folder>`.
+In the console, open Services, then Telegram, and follow the three steps. The bot writes when a job is stuck, exports
+fail, the storage or the server does not answer, AI costs several times a usual day, a payment does not add up, or the
+daily copy of the database is missing. With Resend set up, super admins and ops get the same by email.
+
+`.github/workflows/uptime.yml` checks both addresses from outside every half hour. Change them there when yours are
+different. GitHub sends its email about a failed run to whoever last changed the schedule.
+
+## 9. Backups
+
+Every day at 20:17, by the clock of the server, the database is saved twice: in `backups` on the server, which keeps
+two weeks, and in the R2 bucket as `backups/database-<day>.sql.gz`. There is one name for each day of the month, so R2
+keeps a month and nothing has to be cleaned up. The copy is read back and compared. `backups/last-run.log` says how
+the last one went, and the console says so when there is no copy from the last two days. Each update makes one too.
+To make one now, run `bash scripts/backup-offsite.sh`.
+
+To go back, run `bash scripts/restore-offsite.sh <day>`, for example `07`. It saves what is there now, stops the
+server, puts the copy in place and starts the server again. 
+After losing a server, prepare a new one as in part 3, replace the secrets `SERVER_SSH_KEY` and `SERVER_KNOWN_HOSTS`,
+and run "Package and deploy". Then run the workflow "Restore the database" with the day you want. Do both on the same
+day: from the next night on the new server saves its own copies. The secret `VAULT_KEY` has to be there before the
+first deployment. Without it everything comes back except the provider keys that creators saved, which they then enter
+again.
+
+Keep the bucket private: no public address and no domain of its own. The copies hold the email addresses of everybody
+who signed up. The media files are only in R2 and are not copied anywhere else.
 
 ## Long videos
 

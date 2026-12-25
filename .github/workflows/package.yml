@@ -103,6 +103,9 @@ jobs:
           rm key known prepared.txt
       - name: Install
         run: |
+          # A new server takes over the key it is given.
+          export VAULT_KEY=$(openssl rand -base64 32)
+          echo "VAULT_KEY=$VAULT_KEY" >> "$GITHUB_ENV"
           docker compose -f docker-compose.cloud.yml -f scripts/dev/compose.test.yml config --no-interpolate > merged.yml
           mv merged.yml docker-compose.cloud.yml
           bash scripts/install-server.sh
@@ -121,6 +124,12 @@ jobs:
           test "$(status "$file")" = 401
           test "$(status -X PUT "$file")" = 404
           test "$(status -X POST https://studio.localhost/internal/callbacks/render)" = 404
+      - name: The built-in voice speaks
+        run: |
+          say() { docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T motivebox-renderer \
+            node workers/renderer/dist/voice/say.js /tmp/speech.f32; }
+          time say <<< '{"text":"Halo, ini suara gratis.","language":"id","voice":"m1","speed":1}' | tee said.json
+          grep -q '"word":"gratis."' said.json
       - name: The renderer makes a minute of video with little memory
         run: |
           nproc; free -m
@@ -133,12 +142,24 @@ jobs:
           docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
       - name: Installing again keeps the secrets, and the backup works
         run: |
+          grep -qx "VAULT_KEY=$VAULT_KEY" .env.cloud
           before=$(sha256sum .env.cloud)
-          bash scripts/install-server.sh
+          bash scripts/install-server.sh | grep "matches the one of this server"
+          VAULT_KEY=$(openssl rand -base64 32) bash scripts/install-server.sh | grep "keeps its own" | sed 's/^::/  /'
           test "$before" = "$(sha256sum .env.cloud)"
           bash scripts/backup-local.sh --database-only
           # The daily backup may have run meanwhile, so there can be several.
           test -s "$(ls -d backups/*/ | tail -1)motivebox.sql"
+      - name: The database comes back from its copy in the bucket
+        run: |
+          sql() { docker exec motivebox-postgres psql -U motivebox -d motivebox -Atc "$1"; }
+          bash scripts/backup-offsite.sh
+          before=$(sql "SELECT count(*) FROM _sqlx_migrations")
+          sql "CREATE TABLE newer (id int); DELETE FROM _sqlx_migrations WHERE version = 1"
+          bash scripts/restore-offsite.sh "$(date -u +%d)"
+          test "$(sql "SELECT count(*) FROM _sqlx_migrations")" = "$before"
+          test -z "$(sql "SELECT to_regclass('newer')")"
+          curl -fsSk --retry 20 --retry-delay 2 --retry-all-errors --connect-to studio.localhost:443:127.0.0.1:8443 https://studio.localhost/health
       - name: Behind a tunnel nothing is open, and visitors keep their address
         run: |
           TUNNEL_TOKEN=none bash scripts/install-server.sh
@@ -165,6 +186,9 @@ jobs:
       R2_BUCKET: motivebox
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      # Only for a new server, and to check that the copy is right.
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      GITHUB_DEPLOY: "yes"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
       # Optional. Camera footage works without them, and finds more with them.
@@ -197,7 +221,7 @@ jobs:
             echo 'set -euo pipefail; cd /opt/motivebox; export DOCKER_CONFIG="$(mktemp -d)"; trap "rm -rf $DOCKER_CONFIG" EXIT'
             for name in REGISTRY_TOKEN REGISTRY_USER MOTIVEBOX_IMAGES MOTIVEBOX_VERSION APP_DOMAIN ADMIN_DOMAIN \
               R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY TUNNEL_TOKEN \
-              PEXELS_API_KEY PIXABAY_API_KEY FOOTAGE_CONTACT; do
+              PEXELS_API_KEY PIXABAY_API_KEY FOOTAGE_CONTACT VAULT_KEY GITHUB_DEPLOY; do
               printf 'export %s=%q\n' "$name" "${!name}"
             done
             echo 'docker login ghcr.io -u "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" >/dev/null 2>&1'

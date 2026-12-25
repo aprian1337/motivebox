@@ -1,0 +1,48 @@
+name: Security
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # New holes are found in old code, so it also looks every Monday.
+    - cron: "0 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Leaked secrets and known holes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GITLEAKS: "8.28.0"
+      GITLEAKS_SHA256: a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No secret in any commit
+        run: |
+          curl -fsSL --retry 5 -o gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS/gitleaks_${GITLEAKS}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  gitleaks.tgz" | sha256sum --check
+          tar xzf gitleaks.tgz -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
+      - uses: pnpm/action-setup@v4
+      - name: Packages of Studio, console and renderer
+        if: always()
+        run: pnpm audit --prod
+      - uses: taiki-e/install-action@v2
+        if: always()
+        with:
+          tool: cargo-audit
+      - name: Crates of the server
+        if: always()
+        run: cd backend && cargo audit

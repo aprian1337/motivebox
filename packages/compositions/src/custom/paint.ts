@@ -348,7 +348,8 @@ export function paintScene(
         if (d.length > MAX_PATH_CHARS || numbers > MAX_NUMBERS) {
           throw new CustomSceneError("a path is too long");
         }
-        finish(node, new Path2D(d), () => pathLength(d), !node.fill);
+        if (node.name && pathShape(d).length > 0) remember(node, boxOf(...pathShape(d).box));
+        finish(node, new Path2D(d), () => pathShape(d).length, !node.fill);
         return;
       }
       case "dots": {
@@ -406,22 +407,36 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
   return rows;
 }
 
-const lengths = new Map<string, number>();
+interface PathShape {
+  length: number;
+  /** Around the outline, in the units of the path. */
+  box: [number, number, number, number];
+}
 
-function pathLength(d: string): number {
-  const known = lengths.get(d);
-  if (known !== undefined) return known;
+const OUTLINE_POINTS = 32;
+const shapes = new Map<string, PathShape>();
+
+function pathShape(d: string): PathShape {
+  const known = shapes.get(d);
+  if (known) return known;
   const element = document.createElementNS("http://www.w3.org/2000/svg", "path");
   element.setAttribute("d", d);
-  let length = 0;
+  const shape: PathShape = { length: 0, box: [0, 0, 0, 0] };
   try {
-    length = element.getTotalLength();
+    shape.length = element.getTotalLength();
+    // An element outside the page has no bounding box, but its outline can be walked.
+    const points = Array.from({ length: OUTLINE_POINTS + 1 }, (_, i) =>
+      element.getPointAtLength((shape.length * i) / OUTLINE_POINTS)
+    );
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    shape.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   } catch {
     // A path that cannot be read draws nothing either.
   }
-  if (lengths.size > 500) lengths.clear();
-  lengths.set(d, length);
-  return length;
+  if (shapes.size > 500) shapes.clear();
+  shapes.set(d, shape);
+  return shape;
 }
 
 /** The dashes of a line that is drawn up to a point: lengths of ink and gap that end with ink. */

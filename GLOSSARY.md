@@ -70,6 +70,12 @@ A strict, versioned, declarative JSON specification describing canvas geometry, 
 ### Studio Pass
 Motivebox's prepaid platform access (Editor, Pro, or Studio Pass) for a month or a year. It never renews by itself, and it unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
 
+### Logo
+The mark of a channel, uploaded to a Project and shown in a top corner of its episodes. The Project Identity says which logo new episodes start with. Different from the watermark, which Motivebox puts on trial exports.
+
+### Sound Effect
+A short sound from the bundled library at a moment of one scene. A transition brings its own unless the scene goes out quietly.
+
 ### Camera Footage
 A clip or a photo made by somebody else, from a free library, behind a scene. Wikimedia Commons and NASA always work, Pexels and Pixabay when the server has their keys. The server keeps a copy with its Footage Credit. Different from a Scene Clip, which AI makes.
 
@@ -84,6 +90,12 @@ A clip or photo the creator uploads. It belongs to the Project, so every episode
 
 ### Shot
 One clip or photo behind a Scene. A Scene has up to five, which share its time evenly.
+
+### Refused Text
+A text that the content check did not let through, kept for an operator who can overrule the check.
+
+### Take
+One recording of the words of a single Scene: said by the voice of the Project, spoken into a microphone, or uploaded. It replaces that stretch of the narration.
 
 ### Topic Idea
 An episode that a Project could make next, proposed from web searches: a question, facts with their sources, and a Potential. The creator keeps it, dismisses it, or makes an Episode from it.

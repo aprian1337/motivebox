@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::config::AppConfig;
 use crate::providers::KeyProvider;
+use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::tenancy::as_system;
 
 /// How a workspace pays, as of now.
@@ -261,6 +262,11 @@ impl Plan {
         }
     }
 
+    /// Whether the workspace may put its own logo on its episodes.
+    pub fn has_own_logo(&self) -> bool {
+        self.access != Access::Credits || self.active_pass().is_some()
+    }
+
     /// For 30 days after a pass ended, storage above the smaller limit blocks nothing.
     pub fn in_cleanup_window(&self) -> bool {
         self.pass.is_some_and(|pass| {
@@ -314,6 +320,18 @@ impl Plan {
             charge,
             no_provider: !own && self.missing.contains(&provider),
         }
+    }
+
+    /// The price of speech. The built-in voice runs on our own servers.
+    pub fn quote_voice(&self, adapter: &str, operation: BillableOperation) -> Quote {
+        if adapter == BUILT_IN_VOICE {
+            // What is around it, such as the check of the text, stays with the workspace's own key.
+            return Quote {
+                billing_mode: self.mode(self.uses_own_key(KeyProvider::Openrouter)),
+                ..self.free()
+            };
+        }
+        self.quote(KeyProvider::of_adapter(adapter), operation)
     }
 
     /// Work of our own servers that costs nobody anything.
@@ -732,7 +750,7 @@ mod tests {
 
     #[test]
     fn a_key_for_one_provider_does_not_pay_for_another() {
-        let plan = plan(Access::Credits, Some(5), vec![KeyProvider::Openrouter]);
+        let mut plan = plan(Access::Credits, Some(5), vec![KeyProvider::Openrouter]);
         let voice = plan.quote(
             KeyProvider::Elevenlabs,
             BillableOperation::VoiceTts {
@@ -742,5 +760,17 @@ mod tests {
         );
         assert_eq!(voice.billing_mode, BillingMode::Managed);
         assert_eq!(voice.charge, Charge::Credits(20));
+
+        // The built-in voice is free, with or without anybody's key.
+        plan.missing = vec![KeyProvider::Openrouter, KeyProvider::Elevenlabs];
+        let built_in = plan.quote_voice(
+            BUILT_IN_VOICE,
+            BillableOperation::VoiceTts {
+                tier: voice_tier(""),
+                char_count: 9_000,
+            },
+        );
+        assert_eq!(built_in.charge, Charge::Free);
+        assert!(built_in.check_provider().is_ok());
     }
 }

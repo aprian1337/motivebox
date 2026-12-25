@@ -3,21 +3,25 @@ import { ClockCounterClockwise } from "@phosphor-icons/react";
 import type { StyleTokens } from "@motivebox/contracts";
 import { SceneStill } from "../components/SceneStill.js";
 import { CaptionLookFields, type CaptionLook } from "../components/editor/CaptionLook.js";
+import { FinishFields } from "../components/editor/FinishFields.js";
 import { StyleFields } from "../components/editor/StylePanel.js";
 import { Cast, DemoCast } from "../components/identity/Cast.js";
 import { ProjectSettings } from "../components/identity/ProjectSettings.js";
 import { Suggestions } from "../components/identity/Suggestions.js";
 import { VersionHistory } from "../components/identity/VersionHistory.js";
-import { VoiceTest } from "../components/identity/VoiceTest.js";
+import { VoiceFields } from "../components/identity/VoiceFields.js";
 import type { IdentityVersionResponse } from "../lib/api.js";
 import { CC0_BGM_TRACKS } from "../lib/audioCatalog.js";
-import { asCaptionLook, episodeDefaults, identityStyle } from "../lib/episodeDefaults.js";
+import {
+  asCaptionLook,
+  episodeDefaults,
+  finishOf,
+  identityStyle,
+  type Finish,
+} from "../lib/episodeDefaults.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { Studio } from "../lib/useStudio.js";
 import { t, tx } from "../lib/i18n.js";
-
-/** Voices every ElevenLabs account can use. Any other voice works by its ID. */
-const VOICES = ["george", "sarah", "alice", "brian", "charlie", "jessica", "laura", "lily", "will"];
 
 interface Draft {
   style: StyleTokens;
@@ -30,6 +34,7 @@ interface Draft {
   signOff: string;
   lockLook: boolean;
   captions: CaptionLook;
+  finish: Finish;
   /** Empty for no music. */
   music: string;
   sceneRules: string;
@@ -41,17 +46,18 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 const asText = (value: unknown) => (typeof value === "string" ? value : "");
 
-function draftFrom(identity: IdentityVersionResponse | null): Draft {
+function draftFrom(identity: IdentityVersionResponse | null, defaultVoice: string): Draft {
   const voice = asRecord(identity?.voice_bible_json);
   const story = asRecord(identity?.storytelling_bible_json);
   const content = asRecord(identity?.content_rules_json);
   const defaults = episodeDefaults(identity);
+  const named = Boolean(asText(voice.model_id) || asText(voice.voice_id));
   const rules = Array.isArray(voice.pronunciation_rules)
     ? (voice.pronunciation_rules as string[][])
     : [];
   return {
     style: identityStyle(identity),
-    provider: asText(voice.provider),
+    provider: asText(voice.provider) || (named ? "" : defaultVoice),
     modelId: asText(voice.model_id),
     voiceId: asText(voice.voice_id),
     pronunciation: rules.map(([term, spoken]) => `${term} = ${spoken}`).join("\n"),
@@ -60,6 +66,7 @@ function draftFrom(identity: IdentityVersionResponse | null): Draft {
     signOff: asText(content.sign_off),
     lockLook: asRecord(identity?.locks_json).enforce_palette === true,
     captions: asCaptionLook(defaults),
+    finish: finishOf(defaults),
     music: defaults.bgm_asset_id ?? "",
     sceneRules: asText(story.scene_rules),
   };
@@ -73,23 +80,27 @@ function parsePronunciation(text: string): string[][] {
 }
 
 /** Real frames from the demo episode, drawn with the look being edited. */
-const LookPreview: React.FC<{ style: StyleTokens; captions: CaptionLook }> = ({
-  style,
-  captions,
-}) => {
+const LookPreview: React.FC<{
+  style: StyleTokens;
+  captions: CaptionLook;
+  finish: Finish;
+  assetUrls: Record<string, string>;
+}> = ({ style, captions, finish, assetUrls }) => {
   const document = useMemo(
     () => ({
       ...STARTER_SCENE_DOCUMENT,
+      ...finish,
       style_tokens: style,
       captions: { ...STARTER_SCENE_DOCUMENT.captions, ...captions },
     }),
-    [captions, style]
+    [captions, finish, style]
   );
+  const urls = useMemo(() => ({ ...assetUrls, ...STARTER_ASSET_URLS }), [assetUrls]);
   return (
     <div className="grid grid-cols-3 items-start gap-3" aria-hidden="true">
       {[2000, 7800, 10_700].map((ms) => (
         <div key={ms} className="overflow-hidden rounded-md">
-          <SceneStill document={document} assetUrls={STARTER_ASSET_URLS} atMs={ms} />
+          <SceneStill document={document} assetUrls={urls} atMs={ms} />
         </div>
       ))}
     </div>
@@ -110,7 +121,7 @@ const Section: React.FC<{
 
 const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
   const { identity, demo } = studio;
-  const [saved] = useState(() => draftFrom(identity));
+  const [saved] = useState(() => draftFrom(identity, studio.health?.default_voice_provider ?? ""));
   const [draft, setDraft] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +146,11 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         storytelling: {
           tone_rules: draft.tone.trim(),
           scene_rules: draft.sceneRules.trim(),
-          episode_defaults: { ...draft.captions, bgm_asset_id: draft.music || null },
+          episode_defaults: {
+            ...draft.captions,
+            ...draft.finish,
+            bgm_asset_id: draft.music || null,
+          },
         },
         rules: { avoid: draft.avoid.trim(), sign_off: draft.signOff.trim() },
         locks: { enforce_palette: draft.lockLook },
@@ -164,7 +179,12 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
 
       <Section title={t("Look")} hint={t("Colors and fonts every new episode starts with.")}>
         <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
-          <LookPreview style={draft.style} captions={draft.captions} />
+          <LookPreview
+            style={draft.style}
+            captions={draft.captions}
+            finish={draft.finish}
+            assetUrls={studio.assetUrls}
+          />
           <div>
             <StyleFields
               styleTokens={draft.style}
@@ -183,6 +203,22 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       </Section>
 
       <Section
+        title={t("Brand")}
+        hint={t("Your logo and how the picture is finished, in every new episode.")}
+      >
+        <div className="max-w-[420px]">
+          <FinishFields
+            value={draft.finish}
+            logos={studio.logos}
+            onUpload={demo ? null : studio.addLogo}
+            onChange={(next) =>
+              setDraft((prev) => ({ ...prev, finish: { ...prev.finish, ...next } }))
+            }
+          />
+        </div>
+      </Section>
+
+      <Section
         title={t("Captions and music")}
         hint={t("What a new episode starts with. You can still change both in the editor.")}
       >
@@ -190,6 +226,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
           <div>
             <CaptionLookFields
               value={draft.captions}
+              colors={draft.style}
               onChange={(next) => patch({ captions: { ...draft.captions, ...next } })}
             />
           </div>
@@ -224,78 +261,14 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       </Section>
 
       <Section title={t("Voice")} hint={t("Leave a field empty to use the server's default.")}>
-        <div className="grid gap-x-3 sm:grid-cols-2">
-          <div className="mb-field sm:col-span-2">
-            <label className="mb-label" htmlFor="voice-provider">
-              {t("Provider")}
-            </label>
-            <select
-              id="voice-provider"
-              className="mb-select"
-              value={draft.provider}
-              onChange={(e) => patch({ provider: e.target.value, modelId: "", voiceId: "" })}
-            >
-              <option value="">{t("Server default")}</option>
-              <option value="openrouter_tts">{t("OpenRouter")}</option>
-              <option value="elevenlabs_direct">{t("ElevenLabs")}</option>
-            </select>
-          </div>
-          <div className="mb-field">
-            <label className="mb-label" htmlFor="voice-id">
-              {t("Voice name or ID")}
-            </label>
-            <input
-              id="voice-id"
-              className="mb-input"
-              value={draft.voiceId}
-              list="known-voices"
-              placeholder={t("Server default")}
-              spellCheck={false}
-              onChange={(e) => patch({ voiceId: e.target.value })}
-            />
-            <datalist id="known-voices">
-              {VOICES.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          </div>
-          <div className="mb-field">
-            <label className="mb-label" htmlFor="voice-model">
-              {t("Model")}
-            </label>
-            <input
-              id="voice-model"
-              className="mb-input"
-              value={draft.modelId}
-              placeholder={t("Server default")}
-              spellCheck={false}
-              onChange={(e) => patch({ modelId: e.target.value })}
-            />
-          </div>
-        </div>
-        <div className="mb-field">
-          <label className="mb-label" htmlFor="voice-pronunciation">
-            {t("Pronunciation, one per line")}
-          </label>
-          <textarea
-            id="voice-pronunciation"
-            className="mb-textarea mb-mono"
-            placeholder={t("QRIS = kris")}
-            value={draft.pronunciation}
-            onChange={(e) => patch({ pronunciation: e.target.value })}
-          />
-        </div>
-        {studio.project ? (
-          <VoiceTest
-            projectId={studio.project.id}
-            language={studio.project.language}
-            voice={voice}
-            paid={Boolean(
-              studio.billing?.pays_with_credits && !studio.billing.pass?.own_keys_active
-            )}
-            onSpent={() => void studio.reloadBilling().catch(() => undefined)}
-          />
-        ) : null}
+        <VoiceFields
+          draft={draft}
+          voice={voice}
+          project={studio.project}
+          paid={Boolean(studio.billing?.pays_with_credits && !studio.billing.pass?.own_keys_active)}
+          onChange={patch}
+          onSpent={() => void studio.reloadBilling().catch(() => undefined)}
+        />
       </Section>
 
       <Section title={t("Script")} hint={t("Every script is written to these rules.")}>

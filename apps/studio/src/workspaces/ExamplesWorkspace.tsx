@@ -1,12 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import { ArrowLeft } from "@phosphor-icons/react";
-import { MotiveboxComposition, calculateDurationInFrames } from "@motivebox/compositions";
+import {
+  AUDIO_TAGS,
+  MotiveboxComposition,
+  calculateDurationInFrames,
+} from "@motivebox/compositions";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { EpisodeCard } from "../components/EpisodeCard.js";
 import { PlayerControls } from "../components/PlayerControls.js";
 import { EXAMPLE_IDS, exampleOf, exampleTongue, type Example } from "../examples/index.js";
 import { DIRECTIONS } from "../lib/directions.js";
+import { SOUNDS_URL } from "../lib/audioCatalog.js";
 import { t } from "../lib/i18n.js";
 import { useSubmit } from "../lib/useSubmit.js";
 import type { Studio } from "../lib/useStudio.js";
@@ -30,7 +35,12 @@ const ExamplePage: React.FC<{ studio: Studio; example: Example; onClose: () => v
   const { fps, width, height } = document.canvas;
   const frames = calculateDurationInFrames(document);
   const inputProps = useMemo(
-    () => ({ document, assetUrls: example.assetUrls, includeAudioPreview: true }),
+    () => ({
+      document,
+      assetUrls: example.assetUrls,
+      includeAudioPreview: true,
+      soundsUrl: SOUNDS_URL,
+    }),
     [document, example.assetUrls]
   );
   const seek = useCallback(
@@ -61,6 +71,7 @@ const ExamplePage: React.FC<{ studio: Studio; example: Example; onClose: () => v
                 ref={setPlayer}
                 component={MotiveboxComposition}
                 inputProps={inputProps}
+                numberOfSharedAudioTags={AUDIO_TAGS}
                 initialFrame={FIRST_FRAME}
                 durationInFrames={frames}
                 fps={fps}

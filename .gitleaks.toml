@@ -1,0 +1,12 @@
+title = "Motivebox"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Made-up keys of the tests"
+regexTarget = "match"
+regexes = ['''sk-or-(alice|maya|wrong)-0123456789''', '''whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw''']

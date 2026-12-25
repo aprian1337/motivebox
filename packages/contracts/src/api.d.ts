@@ -20,6 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The audit log of a period as a table for a spreadsheet. */
+        get: operations["export_audit_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/auth/enroll": {
         parameters: {
             query?: never;
@@ -427,6 +444,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/refused-texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Texts that the content check refused, newest first. */
+        get: operations["list_refused_texts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/refused-texts/{refused_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decide_refused_text"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/services": {
         parameters: {
             query?: never;
@@ -437,6 +487,41 @@ export interface paths {
         get: operations["services"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The bot that tells operators about problems. Notices when somebody pressed Start in it. */
+        get: operations["get_telegram"];
+        /** Checks the bot with Telegram and stores its token encrypted. */
+        put: operations["save_telegram"];
+        post?: never;
+        delete: operations["delete_telegram"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/telegram/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a message to see that it arrives. */
+        post: operations["test_telegram"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1176,6 +1261,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/logos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every logo that was uploaded for a project, newest first. Episodes may still show an older one. */
+        get: operations["list_logos"];
+        /** Adds a logo to a project. The identity puts it on episodes. */
+        put: operations["add_logo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/media": {
         parameters: {
             query?: never;
@@ -1576,7 +1679,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Stores a recording and starts writing down its words. It becomes the narration once that is done. */
+        /**
+         * Stores a recording and starts writing down its words. It becomes the narration once that is
+         *     done, or the part of it that belongs to one scene.
+         */
         put: operations["upload_narration"];
         post?: never;
         delete?: never;
@@ -2332,7 +2438,7 @@ export interface components {
         /** @enum {string} */
         CaptionPosition: "bottom" | "center" | "top";
         /** @enum {string} */
-        CaptionStyle: "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop";
+        CaptionStyle: "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop" | "karaoke_fill" | "word_by_word" | "marker_swipe" | "bold_impact" | "soft_cinema";
         CaptionTrack: {
             /** Format: int32 */
             font_scale_pct?: number;
@@ -2458,6 +2564,16 @@ export interface components {
             breakdown: components["schemas"]["ProviderCostRow"][];
             total_usd_cost: string;
         };
+        CostlyWorkspace: {
+            /** Format: int64 */
+            ai_cost_idr: number;
+            ai_cost_usd: string;
+            name: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: int64 */
+            revenue_idr: number;
+        };
         CreateApiKeyRequest: {
             name: string;
         };
@@ -2554,6 +2670,8 @@ export interface components {
             code: string;
             /** @description What the creator can change without asking anybody. */
             controls?: components["schemas"]["SceneControl"][];
+            /** @description Drawn on top of the footage of the scene, which stays visible behind it. */
+            over?: boolean;
             /** @description What the creator asked for. */
             request: string;
         };
@@ -2567,6 +2685,10 @@ export interface components {
             /** Format: int64 */
             failed_jobs: number;
             usd_cost: string;
+        };
+        DecideRefusedRequest: {
+            /** @description True lets this text through from now on, for every workspace. */
+            allow: boolean;
         };
         /**
          * @description Optional higher-cost media regeneration proposed by the AI Co-Editor.
@@ -2686,7 +2808,7 @@ export interface components {
             subject?: null | components["schemas"]["Subject"];
         };
         /** @enum {string} */
-        FindingKind: "same_words" | "same_opening" | "same_shape" | "reused_shots" | "repeated_shot" | "silent_footage" | "mostly_footage" | "held_picture" | "no_licence" | "own_media" | "no_sources" | "unchecked_figures" | "sensitive" | "expert_claim" | "near_ad_breaks";
+        FindingKind: "same_words" | "same_opening" | "slow_opening" | "still_opening" | "same_shape" | "reused_shots" | "repeated_shot" | "silent_footage" | "mostly_footage" | "held_picture" | "no_licence" | "own_media" | "no_sources" | "unchecked_figures" | "sensitive" | "expert_claim" | "near_ad_breaks";
         /** @enum {string} */
         FindingLevel: "fix" | "look" | "tip";
         /** @description A clip or a photo in a stock library. */
@@ -2731,6 +2853,8 @@ export interface components {
             licence_name?: string;
             licence_url: string;
         };
+        /** @enum {string} */
+        FootageLook: "warm" | "cool" | "vivid" | "film" | "mono";
         FootageResults: {
             clips: components["schemas"]["FootageClip"][];
             /** @description The libraries that were asked. */
@@ -2759,6 +2883,8 @@ export interface components {
         };
         HealthResponse: {
             configured_providers: string[];
+            /** @description Who speaks in a project that chose no voice. */
+            default_voice_provider: string;
             mode: string;
             status: string;
         };
@@ -2942,7 +3068,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "scene_voice" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -3005,6 +3131,21 @@ export interface components {
             email: string;
             password: string;
         };
+        /** @description Both corners are at the top: apps cover the bottom of an upright video with their own buttons. */
+        Logo: {
+            /** Format: uuid */
+            asset_id: string;
+            corner?: components["schemas"]["LogoCorner"];
+            /** Format: int32 */
+            opacity_pct: number;
+            /**
+             * Format: int32
+             * @description Its longest side, in percent of the short side of the video.
+             */
+            size_pct: number;
+        };
+        /** @enum {string} */
+        LogoCorner: "top_left" | "top_right";
         Look: {
             kind: components["schemas"]["LookKind"];
             query: string;
@@ -3084,6 +3225,11 @@ export interface components {
             /** @description Why it works without the rest. */
             why: string;
         };
+        /**
+         * @description What the picture does on the word that matters.
+         * @enum {string}
+         */
+        MomentEffect: "freeze" | "drain" | "punch";
         MoneyMonth: {
             /**
              * Format: int64
@@ -3123,7 +3269,29 @@ export interface components {
             /** Format: int64 */
             sold: number;
         };
+        /** @description What passes bring in every month, as if a year were paid in twelve parts. */
+        MoneyPasses: {
+            /**
+             * Format: int64
+             * @description Ran out in the last 30 days and were not renewed.
+             */
+            ended: number;
+            /** Format: int64 */
+            monthly_idr: number;
+            /**
+             * Format: int64
+             * @description Passes that run and were paid for.
+             */
+            paid: number;
+            /**
+             * Format: int64
+             * @description First paid pass in the last 30 days.
+             */
+            started: number;
+        };
         MoneyResponse: {
+            /** @description Paying workspaces whose AI cost more than they ever paid, the largest loss first. */
+            costly: components["schemas"]["CostlyWorkspace"][];
             /**
              * Format: double
              * @description What one used credit cost in the last 30 days. Nothing before enough was used.
@@ -3139,6 +3307,7 @@ export interface components {
              */
             outstanding_credits: number;
             packs: components["schemas"]["MoneyPack"][];
+            passes: components["schemas"]["MoneyPasses"];
             /** Format: int64 */
             paying_workspaces: number;
             /** @description The last 30 days. */
@@ -3208,6 +3377,8 @@ export interface components {
         NarrationResponse: {
             /** Format: uuid */
             asset_id: string;
+            /** @description Spoken by the built-in voice, whose license asks to say that the speech is generated. */
+            built_in_voice: boolean;
             /** Format: int32 */
             duration_ms: number;
             /** @description False once the script was edited after this narration was recorded. */
@@ -3316,9 +3487,10 @@ export interface components {
             title: string;
         };
         OverviewResponse: {
-            configured_providers: string[];
             /** @description The last 14 days in Jakarta time, oldest first. */
             days: components["schemas"]["DailyActivity"][];
+            /** @description What needs an operator now. */
+            problems: components["schemas"]["Problem"][];
             totals: components["schemas"]["OverviewTotals"];
         };
         OverviewTotals: {
@@ -3480,6 +3652,12 @@ export interface components {
              */
             pass_seconds: number;
         };
+        /** @description Something that needs an operator. */
+        Problem: {
+            message: string;
+            /** @description The page of the console that shows more. */
+            page?: string | null;
+        };
         ProductionResponse: {
             /** @description Short-lived playable URL for every asset the scenes and the project cast reference. */
             asset_urls: {
@@ -3507,6 +3685,18 @@ export interface components {
             total_usd_cost: string;
             video: components["schemas"]["VideoResponse"];
             youtube?: null | components["schemas"]["YoutubeUpload"];
+        };
+        ProjectLogo: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            height: number;
+            /** Format: uuid */
+            id: string;
+            /** @description Short-lived address to show it. */
+            url: string;
+            /** Format: int32 */
+            width: number;
         };
         ProjectResponse: {
             /** @description What the channel is about, in the creator's words. Empty until they say. */
@@ -3598,6 +3788,23 @@ export interface components {
             /** @description Without scenes only the words are checked. */
             has_scenes: boolean;
             source_count: number;
+        };
+        RefusedText: {
+            content: string;
+            /** Format: date-time */
+            created_at: string;
+            decided_by?: string | null;
+            /** @description `allowed` or `refused`, once an operator decided. */
+            decision?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organization_id: string;
+            organization_name: string;
+            reason: string;
+            stage: string;
+            /** Format: int32 */
+            tries: number;
         };
         /** @description How dependable production was over the last 30 days. Canceled jobs are left out. */
         ReliabilityResponse: {
@@ -3710,6 +3917,10 @@ export interface components {
         SaveScriptRequest: {
             script_text: string;
         };
+        SaveTelegramRequest: {
+            /** @description What BotFather shows after making a bot. */
+            token: string;
+        };
         SceneControl: {
             /** @description The name the code reads it by, as `scene.set.key`. */
             key: string;
@@ -3722,8 +3933,12 @@ export interface components {
             canvas: components["schemas"]["CanvasSpec"];
             captions: components["schemas"]["CaptionTrack"];
             direction?: null | components["schemas"]["Direction"];
+            footage_look?: null | components["schemas"]["FootageLook"];
             /** Format: uuid */
             identity_version_id: string;
+            logo?: null | components["schemas"]["Logo"];
+            /** @description A thin line that fills up while the episode plays. */
+            progress_bar?: boolean;
             scenes: components["schemas"]["SceneSpec"][];
             schema_version: string;
             style_tokens: components["schemas"]["StyleTokens"];
@@ -3740,10 +3955,30 @@ export interface components {
             /** Format: date-time */
             made_at: string;
         };
+        SceneMoment: {
+            effect: components["schemas"]["MomentEffect"];
+            /** @description Without the sound that belongs to the effect. */
+            quiet?: boolean;
+            /**
+             * Format: int32
+             * @description Which word of the scene, counted from 0. A new recording moves the moment along with it.
+             */
+            word: number;
+        };
         SceneOverlay: {
             badge?: string | null;
             headline?: string | null;
             stat_value?: string | null;
+        };
+        SceneSound: {
+            /**
+             * Format: int32
+             * @description Counted from the start of the scene. A sound that starts after its end is not heard.
+             */
+            at_ms?: number;
+            /** Format: int32 */
+            level_db?: number;
+            sound: components["schemas"]["SoundEffect"];
         };
         SceneSpec: {
             /** Format: uuid */
@@ -3762,12 +3997,20 @@ export interface components {
              */
             framed?: boolean;
             hide_captions?: boolean;
+            /** @description Swaps the background and the text color, for a scene that should stand out. */
+            inverted?: boolean;
+            moment?: null | components["schemas"]["SceneMoment"];
             /** @description Up to 4 shots after `background_clip`. All of them share the time of the scene evenly. */
             more_shots?: components["schemas"]["BackgroundClip"][];
             motion_elements?: components["schemas"]["MotionElement"][];
             narration_segment: string;
             overlay?: null | components["schemas"]["SceneOverlay"];
+            /** @description Leaves without the sound that belongs to `transition_out`. */
+            quiet_exit?: boolean;
             scene_id: string;
+            shown_as?: null | components["schemas"]["ShownAs"];
+            /** @description Up to 4 sounds of its own. */
+            sounds?: components["schemas"]["SceneSound"][];
             /** Format: int32 */
             start_ms: number;
             template: components["schemas"]["SceneTemplate"];
@@ -3795,6 +4038,8 @@ export interface components {
             providers: string[];
             /** @description The last 24 hours. */
             stages: components["schemas"]["StageHealth"][];
+            /** @description A bot writes to an operator. */
+            telegram: boolean;
         };
         SessionResponse: {
             /** @description Whether people can sign in with Google. */
@@ -3856,6 +4101,11 @@ export interface components {
             /** @description Whether dollars can be paid, by card. */
             usd_open: boolean;
         };
+        /**
+         * @description How the scene planner meant a scene to be seen, before anybody made it.
+         * @enum {string}
+         */
+        ShownAs: "camera" | "drawing";
         SignUpRequest: {
             /** @description The code in the link that led here, if an affiliate shared it. */
             affiliate_code?: string | null;
@@ -3869,6 +4119,11 @@ export interface components {
             id: string;
             name: string;
         };
+        /**
+         * @description A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
+         * @enum {string}
+         */
+        SoundEffect: "whoosh" | "lift" | "swell" | "riser" | "impact" | "pop" | "snap" | "tick" | "chime" | "bell" | "sparkle" | "shutter" | "typing" | "page_turn" | "heartbeat" | "glitch";
         StageHealth: {
             /** Format: int64 */
             failed: number;
@@ -3939,6 +4194,16 @@ export interface components {
         SwitchWorkspaceRequest: {
             /** Format: uuid */
             workspace_id: string;
+        };
+        TelegramResponse: {
+            /** @description Operators get the same messages by email. */
+            by_email: boolean;
+            /** @description Who gets the messages. */
+            chat_name?: string | null;
+            /** @description Opens the bot. Pressing Start there connects the chat. */
+            start_url?: string | null;
+            /** @description The name of the bot, once there is one. */
+            username?: string | null;
         };
         /** @description A thumbnail made from a frame of the episode. */
         ThumbnailDesign: {
@@ -4084,6 +4349,8 @@ export interface components {
             scene_plan: components["schemas"]["Price"];
             /** @description One scene. */
             scene_visual: components["schemas"]["Price"];
+            /** @description The words of one scene said again, for a text of the usual length. */
+            scene_voice: components["schemas"]["Price"];
             script: components["schemas"]["Price"];
             /** @description Finding the parts of a long episode that work as Shorts. Making them is free. */
             short_moments: components["schemas"]["Price"];
@@ -4260,6 +4527,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditRow"][];
+                };
+            };
+        };
+    };
+    export_audit_logs: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -5199,6 +5496,69 @@ export interface operations {
             };
         };
     };
+    list_refused_texts: {
+        parameters: {
+            query?: {
+                /** @description Those that were decided, instead of those that wait. */
+                decided?: boolean;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusedText"][];
+                };
+            };
+        };
+    };
+    decide_refused_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Refused text */
+                refused_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideRefusedRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     services: {
         parameters: {
             query?: never;
@@ -5214,6 +5574,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServicesResponse"];
+                };
+            };
+        };
+    };
+    get_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTelegramRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -6990,6 +7474,79 @@ export interface operations {
             };
         };
     };
+    list_logos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLogo"][];
+                };
+            };
+        };
+    };
+    add_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description PNG, WebP or JPEG up to 4 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLogo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_media: {
         parameters: {
             query?: never;
@@ -7989,7 +8546,10 @@ export interface operations {
     };
     upload_narration: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only this scene is said by the recording. It replaces what was said there. */
+                scene_id?: string | null;
+            };
             header?: never;
             path: {
                 /** @description Video UUID */

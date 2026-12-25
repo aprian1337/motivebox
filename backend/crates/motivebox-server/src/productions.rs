@@ -100,20 +100,8 @@ impl VideoContext {
 
     /// The project's Voice Bible decides the voice, and the server's own voice fills the gaps.
     pub fn voice(&self, routing: &VoiceRouting) -> ProviderVoiceRef {
-        let bible = |key: &str, default: &str| {
-            self.voice_bible_json
-                .get(key)
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|v| !v.is_empty() && *v != "default")
-                .unwrap_or(default)
-                .to_string()
-        };
-        ProviderVoiceRef {
-            provider: bible("provider", &routing.provider),
-            model_id: bible("model_id", &routing.model),
-            voice_id: bible("voice_id", &routing.voice_id),
-        }
+        let bible = |key: &str| self.voice_bible_json.get(key).and_then(|v| v.as_str());
+        routing.voice(bible("provider"), bible("model_id"), bible("voice_id"))
     }
 
     pub fn style_tokens(&self) -> StyleTokens {

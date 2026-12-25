@@ -48,9 +48,11 @@ export const ScriptPanel: React.FC<{
   player: PlayerRef | null;
   selectedIndex: number;
   drawing: (sceneId: string) => boolean;
+  /** What stands under the words of the open scene. */
+  voice: (scene: SceneSpec, said: string) => React.ReactNode;
   onSelect: (scene: SceneSpec) => void;
   onSeek: (ms: number) => void;
-}> = ({ document, player, selectedIndex, drawing, onSelect, onSeek }) => {
+}> = ({ document, player, selectedIndex, drawing, voice, onSelect, onSeek }) => {
   const playingWord = usePlayingWord(document, player);
   const blocks = useRef<HTMLDivElement>(null);
   const { scenes, captions } = document;
@@ -113,6 +115,9 @@ export const ScriptPanel: React.FC<{
                 })}
               </p>
             )}
+            {i === selectedIndex
+              ? voice(scene, words.map(({ cue }) => cue.word.trim()).join(" "))
+              : null}
           </div>
         );
       })}

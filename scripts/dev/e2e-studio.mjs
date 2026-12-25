@@ -264,6 +264,12 @@ const shots = withClips.flatMap((s) => [s.background_clip, ...(s.more_shots ?? [
 assert.equal(new Set(pages).size, shots.length, "no clip comes twice");
 const count = (s) => 1 + (s.more_shots?.length ?? 0);
 assert.ok(withClips.slice(1).every((s) => s.scene_id === third.scene_id || count(s) === (s.duration_ms >= 7000 ? 2 : 1)), "a long scene gets a second shot");
+await finish(await sketch({ request: "A pulse on the real thing", over: true }));
+assert.equal((await shownNow()).over, true, "the drawing lies over the footage");
+await finish(await sketch({ request: "Slower", change: true }));
+assert.equal((await shownNow()).over, true, "a change leaves it there");
+assert.equal(filmed.scene_document.scenes[0].moment.effect, "punch", "the picture reacts on a planned word");
+assert.ok(filmed.scene_document.scenes.some((s) => s.shown_as === "camera"), "the plan says what a camera shows");
 step(`footage found, one clip placed by hand and ${shots.length - 1} by themselves, each with its licence, also without any key`);
 
 // Own clips and photos. The clip is made here, the way a phone saves it: HEVC with sound.
@@ -331,6 +337,29 @@ assert.equal(voiced.script_text, written, "a script that was read out stays");
 assert.equal(voiced.narration.words.map((w) => w.word).join(" "), written);
 assert.equal(voiced.scene_document.audio.narration_asset_id, voiced.narration.asset_id);
 step("an uploaded voice became the narration, with a script and without one");
+
+// Two scenes are said again at the same time, one of them in the creator's voice.
+const wordsOf = (p) => p.narration.words.map((w) => w.word).join(" ");
+const lengthOf = (doc) => doc.scenes.reduce((sum, s) => sum + s.duration_ms, 0);
+const [opening, middle] = voiced.scene_document.scenes;
+await call("POST", `${mine}/stages/scene_voice`, { payload_json: { scene_id: "sc_99", text: "Hello" } }, 400);
+await call("POST", `${mine}/stages/scene_voice`, { payload_json: { scene_id: middle.scene_id, text: " " } }, 400);
+const longer = "This scene now says a few more words than it did before.";
+const sayAgain = await call("POST", `${mine}/stages/scene_voice`, { payload_json: { scene_id: middle.scene_id, text: longer } });
+const ownTake = await fetch(`${base}${mine}/narration?scene_id=${opening.scene_id}`, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: spoken });
+assert.equal(ownTake.status, 202);
+await Promise.all([finish(sayAgain), finish(await ownTake.json())]);
+const retaken = await call("GET", `${mine}/production`);
+const [firstNow, middleNow, ...restNow] = retaken.scene_document.scenes;
+assert.equal(middleNow.narration_segment, longer);
+assert.deepEqual(restNow.map((s) => s.narration_segment), voiced.scene_document.scenes.slice(2).map((s) => s.narration_segment));
+assert.equal(wordsOf(retaken), retaken.scene_document.scenes.map((s) => s.narration_segment).join(" "));
+assert.equal(retaken.script_text, wordsOf(retaken), "the script follows the voice");
+assert.equal(retaken.narration.matches_script, true);
+assert.notEqual(retaken.narration.asset_id, voiced.narration.asset_id);
+assert.ok(firstNow.duration_ms !== opening.duration_ms && middleNow.duration_ms > middle.duration_ms);
+assert.ok(Math.abs(lengthOf(retaken.scene_document) - retaken.narration.duration_ms) <= 250, `scenes ${lengthOf(retaken.scene_document)}, voice ${retaken.narration.duration_ms}`);
+step("two scenes were said again inside the narration, by the project's voice and by the creator");
 
 const proposal = await call("POST", `${on}/co-editor/propose`, {
   current_document: made.scene_document, instruction: "Shorter headline",
@@ -516,6 +545,34 @@ for (const [revision, voice] of voices.entries()) {
   assert.ok((await heardVoice.arrayBuffer()).byteLength > 1000);
 }
 step(`${voices.length} voices of the examples can be heard in a copy`);
+
+// The built-in voice speaks without a key and knows itself when it says each word.
+const listed = await call("GET", `${at}/identity/latest`);
+const free = await call("POST", `${at}/identity`, {
+  ...listed,
+  voice_bible_json: { provider: "motivebox_voice", model_id: null, voice_id: "f2", pronunciation_rules: [["QRIS", "kris"]] },
+}, 201);
+const spokenFree = await call("POST", "/api/v1/videos", {
+  project_id: project.id, identity_version_id: free.id, title: "Bayar pakai QRIS", topic_brief: "QRIS",
+});
+const freeAt = `/api/v1/videos/${spokenFree.id}`;
+const freeLine = "Bayar pakai QRIS, cuma 2 detik. Rp 5.000 juga bisa!";
+await finish(await call("POST", `${freeAt}/stages/script`, {}));
+await call("PUT", `${freeAt}/script`, { script_text: freeLine });
+assert.equal((await call("GET", `${freeAt}/prices`)).voice.credits, 0);
+await finish(await call("POST", `${freeAt}/stages/voice`, {}));
+const freely = (await call("GET", `${freeAt}/production`)).narration;
+assert.equal(freely.built_in_voice, true);
+assert.equal(freely.words.map((w) => w.word).join(" "), freeLine, "the subtitles are spelled like the script");
+assert.ok(freely.words.every((w, i) => w.end_ms > w.start_ms && w.start_ms >= (freely.words[i - 1]?.start_ms ?? 0)));
+assert.ok(freely.words.at(-1).end_ms <= freely.duration_ms && freely.duration_ms > 3000 && freely.duration_ms < 9000, String(freely.duration_ms));
+await finish(await call("POST", `${freeAt}/stages/scene_plan`, {}));
+const [freeOpening] = (await call("GET", `${freeAt}/production`)).scene_document.scenes;
+await finish(await call("POST", `${freeAt}/stages/scene_voice`, { payload_json: { scene_id: freeOpening.scene_id, text: "Bayarnya cukup sekali pindai." } }));
+const freeRetake = await call("GET", `${freeAt}/production`);
+assert.equal(freeRetake.scene_document.scenes[0].narration_segment, "Bayarnya cukup sekali pindai.");
+assert.equal(freeRetake.narration.built_in_voice, true);
+step("the free voice spoke an episode, timed its own words and said one scene again");
 
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);

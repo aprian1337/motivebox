@@ -36,6 +36,7 @@ export type FootageClip = ApiComponents["schemas"]["FootageClip"];
 export type FootageCredit = ApiComponents["schemas"]["FootageCredit"];
 export type FootageSource = ApiComponents["schemas"]["FootageSource"];
 export type OwnMedia = ApiComponents["schemas"]["OwnMedia"];
+export type ProjectLogo = ApiComponents["schemas"]["ProjectLogo"];
 export type AddedMedia = ApiComponents["schemas"]["AddedMedia"];
 export type SceneDrawing = ApiComponents["schemas"]["SceneDrawing"];
 export type FootageResults = ApiComponents["schemas"]["FootageResults"];
@@ -264,6 +265,12 @@ export const studioApi = {
 
   deleteMedia: (projectId: string, assetId: string) =>
     requestJson<void>(`/api/v1/projects/${projectId}/media/${assetId}`, { method: "DELETE" }),
+
+  listLogos: (projectId: string) =>
+    requestJson<ProjectLogo[]>(`/api/v1/projects/${projectId}/logos`),
+
+  addLogo: (projectId: string, file: Blob) =>
+    sendFile<ProjectLogo>(`/api/v1/projects/${projectId}/logos`, file, () => undefined),
 
   getBilling: () => requestJson<BillingResponse>("/api/v1/billing"),
 
@@ -637,12 +644,15 @@ export const studioApi = {
       body: JSON.stringify({ payload_json, idempotency_key }),
     }),
 
-  uploadNarration: (videoId: string, recording: Blob) =>
-    requestJson<JobRecord>(`/api/v1/videos/${videoId}/narration`, {
-      method: "PUT",
-      headers: { "content-type": "application/octet-stream" },
-      body: recording,
-    }),
+  uploadNarration: (videoId: string, recording: Blob, sceneId?: string) =>
+    requestJson<JobRecord>(
+      `/api/v1/videos/${videoId}/narration${sceneId ? `?${new URLSearchParams({ scene_id: sceneId })}` : ""}`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/octet-stream" },
+        body: recording,
+      }
+    ),
 
   translateVideo: (videoId: string, language: Language) =>
     requestJson<TranslateVideoResponse>(`/api/v1/videos/${videoId}/translations`, {

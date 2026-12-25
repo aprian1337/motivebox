@@ -1,63 +1,20 @@
-import React, { useEffect, useRef, useState } from "react";
+import React from "react";
 import { SpeakerHigh, Stop } from "@phosphor-icons/react";
-import { studioApi } from "../../lib/api.js";
+import type { useVoicePreview } from "../../lib/useVoicePreview.js";
 import { t } from "../../lib/i18n.js";
 
-const LINES: Record<string, string> = {
-  id: "Halo! Hari ini kita bahas kenapa otot justru paling sakit di hari kedua.",
-  en: t("Hello! Today we look at why muscles hurt most on the second day."),
-};
+/** The name of the line in the preview, so it is not taken for one of the voices. */
+export const TEST = "test";
 
 /** Speaks a line with the voice as it is typed, before anything is saved. */
 export const VoiceTest: React.FC<{
-  projectId: string;
-  language: string;
+  text: string;
+  onText: (text: string) => void;
   paid: boolean;
-  onSpent: () => void;
-  voice: Omit<Parameters<typeof studioApi.previewVoice>[1], "text">;
-}> = ({ projectId, language, voice, paid, onSpent }) => {
-  const [text, setText] = useState(LINES[language] ?? LINES.en);
-  const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const audio = useRef<HTMLAudioElement | null>(null);
-  /** The same line in the same voice is not bought twice. */
-  const heard = useRef<{ key: string; url: string } | null>(null);
-
-  useEffect(
-    () => () => {
-      audio.current?.pause();
-      if (heard.current) URL.revokeObjectURL(heard.current.url);
-    },
-    []
-  );
-
-  const listen = async () => {
-    if (state === "playing") {
-      audio.current?.pause();
-      return;
-    }
-    setState("loading");
-    setError(null);
-    try {
-      const body = { ...voice, text: text.trim() };
-      const key = JSON.stringify(body);
-      if (heard.current?.key !== key) {
-        const url = URL.createObjectURL(await studioApi.previewVoice(projectId, body));
-        if (heard.current) URL.revokeObjectURL(heard.current.url);
-        heard.current = { key, url };
-        onSpent();
-      }
-      const player = new Audio(heard.current.url);
-      audio.current = player;
-      player.onpause = () => setState("idle");
-      await player.play();
-      setState("playing");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setState("idle");
-    }
-  };
-
+  preview: ReturnType<typeof useVoicePreview>;
+  onHear: () => void;
+}> = ({ text, onText, paid, preview, onHear }) => {
+  const state = preview.active?.name === TEST ? preview.active.state : null;
   return (
     <div className="mb-field">
       <label className="mb-label" htmlFor="voice-test">
@@ -70,13 +27,13 @@ export const VoiceTest: React.FC<{
           className="mb-input"
           maxLength={200}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onText(e.target.value)}
         />
         <button
           type="button"
           className="mb-btn"
           disabled={state === "loading" || !text.trim()}
-          onClick={() => void listen()}
+          onClick={() => (state === "playing" ? preview.stop() : onHear())}
         >
           {state === "playing" ? (
             <Stop size={16} weight="fill" aria-hidden="true" />
@@ -86,9 +43,9 @@ export const VoiceTest: React.FC<{
           {state === "loading" ? t("Speaking...") : state === "playing" ? t("Stop") : t("Listen")}
         </button>
       </div>
-      {error ? (
+      {preview.error ? (
         <p role="alert" className="mt-2 text-sm text-err">
-          {error}
+          {preview.error}
         </p>
       ) : null}
     </div>

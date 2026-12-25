@@ -49,6 +49,7 @@ const env = {
   R2_ACCESS_KEY_ID: "test",
   R2_SECRET_ACCESS_KEY: "test",
   OPENROUTER_API_KEY: "managed-key",
+  VOICE_PROVIDER: "openrouter_tts",
   OPENROUTER_BASE_URL: `http://127.0.0.1:${mockPort}`,
   MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS: "1",
   MOTIVEBOX_SIGNUP: "open",
@@ -63,6 +64,7 @@ const env = {
   GOOGLE_CLIENT_ID: "mock",
   GOOGLE_CLIENT_SECRET: "mock",
   GOOGLE_BASE_URL: `http://127.0.0.1:${servicesPort}`,
+  TELEGRAM_BASE_URL: `http://127.0.0.1:${servicesPort}`,
   FOOTAGE_BASE_URL: `http://127.0.0.1:${servicesPort}`,
   EMAIL_FROM: "Motivebox <hello@example.com>",
 };
@@ -146,7 +148,11 @@ export function totp(base32, at = Date.now()) {
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
-export const objects = async () => (await fetch(`http://127.0.0.1:${s3Port}/_objects`)).json();
+export const objects = async () => {
+  // psql blocks this process. A connection that closed meanwhile has to be noticed before it is used.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return (await fetch(`http://127.0.0.1:${s3Port}/_objects`)).json();
+};
 /** Ask the stand-in for Midtrans, Resend and YouTube. */
 export const services = async (route, options) => (await fetch(`http://127.0.0.1:${servicesPort}${route}`, options)).json();
 export const calls = async () => (await fetch(`http://127.0.0.1:${mockPort}/calls`)).json();

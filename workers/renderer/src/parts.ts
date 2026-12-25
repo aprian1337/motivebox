@@ -43,7 +43,9 @@ export function splitIntoParts(doc: SceneDocumentV1, frames: number, look: unkno
     const next = starts[i + 1];
     const to = next?.at ?? frames;
     const endMs = next?.ms ?? Number.POSITIVE_INFINITY;
-    return { from: at, to, key: partKey(doc, ms, endMs, to - at, look) };
+    // The progress bar shows where in the episode a part is.
+    const place = doc.progress_bar ? [at, frames] : null;
+    return { from: at, to, key: partKey(doc, ms, endMs, to - at, [look, place]) };
   });
 }
 
@@ -59,7 +61,8 @@ function partKey(
   const scenes = doc.scenes.flatMap((scene, i) => {
     const leaves = scene.start_ms + scene.duration_ms + (scene.transition_out === "cut" ? 0 : 1000);
     if (leaves <= startMs || scene.start_ms >= endMs) return [];
-    const { start_ms, visual_prompt: _drawn, chapter: _title, ...seen } = scene;
+    const { start_ms, visual_prompt: _drawn, chapter: _title, ...looks } = scene;
+    const { sounds: _heard, quiet_exit: _quiet, ...seen } = looks;
     // The code of a scene may follow every word in it, also of a scene that is on its way out.
     const heard = scene.custom
       ? doc.captions.words
@@ -79,7 +82,8 @@ function partKey(
   const spoken = words
     .slice(first, end)
     .map((word) => [word.word, word.start_ms - startMs, word.end_ms - startMs, word.emphasis]);
-  const seen = [look, doc.canvas, doc.style_tokens, captions, spoken, scenes, frames];
+  const all = [doc.canvas, doc.style_tokens, doc.logo, doc.footage_look];
+  const seen = [look, all, captions, spoken, scenes, frames];
   return createHash("sha256").update(JSON.stringify(seen)).digest("hex");
 }
 

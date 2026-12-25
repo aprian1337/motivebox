@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import type { PlayerRef } from "@remotion/player";
 import type { CaptionPosition, CaptionTrack, SceneDocumentV1, WordCue } from "@motivebox/contracts";
+import { joinWithNext, splitWord } from "../../lib/captionWords.js";
 import { CaptionLookFields, Slider } from "./CaptionLook.js";
 import { Words, usePlayingWord } from "./ScriptPanel.js";
 import { t } from "../../lib/i18n.js";
@@ -24,6 +25,14 @@ export const CaptionsPanel: React.FC<{
 
   const updateCue = (patch: Partial<WordCue>) =>
     set({ words: captions.words.map((w, i) => (i === picked ? { ...w, ...patch } : w)) });
+
+  const wordInput = useRef<HTMLInputElement>(null);
+  const parts = cue && splitWord(cue, null);
+  const split = () => {
+    if (picked === null || !cue) return;
+    const halves = splitWord(cue, wordInput.current?.selectionStart ?? null);
+    if (halves) set({ words: captions.words.flatMap((w, i) => (i === picked ? halves : [w])) });
+  };
 
   const nudge = (deltaMs: number) => {
     if (!cue) return;
@@ -54,7 +63,7 @@ export const CaptionsPanel: React.FC<{
 
   return (
     <div>
-      <CaptionLookFields value={captions} onChange={set} />
+      <CaptionLookFields value={captions} colors={document.style_tokens} onChange={set} />
       {position === "bottom" ? (
         <Slider
           id="caption-bottom"
@@ -81,6 +90,7 @@ export const CaptionsPanel: React.FC<{
       {cue ? (
         <div className="mt-3">
           <input
+            ref={wordInput}
             aria-label={t("Selected word")}
             className="mb-input"
             value={cue.word}
@@ -103,6 +113,28 @@ export const CaptionsPanel: React.FC<{
                 {t("Later")}
               </button>
             </div>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-5">
+            <button
+              type="button"
+              className="mb-text-btn"
+              disabled={!parts}
+              // Keeps the cursor in the word, which is where it splits.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={split}
+            >
+              {t("Split at the cursor")}
+            </button>
+            <button
+              type="button"
+              className="mb-text-btn"
+              disabled={picked === null || picked >= captions.words.length - 1}
+              onClick={() => {
+                if (picked !== null) set({ words: joinWithNext(captions.words, picked) });
+              }}
+            >
+              {t("Join with the next word")}
+            </button>
           </div>
         </div>
       ) : null}
