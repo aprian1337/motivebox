@@ -530,7 +530,7 @@ const Screens: React.FC<
             >
               {studio.account?.workspaces.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {studio.account?.gifts_in.includes(w.id)
+                  {w.id !== workspace?.id && studio.account?.gifts_in.includes(w.id)
                     ? t("{name}, a gift waits", { name: w.name })
                     : w.name}
                 </option>
