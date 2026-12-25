@@ -205,7 +205,9 @@ pub(super) async fn insert_identity_version(
 ) -> Result<IdentityVersionResponse, ApiError> {
     // Episodes copy these into their scenes, so a broken one must never be stored.
     serde_json::from_value::<StyleTokens>(req.style_bible_json.clone())
-        .map_err(|err| MotiveboxError::Validation(format!("the look is incomplete: {err}")))?;
+        .map_err(|err| MotiveboxError::Validation(format!("the look is incomplete: {err}")))?
+        .check()
+        .map_err(|err| MotiveboxError::Validation(err.to_string()))?;
     if let Some(defaults) = req.storytelling_bible_json.get(EPISODE_DEFAULTS) {
         let defaults: EpisodeDefaults = serde_json::from_value(defaults.clone())
             .map_err(|err| MotiveboxError::Validation(format!("captions or music: {err}")))?;

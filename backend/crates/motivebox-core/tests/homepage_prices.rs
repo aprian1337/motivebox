@@ -3,7 +3,7 @@
 use motivebox_core::commerce::{CreditPack, PassPlan, PassTerm, TRIAL_CREDITS};
 use motivebox_core::credits::{
     BillableOperation as Op, elevenlabs_episode_credits, estimate_operation_credits as credits,
-    typical_episode_credits,
+    film_episode_credits, typical_episode_credits,
 };
 use serde_json::{Value, json};
 
@@ -64,6 +64,7 @@ fn the_homepage_shows_what_we_charge() {
             json!({
                 "minutes": minutes,
                 "steps": steps,
+                "film": film_episode_credits(minutes),
                 "elevenlabs": elevenlabs_episode_credits(minutes),
             })
         })

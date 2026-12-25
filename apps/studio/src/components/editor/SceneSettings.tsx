@@ -36,11 +36,19 @@ const CAMERAS: Record<CameraMotion, string> = {
   pan_right: t("Pan right"),
 };
 
-const TRANSITIONS: Record<TransitionKind, string> = {
+export const TRANSITIONS: Record<TransitionKind, string> = {
   cut: t("Cut"),
   crossfade: t("Crossfade"),
   soft_wipe_left: t("Wipe left"),
   soft_wipe_up: t("Wipe up"),
+  slide_left: t("Slide left"),
+  slide_up: t("Slide up"),
+  zoom_through: t("Fly through"),
+  whip: t("Whip"),
+  iris: t("Circle opens"),
+  flash: t("Flash"),
+  defocus: t("Out of focus"),
+  film_burn: t("Film burn"),
 };
 
 const POSITIONS: Record<CharacterPosition, string> = {
@@ -129,6 +137,8 @@ export const SceneSettings: React.FC<{
   host: Host | undefined;
   /** The closing scene has nothing to go out to. */
   last: boolean;
+  /** The next scene shows by itself how it takes over from this one. */
+  nextEnters: boolean;
   /** Where the playhead is in this scene. */
   soundAt: () => number;
   /** A sound is played on its own. */
@@ -163,6 +173,7 @@ export const SceneSettings: React.FC<{
   chapters,
   host,
   last,
+  nextEnters,
   soundAt,
   onHear,
   drawing,
@@ -484,13 +495,15 @@ export const SceneSettings: React.FC<{
             onChange={(camera_motion) => onChange({ camera_motion })}
           />
         )}
-        <Pick
-          id="scene-transition"
-          label={t("Goes out with")}
-          value={scene.transition_out}
-          options={TRANSITIONS}
-          onChange={(transition_out) => onChange({ transition_out })}
-        />
+        {nextEnters ? null : (
+          <Pick
+            id="scene-transition"
+            label={t("Goes out with")}
+            value={scene.transition_out}
+            options={TRANSITIONS}
+            onChange={(transition_out) => onChange({ transition_out })}
+          />
+        )}
         <div className="mb-field">
           <label className="mb-label" htmlFor="scene-length">
             {t("Length in seconds")}

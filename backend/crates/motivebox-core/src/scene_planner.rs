@@ -16,8 +16,9 @@ use crate::error::{MotiveboxError, Result};
 use crate::scene_dsl::{
     AudioSpec, CameraMotion, CanvasSpec, CaptionPosition, CaptionStyle, CaptionTrack,
     CharacterLayer, CharacterPosition, FootageLook, Logo, MAX_SCENES_PER_DOCUMENT,
-    MIN_SCENE_DURATION_MS, MomentEffect, SCENE_DOCUMENT_V1_SCHEMA_VERSION, SceneDocumentV1,
-    SceneMoment, SceneOverlay, SceneSpec, SceneTemplate, ShownAs, StyleTokens, TransitionKind,
+    MAX_WORLD_BRIEF_CHARS, MIN_SCENE_DURATION_MS, MomentEffect, SCENE_DOCUMENT_V1_SCHEMA_VERSION,
+    SceneDocumentV1, SceneMoment, SceneOverlay, SceneSpec, SceneTemplate, ShownAs, StyleTokens,
+    TransitionKind, World,
 };
 
 pub const CHARACTER_EXPRESSIONS: [&str; 4] = ["neutral", "curious", "explaining", "surprised"];
@@ -46,9 +47,43 @@ pub struct PlannedScene {
     pub moment_effect: Option<MomentEffect>,
 }
 
+/// What the score of an episode feels like. Each is one bundled track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Music {
+    Warm,
+    Curious,
+    Midnight,
+    Bright,
+    Calm,
+    Tense,
+}
+
+impl Music {
+    pub const ALL: [Self; 6] = [
+        Self::Warm,
+        Self::Curious,
+        Self::Midnight,
+        Self::Bright,
+        Self::Calm,
+        Self::Tense,
+    ];
+
+    /// The ids of `assets/audio/catalog.json`.
+    pub fn asset_id(self) -> Uuid {
+        let first = 0x01950100_0000_7000_8000_000000000011;
+        Uuid::from_u128(first + self as u128)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScenePlan {
     pub direction: Direction,
+    #[serde(default)]
+    pub music: Option<Music>,
+    /// The place, the light and the subject that the drawn scenes share.
+    #[serde(default)]
+    pub world: Option<String>,
     pub scenes: Vec<PlannedScene>,
     #[serde(default)]
     pub emphasis_word_indices: Vec<usize>,
@@ -153,9 +188,11 @@ impl ScenePlan {
         json!({
             "type": "object",
             "additionalProperties": false,
-            "required": ["direction", "scenes", "emphasis_word_indices"],
+            "required": ["direction", "music", "world", "scenes", "emphasis_word_indices"],
             "properties": {
                 "direction": { "type": "string", "enum": directions },
+                "music": { "type": "string", "enum": Music::ALL },
+                "world": { "type": "string" },
                 "emphasis_word_indices": { "type": "array", "items": { "type": "integer" } },
                 "scenes": {
                     "type": "array",
@@ -181,11 +218,9 @@ impl ScenePlan {
                             "camera_motion": { "type": "string", "enum": [
                                 "static", "slow_push_in", "slow_pull_out", "pan_left", "pan_right"
                             ] },
-                            "transition_out": { "type": "string", "enum": [
-                                "cut", "crossfade", "soft_wipe_left", "soft_wipe_up"
-                            ] },
+                            "transition_out": { "type": "string", "enum": TransitionKind::ALL },
                             "shown_as": {
-                                "type": ["string", "null"], "enum": ["camera", "drawing", null]
+                                "type": "string", "enum": ["camera", "drawing", "mixed"]
                             },
                             "moment_word_index": { "type": ["integer", "null"] },
                             "moment_effect": {
@@ -215,6 +250,10 @@ impl ScenePlan {
         }
 
         let direction = self.direction;
+        let world = non_empty(self.world).map(|brief| World {
+            brief: brief.chars().take(MAX_WORLD_BRIEF_CHARS).collect(),
+            code: String::new(),
+        });
         let mut scenes: Vec<SceneSpec> = Vec::new();
         let mut first_word = 0usize;
         let mut start_ms = 0u32;
@@ -301,10 +340,11 @@ impl ScenePlan {
                     badge: non_empty(plan.badge),
                 }),
                 camera_motion: direction.camera(plan.camera_motion),
-                transition_out: direction.transition(plan.transition_out),
+                transition_out: plan.transition_out,
                 hide_captions: false,
                 inverted: false,
                 sounds: vec![],
+                silence: None,
                 quiet_exit: false,
                 framed: false,
                 motion_elements: Vec::new(),
@@ -354,7 +394,10 @@ impl ScenePlan {
             style_tokens: ctx.style_tokens,
             audio: AudioSpec {
                 narration_asset_id: ctx.narration_asset_id,
-                bgm_asset_id: ctx.defaults.bgm_asset_id.unwrap_or(ctx.usual_bgm_asset_id),
+                bgm_asset_id: ctx
+                    .defaults
+                    .bgm_asset_id
+                    .unwrap_or(self.music.map(Music::asset_id).or(ctx.usual_bgm_asset_id)),
                 bgm_duck_db: -22,
                 target_lufs: -14,
             },
@@ -370,6 +413,7 @@ impl ScenePlan {
             logo: ctx.defaults.logo,
             footage_look: ctx.defaults.footage_look,
             progress_bar: ctx.defaults.progress_bar,
+            world,
             scenes,
         })
     }
@@ -432,6 +476,9 @@ pub(crate) mod tests {
                 text_primary: "#EEF2F6".into(),
                 font_display: "Instrument Sans".into(),
                 font_body: "Geist".into(),
+                backdrop: None,
+                texture: None,
+                art: None,
             },
             narration_asset_id: Uuid::now_v7(),
             narration_duration_ms: word_count * 400 + 300,
@@ -484,6 +531,8 @@ pub(crate) mod tests {
             .collect();
         ScenePlan {
             direction: Direction::Explainer,
+            music: None,
+            world: None,
             scenes,
             emphasis_word_indices: vec![],
         }
@@ -510,6 +559,8 @@ pub(crate) mod tests {
         let duration = ctx.narration_duration_ms;
         let doc = ScenePlan {
             direction: Direction::Explainer,
+            music: None,
+            world: None,
             scenes: vec![
                 scene(6, SceneTemplate::HookTitleCard),
                 scene(13, SceneTemplate::KineticStatCallout),
@@ -534,6 +585,8 @@ pub(crate) mod tests {
         let duration = ctx.narration_duration_ms;
         let doc = ScenePlan {
             direction: Direction::Explainer,
+            music: None,
+            world: None,
             scenes: vec![
                 scene(5, SceneTemplate::HookTitleCard),
                 scene(3, SceneTemplate::MotionCanvas),
@@ -568,6 +621,8 @@ pub(crate) mod tests {
         }
         let plan = ScenePlan {
             direction: Direction::Explainer,
+            music: None,
+            world: None,
             scenes,
             emphasis_word_indices: vec![],
         };
@@ -595,6 +650,8 @@ pub(crate) mod tests {
         };
         let plan = ScenePlan {
             direction: Direction::Explainer,
+            music: None,
+            world: None,
             scenes: vec![scene(9, SceneTemplate::CharacterExplain)],
             emphasis_word_indices: vec![],
         };
@@ -609,9 +666,30 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_direction_decides_cuts_and_captions_until_somebody_chooses() {
+    fn the_model_chooses_the_music_until_somebody_did() {
+        let plan = ScenePlan {
+            direction: Direction::Explainer,
+            music: Some(Music::Tense),
+            world: Some(" A dark sea. ".to_string()),
+            scenes: vec![scene(9, SceneTemplate::MotionCanvas)],
+            emphasis_word_indices: vec![],
+        };
+        let doc = plan.clone().into_document(ctx(10, None)).unwrap();
+        assert_eq!(doc.audio.bgm_asset_id, Some(Music::Tense.asset_id()));
+        assert!(Music::Tense.asset_id().to_string().ends_with("0016"));
+        assert_eq!(doc.world.unwrap().brief, "A dark sea.");
+
+        let mut quiet = ctx(10, None);
+        quiet.defaults.bgm_asset_id = Some(None);
+        assert_eq!(plan.into_document(quiet).unwrap().audio.bgm_asset_id, None);
+    }
+
+    #[test]
+    fn a_direction_decides_captions_until_somebody_chooses() {
         let plan = |direction| ScenePlan {
             direction,
+            music: None,
+            world: None,
             scenes: vec![
                 scene(9, SceneTemplate::MotionCanvas),
                 scene(19, SceneTemplate::OutroCta),
@@ -622,7 +700,6 @@ pub(crate) mod tests {
             .into_document(ctx(20, None))
             .unwrap();
         assert_eq!(fast.direction, Some(Direction::QuickCuts));
-        assert_eq!(fast.scenes[0].transition_out, TransitionKind::Cut);
         assert_eq!(fast.captions.style, CaptionStyle::KineticPop);
 
         let again = |doc: &SceneDocumentV1, project: &EpisodeDefaults| {

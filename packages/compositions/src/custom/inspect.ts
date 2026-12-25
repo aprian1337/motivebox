@@ -1,6 +1,12 @@
 import type { CustomScene, StyleTokens } from "@motivebox/contracts";
 import { calculateWcagContrast } from "../motion.js";
-import { paintScene, type Painted, type PaintedBox, type PaintedText } from "./paint.js";
+import {
+  paintScene,
+  type FilmFrame,
+  type Painted,
+  type PaintedBox,
+  type PaintedText,
+} from "./paint.js";
 import { CustomSceneProgram, loadSandbox, type SceneFacts } from "./sandbox.js";
 
 const MOMENTS = 24;
@@ -14,12 +20,13 @@ const SHRUNK = 4;
 export async function inspectCustomScene(
   custom: CustomScene,
   facts: SceneFacts,
-  style: StyleTokens
+  style: StyleTokens,
+  world = ""
 ): Promise<string[]> {
   const engine = await loadSandbox();
   let program: CustomSceneProgram | null = null;
   try {
-    program = new CustomSceneProgram(engine, custom.code, facts);
+    program = new CustomSceneProgram(engine, custom.code, facts, world);
     return look(program, custom, facts, style);
   } catch (err) {
     return [`The program fails: ${err instanceof Error ? err.message : String(err)}`];
@@ -33,12 +40,13 @@ export async function momentOfText(
   custom: CustomScene,
   facts: SceneFacts,
   style: StyleTokens,
-  words: string
+  words: string,
+  world = ""
 ): Promise<number | null> {
   const engine = await loadSandbox();
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
-  const program = new CustomSceneProgram(engine, custom.code, facts);
+  const program = new CustomSceneProgram(engine, custom.code, facts, world);
   try {
     let best = { at: null as number | null, alpha: 0.2 };
     for (let i = 0; i < MOMENTS; i++) {
@@ -66,12 +74,13 @@ function look(
   canvas.height = Math.round(h / SHRUNK);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("no canvas");
-  const picture = (shapes: unknown, withoutText = false): Painted => {
+  const film = standIn();
+  const picture = (shapes: unknown, at: number, withoutText = false): Painted => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = style.surface_color;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(1 / SHRUNK, 0, 0, 1 / SHRUNK, 0, 0);
-    return paintScene(ctx, shapes, { style, withoutText });
+    return paintScene(ctx, shapes, { style, withoutText, film: () => film(at) });
   };
   const pixels = () => ctx.getImageData(0, 0, canvas.width, canvas.height).data;
 
@@ -89,7 +98,7 @@ function look(
   let still = 0;
   let before: Uint8ClampedArray | null = null;
   frames.forEach((shapes, i) => {
-    seen.push(picture(shapes));
+    seen.push(picture(shapes, times[i]));
     const now = pixels();
     const change = before ? difference(before, now) : 1;
     if (change < 0.0002 && times[i] <= dur) still += 1;
@@ -122,6 +131,8 @@ function look(
       if (wordsOf(text.words).some((word) => !written.has(word))) {
         problems.add(`${name} is written in the code. Make it a text control.`);
       }
+      // Whatever waits outside the picture is not seen.
+      if (text.right <= 0 || text.left >= w || text.bottom <= 0 || text.top >= h) continue;
       // Type on its way in or out may be anywhere.
       if (!resting(text, seen[i - 1]?.texts) && !resting(text, seen[i + 1]?.texts)) continue;
       const slack = Math.min(w, h) * 0.012;
@@ -164,10 +175,11 @@ function look(
     const i = Math.floor(MOMENTS * share);
     const texts = seen[i].texts.filter((text) => text.alpha > 0.8);
     if (texts.length === 0) continue;
-    picture(frames[i], true);
+    picture(frames[i], times[i], true);
     for (const text of texts) {
-      const color =
-        text.color.length === 4 ? text.color.replace(/[0-9a-f]/gi, "$&$&") : text.color.slice(0, 7);
+      const color = sixDigits(text.color);
+      // Letters with an outline are read against that.
+      if (text.outline && calculateWcagContrast(color, sixDigits(text.outline)) >= 3) continue;
       // A bright spot behind a few letters hides them just as well.
       const wide = (text.right - text.left) / 6;
       const contrasts = Array.from({ length: 6 }, (_, part) => {
@@ -191,6 +203,25 @@ function look(
   return [...problems].slice(0, 12);
 }
 
+/** Something that moves and is neither bright nor dark, in place of the footage. */
+function standIn(): (at: number) => FilmFrame {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [64, 36];
+  const ctx = canvas.getContext("2d");
+  return (at) => {
+    if (ctx) {
+      for (let i = 0; i < 16; i++) {
+        const tone = 74 + Math.round(26 * Math.sin(i * 0.9 + at * 3));
+        ctx.fillStyle = `rgb(${tone},${tone},${tone})`;
+        ctx.fillRect(i * 4, 0, 4, 36);
+      }
+    }
+    return { image: canvas, width: 64, height: 36 };
+  };
+}
+
+const sixDigits = (color: string) =>
+  color.length === 4 ? color.replace(/[0-9a-f]/gi, "$&$&") : color.slice(0, 7);
 const wordsOf = (text: string) => text.toLowerCase().match(/\p{L}{2,}/gu) ?? [];
 const quoted = (text: string) => `"${text.length > 40 ? `${text.slice(0, 39)}…` : text}"`;
 

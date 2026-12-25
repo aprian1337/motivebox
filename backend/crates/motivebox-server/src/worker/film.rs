@@ -1,0 +1,788 @@
+//! Edits an episode in code: first what its scenes share, then footage, then every scene. Each is
+//! played by the renderer, looked at and corrected before it reaches the episode.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::publishing::stored_scenes;
+use super::*;
+use motivebox_core::custom_scene::{CUSTOM_SCENE_GUIDE, CustomScene, OVER_FOOTAGE_GUIDE};
+use motivebox_core::film::{SceneDraft, WorldDraft, storyboard, unmade, wants_camera, world_guide};
+use motivebox_core::scene_dsl::{StyleTokens, VisualStylePreset, World};
+
+/// How often a scene may be written: once, once more after looking at it, and twice to fix what is
+/// still wrong.
+const SCENE_ROUNDS: usize = 4;
+const WORLD_ROUNDS: usize = 3;
+/// The length of the scene that shows the world to whoever builds it.
+const SHEET_MS: u32 = 4_000;
+const SCENES_AT_ONCE: usize = 4;
+/// Looks at a scene take turns on a small renderer, and an export goes first.
+const RENDERER_PATIENCE: Duration = Duration::from_secs(20 * 60);
+/// How often one question is asked before the whole job starts again.
+const ASKED: usize = 3;
+/// Pictures of one clip, in one image of four by three.
+const CLIP_FRAMES: usize = 12;
+
+/// What the renderer saw when it played a scene.
+#[derive(Debug, Deserialize)]
+struct SceneCheck {
+    problems: Vec<String>,
+    /// JPEG in base64, from the start of the scene to its end.
+    pictures: Vec<String>,
+}
+
+type Lease = watch::Receiver<LeaseStatus>;
+
+fn still_wanted(lease: &Lease) -> Result<()> {
+    if *lease.borrow() == LeaseStatus::Active {
+        return Ok(());
+    }
+    Err(MotiveboxError::Conflict(
+        "job canceled or lease lost".to_string(),
+    ))
+}
+
+/// Makes everything that is not made yet. Scenes that somebody made by hand stay.
+pub(super) async fn run(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    lease: Lease,
+) -> Result<StageOutcome> {
+    let video_id = require_video(job)?;
+    let org = job.organization_id;
+    let doc = stored_scenes(ctx, org, video_id).await?;
+    let video = load_context(&ctx.pool, org, video_id).await?;
+
+    if doc.world.as_ref().is_none_or(|world| world.code.is_empty())
+        && let Some(world) = build_world(ctx, job, &doc, &video, &lease).await?
+    {
+        set_world(&ctx.pool, org, video_id, &world).await?;
+    }
+    still_wanted(&lease)?;
+
+    let for_camera: Vec<&SceneSpec> = unmade(&doc)
+        .into_iter()
+        .filter(|scene| wants_camera(scene) && scene.background_clip.is_none())
+        .collect();
+    if !for_camera.is_empty() {
+        match_footage(ctx, job, &doc, &for_camera, 15..35).await?;
+    }
+    still_wanted(&lease)?;
+
+    let doc = stored_scenes(ctx, org, video_id).await?;
+    let open: Vec<String> = unmade(&doc).iter().map(|s| s.scene_id.clone()).collect();
+    let total = open.len().max(1);
+    let finished = AtomicUsize::new(0);
+    let mut waiting = Vec::with_capacity(open.len());
+    for scene_id in &open {
+        let (doc, video, lease, finished) = (&doc, &video, &lease, &finished);
+        waiting.push(async move {
+            let made = make_planned(ctx, job, doc, video, scene_id, lease).await;
+            let done = finished.fetch_add(1, Ordering::Relaxed) + 1;
+            ctx.jobs
+                .mark_progress(
+                    job.id,
+                    job.attempt,
+                    (35 + 60 * done / total) as i16,
+                    Some("Editing the scenes"),
+                    None,
+                )
+                .await?;
+            made
+        });
+    }
+    ctx.jobs
+        .mark_progress(job.id, job.attempt, 35, Some("Editing the scenes"), None)
+        .await?;
+    let made: Vec<bool> = futures_util::stream::iter(waiting)
+        .buffer_unordered(SCENES_AT_ONCE)
+        .try_collect()
+        .await?;
+    let made = made.into_iter().filter(|made| *made).count();
+    if made == 0 && !open.is_empty() {
+        return Err(MotiveboxError::Validation(
+            "none of the scenes came out right, so they stay as they were; try again".to_string(),
+        ));
+    }
+    Ok(StageOutcome::Completed(
+        json!({ "made": made, "left": open.len() - made }),
+    ))
+}
+
+/// One scene the way it was planned. False when no version of it could be shown.
+async fn make_planned(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    doc: &SceneDocumentV1,
+    video: &VideoContext,
+    scene_id: &str,
+    lease: &Lease,
+) -> Result<bool> {
+    let video_id = require_video(job)?;
+    let Some(alone) = doc.clone().scene_alone(scene_id) else {
+        return Ok(false);
+    };
+    let scene = &alone.scenes[0];
+    let clips = look_at_clips(ctx, job, scene, lease).await?;
+    let mut idea = format!("What this scene shows: {}", scene.visual_prompt);
+    if wants_camera(scene) && clips.is_empty() {
+        idea.push_str("\nNo footage was found for it, so draw it.");
+    }
+    let order = Order {
+        task: scene_task(&alone, doc, video, &clips, &idea),
+        // A plan may be longer than a wish.
+        request: scene.visual_prompt.chars().take(600).collect(),
+        clips,
+        over: false,
+        step: format!("{scene_id}-"),
+    };
+    let Some((custom, draft)) = make_scene(ctx, job, &alone, order, lease, None).await? else {
+        return Ok(false);
+    };
+    set_scene_custom(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        scene_id,
+        &custom,
+        &draft,
+    )
+    .await
+}
+
+/// One scene that a creator asked for in words, or a change to one.
+pub(super) async fn run_scene(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    lease: Lease,
+) -> Result<StageOutcome> {
+    #[derive(Deserialize)]
+    struct Wanted {
+        scene_id: String,
+        request: String,
+        /// The drawing to change. Absent when a new one is wanted.
+        base: Option<CustomScene>,
+        /// The footage stays in it.
+        #[serde(default)]
+        over: bool,
+    }
+    let wanted: Wanted = serde_json::from_value(job.payload_json.clone())
+        .map_err(|_| MotiveboxError::Validation("say what the scene shows".to_string()))?;
+    let video_id = require_video(job)?;
+    let org = job.organization_id;
+    let doc = stored_scenes(ctx, org, video_id).await?;
+    let video = load_context(&ctx.pool, org, video_id).await?;
+    let gone = || MotiveboxError::Validation("this scene is gone".to_string());
+    let alone = doc.clone().scene_alone(&wanted.scene_id).ok_or_else(gone)?;
+    // Drawings from before scenes could place footage themselves lie on top of it.
+    let over = wanted.base.as_ref().is_some_and(|base| base.over)
+        && alone.scenes[0].background_clip.is_some();
+    let clips = look_at_clips(ctx, job, &alone.scenes[0], &lease).await?;
+    let mut idea = match &wanted.base {
+        None => format!("What the creator wants to see: {}", wanted.request),
+        Some(base) => format!(
+            "The scene exists already. What the creator wants changed: {}\nChange that and keep the \
+             rest, with the same keys for the same controls and the values they have now.\n\
+             Its code:\n{}\nIts controls:\n{}\nIts sounds:\n{}\nIts silence: {}\nIts captions \
+             are hidden: {}",
+            wanted.request,
+            base.code,
+            json!(base.controls),
+            json!(alone.scenes[0].sounds),
+            json!(alone.scenes[0].silence),
+            alone.scenes[0].hide_captions,
+        ),
+    };
+    if wanted.over && !clips.is_empty() && !over {
+        idea.push_str("\nThe footage stays the main thing that is seen.");
+    }
+    if over {
+        idea.push_str("\n\n");
+        idea.push_str(OVER_FOOTAGE_GUIDE);
+    }
+    let order = Order {
+        task: scene_task(&alone, &doc, &video, &clips, &idea),
+        request: wanted.request,
+        clips,
+        over,
+        step: String::new(),
+    };
+    let progress = Some([10, 40, 60, 80]);
+    let Some((custom, draft)) = make_scene(ctx, job, &alone, order, &lease, progress).await? else {
+        return Err(MotiveboxError::Validation(
+            "none of the drawings came out right, so the scene stays as it was; ask for one simpler picture"
+                .to_string(),
+        ));
+    };
+    let used =
+        set_scene_custom(&ctx.pool, org, video_id, &wanted.scene_id, &custom, &draft).await?;
+    Ok(StageOutcome::Completed(json!({
+        "scene_id": wanted.scene_id,
+        "custom": custom,
+        "used": used,
+    })))
+}
+
+/// Stripes, for a scene that is not made yet.
+const STAND_IN: &str = r#"function draw() {
+  return [
+    rect(0, 0, scene.w, scene.h, { fill: mix("bg", "accent", 0.25) }),
+    Array.from({ length: 24 }, (_, i) => line(i * 200 - 1600, scene.h, i * 200, 0, { stroke: fade("ink", 0.35), width: 60 })),
+  ];
+}"#;
+
+struct Order {
+    task: String,
+    request: String,
+    clips: Vec<ClipLook>,
+    over: bool,
+    /// What the names of its saved answers start with.
+    step: String,
+}
+
+/// Has a scene written, plays it, shows what it looks like and has it corrected. None when no
+/// version was without a problem.
+async fn make_scene(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    alone: &SceneDocumentV1,
+    order: Order,
+    lease: &Lease,
+    progress: Option<[i16; SCENE_ROUNDS]>,
+) -> Result<Option<(CustomScene, SceneDraft)>> {
+    let mut latest: Option<(CustomScene, SceneCheck)> = None;
+    let mut good = None;
+    for round in 0..SCENE_ROUNDS {
+        still_wanted(lease)?;
+        if let Some(progress) = progress {
+            let doing = match &latest {
+                None => "Writing the scene",
+                Some((_, check)) if check.problems.is_empty() => "Looking at the result",
+                Some(_) => "Fixing what it saw",
+            };
+            ctx.jobs
+                .mark_progress(job.id, job.attempt, progress[round], Some(doing), None)
+                .await?;
+        }
+        let request = scene_request(&order, latest.as_ref());
+        let step = format!("{}drawing-{round}", order.step);
+        let draft: SceneDraft = ask_with_pictures(ctx, job, &step, request).await?;
+        if draft.done && good.is_some() {
+            break;
+        }
+        let custom = CustomScene {
+            request: order.request.clone(),
+            code: draft.code.clone(),
+            controls: draft.controls.clone(),
+            over: order.over,
+        };
+        let check = match custom.problem() {
+            Some(problem) => refused(problem),
+            None => {
+                let mut doc = alone.clone();
+                doc.scenes[0].custom = Some(custom.clone());
+                if !order.over {
+                    // As it is kept: the code does what the plan left to the player.
+                    doc.scenes[0].moment = None;
+                    doc.scenes[0].hide_captions = draft.hide_captions;
+                }
+                let before = scene_before(ctx, job, &doc.scenes[0].scene_id).await?;
+                play(ctx, job.organization_id, &doc, before.as_ref(), lease).await?
+            }
+        };
+        let passed = check.problems.is_empty();
+        if passed {
+            good = Some((custom.clone(), draft));
+        }
+        // The first one is always looked at. A later one has been.
+        if passed && round > 0 {
+            break;
+        }
+        latest = Some((custom, check));
+    }
+    if good.is_none() {
+        let problems = latest.map(|(_, check)| check.problems).unwrap_or_default();
+        warn!(job_id = %job.id, step = order.step, ?problems, "no custom scene passed");
+    }
+    Ok(good)
+}
+
+/// Has the shared code of an episode written and corrected. None when nothing usable came out: the
+/// scenes are then drawn without it.
+async fn build_world(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    doc: &SceneDocumentV1,
+    video: &VideoContext,
+    lease: &Lease,
+) -> Result<Option<World>> {
+    let brief = doc.world.as_ref().map(|w| w.brief.as_str()).unwrap_or("");
+    let task = format!(
+        "{}\nWhat the director wants the film to look like: {}\n\nThe film, scene by scene:\n{}",
+        film_facts(doc, video),
+        if brief.is_empty() {
+            "not said, so decide it"
+        } else {
+            brief
+        },
+        storyboard(doc, ""),
+    );
+    let mut latest: Option<(WorldDraft, SceneCheck)> = None;
+    let mut good = None;
+    for round in 0..WORLD_ROUNDS {
+        still_wanted(lease)?;
+        ctx.jobs
+            .mark_progress(
+                job.id,
+                job.attempt,
+                [2, 6, 10][round],
+                Some("Building the world"),
+                None,
+            )
+            .await?;
+        let mut user_prompt = task.clone();
+        let mut images = vec![];
+        if let Some((draft, check)) = &latest {
+            user_prompt += &format!(
+                "\n\nYou wrote this:\n{}\nwith this sheet:\n{}\n{}",
+                draft.code,
+                draft.sheet,
+                verdict(
+                    check,
+                    "Would somebody know the subject at once, from its outline alone? Is it \
+                     beautiful, or only correct? Does it look like the film that is described?",
+                    "the whole improved code and sheet"
+                )
+            );
+            images = pictures(check);
+        }
+        let request = StructuredLlmRequest {
+            system_prompt: world_guide(),
+            user_prompt,
+            images,
+            json_schema_name: "WorldV1".to_string(),
+            json_schema: WorldDraft::schema(),
+            temperature: Some(0.6),
+        };
+        let draft: WorldDraft =
+            ask_with_pictures(ctx, job, &format!("world-{round}"), request).await?;
+        if draft.done && good.is_some() {
+            break;
+        }
+        let mut check = match draft.problem() {
+            Some(problem) => refused(problem),
+            None => match sheet_of(doc, &draft) {
+                Some(sheet) => play(ctx, job.organization_id, &sheet, None, lease).await?,
+                None => return Ok(None),
+            },
+        };
+        // Nobody sees the sheet: what the rules say about its words and its motion is no fault.
+        check.problems.retain(|problem| !about_the_sheet(problem));
+        let passed = check.problems.is_empty();
+        if passed {
+            good = Some(World {
+                brief: brief.to_string(),
+                code: draft.code.clone(),
+            });
+        }
+        if passed && round > 0 {
+            break;
+        }
+        latest = Some((draft, check));
+    }
+    if good.is_none() {
+        let problems = latest.map(|(_, check)| check.problems).unwrap_or_default();
+        warn!(job_id = %job.id, ?problems, "the scenes share no world");
+    }
+    Ok(good)
+}
+
+/// The renderer says about a text what is wrong with it by its words, in quotes.
+fn about_the_sheet(problem: &str) -> bool {
+    problem.starts_with('"')
+        || problem.contains("words are on the screen")
+        || problem.starts_with("Almost nothing moves")
+}
+
+/// An episode of one scene that shows what the shared code can draw.
+fn sheet_of(doc: &SceneDocumentV1, draft: &WorldDraft) -> Option<SceneDocumentV1> {
+    let first = doc.scenes.first()?.scene_id.clone();
+    let mut sheet = doc.clone().only_scene(&first)?;
+    sheet.captions.words.clear();
+    sheet.logo = None;
+    sheet.world = Some(World {
+        brief: String::new(),
+        code: draft.code.clone(),
+    });
+    let scene = sheet.scenes.first_mut()?;
+    scene.duration_ms = SHEET_MS;
+    scene.moment = None;
+    scene.custom = Some(CustomScene {
+        request: "What the scenes share".to_string(),
+        code: draft.sheet.clone(),
+        controls: vec![],
+        over: false,
+    });
+    Some(sheet)
+}
+
+/// [`ask`], again after a hiccup, and without the pictures when the model takes none.
+async fn ask_with_pictures<T: serde::de::DeserializeOwned>(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    step: &str,
+    request: StructuredLlmRequest,
+) -> Result<T> {
+    let mut asked = 0;
+    let err = loop {
+        asked += 1;
+        match ask(ctx, job, step, request.clone()).await {
+            Err(err) if err.is_retryable() && asked < ASKED => {
+                warn!(job_id = %job.id, step, error = %err, "asking again");
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+            Err(err) => break err,
+            answer => return answer,
+        }
+    };
+    if request.images.is_empty() || err.is_retryable() {
+        return Err(err);
+    }
+    // The list of problems is worth something too.
+    warn!(job_id = %job.id, step, error = %err, "asking without the pictures");
+    let blind = StructuredLlmRequest {
+        images: vec![],
+        ..request
+    };
+    ask(ctx, job, step, blind).await
+}
+
+fn refused(problem: String) -> SceneCheck {
+    SceneCheck {
+        problems: vec![problem],
+        pictures: vec![],
+    }
+}
+
+fn pictures(check: &SceneCheck) -> Vec<String> {
+    check
+        .pictures
+        .iter()
+        .map(|picture| format!("data:image/jpeg;base64,{picture}"))
+        .collect()
+}
+
+/// What the maker reads about what was just played.
+fn verdict(check: &SceneCheck, look: &str, answer: &str) -> String {
+    let shown = if check.pictures.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nThe last {} pictures show it from its start to its end, evenly spread.\n",
+            check.pictures.len()
+        )
+    };
+    if check.problems.is_empty() {
+        format!(
+            "{shown}\nNo rule is broken. Look at the pictures the way a demanding director will. \
+             {look} Look for what is cut off, floats, overlaps or hides something. Answer with \
+             done: true and everything else empty only when you would be proud of it. Else answer \
+             with {answer}."
+        )
+    } else {
+        format!(
+            "{shown}\nThis is wrong with it:\n- {}\n\nFix all of it and whatever else the pictures \
+             show, and answer with {answer}.",
+            check.problems.join("\n- ")
+        )
+    }
+}
+
+/// What everybody who works on the film needs to know about it.
+fn film_facts(doc: &SceneDocumentV1, video: &VideoContext) -> String {
+    let style = &doc.style_tokens;
+    let family = |stack: &str| {
+        let first = stack.split(',').next().unwrap_or(stack);
+        first.replace(['\'', '"'], "").replace(" Variable", "")
+    };
+    format!(
+        "Film: {}\nLanguage of the narration, and of every word on the screen: {}\n\
+         Size: {} x {} ({})\n\
+         Colors: bg {}, ink {}, accent {}, highlight {}\nType: {} (display) and {} (body)\n\
+         How things are drawn in this look: {}",
+        video.title,
+        video.language_name(),
+        doc.canvas.width,
+        doc.canvas.height,
+        if doc.canvas.width > doc.canvas.height {
+            "wide"
+        } else {
+            "upright, watched on a phone"
+        },
+        style.surface_color,
+        style.text_primary,
+        style.brand_accent,
+        style.highlight_accent,
+        family(&style.font_display),
+        family(&style.font_body),
+        art_of(style),
+    )
+}
+
+fn art_of(style: &StyleTokens) -> &str {
+    match &style.art {
+        Some(art) if !art.trim().is_empty() => art,
+        _ => match style.preset {
+            VisualStylePreset::Editorial2d => {
+                "a modern magazine illustration: strong simple masses, soft gradients for volume, \
+                 one clear light, small precise details, much calm space"
+            }
+            VisualStylePreset::CleanMotionGraphics => {
+                "precise motion graphics: exact geometry, thin even lines, flat colors, everything \
+                 moves on a grid and lands exactly"
+            }
+            VisualStylePreset::PaperCutout => {
+                "cut paper: flat pieces with slightly uneven edges, a soft drop shadow under each \
+                 layer, pieces that slide, fold and turn like paper"
+            }
+            VisualStylePreset::CinematicIllustration => {
+                "a painted film still: deep space, strong light from one side, glow and haze, rich \
+                 dark tones, silhouettes in front"
+            }
+        },
+    }
+}
+
+/// What one scene is about, as its maker reads it.
+fn scene_task(
+    alone: &SceneDocumentV1,
+    whole: &SceneDocumentV1,
+    video: &VideoContext,
+    clips: &[ClipLook],
+    idea: &str,
+) -> String {
+    let scene = &alone.scenes[0];
+    let seconds = |ms: u32| f64::from(ms) / 1000.0;
+    let words: String = alone
+        .captions
+        .words
+        .iter()
+        .map(|cue| format!("{:.2} {}\n", seconds(cue.start_ms), cue.word))
+        .collect();
+    let world = match &whole.world {
+        Some(world) if !world.code.is_empty() => format!(
+            "\nThe world of this film: {}\nIts code has run already. Use its functions for the \
+             place and the subject, so that the scenes belong together, and draw only what is \
+             missing:\n{}\n",
+            world.brief, world.code
+        ),
+        _ => String::new(),
+    };
+    let footage: String = clips
+        .iter()
+        .enumerate()
+        .map(|(i, clip)| match &clip.at {
+            None => format!("Clip {} is a photo: picture {}.\n", i + 1, i + 1),
+            Some(at) => format!(
+                "Clip {}, {:.1} seconds: picture {} shows its frames, row by row, at {} s.\n",
+                i + 1,
+                clip.seconds,
+                i + 1,
+                at.iter()
+                    .map(|at| format!("{at:.1}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        })
+        .collect();
+    format!(
+        "{}\n{world}\nThe film, scene by scene. The arrow is the one you make:\n{}\n\
+         Length of this scene: {:.2} seconds. It starts at {:.1} s of the film.\n\
+         When each word is said, in seconds:\n{words}\nFootage of this scene: {}\n{idea}",
+        film_facts(alone, video),
+        storyboard(whole, &scene.scene_id),
+        seconds(scene.duration_ms),
+        whole
+            .scenes
+            .iter()
+            .find(|s| s.scene_id == scene.scene_id)
+            .map_or(0.0, |s| seconds(s.start_ms)),
+        if footage.is_empty() {
+            "none\n"
+        } else {
+            footage.as_str()
+        },
+    )
+}
+
+/// The question for the first version, or about the one that was just played.
+fn scene_request(
+    order: &Order,
+    latest: Option<&(CustomScene, SceneCheck)>,
+) -> StructuredLlmRequest {
+    let mut user_prompt = order.task.clone();
+    let mut images: Vec<String> = order.clips.iter().map(|clip| clip.sheet.clone()).collect();
+    if let Some((custom, check)) = latest {
+        user_prompt += &format!(
+            "\n\nYou wrote this:\n{}\nwith these controls:\n{}\n{}",
+            custom.code,
+            json!(custom.controls),
+            verdict(
+                check,
+                "Would somebody without sound understand what happens? Does something decisive \
+                 change? Is it composed, or only correct? Would they stop scrolling?",
+                "the whole improved scene, its sounds included"
+            )
+        );
+        images.extend(pictures(check));
+    }
+    StructuredLlmRequest {
+        system_prompt: CUSTOM_SCENE_GUIDE.to_string(),
+        user_prompt,
+        images,
+        json_schema_name: "CustomSceneV1".to_string(),
+        json_schema: SceneDraft::schema(),
+        temperature: Some(0.6),
+    }
+}
+
+/// One clip as somebody sees it who cannot play it.
+#[derive(Debug, Serialize, Deserialize)]
+struct ClipLook {
+    seconds: f64,
+    /// The seconds of the clip at which its pictures were taken. Absent for a photo.
+    at: Option<Vec<f64>>,
+    /// A picture, as a data URL.
+    sheet: String,
+}
+
+/// Takes pictures from every clip of a scene. One that cannot be read ends up without a place.
+async fn look_at_clips(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    scene: &SceneSpec,
+    lease: &Lease,
+) -> Result<Vec<ClipLook>> {
+    let mut looks = vec![];
+    for clip in scene.shots() {
+        let step = format!("clip-{}", clip.asset_id);
+        if let Some(look) = ctx.jobs.load_checkpoint(job.id, &step).await? {
+            looks.push(look);
+            continue;
+        }
+        let seconds = f64::from(clip.duration_ms) / 1000.0;
+        let at: Option<Vec<f64>> = (!clip.still).then(|| {
+            (0..CLIP_FRAMES)
+                .map(|i| (i as f64 + 0.5) / CLIP_FRAMES as f64 * seconds)
+                .collect()
+        });
+        let url = ctx.storage.signed_media_url(
+            "GET",
+            job.organization_id,
+            clip.asset_id,
+            RENDER_URL_SECONDS,
+        );
+        let question = json!({ "source_url": url, "at": at.clone().unwrap_or_default() });
+        let resp =
+            ask_patiently(ctx, "sheet", &question, Duration::from_secs(3 * 60), lease).await?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(MotiveboxError::provider_transient(
+                "renderer",
+                format!("looking at a clip answered HTTP {status}"),
+            ));
+        }
+        let picture = resp.bytes().await.map_err(|err| lost_renderer(&err))?;
+        let look = ClipLook {
+            seconds,
+            at,
+            sheet: format!(
+                "data:image/jpeg;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(&picture)
+            ),
+        };
+        ctx.jobs.save_checkpoint(job.id, &step, &look).await?;
+        looks.push(look);
+    }
+    Ok(looks)
+}
+
+/// The scene that is seen before this one, as far as it is made. The scenes of a film are made at the
+/// same time, so until then something that cannot be mistaken for a fault stands in for it.
+async fn scene_before(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    scene_id: &str,
+) -> Result<Option<SceneSpec>> {
+    let mut doc = stored_scenes(ctx, job.organization_id, require_video(job)?).await?;
+    let index = doc.scenes.iter().position(|s| s.scene_id == scene_id);
+    let Some(before) = index.and_then(|index| index.checked_sub(1)) else {
+        return Ok(None);
+    };
+    let mut scene = doc.scenes.swap_remove(before);
+    if scene.custom.is_none() {
+        scene.custom = Some(CustomScene {
+            request: String::new(),
+            code: STAND_IN.to_string(),
+            controls: vec![],
+            over: false,
+        });
+    }
+    Ok(Some(scene))
+}
+
+/// Has the renderer play a document with one custom scene.
+async fn play(
+    ctx: &StageContext<'_>,
+    org: Uuid,
+    doc: &SceneDocumentV1,
+    before: Option<&SceneSpec>,
+    lease: &Lease,
+) -> Result<SceneCheck> {
+    let asset_urls: serde_json::Map<String, serde_json::Value> = doc
+        .scenes
+        .iter()
+        .chain(before)
+        .flat_map(SceneSpec::shots)
+        .map(|clip| {
+            let url = ctx
+                .storage
+                .signed_media_url("GET", org, clip.asset_id, RENDER_URL_SECONDS);
+            (clip.asset_id.to_string(), json!(url))
+        })
+        .collect();
+    let question = json!({ "scene_document": doc, "asset_urls": asset_urls, "before": before });
+    let resp = ask_patiently(ctx, "check", &question, Duration::from_secs(5 * 60), lease).await?;
+    match resp.status() {
+        status if status.is_success() => resp.json().await.map_err(|err| lost_renderer(&err)),
+        status => Err(MotiveboxError::provider_transient(
+            "renderer",
+            format!("checking a scene answered HTTP {status}"),
+        )),
+    }
+}
+
+/// [`ask_renderer`], and again while it has others to serve.
+async fn ask_patiently(
+    ctx: &StageContext<'_>,
+    path: &str,
+    question: &serde_json::Value,
+    patience: Duration,
+    lease: &Lease,
+) -> Result<reqwest::Response> {
+    let since = std::time::Instant::now();
+    loop {
+        let resp = ask_renderer(ctx, path, question, patience).await?;
+        if resp.status() != reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Ok(resp);
+        }
+        still_wanted(lease)?;
+        if since.elapsed() > RENDERER_PATIENCE {
+            return Err(MotiveboxError::provider_transient(
+                "renderer",
+                "is busy with other work".to_string(),
+            ));
+        }
+        tokio::time::sleep(Duration::from_secs(BUSY_RENDERER_SECONDS as u64)).await;
+    }
+}

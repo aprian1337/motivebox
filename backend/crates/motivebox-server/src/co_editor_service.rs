@@ -6,6 +6,9 @@ use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
     ModelUse, StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider,
 };
+use motivebox_core::scene_dsl::{Backdrop, SceneDocumentV1, SoundEffect, Texture, TransitionKind};
+use serde::Serialize;
+use serde_json::json;
 use tracing::warn;
 
 const CO_EDITOR_SYSTEM_PROMPT: &str = r#"You are Motivebox Studio's deterministic AI Co-Editor.
@@ -15,22 +18,58 @@ Strict Rules:
 1. NEVER modify immutable paths: `/schema_version`, `/video_id`, `/identity_version_id`, `/audio/narration_asset_id`.
 2. Only use valid enum values:
    - `style_tokens.preset`: `editorial_2d` | `clean_motion_graphics` | `paper_cutout` | `cinematic_illustration`
+   - `style_tokens.backdrop`, what stands behind everything: BACKDROPS, or null for the usual one of the preset
+   - `style_tokens.texture`, what lies over the picture: TEXTURES, or null
+   - `style_tokens.art`, up to 600 characters on how things are drawn in this look, for whoever draws scenes, or null
+   - `style_tokens.font_display`: `'Anton', sans-serif` | `'NAME Variable', 'NAME', sans-serif` with NAME one of Instrument Sans, Space Grotesk, DM Sans, Manrope, IBM Plex Sans, Bricolage Grotesque, Fraunces, Playfair Display, Oswald, Archivo, Syne, Baloo 2, JetBrains Mono, Caveat
+   - When a whole look is asked for ("like an old comic"), change the colors, the font, the backdrop, the texture and `art` together, with a text color that is easy to read on `surface_color`
    - `captions.style`: `word_highlight_pill` | `clean_subtitle_bar` | `kinetic_pop` | `karaoke_fill` | `word_by_word` | `marker_swipe` | `bold_impact` | `soft_cinema`
    - `captions.position`: `bottom` | `center` | `top`
    - `captions.max_words_per_chunk`: integer 1..=6
    - `captions.font_scale_pct`: integer 80..=130
    - `scenes[i].template`: `hook_title_card` | `character_explain` | `split_compare` | `kinetic_stat_callout` | `illustrated_pan` | `outro_cta`
    - `scenes[i].camera_motion`: `static` | `slow_push_in` | `slow_pull_out` | `pan_left` | `pan_right`
-   - `scenes[i].transition_out`: `cut` | `crossfade` | `soft_wipe_left` | `soft_wipe_up`
+   - `scenes[i].transition_out`: TRANSITIONS. A scene whose `custom.code` has `before(` in it draws its own start, so the scene before it needs none
    - `scenes[i].duration_ms`: integer >= 500
    - `scenes[i].hide_captions`: boolean
    - `scenes[i].inverted`: boolean, swaps the background and text color of one scene
-   - `scenes[i].sounds`: up to 4 of `{ "sound", "at_ms", "level_db" }`, where `sound` is `whoosh` | `lift` | `swell` | `riser` | `impact` | `pop` | `snap` | `tick` | `chime` | `bell` | `sparkle` | `shutter` | `typing` | `page_turn` | `heartbeat` | `glitch`, `at_ms` counts from the start of the scene and `level_db` is -30..=0 (usually -10)
+   - `scenes[i].sounds`: up to 12 of `{ "sound", "at_ms", "level_db" }`, where `sound` is SOUNDS, `at_ms` counts from the start of the scene and `level_db` is -30..=0 (usually -10)
    - `footage_look`: `warm` | `cool` | `vivid` | `film` | `mono`, or null
    - `progress_bar`: boolean
    - `captions.words[i].emphasis`: boolean
 3. NEVER invent new UUID asset IDs. If the user asks to regenerate an illustration or voice clip, place that request inside `deferred_media_jobs` (`kind: "scene_regen"` with `estimated_credits: 8`, or `"voice_regen"` with `estimated_credits: 5`) and optionally update `scenes[i].visual_prompt` via `json_patches`.
-4. Keep `summary_id` concise (1 sentence matching the user's language)."#;
+4. Scenes with `custom` and the `world` are drawn by code that is left out here as "...". Never patch `custom` or `world`. The values in `custom.controls` may change.
+5. Keep `summary_id` concise (1 sentence matching the user's language)."#;
+
+fn system_prompt() -> String {
+    /// Every value of an enum the way it stands in the document.
+    fn all<T: Serialize>(values: &[T]) -> String {
+        let names = values
+            .iter()
+            .filter_map(|value| Some(format!("`{}`", json!(value).as_str()?)));
+        names.collect::<Vec<_>>().join(" | ")
+    }
+    CO_EDITOR_SYSTEM_PROMPT
+        .replace("BACKDROPS", &all(&Backdrop::ALL))
+        .replace("TEXTURES", &all(&Texture::ALL))
+        .replace("TRANSITIONS", &all(&TransitionKind::ALL))
+        .replace("SOUNDS", &all(&SoundEffect::ALL))
+}
+
+/// The document as JSON. The code of its scenes is far longer than all the rest and not for here.
+fn without_code(doc: &SceneDocumentV1) -> Result<String> {
+    let mut doc = doc.clone();
+    if let Some(world) = &mut doc.world {
+        world.code = "...".to_string();
+    }
+    for custom in doc.scenes.iter_mut().filter_map(|s| s.custom.as_mut()) {
+        let enters = custom.code.contains("before(");
+        custom.code = if enters { "... before( ..." } else { "..." }.to_string();
+    }
+    serde_json::to_string(&doc).map_err(|err| {
+        MotiveboxError::Internal(format!("failed to serialize SceneDocumentV1: {err}"))
+    })
+}
 
 /// Runs the fast-tier AI Co-Editor structured patch planner with:
 /// - Provider fallback on transient errors
@@ -53,9 +92,8 @@ pub async fn propose_edit_with_retry(
         ));
     }
 
-    let doc_json = serde_json::to_string(&req.current_document).map_err(|err| {
-        MotiveboxError::Internal(format!("failed to serialize SceneDocumentV1: {err}"))
-    })?;
+    let doc_json = without_code(&req.current_document)?;
+    let system_prompt = system_prompt();
     let schema = CoEditorProposalV1::llm_strict_json_schema();
     let selected_hint = req
         .selected_scene_id
@@ -77,7 +115,7 @@ pub async fn propose_edit_with_retry(
         };
 
         let llm_req = StructuredLlmRequest {
-            system_prompt: CO_EDITOR_SYSTEM_PROMPT.to_string(),
+            system_prompt: system_prompt.clone(),
             user_prompt,
             json_schema: schema.clone(),
             json_schema_name: "CoEditorProposalV1".to_string(),
@@ -216,6 +254,9 @@ mod tests {
                     text_primary: "#EEF2F6".to_string(),
                     font_display: "Instrument Sans".to_string(),
                     font_body: "Geist".to_string(),
+                    backdrop: None,
+                    texture: None,
+                    art: None,
                 },
                 audio: AudioSpec {
                     narration_asset_id: Uuid::now_v7(),
@@ -240,6 +281,7 @@ mod tests {
                 logo: None,
                 footage_look: None,
                 progress_bar: false,
+                world: None,
                 scenes: vec![SceneSpec {
                     scene_id: "sc_01".to_string(),
                     chapter: None,
@@ -262,6 +304,7 @@ mod tests {
                     hide_captions: false,
                     inverted: false,
                     sounds: vec![],
+                    silence: None,
                     quiet_exit: false,
                     framed: false,
                     motion_elements: vec![],

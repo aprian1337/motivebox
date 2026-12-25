@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::scene_dsl::{CameraMotion, CaptionStyle, TransitionKind};
+use crate::scene_dsl::{CameraMotion, CaptionStyle};
 
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, ToSchema,
@@ -71,80 +71,37 @@ impl Direction {
     pub fn brief(self) -> &'static str {
         match self {
             Self::Explainer => {
-                "one clear idea per scene. Alternate the host, diagrams, comparisons and \
-                 illustrated metaphors, and let each picture answer the sentence it is under."
+                "one clear idea per scene, and each picture answers the sentence it is under. About \
+                 half of it is footage, and the cut goes from the real thing to a drawing of what \
+                 happens inside it."
             }
             Self::Documentary => {
-                "a calm film about the real world. Most scenes are illustrated_pan, with a place, \
-                 a person at work or an object that a camera could film. Hold each picture. Give a \
-                 headline to at most one scene in three and leave the others null. Avoid \
-                 split_compare and the host."
+                "a calm film about the real world. Nearly every scene is camera or mixed: wide \
+                 places, natural light, patient close ups, a person at work. Hold each picture. \
+                 Drawings only for what no camera can show."
             }
             Self::CaseFile => {
                 "an investigation. Open on the question, then show evidence one piece at a time: a \
                  document, a map, an object, a trace, a figure. Each scene answers one thing and \
-                 raises the next, and the answer comes late. Headlines read like notes on a board, \
-                 at most 4 words. A badge may name the exhibit."
+                 raises the next, and the answer comes late. Hard cuts, close details, light from \
+                 one side."
             }
             Self::QuickCuts => {
                 "speed. A new picture on every short phrase, also in the middle of a sentence. \
-                 Headlines have 1 to 4 words and hit the strongest word. Change the kind of \
-                 picture, its distance and its side every time. Nothing stays to be explained."
+                 Change the kind of picture, its distance and its side every time. Large type may be \
+                 the picture. Nothing stays to be explained."
             }
             Self::Story => {
                 "a story with one person, animal or place that the viewer follows from the first \
-                 scene to the last. Keep naming the same subject in visual_prompt, so it stays \
-                 recognisable, and move it through situations: calm, trouble, turn, outcome. The \
-                 host may tell it. Few headlines, no badges."
+                 scene to the last through calm, trouble, turn and outcome. The subject of the world \
+                 is that hero, mostly drawn, and it stays the same in every scene. Footage only for \
+                 places and weather."
             }
             Self::Numbers => {
-                "figures carry it. Use kinetic_stat_callout for every figure the narration says, \
-                 split_compare for a contrast, and motion_canvas for charts and diagrams that grow. \
-                 Put each figure next to something familiar in size. Avoid illustrated_pan."
+                "figures carry it. Each figure becomes a thing people can feel: a pile, a distance, a \
+                 crowd, a speed next to something familiar in size, and it grows or falls while it is \
+                 said. Footage for a quarter of the scenes, where the real thing is worth seeing."
             }
-        }
-    }
-
-    /// How much of the episode a camera shows, for the search that places footage.
-    pub fn footage_rule(self) -> &'static str {
-        match self {
-            Self::Explainer => {
-                "Usually half to two thirds of the scenes suit footage. Keep a mix, and leave \
-                 scenes with a host alone unless the footage says much more."
-            }
-            Self::Documentary => {
-                "This is a documentary: choose footage for nearly every scene, and leave out only \
-                 what no camera can show. Prefer wide places, natural light and patient close ups."
-            }
-            Self::CaseFile => {
-                "This is an investigation: choose footage or photographs for about two thirds of \
-                 the scenes. Prefer objects, papers, hands, empty rooms and places seen from a \
-                 distance."
-            }
-            Self::QuickCuts => {
-                "This episode is cut fast: choose footage for about two thirds of the scenes. \
-                 Prefer clear movement that reads in a second, and alternate close ups with wide \
-                 views."
-            }
-            Self::Story => {
-                "This is a story: choose footage only for places, weather and moments without a \
-                 face, usually a third of the scenes. The drawn subject has to stay the same."
-            }
-            Self::Numbers => {
-                "Figures and diagrams carry this episode: choose footage for a quarter to a third \
-                 of the scenes, where the real thing behind a figure is worth seeing."
-            }
-        }
-    }
-
-    /// The nearest way to change scenes that belongs to this direction.
-    pub fn transition(self, wanted: TransitionKind) -> TransitionKind {
-        use TransitionKind::{Crossfade, Cut, SoftWipeLeft, SoftWipeUp};
-        match (self, wanted) {
-            (Self::QuickCuts | Self::CaseFile, _) => Cut,
-            (Self::Documentary, SoftWipeLeft | SoftWipeUp) => Crossfade,
-            (Self::Numbers, Crossfade) => SoftWipeUp,
-            _ => wanted,
         }
     }
 

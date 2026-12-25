@@ -1,5 +1,5 @@
 // Stand-ins for Pexels, Pixabay, Wikimedia Commons and NASA. The clips are drawn by FFmpeg when they are first
-// asked for. Put MP4 files in MOCK_FOOTAGE_DIR to browse those instead.
+// asked for. Put MP4 files in MOCK_FOOTAGE_DIR to find those on Pexels instead, by the words in their names.
 import { execFile } from "node:child_process";
 import { createReadStream, existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
 import os from "node:os";
@@ -10,6 +10,14 @@ const run = promisify(execFile);
 const dir = mkdtempSync(path.join(os.tmpdir(), "motivebox-footage-"));
 const own = process.env.MOCK_FOOTAGE_DIR;
 const files = own ? readdirSync(own).filter((name) => name.endsWith(".mp4")).sort() : [];
+const lengths = new Map();
+const seconds = async (name) => {
+  if (!lengths.has(name)) {
+    const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "csv=p=0", path.join(own, name)]);
+    lengths.set(name, stdout.trim().split(/[\s,]+/).map(Number));
+  }
+  return lengths.get(name);
+};
 const COLORS = ["0x0b3954:0xbfd7ea", "0x3a0ca3:0xf72585", "0x1b4332:0x95d5b2", "0x7f4f24:0xe6ccb2", "0x03071e:0xffba08", "0x22223b:0xc9ada7"];
 const making = new Map();
 
@@ -38,7 +46,7 @@ function file(name) {
 }
 
 const TITLES = ["waves at dusk", "city street at night", "hands holding a cup", "forest from above", "runner in the rain", "clock on a wall"];
-const found = (query, offset) => (/nothing/.test(query) ? [] : TITLES.map((_, i) => i + offset));
+const found = (query, offset) => (own || /nothing/.test(query) ? [] : TITLES.map((_, i) => i + offset));
 
 const PEOPLE = ["Ana Reyes", "Tomas Lind", "Mei Sato"];
 
@@ -79,6 +87,24 @@ export async function answerFootage(req, res, url) {
   }
   if (first === "pexels") {
     if (!req.headers.authorization || /wrong/.test(req.headers.authorization)) return json(401, { error: "no key" });
+    if (own && url.pathname.startsWith("/pexels/v1/videos/")) {
+      const one = async (n) => {
+        const [width, height, duration] = await seconds(files[n]);
+        return {
+          id: 200 + n, width, height, duration: Math.floor(duration), full_res: null, tags: [],
+          url: `https://www.pexels.com/video/${files[n].slice(0, -4)}-${200 + n}/`,
+          image: `${here}/wide-${n}.jpg`, user: { id: 1, name: PEOPLE[n % 3], url: "https://www.pexels.com/@stand-in" },
+          video_files: [{ id: 1, quality: "hd", file_type: "video/mp4", width, height, fps: 30, link: `${here}/wide-${n}.mp4` }],
+          video_pictures: [],
+        };
+      };
+      if (!url.pathname.endsWith("/search")) return json(200, await one(Number(url.pathname.split("/").at(-1)) - 200));
+      const words = url.searchParams.get("query").toLowerCase().split(/\W+/).filter((w) => w.length > 2);
+      const score = (name) => words.filter((w) => name.split(/[-.]/).some((part) => part.startsWith(w.slice(0, 5)))).length;
+      const hits = Number(url.searchParams.get("page") ?? 1) > 1 ? [] : files.map((name, n) => ({ n, hits: score(name) })).filter((f) => f.hits > 0);
+      hits.sort((a, b) => b.hits - a.hits);
+      return json(200, { page: 1, per_page: 24, videos: await Promise.all(hits.map(({ n }) => one(n))) });
+    }
     const video = (id) => {
       const tall = id < 200;
       const [width, height] = tall ? [1080, 1920] : [1920, 1080];

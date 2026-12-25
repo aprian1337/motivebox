@@ -125,6 +125,59 @@ const SOUNDS = {
       add(at, 0.026, (t) => 0.32 * Math.sign(Math.sin(TAU * hertz * t)) * Math.min(1, t * 900, (0.026 - t) * 900));
     }
   }),
+  // One beat of a heart, for a scene that sets each of them on a frame of its own.
+  thump: sound(0.45, (add) => {
+    const beat = glide((t) => 44 + 42 * Math.exp(-t * 28));
+    add(0, 0.45, (t) => Math.tanh(1.8 * beat(t)) * decay(t, 11));
+  }),
+  flatline: sound(1.8, (add) => {
+    add(0, 1.8, (t) => 0.3 * (Math.sin(TAU * 940 * t) + 0.18 * Math.sin(TAU * 1880 * t)) * Math.min(1, t * 300, (1.8 - t) * 3));
+  }),
+  drop: sound(1.4, (add) => {
+    const fall = glide((t) => 34 + 260 * Math.exp(-t * 3.4));
+    add(0, 1.4, (t) => 0.9 * Math.tanh(1.5 * fall(t)) * Math.min(1, t * 200) * Math.exp(-t * 2));
+  }),
+  rumble: sound(2, (add) => {
+    const deep = band(61, (t) => 70 + 30 * Math.sin(t * 5), 0.5);
+    add(0, 2, (t) => Math.tanh(2.2 * deep(t)) * Math.sin((Math.PI * t) / 2) ** 0.8);
+  }),
+  bubbles: sound(1.5, (add) => {
+    const next = random(63);
+    for (let at = 0.02; at < 1.2; at += 0.075 + 0.05 * next()) {
+      const low = 380 + 260 * (next() + 1);
+      const pop = glide((t) => low * (1 + 6 * t));
+      const level = 0.28 + 0.16 * next();
+      add(at, 0.13, (t) => level * pop(t) * decay(t, 30));
+    }
+  }),
+  wind: sound(2, (add) => {
+    const air = band(65, (t) => 520 + 330 * Math.sin(t * 2.6) + 140 * Math.sin(t * 7.1), 0.22);
+    add(0, 2, (t) => air(t) * Math.sin((Math.PI * t) / 2) ** 1.2);
+  }),
+  zap: sound(0.45, (add) => {
+    const next = random(67);
+    const spark = glide((t) => 2400 * Math.exp(-t * 9) + 120 + 500 * next() * Math.exp(-t * 8));
+    const air = band(68, () => 4200, 0.7);
+    add(0, 0.45, (t) => (0.5 * Math.tanh(3 * spark(t)) + 0.5 * air(t)) * decay(t, 10));
+  }),
+  blip: sound(0.16, (add) => {
+    add(0, 0.16, (t) => 0.6 * Math.sin(TAU * (t < 0.05 ? 880 : 1320) * t) * Math.min(1, t * 900, (0.16 - t) * 25));
+  }),
+  buzz: sound(0.6, (add) => {
+    add(0, 0.6, (t) => 0.4 * Math.tanh(4 * Math.sin(TAU * 112 * t) + 2 * Math.sin(TAU * 151 * t)) * Math.min(1, t * 300, (0.6 - t) * 60));
+  }),
+  rewind: sound(0.9, (add) => {
+    const tape = glide((t) => 500 + 1900 * (t / 0.9) ** 2 + 220 * Math.sin(t * 90));
+    const air = band(71, (t) => 1500 + 4200 * t, 0.5);
+    add(0, 0.9, (t) => (0.3 * tape(t) + 0.5 * air(t)) * Math.min(1, t * 30, (0.9 - t) * 60));
+  }),
+  swish: whoosh(73, 0.24, 1800, 5200),
+  clock: sound(1.1, (add) => {
+    for (const [at, hertz] of [[0, 2300], [0.5, 1750]]) {
+      const click = band(75 + at * 2, () => hertz, 0.18);
+      add(at, 0.09, (t) => click(t) * decay(t, 60));
+    }
+  }),
 };
 
 function read(name) {

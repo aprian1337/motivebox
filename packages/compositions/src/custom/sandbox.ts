@@ -17,9 +17,26 @@ export interface SceneFacts {
   safe: { x: number; y: number; w: number; h: number };
   color: { bg: string; ink: string; accent: string; highlight: string };
   words: Array<{ word: string; start: number; end: number }>;
+  /** When the scene starts in the episode, so that what all scenes share moves on through a cut. */
+  start: number;
+  /** The footage of the scene, in order. */
+  clips: Array<{ seconds: number; still: boolean }>;
   /** What the creator can change, by key. */
   set: Record<string, string | number>;
 }
+
+/** One use of a clip: which one, when it is seen, and from which second of it. */
+export interface FilmUse {
+  /** Counted from 1. Zero is the scene before this one. */
+  n: number;
+  from: number;
+  until: number;
+  start: number;
+  rate: number;
+  /** The second of the scene at which it stands still. */
+  hold: number | null;
+}
+const MAX_FILMS = 12;
 
 export class CustomSceneError extends Error {}
 
@@ -30,8 +47,8 @@ export class CustomSceneError extends Error {}
 const MEMORY_PAGES = { initial: 256, maximum: 1024 };
 const STACK_BYTES = 256 * 1024;
 /** The engine asks to go on after every ten thousand steps or so. */
-const STEPS_TO_START = 1500;
-const STEPS_PER_FRAME = 400;
+const STEPS_TO_START = 2500;
+const STEPS_PER_FRAME = 900;
 const MAX_FRAME_CHARS = 1_500_000;
 
 let engine: Promise<QuickJSWASMModule> | null = null;
@@ -58,8 +75,10 @@ export class CustomSceneProgram {
   private runtime: QuickJSRuntime;
   private vm: QuickJSContext;
   private stepsLeft = STEPS_TO_START;
+  readonly films: FilmUse[];
 
-  constructor(module: QuickJSWASMModule, code: string, facts: SceneFacts) {
+  /** `world` is the code that all scenes of the episode share. */
+  constructor(module: QuickJSWASMModule, code: string, facts: SceneFacts, world = "") {
     this.runtime = module.newRuntime();
     this.runtime.setMaxStackSize(STACK_BYTES);
     this.runtime.setInterruptHandler(() => --this.stepsLeft < 0);
@@ -73,10 +92,20 @@ export class CustomSceneProgram {
          ${PRELUDE}`,
         "motivebox"
       );
-      this.run(code, "scene");
-      if (this.run("typeof draw", "motivebox") !== "function") {
+      if (world) this.run(world, "world");
+      // In a place of its own, so that its names may be the same as ours. The lines keep their numbers.
+      this.run(
+        `globalThis.__draw = (() => { ${code}
+        ; return typeof draw === "function" ? draw : null; })(); 0`,
+        "scene"
+      );
+      if (this.run("typeof __draw", "motivebox") !== "function") {
         throw new CustomSceneError("the scene has no function draw(t)");
       }
+      this.films = readFilms(
+        this.run("__drawing = true; JSON.stringify(__films)", "motivebox"),
+        facts
+      );
     } catch (err) {
       this.dispose();
       throw err;
@@ -86,7 +115,7 @@ export class CustomSceneProgram {
   /** The shapes of the moment `t`, in seconds from the start of the scene. Nothing is checked yet. */
   frame(t: number): unknown {
     this.stepsLeft = STEPS_PER_FRAME;
-    const json = this.run(`JSON.stringify(draw(${Number(t.toFixed(4))}))`, "frame");
+    const json = this.run(`JSON.stringify(__draw(${Number(t.toFixed(4))}))`, "frame");
     if (typeof json !== "string") throw new CustomSceneError("draw(t) returned nothing");
     if (json.length > MAX_FRAME_CHARS) throw new CustomSceneError("draw(t) returned too much");
     return JSON.parse(json);
@@ -103,12 +132,48 @@ export class CustomSceneProgram {
       const error = this.vm.dump(result.error) as { message?: string; stack?: string } | string;
       result.error.dispose();
       const message = typeof error === "string" ? error : (error.message ?? "it stopped");
-      const line = typeof error === "string" ? null : error.stack?.match(/scene\.js:(\d+)/)?.[1];
+      const at = typeof error === "string" ? null : error.stack?.match(/(scene|world)\.js:(\d+)/);
       const known = message === "interrupted" ? "it takes too long" : message;
-      throw new CustomSceneError(`${known}${line ? ` (line ${line})` : ""}`.slice(0, 300));
+      throw new CustomSceneError(
+        `${known}${at ? ` (line ${at[2]}${at[1] === "world" ? " of the world" : ""})` : ""}`.slice(
+          0,
+          300
+        )
+      );
     }
     const value: unknown = this.vm.dump(result.value);
     result.value.dispose();
     return value;
   }
+}
+
+/** Nothing from the sandbox is trusted, so every number gets a place it can be in. */
+function readFilms(json: unknown, facts: SceneFacts): FilmUse[] {
+  const given = JSON.parse(typeof json === "string" ? json : "[]") as Array<
+    Record<string, unknown>
+  >;
+  if (given.length > MAX_FILMS) throw new CustomSceneError(`at most ${MAX_FILMS} films in a scene`);
+  const end = facts.dur + 1;
+  const num = (value: unknown, otherwise: number, lo: number, hi: number) =>
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.min(hi, Math.max(lo, value))
+      : otherwise;
+  return given.map((film) => {
+    const n = film.n === 0 ? 0 : num(film.n, 1, 1, Math.max(1, facts.clips.length));
+    const clip = n > 0 ? facts.clips[n - 1] : undefined;
+    const from = num(film.from, 0, 0, end);
+    const start = num(film.start, 0, 0, Math.max(0, (clip?.seconds ?? 0) - 0.2));
+    const rate = num(film.rate, 1, 0.1, 4);
+    // A clip that is over stands still instead of going black.
+    const over = clip && !clip.still ? from + (clip.seconds - start - 0.12) / rate : end;
+    const hold = Math.min(over, num(film.hold, end, from, end));
+    return {
+      n,
+      from,
+      until: num(film.until, end, from, end),
+      start,
+      rate,
+      hold: hold < end ? hold : null,
+    };
+  });
 }

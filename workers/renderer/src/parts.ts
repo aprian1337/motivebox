@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rm, stat, utimes, link } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { entersByItself } from "@motivebox/compositions";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 
 /** Holds unfinished and finished pieces of video. In a container this should be a disk, not memory. */
@@ -60,7 +61,10 @@ function partKey(
   // The scene before this part can still be on its way out.
   const scenes = doc.scenes.flatMap((scene, i) => {
     const leaves = scene.start_ms + scene.duration_ms + (scene.transition_out === "cut" ? 0 : 1000);
-    if (leaves <= startMs || scene.start_ms >= endMs) return [];
+    // The one after it may draw how it takes over from this one.
+    const goesOn =
+      scene.start_ms + scene.duration_ms === startMs && entersByItself(doc.scenes[i + 1]);
+    if ((leaves <= startMs && !goesOn) || scene.start_ms >= endMs) return [];
     const { start_ms, visual_prompt: _drawn, chapter: _title, ...looks } = scene;
     const { sounds: _heard, quiet_exit: _quiet, ...seen } = looks;
     // The code of a scene may follow every word in it, also of a scene that is on its way out.
@@ -82,7 +86,7 @@ function partKey(
   const spoken = words
     .slice(first, end)
     .map((word) => [word.word, word.start_ms - startMs, word.end_ms - startMs, word.emphasis]);
-  const all = [doc.canvas, doc.style_tokens, doc.logo, doc.footage_look];
+  const all = [doc.canvas, doc.style_tokens, doc.logo, doc.footage_look, doc.world?.code];
   const seen = [look, all, captions, spoken, scenes, frames];
   return createHash("sha256").update(JSON.stringify(seen)).digest("hex");
 }

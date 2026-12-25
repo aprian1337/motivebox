@@ -9,6 +9,7 @@ import {
   isCaptionsHiddenAtMs,
   mixHex,
   parseStatValue,
+  playedScenes,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
   shotStart,
@@ -17,7 +18,7 @@ import {
   splitComparisonPair,
 } from "../dist/motion.js";
 import { existsSync } from "node:fs";
-import { SOUND_FILES, soundCues } from "../dist/sounds.js";
+import { SOUND_FILES, silencesOf, soundCues } from "../dist/sounds.js";
 import { momentLook, momentMs } from "../dist/moments.js";
 import { fitFontSize } from "../dist/layout.js";
 
@@ -302,4 +303,13 @@ test("a moment follows its word, sounds once and settles", () => {
   const closer = momentLook("punch", 15, 40, 30, 1080);
   assert.equal(closer.transform, "translate(0.00px, 0) scale(1.1600)");
   assert.equal(closer.filter, undefined);
+});
+
+test("A scene that draws its own start needs no transition before it", () => {
+  const scenes = [
+    { scene_id: "a", transition_out: "whip" },
+    { scene_id: "b", transition_out: "iris", custom: { code: "const old = before({ length: 1 });" } },
+    { scene_id: "c", transition_out: "cut", custom: { code: "const beforehand = 1;" } },
+  ];
+  assert.deepEqual(playedScenes(scenes).map((s) => s.transition_out), ["cut", "iris", "cut"]);
 });

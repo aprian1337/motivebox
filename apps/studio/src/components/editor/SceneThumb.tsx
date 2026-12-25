@@ -32,6 +32,7 @@ const signature = (props: SceneThumbProps) => {
     { ...scene, start_ms: 0 },
     document.style_tokens,
     document.canvas,
+    scene.custom ? document.world?.code : null,
     scene.background_asset_id ? assetUrls[scene.background_asset_id] : null,
     shotsOf(scene).map((shot) => assetUrls[shot.asset_id]),
     scene.character_layer ? assetUrls[scene.character_layer.sprite_asset_id] : null,
@@ -61,6 +62,7 @@ export const SceneThumb: React.FC<SceneThumbProps> = React.memo(
       prev.assetUrls === next.assetUrls &&
       prev.document.style_tokens === next.document.style_tokens &&
       prev.document.canvas === next.document.canvas &&
+      prev.document.world === next.document.world &&
       prev.document.captions.words === next.document.captions.words) ||
       signature(prev) === signature(next))
 );

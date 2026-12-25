@@ -159,6 +159,8 @@ pub enum JobStage {
     ScenePlan,
     /// Records the words of one scene again, inside the narration.
     SceneVoice,
+    /// Every scene of an episode, edited in code.
+    Film,
     /// Puts the words of another episode into this one's language.
     Translate,
     CharacterSheet,
@@ -195,6 +197,7 @@ impl JobStage {
             Self::Script => "script",
             Self::Voice => "voice",
             Self::SceneVoice => "scene_voice",
+            Self::Film => "film",
             Self::Transcribe => "transcribe",
             Self::ScenePlan => "scene_plan",
             Self::Translate => "translate",

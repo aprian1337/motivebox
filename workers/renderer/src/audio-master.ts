@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { soundCues } from "@motivebox/compositions";
+import { MUSIC_RETURNS_MS, MUSIC_STOPS_MS, silencesOf, soundCues } from "@motivebox/compositions";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 
 const execFileAsync = promisify(execFile);
@@ -44,6 +44,18 @@ function soundsOf(doc: SceneDocumentV1, audioAssetsDir?: string) {
   return soundCues(doc)
     .map((cue) => ({ ...cue, filePath: path.join(audioAssetsDir, "sfx", cue.file) }))
     .filter((cue) => existsSync(cue.filePath));
+}
+
+/** Filters that stop the music where a scene asks for silence. */
+function silenced(doc: SceneDocumentV1): string {
+  return silencesOf(doc)
+    .map(({ from_ms, to_ms }) => {
+      const [from, to] = [from_ms / 1000, to_ms / 1000];
+      const end = to + MUSIC_RETURNS_MS / 1000;
+      const level = `max(0,max(1-(t-${from})*${1000 / MUSIC_STOPS_MS},(t-${to})*${1000 / MUSIC_RETURNS_MS}))`;
+      return `,volume=eval=frame:volume='${level}':enable='between(t,${from},${end})'`;
+    })
+    .join("");
 }
 
 /**
@@ -143,7 +155,7 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
       "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=2[narr][narr_sc]"
     );
     filterParts.push(
-      `[${bgmIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durationSec.toFixed(3)},volume=${bgmDuckDb}dB[bgm_lvl]`
+      `[${bgmIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durationSec.toFixed(3)},volume=${bgmDuckDb}dB${silenced(opts.sceneDocument)}[bgm_lvl]`
     );
     filterParts.push(
       "[bgm_lvl][narr_sc]sidechaincompress=threshold=0.02:ratio=6:attack=25:release=250[bgm_ducked]"

@@ -8,6 +8,7 @@ pub mod custom_scene;
 pub mod director;
 pub mod domain;
 pub mod error;
+pub mod film;
 pub mod footage;
 pub mod learning;
 pub mod levels;

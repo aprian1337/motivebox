@@ -478,6 +478,9 @@ mod tests {
                 text_primary: "#EEF2F6".to_string(),
                 font_display: "Instrument Sans".to_string(),
                 font_body: "Geist".to_string(),
+                backdrop: None,
+                texture: None,
+                art: None,
             },
             audio: AudioSpec {
                 narration_asset_id: Uuid::now_v7(),
@@ -510,6 +513,7 @@ mod tests {
             logo: None,
             footage_look: None,
             progress_bar: false,
+            world: None,
             scenes: vec![
                 SceneSpec {
                     scene_id: "sc_01".to_string(),
@@ -533,6 +537,7 @@ mod tests {
                     hide_captions: false,
                     inverted: false,
                     sounds: vec![],
+                    silence: None,
                     quiet_exit: false,
                     framed: false,
                     motion_elements: vec![],
@@ -562,6 +567,7 @@ mod tests {
                     hide_captions: false,
                     inverted: false,
                     sounds: vec![],
+                    silence: None,
                     quiet_exit: false,
                     framed: false,
                     motion_elements: vec![],

@@ -12,6 +12,7 @@ export const STAGE_LABELS: Record<string, { running: string }> = {
   translate: { running: t("Translating") },
   scene_regen: { running: t("Drawing scene") },
   custom_scene: { running: t("Drawing a new scene") },
+  film: { running: t("Editing your video") },
   youtube_upload: { running: t("Uploading to YouTube") },
   scene_clip: { running: t("Making video clip") },
   scene_footage: { running: t("Fetching footage") },

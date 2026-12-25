@@ -1,20 +1,22 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
-import type { SceneDocumentV1 } from "@motivebox/contracts";
+import type { SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
 import { detectBrowserExecutable, getBundle } from "./remotion-render.js";
 
 /** The start of the message in which `CustomSceneLayer` lists what is wrong. */
 const CHECK_MARK = "[motivebox-check]";
 /** Parts of the scene that somebody gets to see. */
-const MOMENTS = [0.04, 0.35, 0.65, 0.95];
+const MOMENTS = [0.02, 0.2, 0.4, 0.6, 0.8, 0.98];
 /** The long side of the pictures, in pixels. */
-const PICTURE_SIZE = 768;
+const PICTURE_SIZE = 720;
 
 export interface SceneCheckRequest {
   /** An episode with one scene, which has code of its own. */
   scene_document: SceneDocumentV1;
   asset_urls: Record<string, string>;
+  /** The scene that is seen before it, for a change of scene that its code draws. */
+  before?: SceneSpec;
 }
 
 export interface SceneCheck {
@@ -33,6 +35,7 @@ export async function checkScene(request: SceneCheckRequest, workDir: string): P
     document: request.scene_document,
     assetUrls: request.asset_urls,
     checkCustom: true,
+    sceneBefore: request.before,
   };
   let problems: string[] | null = null;
   const browser = await openBrowser("chrome", { browserExecutable, chromiumOptions });

@@ -124,8 +124,14 @@ export const Pricing: React.FC = () => {
   const [minutes, setMinutes] = useState(1);
   const [voice, setVoice] = useState<"own" | "elevenlabs">("own");
   const episode = PRICES.episodes.find((one) => one.minutes === minutes) ?? PRICES.episodes[0];
+  const [pictures, setPictures] = useState<"footage" | "film">("footage");
+  const steps: Array<[string, number]> = STEPS.map(([step, name]) =>
+    step === "footage" && pictures === "film"
+      ? [t("Editing by the AI"), episode.film]
+      : [name, episode.steps[step]]
+  );
   const spoken = voice === "elevenlabs" ? episode.elevenlabs : 0;
-  const total = sum(Object.values(episode.steps)) + spoken;
+  const total = sum(steps.map(([, credits]) => credits)) + spoken;
   // A price never breaks over two lines.
   const price = (money: Money) => formatMoney(currency, money).replaceAll(" ", "\u00a0");
 
@@ -155,6 +161,22 @@ export const Pricing: React.FC = () => {
               name: t("{count} min", { count: one.minutes }),
             }))}
           />
+          <div>
+            <Choice
+              label={t("Pictures")}
+              value={pictures}
+              onChange={setPictures}
+              options={[
+                { value: "footage", name: t("Camera footage") },
+                { value: "film", name: t("Edited by the AI") },
+              ]}
+            />
+            <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
+              {t(
+                "With camera footage, clips from free libraries fill the layouts you pick. Edited by the AI means that it draws, animates, cuts and adds sound to every scene itself."
+              )}
+            </p>
+          </div>
           <Choice
             label={t("Narration")}
             value={voice}
@@ -172,10 +194,10 @@ export const Pricing: React.FC = () => {
         </div>
         <div className="price-receipt">
           <dl>
-            {STEPS.map(([step, name]) => (
-              <div key={step}>
+            {steps.map(([name, credits]) => (
+              <div key={name}>
                 <dt>{name}</dt>
-                <dd>{episode.steps[step]}</dd>
+                <dd>{count(credits)}</dd>
               </div>
             ))}
             <div>

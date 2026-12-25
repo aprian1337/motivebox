@@ -10,6 +10,7 @@ import { convertClip, UnreadableClip, type ClipRequest } from "./clip.js";
 import { cutRecording, spliceRecording, type CutRequest, type SpliceRequest } from "./cut.js";
 import { drawThumbnail, type StillRequest } from "./still.js";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "./audio-master.js";
+import { drawSheet, type SheetRequest } from "./sheet.js";
 import { speakText, Unspeakable, type SpeakRequest } from "./speak.js";
 import { Turns } from "./turns.js";
 import { signWebhookHeader, verifyWebhookHeader } from "./hmac.js";
@@ -25,7 +26,7 @@ const STUCK_MS = 20 * 60 * 1000;
 /** Ten minutes of scenes with their drawings, every word and a link to every file. */
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
-const ROUTES = ["/render", "/clip", "/cut", "/splice", "/check", "/still", "/speak"];
+const ROUTES = ["/render", "/clip", "/cut", "/splice", "/check", "/still", "/speak", "/sheet"];
 const RENDER_PRESETS = ["1080p_mp4", "720p_watermark"] as const;
 type RenderPreset = (typeof RENDER_PRESETS)[number];
 
@@ -97,10 +98,10 @@ export function createRendererServer(config: RendererServerConfig) {
           return;
         }
 
-        if (req.url === "/speak") {
+        if (req.url === "/speak" || req.url === "/sheet") {
           activeRenders += 1;
           try {
-            await answerSpeech(rawBody, res, turns);
+            await (req.url === "/speak" ? answerSpeech : answerSheet)(rawBody, res, turns);
           } finally {
             activeRenders = Math.max(0, activeRenders - 1);
           }
@@ -224,6 +225,22 @@ async function answerSpeech(rawBody: Buffer, res: ServerResponse, turns: Turns):
     if (gone.signal.aborted) return;
     if (!(err instanceof Unspeakable)) throw err;
     sendJson(res, 422, { code: "unspeakable", message: err.message });
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+/** Answers with pictures of a clip. Stops working when the server hangs up. */
+async function answerSheet(rawBody: Buffer, res: ServerResponse, turns: Turns): Promise<void> {
+  const gone = new AbortController();
+  res.on("close", () => gone.abort());
+  const workDir = await mkdtemp(path.join(WORK_ROOT, "motivebox-sheet-"));
+  try {
+    const request = JSON.parse(rawBody.toString("utf8")) as SheetRequest;
+    const sheet = await turns.take(() => drawSheet(request, workDir, gone.signal), gone.signal);
+    await sendFile(res, "image/jpeg", sheet);
+  } catch (err) {
+    if (!gone.signal.aborted) throw err;
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }

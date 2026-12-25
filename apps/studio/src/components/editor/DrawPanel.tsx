@@ -171,12 +171,13 @@ function useProblems(document: SceneDocumentV1, scene: SceneSpec): string[] {
   const [problems, setProblems] = useState<string[]>([]);
   const { custom } = scene;
   const { style_tokens: style, canvas, captions } = document;
+  const world = document.world?.code;
   useEffect(() => {
     if (!custom) return;
     let gone = false;
     const timer = window.setTimeout(() => {
       const facts = factsOf(custom, scene, captions.words, style, canvas);
-      inspectCustomScene(custom, facts, style).then(
+      inspectCustomScene(custom, facts, style, world).then(
         (found) => {
           if (!gone) setProblems(forCreator(found));
         },
@@ -187,7 +188,7 @@ function useProblems(document: SceneDocumentV1, scene: SceneSpec): string[] {
       gone = true;
       window.clearTimeout(timer);
     };
-  }, [custom, scene, captions.words, style, canvas]);
+  }, [custom, scene, captions.words, style, canvas, world]);
   return custom ? problems : [];
 }
 
@@ -215,6 +216,7 @@ export interface DrawPanelProps {
   scene: SceneSpec;
   number: number;
   videoId: string | null;
+  assetUrls: Record<string, string>;
   /** AI is reachable and the workspace may use it. */
   canAsk: boolean;
   readOnly: boolean;
@@ -240,6 +242,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
   scene,
   number,
   videoId,
+  assetUrls,
   canAsk,
   readOnly,
   price,
@@ -284,7 +287,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
     const { style_tokens: style, canvas, captions } = document;
     try {
       const facts = factsOf(custom, scene, captions.words, style, canvas);
-      const at = await momentOfText(custom, facts, style, value);
+      const at = await momentOfText(custom, facts, style, value, document.world?.code);
       if (at !== null) onSeek(scene.start_ms + at * 1000);
     } catch (err) {
       console.warn("[custom scene] no moment found", err);
@@ -475,7 +478,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
           </ul>
         </div>
       ) : null}
-      {filmed ? (
+      {filmed && custom.over !== undefined && custom.over !== null ? (
         <label className="mb-check">
           <input
             type="checkbox"
@@ -501,7 +504,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
                   <SceneThumb
                     document={document}
                     scene={{ ...scene, custom: drawing.custom }}
-                    assetUrls={NO_ASSETS}
+                    assetUrls={assetUrls}
                   />
                   <span>
                     <strong>{drawing.custom.request}</strong>

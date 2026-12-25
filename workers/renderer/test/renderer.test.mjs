@@ -593,8 +593,8 @@ test("A drawn scene is played, looked at and photographed", async () => {
     assert.equal((await check({})).status, 400);
     const good = await check(drawnBy(`${water}]; }`, label));
     assert.deepEqual(good.problems, []);
-    assert.equal(good.pictures.length, 4);
-    assert.equal(new Set(good.pictures).size, 4, "the scene moves");
+    assert.equal(good.pictures.length, 6);
+    assert.equal(new Set(good.pictures).size, 6, "the scene moves");
     assert.deepEqual([...Buffer.from(good.pictures[0], "base64").subarray(0, 2)], [0xff, 0xd8]);
 
     const wrong = await check(

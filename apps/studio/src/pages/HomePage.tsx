@@ -11,14 +11,7 @@ import {
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { Raka } from "../components/Raka.js";
 import { Words } from "../components/Words.js";
-import {
-  CLIPS,
-  FAQ,
-  OPENINGS,
-  SOURCES,
-  STEPS,
-  TOPICS,
-} from "../content/homeContent.js";
+import { CLIPS, FAQ, OPENINGS, SOURCES, STEPS, TOPICS } from "../content/homeContent.js";
 import { Pricing } from "../components/home/Pricing.js";
 import { LOOKS } from "../lib/looks.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
@@ -333,6 +326,9 @@ const Walkthrough: React.FC = () => {
   );
 };
 
+/** Studio has many more. */
+const HOME_LOOKS = 7;
+
 const Looks: React.FC = () => {
   const [picked, setPicked] = useState(1);
   const frames = useRef<HTMLDivElement>(null);
@@ -354,14 +350,18 @@ const Looks: React.FC = () => {
           )}
         </p>
         <div role="group" aria-label={t("Look")} className="mt-8 -ml-4 grid gap-1">
-          {LOOKS.map((look, i) => (
+          {LOOKS.slice(0, HOME_LOOKS).map((look, i) => (
             <button
               key={look.name}
               type="button"
               className="look-option"
               aria-pressed={i === picked}
               onClick={() => {
-                if (i !== picked) changeView("look", nowOnPage(() => setPicked(i)));
+                if (i !== picked)
+                  changeView(
+                    "look",
+                    nowOnPage(() => setPicked(i))
+                  );
               }}
             >
               <i aria-hidden="true">
@@ -380,10 +380,7 @@ const Looks: React.FC = () => {
       </div>
       <div ref={frames} className="look-frames" aria-hidden="true">
         {[2000, 7800, 10700].map((ms) => (
-          <div
-            key={ms}
-            style={{ background: LOOKS[picked].tokens.surface_color }}
-          >
+          <div key={ms} style={{ background: LOOKS[picked].tokens.surface_color }}>
             {near ? (
               <ErrorBoundary fallback={null}>
                 <Suspense fallback={null}>

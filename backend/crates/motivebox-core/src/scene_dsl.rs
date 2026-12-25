@@ -40,6 +40,9 @@ pub struct SceneDocumentV1 {
     /// A thin line that fills up while the episode plays.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub progress_bar: bool,
+    /// What the scenes that AI drew have in common.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<World>,
     #[schemars(length(min = 1, max = 240))]
     pub scenes: Vec<SceneSpec>,
 }
@@ -54,6 +57,89 @@ pub struct CanvasSpec {
     #[schemars(range(min = 24, max = 60))]
     pub fps: u16,
 }
+
+pub const MAX_WORLD_BRIEF_CHARS: usize = 1500;
+pub const MAX_WORLD_CODE_CHARS: usize = 24_000;
+
+/// The place, the light and the subject that come back in every drawn scene of an episode, so that
+/// they look like one film. The code never runs here, only in the sandbox of the scenes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct World {
+    /// In words: what the film looks like and who or what is in it.
+    #[schemars(length(max = 1500))]
+    pub brief: String,
+    /// JavaScript functions that the code of every scene can call. Empty until it is written.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 24000))]
+    pub code: String,
+}
+
+/// What stands behind a layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Backdrop {
+    Plain,
+    Arc,
+    Grid,
+    Dots,
+    Hills,
+    Horizon,
+    Rays,
+    Waves,
+    Blobs,
+    Stripes,
+    Stars,
+    Rings,
+    Checks,
+    Beams,
+}
+
+impl Backdrop {
+    pub const ALL: [Self; 14] = [
+        Self::Plain,
+        Self::Arc,
+        Self::Grid,
+        Self::Dots,
+        Self::Hills,
+        Self::Horizon,
+        Self::Rays,
+        Self::Waves,
+        Self::Blobs,
+        Self::Stripes,
+        Self::Stars,
+        Self::Rings,
+        Self::Checks,
+        Self::Beams,
+    ];
+}
+
+/// What lies over the whole picture, as on film or on paper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Texture {
+    None,
+    Grain,
+    Paper,
+    Halftone,
+    Scanlines,
+    Dust,
+    Vignette,
+}
+
+impl Texture {
+    pub const ALL: [Self; 7] = [
+        Self::None,
+        Self::Grain,
+        Self::Paper,
+        Self::Halftone,
+        Self::Scanlines,
+        Self::Dust,
+        Self::Vignette,
+    ];
+}
+
+pub const MAX_ART_CHARS: usize = 600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -75,6 +161,28 @@ pub struct StyleTokens {
     pub text_primary: String,
     pub font_display: String,
     pub font_body: String,
+    /// Absent means the one that belongs to the preset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<Backdrop>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<Texture>,
+    /// How things are drawn in this look, in words, for whoever draws a scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 600))]
+    pub art: Option<String>,
+}
+
+impl StyleTokens {
+    pub fn check(&self) -> Result<(), &'static str> {
+        if self
+            .art
+            .as_ref()
+            .is_some_and(|art| art.chars().count() > MAX_ART_CHARS)
+        {
+            return Err("describe how things are drawn in at most 600 characters");
+        }
+        Ok(())
+    }
 }
 
 #[derive(
@@ -205,6 +313,51 @@ pub enum SoundEffect {
     PageTurn,
     Heartbeat,
     Glitch,
+    Thump,
+    Flatline,
+    Drop,
+    Rumble,
+    Bubbles,
+    Wind,
+    Zap,
+    Blip,
+    Buzz,
+    Rewind,
+    Swish,
+    Clock,
+}
+
+impl SoundEffect {
+    pub const ALL: [Self; 28] = [
+        Self::Whoosh,
+        Self::Lift,
+        Self::Swell,
+        Self::Riser,
+        Self::Impact,
+        Self::Pop,
+        Self::Snap,
+        Self::Tick,
+        Self::Chime,
+        Self::Bell,
+        Self::Sparkle,
+        Self::Shutter,
+        Self::Typing,
+        Self::PageTurn,
+        Self::Heartbeat,
+        Self::Glitch,
+        Self::Thump,
+        Self::Flatline,
+        Self::Drop,
+        Self::Rumble,
+        Self::Bubbles,
+        Self::Wind,
+        Self::Zap,
+        Self::Blip,
+        Self::Buzz,
+        Self::Rewind,
+        Self::Swish,
+        Self::Clock,
+    ];
 }
 
 fn default_sound_level_db() -> i8 {
@@ -223,7 +376,7 @@ pub struct SceneSound {
     pub level_db: i8,
 }
 
-pub const MAX_SOUNDS_PER_SCENE: usize = 4;
+pub const MAX_SOUNDS_PER_SCENE: usize = 12;
 pub const MAX_MOTION_ELEMENTS_PER_SCENE: usize = 24;
 /// Shots a scene can have after its first one.
 pub const MAX_MORE_SHOTS: usize = 4;
@@ -428,6 +581,8 @@ pub enum ShownAs {
     Camera,
     /// A drawing made for this scene alone.
     Drawing,
+    /// Both in one picture: a drawing on or around the footage.
+    Mixed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -437,6 +592,49 @@ pub enum TransitionKind {
     Crossfade,
     SoftWipeLeft,
     SoftWipeUp,
+    /// Pushes the next scene in from the right.
+    SlideLeft,
+    /// Pushes the next scene in from below.
+    SlideUp,
+    /// Flies into the picture and comes out in the next one.
+    ZoomThrough,
+    /// A camera that is thrown around, too fast to see.
+    Whip,
+    /// A circle that closes on the old picture.
+    Iris,
+    /// A burst of light.
+    Flash,
+    /// Loses focus and finds it in the next scene.
+    Defocus,
+    /// The film burns through to the next scene.
+    FilmBurn,
+}
+
+impl TransitionKind {
+    pub const ALL: [Self; 12] = [
+        Self::Cut,
+        Self::Crossfade,
+        Self::SoftWipeLeft,
+        Self::SoftWipeUp,
+        Self::SlideLeft,
+        Self::SlideUp,
+        Self::ZoomThrough,
+        Self::Whip,
+        Self::Iris,
+        Self::Flash,
+        Self::Defocus,
+        Self::FilmBurn,
+    ];
+}
+
+/// A stretch of a scene in which the music stops, for the word after it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Silence {
+    /// Counted from the start of the scene.
+    pub at_ms: u32,
+    #[schemars(range(min = 100, max = 10000))]
+    pub for_ms: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -469,9 +667,12 @@ pub struct SceneSpec {
     /// Swaps the background and the text color, for a scene that should stand out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inverted: bool,
-    /// Up to 4 sounds of its own.
+    /// Up to 12 sounds of its own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sounds: Vec<SceneSound>,
+    /// Where the music holds its breath.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silence: Option<Silence>,
     /// Leaves without the sound that belongs to `transition_out`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet_exit: bool,
@@ -571,6 +772,9 @@ pub enum SceneValidationError {
     #[error("invalid logo: {0}")]
     InvalidLogo(String),
 
+    #[error("{0}")]
+    InvalidLook(&'static str),
+
     #[error("invalid canvas dimensions {width}x{height} @ {fps}fps")]
     InvalidCanvas { width: u32, height: u32, fps: u16 },
 
@@ -585,6 +789,11 @@ fn is_valid_motion_color(color: &str) -> bool {
     ) {
         return true;
     }
+    is_hex_color(color)
+}
+
+/// `#RRGGBB`.
+pub fn is_hex_color(color: &str) -> bool {
     let bytes = color.as_bytes();
     bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
 }
@@ -774,6 +983,19 @@ impl SceneDocumentV1 {
             errors.push(SceneValidationError::InvalidLogo(reason.to_string()));
         }
 
+        if let Err(reason) = self.style_tokens.check() {
+            errors.push(SceneValidationError::InvalidLook(reason));
+        }
+
+        if self.world.as_ref().is_some_and(|world| {
+            world.brief.chars().count() > MAX_WORLD_BRIEF_CHARS
+                || world.code.chars().count() > MAX_WORLD_CODE_CHARS
+        }) {
+            errors.push(SceneValidationError::InvalidLook(
+                "what the drawings share is too long",
+            ));
+        }
+
         for word in &self.captions.words {
             if word.end_ms < word.start_ms {
                 errors.push(SceneValidationError::InvalidWordCue {
@@ -823,7 +1045,7 @@ impl SceneDocumentV1 {
                 });
             }
             let sound_problem = if scene.sounds.len() > MAX_SOUNDS_PER_SCENE {
-                Some("a scene has at most 4 sounds")
+                Some("a scene has at most 12 sounds")
             } else if scene
                 .sounds
                 .iter()
@@ -950,6 +1172,9 @@ mod tests {
                 text_primary: "#EEF2F6".to_string(),
                 font_display: "Instrument Sans".to_string(),
                 font_body: "Geist".to_string(),
+                backdrop: None,
+                texture: None,
+                art: None,
             },
             audio: AudioSpec {
                 narration_asset_id: narration_id,
@@ -974,6 +1199,7 @@ mod tests {
             logo: None,
             footage_look: None,
             progress_bar: false,
+            world: None,
             scenes: vec![
                 SceneSpec {
                     scene_id: "sc_01".to_string(),
@@ -1002,6 +1228,7 @@ mod tests {
                     hide_captions: false,
                     inverted: false,
                     sounds: vec![],
+                    silence: None,
                     quiet_exit: false,
                     framed: false,
                     motion_elements: vec![MotionElement {
@@ -1049,6 +1276,7 @@ mod tests {
                     hide_captions: false,
                     inverted: false,
                     sounds: vec![],
+                    silence: None,
                     quiet_exit: false,
                     framed: false,
                     motion_elements: vec![],

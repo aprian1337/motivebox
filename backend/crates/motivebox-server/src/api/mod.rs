@@ -15,6 +15,7 @@ mod identity;
 mod labs;
 mod learning;
 mod logos;
+mod looks;
 mod media;
 mod members;
 mod orders;
@@ -262,6 +263,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         )
         .routes(routes!(media::add_media).layer(DefaultBodyLimit::disable()))
         .routes(routes!(media::list_media))
+        .routes(routes!(looks::list_looks, looks::save_look))
+        .routes(routes!(looks::delete_look))
         .routes(routes!(logos::list_logos))
         .routes(routes!(logos::add_logo).layer(DefaultBodyLimit::max(logos::MAX_LOGO_BYTES)))
         .routes(routes!(media::delete_media))

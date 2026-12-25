@@ -1,3 +1,4 @@
+mod film;
 mod publishing;
 mod scene_voice;
 
@@ -13,9 +14,6 @@ use motivebox_core::chapters::{
     LONG_SCRIPT_SEC, Section, chapter_count, chapters, join_plans, sections, spoken, takes,
 };
 use motivebox_core::craft;
-use motivebox_core::custom_scene::{
-    CUSTOM_SCENE_GUIDE, CustomScene, OVER_FOOTAGE_GUIDE, SceneControl,
-};
 use motivebox_core::director::{Direction, directing_rules};
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
@@ -61,7 +59,7 @@ use crate::learning;
 use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
     load_host, recent_directions, remove_files, replace_document, script_hash, set_scene_clip,
-    set_scene_custom, set_scene_motion, validate_document,
+    set_scene_custom, set_scene_motion, set_world, validate_document,
 };
 use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::providers::{ProviderAccess, ProviderRegistry};
@@ -363,7 +361,8 @@ async fn execute_stage(
         JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
         JobStage::SceneVisuals | JobStage::SceneRegen => run_image_stage(ctx, job).await,
         JobStage::SceneClip => run_clip_stage(ctx, job).await,
-        JobStage::CustomScene => run_custom_scene_stage(ctx, job).await,
+        JobStage::CustomScene => film::run_scene(ctx, job, lease_status).await,
+        JobStage::Film => film::run(ctx, job, lease_status).await,
         JobStage::SceneFootage => run_scene_footage_stage(ctx, job).await,
         JobStage::Footage => run_footage_stage(ctx, job).await,
         JobStage::OwnClip => run_own_clip_stage(ctx, job).await,
@@ -419,6 +418,7 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         // A clip from a library that has its own rules.
         | JobStage::SceneFootage
         | JobStage::Footage
+        | JobStage::Film
         // No text and no provider.
         | JobStage::OwnClip
         | JobStage::Thumbnail
@@ -1851,8 +1851,9 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         };
         let opening = if i == 0 {
             "The first scene ends with the first sentence, or in its middle when that takes longer \
-             than 4 seconds. Its picture shows the strange thing itself, close and moving, and its \
-             headline is the hook in at most 5 words. The next 2 scenes are short as well.\n"
+             than 4 seconds. Its picture shows the strange thing itself, close and moving, with \
+             something that changes in its first second, and its headline is the hook in at most 5 \
+             words. The next 2 scenes are short as well.\n"
         } else {
             ""
         };
@@ -1863,31 +1864,49 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         };
         StructuredLlmRequest {
             system_prompt: format!(
-                "You are the director of short factual videos. Split the narration into scenes and \
-                 choose how each one is shown. On-screen text is in {}.\n{}\nRules:\n\
+                "You are the director of a short factual film that is cut like the best ones people \
+                 stop for. Split the narration into scenes and decide what each one shows. An editor \
+                 makes every scene after you, in code: camera footage with any move, drawings that \
+                 live, type, light, effects and sound, all at once if it helps. So think in pictures \
+                 that happen, never in layouts. On-screen text is in {}.\n{}\nRules:\n\
                  - last_word_index is the index of the last word spoken in the scene; increasing, and \
-                 the final scene ends on the last word. Break at sentence or clause ends.\n\
-                 - headline: at most 7 words that add to the narration instead of repeating it. \
-                 badge: 1 to 3 words, or null; use it rarely.\n\
-                 - {place} split_compare needs a headline shaped \
-                 'A vs B'. kinetic_stat_callout needs stat_value with a figure from the narration; \
-                 never invent one. motion_canvas and illustrated_pan show a diagram or metaphor.\n\
-                 - Do not use the same template twice in a row, unless the direction asks for it.\n\
-                 - visual_prompt: one concrete image a vector illustrator could draw with simple \
-                 shapes. Name the objects and how they move.\n\
+                 the final scene ends on the last word. Break at sentence or clause ends. Vary the \
+                 lengths: a short one after a long one.\n\
+                 - visual_prompt: the idea of the scene in 2 to 4 sentences. What is seen, from how \
+                 close, how it is lit and how the camera moves; then the one thing that changes, and \
+                 on which spoken word, in quotes. Concrete enough to film or draw. Never 'text \
+                 appears' or 'an icon of'. Every scene needs its own idea and its own distance. When \
+                 the change from the scene before should be part of the story, say how it happens.\n\
+                 - shown_as: camera when real footage says it best: animals, people, places, objects, \
+                 weather. drawing when no camera can show it: the inside of a thing, a process, a \
+                 cause, a scale, an idea. mixed when something drawn on the footage explains it, or \
+                 the footage turns into the drawing. Let them take turns. The best cut goes from the \
+                 real thing to the drawing of what happens inside it, with the same subject in the \
+                 same place.\n\
+                 - world: the look that all drawn scenes share, in at most 120 words. The place with \
+                 its light and its depth, the subject or subjects that come back and what makes them \
+                 recognisable, the colors, and one small device that belongs to this story and can \
+                 return. It must fit the footage beside it.\n\
+                 - music: what the whole film feels like. warm, curious, midnight (calm and dark), \
+                 bright, calm or tense.\n\
+                 - transition_out: cut for most, also when the next scene draws the change itself. \
+                 The others are for a change of place, time or scale: crossfade, soft_wipe_left, \
+                 soft_wipe_up, slide_left and slide_up for calm changes, defocus for a memory, \
+                 zoom_through to go inside a thing, whip for speed, iris to close a story, flash for \
+                 a shock, film_burn for the past. At most one scene in three, always for a reason.\n\
+                 - headline: what the scene could say in at most 7 words that the narration does not, \
+                 or null. Many scenes need none. badge: 1 to 3 words, rarely, else null. stat_value: \
+                 a figure from the narration, or null; never invent one.\n\
+                 - template and camera_motion are only the draft people see before the scene is made. \
+                 {place} split_compare needs a headline shaped 'A vs B', kinetic_stat_callout needs \
+                 stat_value.\n\
                  - expression: only for character_explain, otherwise null. {expressions}\n\
-                 - shown_as: camera when real footage says it best: animals, people, places, \
-                 objects, weather. drawing when no camera can show it: the inside of a thing, a \
-                 process, a cause, a scale, an idea. null when a headline or a figure is enough. Use \
-                 both in one episode, let them take turns, and choose drawing for at most one scene \
-                 in four, where it explains the most. The best cut goes from the real thing to the \
-                 drawing of what happens inside it, so give both scenes the same subject.\n\
                  - {opening}\
-                 - moment_word_index and moment_effect: the word on which the picture reacts. freeze \
+                 - moment_word_index and moment_effect: the word on which the draft reacts. freeze \
                  stops the picture dead and takes its color, for what stops, ends or dies. drain \
                  takes the color and goes on, for a loss or a doubt. punch jumps closer, for a \
-                 surprise. Use it for at most one scene in four, on the one decisive word, never in \
-                 two scenes in a row. Otherwise both are null.\n\
+                 surprise. At most one scene in four, on the one decisive word, never in two scenes \
+                 in a row. Otherwise both are null.\n\
                  - emphasis_word_indices: the few words worth stressing in captions.{}",
                 video.language_name(),
                 directing_rules(chosen, &recent, length_ms),
@@ -2628,312 +2647,8 @@ async fn run_image_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
     })))
 }
 
-/// How often a drawing may be written: once, once more after looking at it, and twice to fix what is
-/// still wrong.
-const DRAWING_ROUNDS: usize = 4;
 /// When to come back to a renderer that has other scenes to look at.
 const BUSY_RENDERER_SECONDS: i64 = 5;
-
-/// What the model answers when it writes a scene, and when it looks at one.
-#[derive(Debug, Deserialize)]
-struct Drawing {
-    /// The scene is good as it was. The rest is empty then.
-    done: bool,
-    code: String,
-    controls: Vec<SceneControl>,
-}
-
-/// What the renderer saw when it played a scene.
-#[derive(Debug, Deserialize)]
-struct SceneCheck {
-    problems: Vec<String>,
-    /// JPEG in base64, from the start of the scene to its end.
-    pictures: Vec<String>,
-}
-
-/// Has a scene written in code, plays it, shows the model what it looks like and lets it correct
-/// itself. Only a scene without a problem reaches the episode.
-async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
-    #[derive(Deserialize)]
-    struct Wanted {
-        scene_id: String,
-        request: String,
-        /// The drawing to change. Absent when a new one is wanted.
-        base: Option<CustomScene>,
-        /// Draw on top of the footage instead of in its place.
-        #[serde(default)]
-        over: bool,
-    }
-    let wanted: Wanted = serde_json::from_value(job.payload_json.clone())
-        .map_err(|_| MotiveboxError::Validation("say what the scene shows".to_string()))?;
-    let video_id = require_video(job)?;
-    let doc = latest_version(&ctx.pool, job.organization_id, video_id)
-        .await?
-        .and_then(|v| v.scene_dsl_json)
-        .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
-        .and_then(|doc| doc.scene_alone(&wanted.scene_id))
-        .ok_or_else(|| MotiveboxError::Validation("this scene is gone".to_string()))?;
-    let over = wanted.over && doc.scenes[0].background_clip.is_some();
-    let doc = if over {
-        doc
-    } else {
-        // Nothing of the layout is seen behind the drawing.
-        doc.only_scene(&wanted.scene_id)
-            .ok_or_else(|| MotiveboxError::Validation("this scene is gone".to_string()))?
-    };
-    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
-    let mut task = custom_scene_task(&doc, &video, &wanted.request, wanted.base.as_ref());
-    if over {
-        task.push_str("\n\n");
-        task.push_str(OVER_FOOTAGE_GUIDE);
-    }
-
-    let mut latest: Option<(CustomScene, SceneCheck)> = None;
-    let mut good: Option<CustomScene> = None;
-    for round in 0..DRAWING_ROUNDS {
-        let doing = match &latest {
-            None => "Writing the scene",
-            Some((_, check)) if check.problems.is_empty() => "Looking at the result",
-            Some(_) => "Fixing what it saw",
-        };
-        ctx.jobs
-            .mark_progress(
-                job.id,
-                job.attempt,
-                [10, 40, 60, 80][round],
-                Some(doing),
-                None,
-            )
-            .await?;
-        let request = custom_scene_request(&task, latest.as_ref());
-        let step = format!("drawing-{round}");
-        let drawing: Drawing = match ask(ctx, job, &step, request.clone()).await {
-            Err(err) if !request.images.is_empty() => {
-                // The model may not take pictures. The list of problems is worth something too.
-                warn!(job_id = %job.id, error = %err, "correcting a scene without its pictures");
-                let blind = StructuredLlmRequest {
-                    images: vec![],
-                    ..request
-                };
-                ask(ctx, job, &step, blind).await?
-            }
-            answer => answer?,
-        };
-        if drawing.done && good.is_some() {
-            break;
-        }
-        let custom = CustomScene {
-            request: wanted.request.clone(),
-            code: drawing.code,
-            controls: drawing.controls,
-            over,
-        };
-        let check = match custom.problem() {
-            Some(problem) => SceneCheck {
-                problems: vec![problem],
-                pictures: vec![],
-            },
-            None => {
-                let mut alone = doc.clone();
-                alone.scenes[0].custom = Some(custom.clone());
-                match check_custom_scene(ctx, job.organization_id, &alone).await? {
-                    Some(check) => check,
-                    None => {
-                        return Ok(StageOutcome::TryLater {
-                            seconds: BUSY_RENDERER_SECONDS,
-                        });
-                    }
-                }
-            }
-        };
-        let passed = check.problems.is_empty();
-        if passed {
-            good = Some(custom.clone());
-        }
-        // The first one is always looked at. A later one has been.
-        if passed && round > 0 {
-            break;
-        }
-        latest = Some((custom, check));
-    }
-    let Some(custom) = good else {
-        let problems = latest.map(|(_, check)| check.problems).unwrap_or_default();
-        warn!(job_id = %job.id, ?problems, "no custom scene passed");
-        return Err(MotiveboxError::Validation(
-            "none of the drawings came out right, so the scene stays as it was; ask for one simpler picture"
-                .to_string(),
-        ));
-    };
-    let used = set_scene_custom(
-        &ctx.pool,
-        job.organization_id,
-        video_id,
-        &wanted.scene_id,
-        &custom,
-    )
-    .await?;
-    Ok(StageOutcome::Completed(json!({
-        "scene_id": wanted.scene_id,
-        "custom": custom,
-        "used": used,
-    })))
-}
-
-/// What the scene is about, as the model reads it.
-fn custom_scene_task(
-    doc: &SceneDocumentV1,
-    video: &VideoContext,
-    request: &str,
-    base: Option<&CustomScene>,
-) -> String {
-    let scene = &doc.scenes[0];
-    let words: String = doc
-        .captions
-        .words
-        .iter()
-        .map(|cue| format!("{:.2} {}\n", f64::from(cue.start_ms) / 1000.0, cue.word))
-        .collect();
-    let style = &doc.style_tokens;
-    let wish = match base {
-        None => format!("What the creator wants to see: {request}"),
-        Some(base) => format!(
-            "The scene exists already. What the creator wants changed: {request}\nChange that and \
-             keep the rest, with the same keys for the same controls and the values they have now.\n\
-             Its code:\n{}\nIts controls:\n{}",
-            base.code,
-            json!(base.controls)
-        ),
-    };
-    format!(
-        "Episode: {}\nLanguage of the narration, and of every word on the screen: {}\n\
-         Size: {} x {} ({})\nLength: {:.2} seconds\n\
-         Colors: bg {}, ink {}, accent {}, highlight {}\n\
-         Narration: {}\nWhen each word starts, in seconds:\n{words}\n{wish}",
-        video.title,
-        video.language_name(),
-        doc.canvas.width,
-        doc.canvas.height,
-        if doc.canvas.width > doc.canvas.height {
-            "wide"
-        } else {
-            "upright, watched on a phone"
-        },
-        f64::from(scene.duration_ms) / 1000.0,
-        style.surface_color,
-        style.text_primary,
-        style.brand_accent,
-        style.highlight_accent,
-        scene.narration_segment,
-    )
-}
-
-/// The question for the first drawing, or about the one that was just played.
-fn custom_scene_request(
-    task: &str,
-    latest: Option<&(CustomScene, SceneCheck)>,
-) -> StructuredLlmRequest {
-    let mut user_prompt = task.to_string();
-    let mut images = vec![];
-    if let Some((custom, check)) = latest {
-        user_prompt += &format!(
-            "\n\nYou wrote this:\n{}\nwith these controls:\n{}\n",
-            custom.code,
-            json!(custom.controls)
-        );
-        if !check.pictures.is_empty() {
-            user_prompt += "\nThe pictures show it at the start, at a third, at two thirds and at \
-                            the end.\n";
-        }
-        user_prompt += &if check.problems.is_empty() {
-            "\nNo rule is broken. Look at the pictures the way the creator will. Would somebody \
-             without sound see what was asked for? Is it composed, or only correct? Answer with \
-             done: true, empty code and no controls when you would be proud of it. Else answer with \
-             the whole improved scene."
-                .to_string()
-        } else {
-            format!(
-                "\nThis is wrong with it:\n- {}\n\nFix all of it and whatever else the pictures \
-                 show, and answer with the whole scene.",
-                check.problems.join("\n- ")
-            )
-        };
-        images = check
-            .pictures
-            .iter()
-            .map(|picture| format!("data:image/jpeg;base64,{picture}"))
-            .collect();
-    }
-    StructuredLlmRequest {
-        system_prompt: CUSTOM_SCENE_GUIDE.to_string(),
-        user_prompt,
-        images,
-        json_schema_name: "CustomSceneV1".to_string(),
-        json_schema: json!({
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["done", "code", "controls"],
-            "properties": {
-                "done": { "type": "boolean" },
-                "code": { "type": "string" },
-                "controls": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": ["key", "label", "kind", "value"],
-                        "properties": {
-                            "key": { "type": "string" },
-                            "label": { "type": "string" },
-                            "kind": { "type": "string", "enum": ["text", "number", "color"] },
-                            "value": { "type": "string" }
-                        }
-                    }
-                }
-            }
-        }),
-        temperature: Some(0.6),
-    }
-}
-
-/// Has the renderer play a document with one custom scene. Absent while it has others to look at.
-async fn check_custom_scene(
-    ctx: &StageContext<'_>,
-    org: Uuid,
-    doc: &SceneDocumentV1,
-) -> Result<Option<SceneCheck>> {
-    // Only a drawing over footage shows any file.
-    let asset_urls: serde_json::Map<String, serde_json::Value> = doc
-        .scenes
-        .iter()
-        .filter(|s| s.custom.as_ref().is_some_and(|c| c.over))
-        .flat_map(SceneSpec::shots)
-        .map(|clip| {
-            let url = ctx
-                .storage
-                .signed_media_url("GET", org, clip.asset_id, RENDER_URL_SECONDS);
-            (clip.asset_id.to_string(), json!(url))
-        })
-        .collect();
-    let resp = ask_renderer(
-        ctx,
-        "check",
-        &json!({ "scene_document": doc, "asset_urls": asset_urls }),
-        Duration::from_secs(3 * 60),
-    )
-    .await?;
-    match resp.status() {
-        status if status.is_success() => resp
-            .json()
-            .await
-            .map(Some)
-            .map_err(|err| lost_renderer(&err)),
-        reqwest::StatusCode::TOO_MANY_REQUESTS => Ok(None),
-        status => Err(MotiveboxError::provider_transient(
-            "renderer",
-            format!("checking a scene answered HTTP {status}"),
-        )),
-    }
-}
 
 /// How often to ask for a clip, and when to give up on it.
 const CLIP_POLL_SECONDS: i64 = 8;
@@ -3402,41 +3117,55 @@ fn lost_renderer(err: &reqwest::Error) -> MotiveboxError {
 /// How many finds the model looks at for one scene.
 const FOOTAGE_CHOICES: usize = 6;
 
-/// Decides which scenes camera footage suits, looks for it, looks at the finds and places the best.
-/// A scene where nothing fits keeps its drawing.
+/// Finds footage for every scene that it suits. A scene where nothing fits keeps its drawing.
 async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let video_id = require_video(job)?;
-    let document = || async {
-        latest_version(&ctx.pool, job.organization_id, video_id)
-            .await?
-            .and_then(|v| v.scene_dsl_json)
-            .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
-            .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))
-    };
-    let doc = document().await?;
+    let doc = latest_version(&ctx.pool, job.organization_id, video_id)
+        .await?
+        .and_then(|v| v.scene_dsl_json)
+        .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
+        .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))?;
+    let open: Vec<&SceneSpec> = doc
+        .scenes
+        .iter()
+        .filter(|s| footage::wants_footage(s))
+        .collect();
+    let placed = match_footage(ctx, job, &doc, &open, 15..95).await?;
+    if placed == 0 {
+        return Err(MotiveboxError::Validation(
+            "no footage fits these scenes, search for a scene by hand".to_string(),
+        ));
+    }
+    Ok(StageOutcome::Completed(
+        json!({ "placed": placed, "scenes": doc.scenes.len() }),
+    ))
+}
+
+/// Decides which of these scenes camera footage suits, looks for it, looks at the finds and places
+/// the best. Answers how many scenes got some. `progress` is the part of the job that this is.
+async fn match_footage(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    doc: &SceneDocumentV1,
+    open: &[&SceneSpec],
+    progress: std::ops::Range<usize>,
+) -> Result<usize> {
+    let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let wide = doc.canvas.width > doc.canvas.height;
 
     let wishes: Vec<FootageWish> = match ctx.jobs.load_checkpoint(job.id, "wishes").await? {
         Some(wishes) => wishes,
         None => {
-            let open: Vec<&SceneSpec> = doc
-                .scenes
-                .iter()
-                .filter(|s| footage::wants_footage(s))
-                .collect();
             let mut plan = FootagePlan::default();
             for scenes in open.chunks(SEARCHED_AT_ONCE) {
-                let res = complete_llm(
-                    ctx,
-                    &ctx.model,
-                    footage_plan_request(&video.title, &doc, scenes),
-                )
-                .await?;
+                let res = complete_llm(ctx, &ctx.model, footage_plan_request(&video.title, scenes))
+                    .await?;
                 record_llm_cost(ctx, job, &res).await;
                 plan.scenes.extend(parsed::<FootagePlan>(&res)?.scenes);
             }
-            let wishes = plan.for_document(&doc);
+            let mut wishes = plan.for_document(doc);
+            wishes.retain(|wish| open.iter().any(|s| s.scene_id == wish.scene_id));
             ctx.jobs.save_checkpoint(job.id, "wishes", &wishes).await?;
             wishes
         }
@@ -3455,13 +3184,15 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
     .into_iter()
     .collect();
     let mut placed = 0;
+    // Only two scenes in a row may show one thing twice: the second goes on with the first.
+    let mut just_seen: Vec<String> = vec![];
     for (i, wish) in wishes.iter().enumerate() {
         ctx.jobs
             .mark_progress(
                 job.id,
                 job.attempt,
-                (15 + 80 * i / wishes.len()) as i16,
-                None,
+                (progress.start + progress.len() * i / wishes.len()) as i16,
+                Some("Looking for footage"),
                 None,
             )
             .await?;
@@ -3478,7 +3209,7 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
             let found = ctx.footage.search(query, wish.photo, wide, 1).await?;
             for clip in footage::rank(found, wide, scene.duration_ms) {
                 if choices.len() < FOOTAGE_CHOICES
-                    && !taken.contains(&clip.page_url)
+                    && (!taken.contains(&clip.page_url) || just_seen.contains(&clip.page_url))
                     && !choices.iter().any(|c| c.page_url == clip.page_url)
                 {
                     choices.push(clip);
@@ -3489,6 +3220,7 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
             }
         }
         let mut used = false;
+        let mut seen = vec![];
         for (shot, clip) in
             choose_footage(ctx, job, scene, doc.direction.unwrap_or_default(), &choices)
                 .await?
@@ -3496,26 +3228,24 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
                 .enumerate()
         {
             taken.insert(clip.page_url.clone());
-            used |= place_footage(ctx, job, &wish.scene_id, shot, clip).await?;
+            seen.push(clip.page_url.clone());
+            match place_footage(ctx, job, &wish.scene_id, shot, clip).await {
+                Ok(placed) => used |= placed,
+                // One file that is too heavy or broken must not cost the other scenes theirs.
+                Err(MotiveboxError::Validation(reason)) => {
+                    warn!(job_id = %job.id, clip = %clip.page_url, reason, "left out a clip");
+                }
+                Err(err) => return Err(err),
+            }
         }
+        just_seen = seen;
         ctx.jobs.save_checkpoint(job.id, &step, &used).await?;
         placed += usize::from(used);
     }
-    if placed == 0 {
-        return Err(MotiveboxError::Validation(
-            "no footage fits these scenes, search for a scene by hand".to_string(),
-        ));
-    }
-    Ok(StageOutcome::Completed(
-        json!({ "placed": placed, "scenes": doc.scenes.len() }),
-    ))
+    Ok(placed)
 }
 
-fn footage_plan_request(
-    title: &str,
-    doc: &SceneDocumentV1,
-    scenes: &[&SceneSpec],
-) -> StructuredLlmRequest {
+fn footage_plan_request(title: &str, scenes: &[&SceneSpec]) -> StructuredLlmRequest {
     let scenes: Vec<serde_json::Value> = scenes
         .iter()
         .map(|s| {
@@ -3523,34 +3253,32 @@ fn footage_plan_request(
                 "scene_id": s.scene_id,
                 "seconds": f64::from(s.duration_ms) / 1000.0,
                 "narration": s.narration_segment,
-                "drawing": s.visual_prompt,
+                "idea": s.visual_prompt,
                 "planned_as": s.shown_as,
                 "has_host": s.character_layer.is_some(),
             })
         })
         .collect();
     StructuredLlmRequest {
-        system_prompt: format!(
-            "You direct a short factual video that mixes camera footage with drawings. \
-             Choose the scenes that become camera footage from free libraries, and write what \
-             to search for. Rules:\n\
-             - Footage suits things a camera can film: people doing something, places, nature, \
-             objects, weather, cities, hands at work. Leave out scenes about data, comparisons, \
-             inner workings, history without pictures, or anything that needs a diagram.\n\
-             - {}\n\
-             - planned_as says how the scene was planned. Choose every scene planned as camera that a \
-             free library can have, and leave out those planned as drawing.\n\
+        system_prompt:
+            "You find camera footage in free libraries for a short factual film. Choose the scenes \
+             that get footage and write what to search for. Rules:\n\
+             - planned_as says how the scene was planned. Choose every scene planned as camera or \
+             mixed that a free library can have, and leave out those planned as drawing. Without a \
+             plan, choose what a camera can film: people doing something, places, nature, objects, \
+             weather, hands at work; not data, comparisons or inner workings.\n\
+             - idea is what the scene shows. Search for the subject it names, in the action, the \
+             distance and the light it names.\n\
              - queries: two English searches of 2 to 5 words. The first names the exact subject, \
              action and light, such as 'surgeon washing hands close up'. The second is simpler, \
              such as 'washing hands'. Name what the lens sees, never an idea such as 'success'.\n\
              - photo: true when a photograph says it better than a moving clip, because the \
              subject stands still or the detail matters: a building, an old object, a document, a \
-             landscape. Otherwise false. A few photographs between clips are welcome.\n\
+             landscape. Otherwise false.\n\
              - Never search for a named person, a brand, a film or a news event. Footage of \
              somebody else would mislead.\n\
-             - Neighbouring scenes need different subjects or distances, so the cut is visible.",
-            doc.direction.unwrap_or_default().footage_rule()
-        ),
+             - Neighbouring scenes need different subjects or distances, so the cut is visible."
+                .to_string(),
         user_prompt: format!("Title: {title}\nScenes:\n{}", json!(scenes)),
         json_schema_name: "FootagePlanV1".to_string(),
         json_schema: FootagePlan::llm_schema(),
@@ -3571,7 +3299,13 @@ async fn choose_footage<'a>(
     if choices.is_empty() {
         return Ok(vec![]);
     }
-    let most = footage::shots_for(scene.duration_ms, direction);
+    let most = footage::shots_for(scene.duration_ms, direction)
+        // Whoever edits the scene in code can cut between them.
+        .max(if job.stage == JobStage::Film.as_str() {
+            2
+        } else {
+            1
+        });
     #[derive(Deserialize)]
     struct Choice {
         numbers: Vec<usize>,
@@ -3591,17 +3325,18 @@ async fn choose_footage<'a>(
     let mut request = StructuredLlmRequest {
         system_prompt:
             "You pick the clip that shows what the narrator is saying. The pictures are \
-             stills of the numbered clips, in the same order. Choose clips whose subject matches \
-             the narration, that have one clear subject and room for a headline. Avoid visible \
-             brands, text, watermarks and staged office smiles. When more than one is asked for, \
+             stills of the numbered clips, in the same order. Choose clips whose subject and \
+             action match what the scene shows, that have one clear subject and room for a headline. Avoid visible \
+             brands, text, watermarks and staged office smiles; a still can be a title that is \
+             gone a moment later, so trust the name of the clip as well. When more than one is asked for, \
              put them in the order that follows the narration, and choose shots that differ in \
              subject or distance but could come from one film. Fewer good ones beat a full list. \
              Answer with an empty list when none of them would make sense to a viewer. A drawing \
              is better than a wrong picture."
                 .to_string(),
         user_prompt: format!(
-            "Narration: {}\nChoose up to {most}.\nClips:\n{list}",
-            scene.narration_segment
+            "Narration: {}\nWhat the scene shows: {}\nChoose up to {most}.\nClips:\n{list}",
+            scene.narration_segment, scene.visual_prompt
         ),
         json_schema_name: "FootageChoiceV1".to_string(),
         json_schema: json!({

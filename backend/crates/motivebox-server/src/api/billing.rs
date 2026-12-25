@@ -9,6 +9,7 @@ use motivebox_core::credits::BillableOperation;
 use motivebox_core::custom_scene::MAX_REQUEST_CHARS;
 use motivebox_core::domain::{JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::film;
 use motivebox_core::levels::{Level, Work};
 use motivebox_core::publishing::ThumbnailDesign;
 use motivebox_core::retake::MAX_TAKE_CHARS;
@@ -233,6 +234,18 @@ pub(super) async fn stage_quote(
                 "scene_id": scene.scene_id, "request": request, "base": base, "over": over,
             });
             work_quote(BillableOperation::CustomScene)
+        }
+        JobStage::Film => {
+            check_limit(state, plan, Resource::File).await?;
+            let doc = stored_scenes(state, org, video_id).await?;
+            let scenes = film::unmade(&doc).len() as u32;
+            if scenes == 0 {
+                return Err(MotiveboxError::Validation(
+                    "every scene is made already, change one or plan them again".to_string(),
+                )
+                .into());
+            }
+            work_quote(BillableOperation::Film { scenes })
         }
         JobStage::SceneFootage | JobStage::Footage => {
             check_limit(state, plan, Resource::File).await?;
@@ -575,6 +588,8 @@ pub struct VideoPrices {
     pub scene_clips: Vec<ClipPrice>,
     /// One scene drawn from scratch, or one change to such a drawing.
     pub custom_scene: Price,
+    /// Every scene that is planned and not made yet, made by AI in one go.
+    pub film: Price,
     /// Camera footage for a whole episode. Picking a clip by hand is free.
     pub footage: Price,
     /// Titles, a description, tags and lines for a thumbnail.
@@ -652,6 +667,10 @@ pub(super) async fn get_video_prices(
         let level = Some(video.level(routing, work));
         price(plan.quote_work(routing, work, level, operation))
     };
+    let document = document.and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
+    let open_scenes = document
+        .as_ref()
+        .map_or(0, |doc| film::unmade(doc).len() as u32);
     Ok(Json(VideoPrices {
         research: of(Work::Research, BillableOperation::TopicResearch),
         script: of(Work::Script, script_work),
@@ -675,14 +694,18 @@ pub(super) async fn get_video_prices(
             })
             .collect(),
         custom_scene: of(Work::Drawing, BillableOperation::CustomScene),
+        film: of(
+            Work::Drawing,
+            BillableOperation::Film {
+                scenes: open_scenes,
+            },
+        ),
         footage: of(Work::Footage, footage_work),
         publish_kit: of(Work::Publishing, BillableOperation::PublishKit),
         short_moments: of(Work::Publishing, BillableOperation::ShortMoments),
         ai_edit: of(Work::Edits, BillableOperation::AiCoEditorPatch),
         levels,
-        export: document
-            .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
-            .map(|doc| price(plan.quote_export(length_ms(&doc)))),
+        export: document.map(|doc| price(plan.quote_export(length_ms(&doc)))),
         whole_episode: Price {
             credits: whole_episode,
             ..Price::of(Charge::Free, None)

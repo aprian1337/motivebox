@@ -141,7 +141,7 @@ assert.equal((await call("PATCH", onNext, { title: "Fast" })).direction, "quick_
 await finish(await call("POST", `${onNext}/stages/scene_plan`, {}));
 const fast = (await call("GET", `${onNext}/production`)).scene_document;
 assert.equal(fast.direction, "quick_cuts");
-assert.ok(fast.scenes.every((s) => s.transition_out === "cut"));
+assert.ok(new Set(fast.scenes.map((s) => s.transition_out)).size > 1, "the plan keeps the changes of scene that the AI chose");
 assert.deepEqual([fast.captions.style, fast.captions.max_words_per_chunk], ["kinetic_pop", 2]);
 assert.equal((await call("PATCH", onNext, { direction: null })).direction, null);
 await call("DELETE", onNext);
@@ -265,10 +265,10 @@ assert.equal(new Set(pages).size, shots.length, "no clip comes twice");
 const count = (s) => 1 + (s.more_shots?.length ?? 0);
 assert.ok(withClips.slice(1).every((s) => s.scene_id === third.scene_id || count(s) === (s.duration_ms >= 7000 ? 2 : 1)), "a long scene gets a second shot");
 await finish(await sketch({ request: "A pulse on the real thing", over: true }));
-assert.equal((await shownNow()).over, true, "the drawing lies over the footage");
+assert.match((await shownNow()).code, /film\(/, "the drawing puts the footage where it wants it");
 await finish(await sketch({ request: "Slower", change: true }));
-assert.equal((await shownNow()).over, true, "a change leaves it there");
-assert.equal(filmed.scene_document.scenes[0].moment.effect, "punch", "the picture reacts on a planned word");
+assert.match((await shownNow()).code, /film\(/, "a change leaves it there");
+assert.equal(made.scene_document.scenes[0].moment.effect, "punch", "the picture reacts on a planned word");
 assert.ok(filmed.scene_document.scenes.some((s) => s.shown_as === "camera"), "the plan says what a camera shows");
 step(`footage found, one clip placed by hand and ${shots.length - 1} by themselves, each with its licence, also without any key`);
 
@@ -573,6 +573,30 @@ const freeRetake = await call("GET", `${freeAt}/production`);
 assert.equal(freeRetake.scene_document.scenes[0].narration_segment, "Bayarnya cukup sekali pindai.");
 assert.equal(freeRetake.narration.built_in_voice, true);
 step("the free voice spoke an episode, timed its own words and said one scene again");
+
+await call("PUT", `${freeAt}/script`, { script_text: `${freeLine} Jalan pelan itu cukup. Minum air juga.` }, 204);
+await finish(await call("POST", `${freeAt}/stages/voice`, {}));
+await finish(await call("POST", `${freeAt}/stages/scene_plan`, {}));
+const unmadeFilm = (await call("GET", `${freeAt}/production`)).scene_document;
+assert.equal(unmadeFilm.world.brief.startsWith("A pink muscle"), true, "the plan says what all scenes share");
+assert.ok(unmadeFilm.audio.bgm_asset_id, "the plan picks the music");
+await finish(await call("POST", `${freeAt}/stages/film`, {}));
+const { scene_document: edited, asset_urls: editedUrls } = await call("GET", `${freeAt}/production`);
+assert.match(edited.world.code, /const hill/);
+assert.ok(edited.scenes.every((s) => s.character_layer || s.custom && !s.custom.over && s.sounds[0].sound === "thump"), "every scene without the host has its picture and its sounds");
+assert.match(edited.scenes.at(-1).custom.code, /before\(/, "a scene draws how it takes over");
+for (const { background_clip: clip } of edited.scenes) if (clip) assert.ok(editedUrls[clip.asset_id]);
+await call("POST", `${freeAt}/stages/film`, {}, 400);
+step("one press made every scene of an episode: a shared world, footage, drawings, sounds and changes of scene");
+
+const night = { ...edited.style_tokens, surface_color: "#101820", backdrop: "stars", texture: "grain", art: "Thin silver lines" };
+await call("POST", "/api/v1/looks", { name: " ", style: night }, 400);
+await call("POST", "/api/v1/looks", { name: "Night", style: { ...night, surface_color: "red" } }, 400);
+const { id: lookId } = await call("POST", "/api/v1/looks", { name: "Night", style: night }, 201);
+assert.deepEqual((await call("GET", "/api/v1/looks")).map((l) => [l.name, l.style.art]), [["Night", "Thin silver lines"]]);
+await call("DELETE", `/api/v1/looks/${lookId}`, undefined, 204);
+await call("DELETE", `/api/v1/looks/${lookId}`, undefined, 404);
+step("a look of one's own kept and deleted");
 
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);

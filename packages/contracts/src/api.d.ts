@@ -1226,6 +1226,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/looks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The looks of the workspace, newest first. */
+        get: operations["list_looks"];
+        put?: never;
+        /** Keeps a look under a name. */
+        post: operations["save_look"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/looks/{look_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forgets a look. Episodes that were made with it keep it. */
+        delete: operations["delete_look"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -2683,6 +2718,11 @@ export interface components {
             [key: string]: string;
         };
         /**
+         * @description What stands behind a layout.
+         * @enum {string}
+         */
+        Backdrop: "plain" | "arc" | "grid" | "dots" | "hills" | "horizon" | "rays" | "waves" | "blobs" | "stripes" | "stars" | "rings" | "checks" | "beams";
+        /**
          * @description A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is
          *     shorter than its time.
          */
@@ -3382,7 +3422,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "scene_voice" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "scene_voice" | "film" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -3926,6 +3966,14 @@ export interface components {
             /** Format: int64 */
             suspended_organizations: number;
             usd_cost_today: string;
+        };
+        OwnLook: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            style: components["schemas"]["StyleTokens"];
         };
         OwnMedia: {
             /** Format: int64 */
@@ -4572,6 +4620,10 @@ export interface components {
             client_id: string;
             client_secret: string;
         };
+        SaveLookRequest: {
+            name: string;
+            style: components["schemas"]["StyleTokens"];
+        };
         SaveProviderKeyRequest: {
             api_key: string;
         };
@@ -4622,6 +4674,7 @@ export interface components {
             style_tokens: components["schemas"]["StyleTokens"];
             /** Format: uuid */
             video_id: string;
+            world?: null | components["schemas"]["World"];
         };
         SceneDrawing: {
             custom: components["schemas"]["CustomScene"];
@@ -4687,7 +4740,8 @@ export interface components {
             quiet_exit?: boolean;
             scene_id: string;
             shown_as?: null | components["schemas"]["ShownAs"];
-            /** @description Up to 4 sounds of its own. */
+            silence?: null | components["schemas"]["Silence"];
+            /** @description Up to 12 sounds of its own. */
             sounds?: components["schemas"]["SceneSound"][];
             /** Format: int32 */
             start_ms: number;
@@ -4826,7 +4880,7 @@ export interface components {
          * @description How the scene planner meant a scene to be seen, before anybody made it.
          * @enum {string}
          */
-        ShownAs: "camera" | "drawing";
+        ShownAs: "camera" | "drawing" | "mixed";
         SignUpRequest: {
             /** @description The code in the link that led here, if an affiliate shared it. */
             affiliate_code?: string | null;
@@ -4840,11 +4894,21 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @description A stretch of a scene in which the music stops, for the word after it. */
+        Silence: {
+            /**
+             * Format: int32
+             * @description Counted from the start of the scene.
+             */
+            at_ms: number;
+            /** Format: int32 */
+            for_ms: number;
+        };
         /**
          * @description A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
          * @enum {string}
          */
-        SoundEffect: "whoosh" | "lift" | "swell" | "riser" | "impact" | "pop" | "snap" | "tick" | "chime" | "bell" | "sparkle" | "shutter" | "typing" | "page_turn" | "heartbeat" | "glitch";
+        SoundEffect: "whoosh" | "lift" | "swell" | "riser" | "impact" | "pop" | "snap" | "tick" | "chime" | "bell" | "sparkle" | "shutter" | "typing" | "page_turn" | "heartbeat" | "glitch" | "thump" | "flatline" | "drop" | "rumble" | "bubbles" | "wind" | "zap" | "blip" | "buzz" | "rewind" | "swish" | "clock";
         StageHealth: {
             /** Format: int64 */
             failed: number;
@@ -4882,6 +4946,9 @@ export interface components {
             until?: components["schemas"]["RunUntil"];
         };
         StyleTokens: {
+            /** @description How things are drawn in this look, in words, for whoever draws a scene. */
+            art?: string | null;
+            backdrop?: null | components["schemas"]["Backdrop"];
             brand_accent: string;
             font_body: string;
             font_display: string;
@@ -4889,6 +4956,7 @@ export interface components {
             preset: components["schemas"]["VisualStylePreset"];
             surface_color: string;
             text_primary: string;
+            texture?: null | components["schemas"]["Texture"];
         };
         /** @enum {string} */
         Subject: "health" | "money" | "law" | "politics" | "violence" | "self_harm" | "drugs" | "adult";
@@ -4926,6 +4994,11 @@ export interface components {
             /** @description The name of the bot, once there is one. */
             username?: string | null;
         };
+        /**
+         * @description What lies over the whole picture, as on film or on paper.
+         * @enum {string}
+         */
+        Texture: "none" | "grain" | "paper" | "halftone" | "scanlines" | "dust" | "vignette";
         /** @description A thumbnail made from a frame of the episode. */
         ThumbnailDesign: {
             /** @description The words of the text that take the accent color. */
@@ -4988,7 +5061,7 @@ export interface components {
             title: string;
         };
         /** @enum {string} */
-        TransitionKind: "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
+        TransitionKind: "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up" | "slide_left" | "slide_up" | "zoom_through" | "whip" | "iris" | "flash" | "defocus" | "film_burn";
         TranslateVideoRequest: {
             language: components["schemas"]["Language"];
         };
@@ -5070,6 +5143,8 @@ export interface components {
             /** @description One scene drawn from scratch, or one change to such a drawing. */
             custom_scene: components["schemas"]["Price"];
             export?: null | components["schemas"]["Price"];
+            /** @description Every scene that is planned and not made yet, made by AI in one go. */
+            film: components["schemas"]["Price"];
             /** @description Camera footage for a whole episode. Picking a clip by hand is free. */
             footage: components["schemas"]["Price"];
             /** @description The levels of each kind of work a creator chooses for. */
@@ -5245,6 +5320,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /**
+         * @description The place, the light and the subject that come back in every drawn scene of an episode, so that
+         *     they look like one film. The code never runs here, only in the sandbox of the scenes.
+         */
+        World: {
+            /** @description In words: what the film looks like and who or what is in it. */
+            brief: string;
+            /** @description JavaScript functions that the code of every scene can call. Empty until it is written. */
+            code?: string;
         };
         YoutubeChannel: {
             channel_id: string;
@@ -7964,6 +8049,84 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_looks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnLook"][];
+                };
+            };
+        };
+    };
+    save_look: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveLookRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnLook"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_look: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Look UUID */
+                look_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

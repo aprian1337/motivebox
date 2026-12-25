@@ -11,6 +11,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { askSomebody, byHand } from "./lib/by-hand.mjs";
 
 const run = promisify(execFile);
 const port = Number(process.env.PORT ?? 4010);
@@ -23,8 +24,9 @@ let lastSpeech = "";
 /** Draws an example from the gallery: first with a mistake, then right, as a real model may do. */
 async function customScene(prompt) {
   const { SCENE_GALLERY } = await import("../../packages/compositions/dist/custom/gallery/index.js");
-  if (prompt.includes("No rule is broken")) return { done: true, code: "", controls: [] };
-  const asked = /(?:wants to see|wants changed): (.*)/.exec(prompt)[1];
+  const quiet = { sounds: [{ sound: "thump", second: 0.4, level_db: -9 }], silence: null, hide_captions: false };
+  if (prompt.includes("No rule is broken")) return { ...quiet, done: true, code: "", controls: [], sounds: [] };
+  const asked = /(?:wants to see|wants changed|this scene shows): (.*)/.exec(prompt)[1];
   const change = /The scene exists already\.[\s\S]*?Its code:\n([\s\S]*?)\nIts controls:\n(.*)/.exec(prompt);
   const shows = (scene) => asked.toLowerCase().split(/\W+/).filter((w) => w.length > 3 && scene.request.toLowerCase().includes(w)).length;
   const picked = [...SCENE_GALLERY].sort((a, b) => shows(b) - shows(a))[0];
@@ -32,8 +34,18 @@ async function customScene(prompt) {
   const controls = change
     ? JSON.parse(change[2]).map((c, i) => (i === 0 && c.kind === "text" ? { ...c, value: "Changed" } : c))
     : picked.controls;
-  if (prompt.includes("This is wrong with it") && !asked.includes("FAIL THIS")) return { done: false, code, controls };
+  if (prompt.includes("This is wrong with it") && !asked.includes("FAIL THIS")) {
+    // A scene of a film uses what the film shares and takes over from the scene before it.
+    const shared = prompt.includes("this scene shows") && prompt.includes("const hill")
+      ? "\nconst own = draw, old = before({ length: 0.4 });\ndraw = (t) => [...own(t), hill(1700), t < 0.4 && shot(old, { alpha: 1 - t / 0.4 })];"
+      : "";
+    const real = prompt.includes("The footage stays the main thing")
+      ? "\nconst drawn = draw, real = film(1);\ndraw = (t) => [shot(real), ...drawn(t).slice(1)];"
+      : "";
+    return { ...quiet, done: false, code: code + shared + real, controls };
+  }
   return {
+    ...quiet,
     done: false,
     code: `${code}\nconst right = draw;\ndraw = (t) => [...right(t), text("Outside", scene.w - 10, 30, { size: 60, fill: "ink" })];`,
     controls,
@@ -92,6 +104,8 @@ function scenePlan(prompt, { system, schema }) {
   ];
   return {
     direction: directions.find((name) => !used.includes(name)),
+    music: "curious",
+    world: "A pink muscle seen from inside, with soft light from the left.",
     emphasis_word_indices: words.filter((x) => /48|tears/.test(x.w)).map((x) => x.i),
     scenes: ends.map((last, n) => {
       const [template, headline, stat_value, expression, visual_prompt] =
@@ -106,7 +120,7 @@ function scenePlan(prompt, { system, schema }) {
         expression,
         camera_motion: n % 2 ? "slow_push_in" : "static",
         transition_out: ["soft_wipe_left", "crossfade", "soft_wipe_up"][n % 3],
-        shown_as: [null, null, "camera", null, "drawing"][n % 5],
+        shown_as: ["drawing", "mixed", "camera", "drawing", "drawing"][n % 5],
         moment_word_index: n === 0 ? last : null,
         moment_effect: n === 0 ? "punch" : null,
       };
@@ -245,6 +259,14 @@ function structured(name, user, asked) {
   }
   if (name === "TopicIdeasV1") return topicIdeas(user);
   if (name === "ScenePlanV1") return scenePlan(user, asked);
+  if (name === "WorldV1") {
+    if (user.includes("No rule is broken")) return { done: true, code: "", sheet: "" };
+    return {
+      done: false,
+      code: '// hill(y) a round hill, as wide as the screen\nconst hill = (y) => circle(scene.w / 2, y + 900, 900, { fill: mix("bg", "accent", 0.3) });',
+      sheet: "function draw(t) { return [rect(0, 0, scene.w, scene.h, { fill: 'bg' }), hill(1200)]; }",
+    };
+  }
   if (name === "EpisodeWordsV1") return translation(JSON.parse(user));
   if (name === "SceneMotionElementsV1") return MOTION;
   if (name === "ContentCheckV1") {
@@ -439,6 +461,11 @@ http
         const schema = body.response_format?.json_schema?.name;
         calls[schema ?? "search"] = (calls[schema ?? "search"] ?? 0) + 1;
         const user = body.messages.at(-1).content;
+        if (byHand && schema !== "ContentCheckV1") {
+          const content = await askSomebody(body);
+          if (content === null) return json(503, { error: { message: "nobody answered yet" } });
+          return json(200, { model: body.model, choices: [{ message: { content, annotations: [] } }], usage: { prompt_tokens: 900, completion_tokens: 400, cost: 0 } });
+        }
         const message = schema === "CustomSceneV1"
           ? { content: JSON.stringify(await customScene(typeof user === "string" ? user : user[0].text)) }
           : schema

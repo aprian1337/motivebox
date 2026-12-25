@@ -4,6 +4,7 @@ import type {
   SceneDocumentV1,
   SceneSpec,
   StyleTokens,
+  TransitionKind,
   WordCue,
 } from "@motivebox/contracts";
 
@@ -58,7 +59,35 @@ export function resolveCameraTransform(motion: CameraMotion, progress: number): 
 
 /** How long a scene stays on top of the next one while it leaves. */
 export function transitionFrames(scene: SceneSpec, fps: number): number {
-  return scene.transition_out === "cut" ? 0 : Math.round(fps * 0.4);
+  return Math.round(fps * TRANSITION_SECONDS[scene.transition_out]);
+}
+
+const TRANSITION_SECONDS: Record<TransitionKind, number> = {
+  cut: 0,
+  crossfade: 0.4,
+  soft_wipe_left: 0.4,
+  soft_wipe_up: 0.4,
+  slide_left: 0.45,
+  slide_up: 0.45,
+  zoom_through: 0.45,
+  whip: 0.3,
+  iris: 0.5,
+  flash: 0.35,
+  defocus: 0.5,
+  film_burn: 0.7,
+};
+
+/** Whether the code of a scene draws how it takes over from the one before it. */
+export const entersByItself = (scene?: SceneSpec): boolean =>
+  /\bbefore\s*\(/.test(scene?.custom?.code ?? "");
+
+/** The scenes as they play: one that enters by itself needs no transition before it. */
+export function playedScenes(scenes: readonly SceneSpec[]): SceneSpec[] {
+  return scenes.map((scene, i) =>
+    scene.transition_out !== "cut" && entersByItself(scenes[i + 1])
+      ? { ...scene, transition_out: "cut" }
+      : scene
+  );
 }
 
 /** Blends two `#RRGGBB` colours; `amount` 0 returns `from`, 1 returns `to`. */
@@ -269,7 +298,9 @@ export function isCaptionsHiddenAtMs(scenes: readonly SceneSpec[], currentMs: nu
 }
 
 /** Everything that plays behind a scene, in order. */
-export function shotsOf(scene: SceneSpec): BackgroundClip[] {
+export function shotsOf(
+  scene: Pick<SceneSpec, "background_clip" | "more_shots">
+): BackgroundClip[] {
   return scene.background_clip ? [scene.background_clip, ...(scene.more_shots ?? [])] : [];
 }
 

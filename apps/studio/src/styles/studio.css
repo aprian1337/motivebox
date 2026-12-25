@@ -20,6 +20,12 @@
   }
 
   .mb-look {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: 100%;
+    text-align: left;
+    line-height: 1.1;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -30,6 +36,14 @@
     font-size: 16px;
     font-weight: 700;
     transition: transform 240ms var(--mb-bounce);
+  }
+
+  .mb-look svg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
   }
 
   .mb-look:hover {
@@ -1916,6 +1930,64 @@
   .tl-handle:focus-visible::after,
   .tl-handle[data-dragging="true"]::after {
     opacity: 1;
+  }
+
+  .tl-marks {
+    position: relative;
+    height: 22px;
+    margin-top: 4px;
+  }
+
+  .tl-marks button {
+    position: absolute;
+    top: 0;
+    width: 16px;
+    height: 22px;
+    transform: translateX(-50%);
+  }
+
+  .tl-marks button::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--mb-accent);
+    transition: transform 160ms var(--mb-bounce);
+  }
+
+  .tl-marks button[data-kind="entrance"] {
+    z-index: 1;
+  }
+
+  .tl-marks button[data-kind="entrance"]::before {
+    top: 5px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--mb-surface);
+    border-radius: 3px;
+    background: var(--mb-ink);
+    transform: rotate(45deg);
+  }
+
+  .tl-marks button:hover::before {
+    transform: scale(1.4);
+  }
+
+  .tl-marks button[data-kind="entrance"]:hover::before {
+    transform: rotate(45deg) scale(1.25);
+  }
+
+  /* The music holds its breath. */
+  .tl-marks i {
+    position: absolute;
+    top: 5px;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--mb-line-strong);
   }
 
   .tl-voice {

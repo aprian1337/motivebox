@@ -15,8 +15,9 @@ import type { BackgroundClip, SceneSpec, StyleTokens, WordCue } from "@motivebox
 import { useFootageFilter } from "../footageLook.js";
 import type { Box } from "../layout.js";
 import { momentLook, momentMs } from "../moments.js";
+import { burningEdge, entering, leaving } from "./transitions.js";
+import { Backdrop } from "./Backdrop.js";
 import {
-  mixHex,
   msToFrames,
   msToStartFrame,
   resolveCameraTransform,
@@ -95,16 +96,6 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
       easing: Easing.inOut(Easing.cubic),
     }
   );
-  const pct = (exit * 100).toFixed(2);
-  const clipPath =
-    exit === 0
-      ? undefined
-      : scene.transition_out === "soft_wipe_left"
-        ? `inset(0 ${pct}% 0 0)`
-        : scene.transition_out === "soft_wipe_up"
-          ? `inset(0 0 ${pct}% 0)`
-          : undefined;
-
   const reacting = (picture: React.ReactNode) => (
     // Always there, so that a clip is not loaded again at the moment itself.
     <Freeze frame={look.freezeAt ?? 0} active={look.freezeAt !== undefined}>
@@ -138,9 +129,8 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         backgroundColor: styleTokens.surface_color,
         color: styleTokens.text_primary,
         fontFamily: styleTokens.font_body,
-        opacity: scene.transition_out === "crossfade" ? 1 - exit : 1,
-        clipPath,
         overflow: "hidden",
+        ...leaving(scene.transition_out, exit, width),
         // Holds white type on a bright sky without darkening the whole picture.
         textShadow:
           background?.filmed && !pictureBox
@@ -183,8 +173,24 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
           {children}
         </AbsoluteFill>
       )}
+      {scene.transition_out === "film_burn" && exit > 0 ? (
+        <AbsoluteFill style={{ background: burningEdge(exit) }} />
+      ) : null}
     </AbsoluteFill>
   );
+};
+
+/** What the scene does while the one before it still leaves on top of it. */
+export const Entrance: React.FC<{ from?: SceneSpec; children: React.ReactNode }> = ({
+  from,
+  children,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps, width } = useVideoConfig();
+  const frames = from ? transitionFrames(from, fps) : 0;
+  if (!from || frames === 0) return children;
+  const k = Easing.inOut(Easing.cubic)(Math.min(1, frame / frames));
+  return <AbsoluteFill style={entering(from.transition_out, k, width)}>{children}</AbsoluteFill>;
 };
 
 /** Every shot has a camera move of its own, so a cut never lands halfway through one. */
@@ -221,85 +227,3 @@ const shade = (color: string, edge: string, middle: string) =>
   `linear-gradient(180deg, ${color}${edge} 0%, ${color}${middle} 40%, ${color}${middle} 60%, ${color}${edge} 100%)`;
 
 const COVER: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover" };
-
-/** Flat, low-contrast backdrop. Each visual style has its own construction. */
-const Backdrop: React.FC<{ styleTokens: StyleTokens; seed: string }> = ({ styleTokens, seed }) => {
-  const { width, height } = useVideoConfig();
-  const { surface_color: surface, text_primary: ink, brand_accent: accent } = styleTokens;
-  // Scenes alternate sides so the backdrop does not sit still for the whole episode.
-  const flip = [...seed].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 2 === 1;
-  const mirror = flip ? `translate(${width} 0) scale(-1 1)` : undefined;
-  const unit = Math.min(width, height);
-
-  let shapes: React.ReactNode;
-  switch (styleTokens.preset) {
-    case "clean_motion_graphics": {
-      const step = unit / 9;
-      const line = mixHex(surface, ink, 0.07);
-      shapes = (
-        <g stroke={line} strokeWidth={2}>
-          {Array.from({ length: Math.ceil(width / step) }, (_, i) => (
-            <line key={`v${i}`} x1={i * step} x2={i * step} y1={0} y2={height} />
-          ))}
-          {Array.from({ length: Math.ceil(height / step) }, (_, i) => (
-            <line key={`h${i}`} x1={0} x2={width} y1={i * step} y2={i * step} />
-          ))}
-        </g>
-      );
-      break;
-    }
-    case "paper_cutout":
-      shapes = (
-        <g transform={mirror}>
-          <path
-            d={`M0 ${height * 0.7} L${width * 0.42} ${height * 0.64} L${width} ${height * 0.75} V${height} H0Z`}
-            fill={mixHex(surface, ink, 0.07)}
-          />
-          <path
-            d={`M0 ${height * 0.83} L${width * 0.58} ${height * 0.79} L${width} ${height * 0.86} V${height} H0Z`}
-            fill={mixHex(surface, accent, 0.2)}
-          />
-        </g>
-      );
-      break;
-    case "cinematic_illustration":
-      shapes = (
-        <g transform={mirror}>
-          <rect
-            y={height * 0.58}
-            width={width}
-            height={height * 0.42}
-            fill={mixHex(surface, accent, 0.07)}
-          />
-          <circle
-            cx={width * 0.74}
-            cy={height * 0.58}
-            r={unit * 0.34}
-            fill={mixHex(surface, accent, 0.13)}
-          />
-          <rect
-            y={height * 0.58}
-            width={width}
-            height={height * 0.42}
-            fill={mixHex(surface, "#000000", 0.3)}
-          />
-        </g>
-      );
-      break;
-    default:
-      shapes = (
-        <g transform={mirror}>
-          <path
-            d={`M${width} ${height * 0.3} A${unit * 0.72} ${unit * 0.72} 0 0 0 ${width} ${height * 0.3 + unit * 1.44}Z`}
-            fill={mixHex(surface, ink, 0.045)}
-          />
-        </g>
-      );
-  }
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      <rect width={width} height={height} fill={surface} />
-      {shapes}
-    </svg>
-  );
-};

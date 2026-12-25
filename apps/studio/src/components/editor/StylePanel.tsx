@@ -1,8 +1,15 @@
 import React, { useState } from "react";
-import { FONT_PAIRINGS, calculateWcagContrast } from "@motivebox/compositions";
+import {
+  BackdropPicture,
+  FONT_PAIRINGS,
+  backdropOf,
+  calculateWcagContrast,
+} from "@motivebox/compositions";
 import type { StyleTokens } from "@motivebox/contracts";
 import type { ProjectLogo } from "../../lib/api.js";
 import { sameFinish, type Finish } from "../../lib/episodeDefaults.js";
+import { LOOKS, sameStyle } from "../../lib/looks.js";
+import { saveOwnLook, useOwnLooks } from "../../lib/ownLooks.js";
 import { LookPicker } from "../LookPicker.js";
 import { FinishFields } from "./FinishFields.js";
 import { t, tx } from "../../lib/i18n.js";
@@ -25,19 +32,6 @@ export interface StylePanelProps {
   locked: boolean;
   /** Set when the project has a newer identity than this episode was made with. */
   newerIdentity: { version: number; onUse: () => Promise<void> } | null;
-}
-
-const STYLE_KEYS: Array<keyof StyleTokens> = [
-  "surface_color",
-  "brand_accent",
-  "highlight_accent",
-  "text_primary",
-  "font_display",
-  "font_body",
-];
-
-function stylesDiffer(a: StyleTokens, b: StyleTokens): boolean {
-  return STYLE_KEYS.some((key) => a[key].toUpperCase() !== b[key].toUpperCase());
 }
 
 const HexInput: React.FC<{ id: string; value: string; onCommit: (hex: string) => void }> = ({
@@ -73,6 +67,94 @@ const COLOR_FIELDS: Array<{
   { key: "highlight_accent", label: t("Highlight") },
   { key: "text_primary", label: t("Text") },
 ];
+
+type Backdrop = NonNullable<StyleTokens["backdrop"]>;
+const BACKDROPS: Array<[Backdrop, string]> = [
+  ["plain", t("Plain")],
+  ["arc", t("Arc")],
+  ["grid", t("Grid")],
+  ["dots", t("Dots")],
+  ["hills", t("Hills")],
+  ["horizon", t("Horizon")],
+  ["rays", t("Rays")],
+  ["waves", t("Waves")],
+  ["blobs", t("Blobs")],
+  ["stripes", t("Stripes")],
+  ["stars", t("Stars")],
+  ["rings", t("Rings")],
+  ["checks", t("Checks")],
+  ["beams", t("Beams of light")],
+];
+
+const TEXTURES: Array<[NonNullable<StyleTokens["texture"]>, string]> = [
+  ["none", t("Nothing")],
+  ["grain", t("Film grain")],
+  ["paper", t("Paper")],
+  ["halftone", t("Print dots")],
+  ["scanlines", t("Screen lines")],
+  ["dust", t("Dust")],
+  ["vignette", t("Dark edges")],
+];
+
+const MAX_ART_CHARS = 600;
+
+/** Keeps the look under a name, to use again in every project of the workspace. */
+const KeepLook: React.FC<{ style: StyleTokens }> = ({ style }) => {
+  const own = useOwnLooks();
+  const [name, setName] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const known =
+    LOOKS.some((look) => sameStyle(look.tokens, style)) ||
+    own?.some((look) => sameStyle(look.style, style));
+  if (!own || known) return null;
+  if (name === null) {
+    return (
+      <button type="button" className="mb-btn mt-1" onClick={() => setName("")}>
+        {t("Save as your own look")}
+      </button>
+    );
+  }
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await saveOwnLook(name.trim(), style);
+      setName(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <form onSubmit={(e) => void save(e)}>
+      <label className="mb-label" htmlFor="own-look-name">
+        {t("Name of your look")}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="own-look-name"
+          className="mb-input"
+          value={name}
+          maxLength={40}
+          autoFocus
+          placeholder={t("Night market")}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button type="submit" className="mb-btn" disabled={saving || !name.trim()}>
+          {saving ? t("Saving...") : t("Save")}
+        </button>
+      </div>
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-err">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  );
+};
 
 export const StyleFields: React.FC<{
   styleTokens: StyleTokens;
@@ -131,6 +213,65 @@ export const StyleFields: React.FC<{
           ))}
         </select>
       </div>
+      <p className="mb-label">{t("Backdrop")}</p>
+      <div className="mb-field mb-tiles mb-tiles-3" role="radiogroup" aria-label={t("Backdrop")}>
+        {BACKDROPS.map(([value, label]) => (
+          <label key={value} className="mb-tile">
+            <input
+              type="radio"
+              name="style-backdrop"
+              checked={backdropOf(styleTokens) === value}
+              onChange={() => onChangeStyle({ backdrop: value })}
+            />
+            <span className="mb-tile-art" aria-hidden="true">
+              <BackdropPicture
+                styleTokens={{ ...styleTokens, backdrop: value }}
+                seed=""
+                width={160}
+                height={110}
+              />
+            </span>
+            {label}
+          </label>
+        ))}
+      </div>
+      <div className="mb-field">
+        <label className="mb-label" htmlFor="style-texture">
+          {t("Over the picture")}
+        </label>
+        <select
+          id="style-texture"
+          className="mb-select"
+          value={styleTokens.texture ?? "none"}
+          onChange={(e) =>
+            onChangeStyle({ texture: TEXTURES.find(([value]) => value === e.target.value)?.[0] })
+          }
+        >
+          {TEXTURES.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="mb-field">
+        <label className="mb-label" htmlFor="style-art">
+          {t("How things are drawn")}
+          <span>{t("The AI follows this in every scene")}</span>
+        </label>
+        <textarea
+          id="style-art"
+          className="mb-textarea"
+          rows={4}
+          maxLength={MAX_ART_CHARS}
+          value={styleTokens.art ?? ""}
+          placeholder={t(
+            "Like an old comic: thick black lines, dots for shade, speed lines when something moves"
+          )}
+          onChange={(e) => onChangeStyle({ art: e.target.value || null })}
+        />
+      </div>
+      <KeepLook style={styleTokens} />
     </div>
   );
 };
@@ -153,7 +294,7 @@ export const StylePanel: React.FC<StylePanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const differs =
     identityStyle !== null &&
-    (stylesDiffer(styleTokens, identityStyle) || !sameFinish(finish, projectFinish));
+    (!sameStyle(styleTokens, identityStyle) || !sameFinish(finish, projectFinish));
 
   const run = async (task: () => Promise<void>) => {
     setSaving(true);

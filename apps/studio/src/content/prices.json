@@ -96,6 +96,7 @@
   "episodes": [
     {
       "elevenlabs": 20,
+      "film": 390,
       "minutes": 1,
       "steps": {
         "export": 4,
@@ -108,6 +109,7 @@
     },
     {
       "elevenlabs": 60,
+      "film": 1110,
       "minutes": 3,
       "steps": {
         "export": 12,
@@ -120,6 +122,7 @@
     },
     {
       "elevenlabs": 100,
+      "film": 1830,
       "minutes": 5,
       "steps": {
         "export": 20,
@@ -132,6 +135,7 @@
     },
     {
       "elevenlabs": 190,
+      "film": 3630,
       "minutes": 10,
       "steps": {
         "export": 40,

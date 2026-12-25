@@ -5,7 +5,7 @@ import type { SceneSound, SceneSpec, SoundEffect } from "@motivebox/contracts";
 import { SOUNDS_URL } from "../../lib/audioCatalog.js";
 import { t, tx } from "../../lib/i18n.js";
 
-const MAX_SOUNDS = 4;
+const MAX_SOUNDS = 12;
 
 /** Grouped by what they are for, because the names alone say little. */
 const GROUPS: Array<{ label: string; sounds: Array<[SoundEffect, string]> }> = [
@@ -17,6 +17,9 @@ const GROUPS: Array<{ label: string; sounds: Array<[SoundEffect, string]> }> = [
       ["swell", t("Soft swell")],
       ["riser", t("Build up")],
       ["page_turn", t("Page turn")],
+      ["swish", t("Swish")],
+      ["wind", t("Wind")],
+      ["rewind", t("Rewind")],
     ],
   },
   {
@@ -27,6 +30,8 @@ const GROUPS: Array<{ label: string; sounds: Array<[SoundEffect, string]> }> = [
       ["tick", t("Tick")],
       ["impact", t("Deep hit")],
       ["shutter", t("Camera")],
+      ["thump", t("Thump")],
+      ["blip", t("Blip")],
     ],
   },
   {
@@ -43,11 +48,18 @@ const GROUPS: Array<{ label: string; sounds: Array<[SoundEffect, string]> }> = [
       ["typing", t("Typing")],
       ["heartbeat", t("Heartbeat")],
       ["glitch", t("Glitch")],
+      ["flatline", t("Flat line")],
+      ["drop", t("Everything drops")],
+      ["rumble", t("Rumble")],
+      ["bubbles", t("Bubbles")],
+      ["zap", t("Zap")],
+      ["buzz", t("Buzz")],
+      ["clock", t("Clock")],
     ],
   },
 ];
 
-const nameOf = (sound: SoundEffect) =>
+export const soundName = (sound: SoundEffect) =>
   GROUPS.flatMap(({ sounds }) => sounds).find(([id]) => id === sound)?.[1] ?? sound;
 
 export const SceneSounds: React.FC<{
@@ -80,7 +92,7 @@ export const SceneSounds: React.FC<{
       <ul className="grid gap-4">
         {sounds.map((sound, i) => {
           const at = sound.at_ms ?? 0;
-          const name = nameOf(sound.sound);
+          const name = soundName(sound.sound);
           return (
             <li key={i}>
               <div className="flex items-center gap-1">

@@ -14,6 +14,7 @@ import {
 import {
   MotiveboxComposition,
   calculateDurationInFrames,
+  entersByItself,
   shotsOf,
   AUDIO_TAGS,
 } from "@motivebox/compositions";
@@ -182,20 +183,8 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
   );
   const drawing = useCallback((sceneId: string) => working("scene_regen", sceneId), [working]);
   const plan = picturePlan(demo || studio.readOnly ? [] : document.scenes);
-  const pictureJobs = studio.activeJobs.filter(({ stage }) =>
-    ["scene_regen", "custom_scene", "footage"].includes(stage)
-  ).length;
-  const planned = plan.camera.length + plan.drawing.length + plan.layout.length > 0;
-  const makePictures = async () => {
-    // A run that is refused, for want of credits for example, ends the rest as well.
-    if (plan.camera.length > 0 && !(await studio.run("footage"))) return;
-    for (const target of plan.drawing) {
-      const { scene_id, visual_prompt } = target;
-      const request = visual_prompt.slice(0, 600);
-      if (!(await studio.run("custom_scene", { scene_id, request, change: false }))) return;
-    }
-    for (const target of plan.layout) if (!(await draw(target))) return;
-  };
+  const filmJob = studio.activeJobs.find((job) => job.stage === "film");
+  const planned = plan.camera.length + plan.mixed.length + plan.drawing.length > 0;
 
   const seek = useCallback(
     (ms: number) =>
@@ -335,6 +324,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
         totalMs(shown) >= LONG_EPISODE_SEC * 1000 || shown.scenes.some((s) => Boolean(s.chapter))
       }
       last={selectedIndex === shown.scenes.length - 1}
+      nextEnters={entersByItself(shown.scenes[selectedIndex + 1])}
       soundAt={() => {
         const at = Math.round(((player?.getCurrentFrame() ?? 0) / fps) * 1000) - scene.start_ms;
         return at >= 0 && at < scene.duration_ms ? at : 0;
@@ -386,14 +376,17 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       case "script":
         return (
           <>
-            {planned ? (
+            {planned || filmJob ? (
               <PicturePlanCard
                 plan={plan}
-                prices={studio.prices}
-                running={pictureJobs}
+                price={studio.prices?.film}
+                footagePrice={studio.prices?.footage}
+                progress={filmJob?.progressPct ?? null}
+                problem={studio.failureOf("film")}
                 numberOf={(s) => document.scenes.indexOf(s) + 1}
                 onSelect={select}
-                onMake={() => void makePictures()}
+                onMake={() => void studio.run("film")}
+                onFootage={() => void studio.run("footage")}
               />
             ) : null}
             <ScriptPanel
@@ -434,6 +427,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             scene={scene}
             number={selectedIndex + 1}
             videoId={videoId}
+            assetUrls={assetUrls}
             canAsk={!demo && !studio.readOnly}
             readOnly={studio.readOnly}
             price={studio.prices?.custom_scene}
@@ -754,6 +748,14 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
           onEdit={edit}
           onChange={push}
           onSeek={seek}
+          onAsk={
+            demo || studio.readOnly
+              ? undefined
+              : (target) => {
+                  select(target);
+                  setPanel("draw");
+                }
+          }
         />
       </ErrorBoundary>
     </div>

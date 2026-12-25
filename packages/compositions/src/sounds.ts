@@ -1,6 +1,6 @@
 import type { SceneDocumentV1, SceneSpec, SoundEffect, TransitionKind } from "@motivebox/contracts";
 import { momentMs } from "./moments.js";
-import { shotsOf } from "./motion.js";
+import { playedScenes, shotsOf } from "./motion.js";
 
 /** The files of `assets/audio/sfx`. The Studio and the exporter both take them from here. */
 export const SOUND_FILES: Record<SoundEffect, string> = {
@@ -20,6 +20,18 @@ export const SOUND_FILES: Record<SoundEffect, string> = {
   page_turn: "page-turn.wav",
   heartbeat: "heartbeat.wav",
   glitch: "glitch.wav",
+  thump: "thump.wav",
+  flatline: "flatline.wav",
+  drop: "drop.wav",
+  rumble: "rumble.wav",
+  bubbles: "bubbles.wav",
+  wind: "wind.wav",
+  zap: "zap.wav",
+  blip: "blip.wav",
+  buzz: "buzz.wav",
+  rewind: "rewind.wav",
+  swish: "swish.wav",
+  clock: "clock.wav",
 };
 
 /** The level of a sound that nobody set. */
@@ -31,6 +43,14 @@ const TRANSITION_SOUNDS: Partial<Record<TransitionKind, SoundEffect>> = {
   soft_wipe_left: "whoosh",
   soft_wipe_up: "lift",
   crossfade: "swell",
+  slide_left: "whoosh",
+  slide_up: "lift",
+  zoom_through: "drop",
+  whip: "swish",
+  iris: "snap",
+  flash: "shutter",
+  defocus: "swell",
+  film_burn: "wind",
 };
 
 const MOMENT_SOUNDS: Partial<Record<NonNullable<SceneSpec["moment"]>["effect"], SoundEffect>> = {
@@ -50,7 +70,7 @@ export interface SoundCue {
 /** Everything that is heard besides the voice and the music, in order. */
 export function soundCues(doc: SceneDocumentV1): SoundCue[] {
   const last = doc.scenes.length - 1;
-  return doc.scenes
+  return playedScenes(doc.scenes)
     .flatMap((scene, i) => {
       const end = scene.start_ms + scene.duration_ms;
       const cues = (scene.sounds ?? [])
@@ -86,3 +106,30 @@ export function soundCues(doc: SceneDocumentV1): SoundCue[] {
 /** Whether a scene shows something that was taken with a camera, which a footage look can color. */
 export const hasFootage = (doc: SceneDocumentV1): boolean =>
   doc.scenes.some((scene) => shotsOf(scene).some((shot) => shot.filmed));
+
+export interface Stretch {
+  from_ms: number;
+  to_ms: number;
+}
+
+/** Where the music stops, in order. */
+export const silencesOf = (doc: SceneDocumentV1): Stretch[] =>
+  doc.scenes.flatMap(({ start_ms, duration_ms, silence }) =>
+    silence && silence.at_ms < duration_ms
+      ? [{ from_ms: start_ms + silence.at_ms, to_ms: start_ms + silence.at_ms + silence.for_ms }]
+      : []
+  );
+
+/** It stops at once and comes back softly. */
+export const MUSIC_STOPS_MS = 60;
+export const MUSIC_RETURNS_MS = 500;
+
+/** How much of the music is heard, from 0 to 1. */
+export function musicAt(silences: readonly Stretch[], ms: number): number {
+  return silences.reduce((level, { from_ms, to_ms }) => {
+    if (ms < from_ms || ms > to_ms + MUSIC_RETURNS_MS) return level;
+    const going = 1 - (ms - from_ms) / MUSIC_STOPS_MS;
+    const coming = (ms - to_ms) / MUSIC_RETURNS_MS;
+    return Math.min(level, Math.max(0, going, coming));
+  }, 1);
+}

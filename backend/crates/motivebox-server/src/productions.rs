@@ -7,11 +7,12 @@ use motivebox_core::custom_scene::CustomScene;
 use motivebox_core::director::Direction;
 use motivebox_core::domain::{Language, ProviderVoiceRef};
 use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::film::SceneDraft;
 use motivebox_core::learning;
 use motivebox_core::levels::{Level, Work};
 use motivebox_core::scene_dsl::{
     BackgroundClip, MAX_MORE_SHOTS, MotionElement, SceneDocumentV1, SceneValidationContext,
-    StyleTokens, VisualStylePreset,
+    StyleTokens, VisualStylePreset, World,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, HostCast};
 use serde_json::json;
@@ -129,6 +130,9 @@ pub fn default_style_tokens() -> StyleTokens {
         text_primary: "#EEF2F6".to_string(),
         font_display: "'Instrument Sans Variable', 'Instrument Sans', sans-serif".to_string(),
         font_body: "'Geist Variable', 'Geist', sans-serif".to_string(),
+        backdrop: None,
+        texture: None,
+        art: None,
     }
 }
 
@@ -372,16 +376,41 @@ pub async fn set_scene_motion(
     .await
 }
 
-/// Lets a scene be drawn by code of its own. Same rules as [`set_scene_motion`].
+/// Lets a scene be drawn by code of its own, with what else that code decides. Same rules as
+/// [`set_scene_motion`].
 pub async fn set_scene_custom(
     pool: &PgPool,
     org: Uuid,
     video_id: Uuid,
     scene_id: &str,
     custom: &CustomScene,
+    heard: &SceneDraft,
 ) -> Result<bool> {
     change_scene(pool, org, video_id, scene_id, |scene| {
+        let length = scene["duration_ms"].as_u64().unwrap_or(0) as u32;
         scene["custom"] = json!(custom);
+        if custom.over {
+            return;
+        }
+        scene["sounds"] = json!(heard.sounds(length));
+        scene["hide_captions"] = json!(heard.hide_captions);
+        // The code reacts by itself, and `silence` has no empty form in older documents.
+        if let Some(fields) = scene.as_object_mut() {
+            fields.remove("moment");
+            fields.remove("silence");
+            if let Some(silence) = heard.silence(length) {
+                fields.insert("silence".to_string(), json!(silence));
+            }
+        }
+    })
+    .await
+}
+
+/// Keeps what the drawn scenes of an episode share.
+pub async fn set_world(pool: &PgPool, org: Uuid, video_id: Uuid, world: &World) -> Result<bool> {
+    change_document(pool, org, video_id, |doc| {
+        doc["world"] = json!(world);
+        true
     })
     .await
 }
@@ -392,6 +421,33 @@ async fn change_scene(
     video_id: Uuid,
     scene_id: &str,
     change: impl FnOnce(&mut serde_json::Value),
+) -> Result<bool> {
+    change_document(pool, org, video_id, |doc| {
+        let scene = doc
+            .get_mut("scenes")
+            .and_then(|s| s.as_array_mut())
+            .and_then(|scenes| {
+                scenes
+                    .iter_mut()
+                    .find(|s| s.get("scene_id").and_then(|v| v.as_str()) == Some(scene_id))
+            });
+        match scene {
+            Some(scene) => {
+                change(scene);
+                true
+            }
+            None => false,
+        }
+    })
+    .await
+}
+
+/// Changes the scenes of the latest version, unless `change` says that there was nothing to do.
+async fn change_document(
+    pool: &PgPool,
+    org: Uuid,
+    video_id: Uuid,
+    change: impl FnOnce(&mut serde_json::Value) -> bool,
 ) -> Result<bool> {
     let mut tx = pool.begin().await.map_err(internal)?;
     let row: Option<(Uuid, Option<serde_json::Value>)> = sqlx::query_as(
@@ -410,18 +466,9 @@ async fn change_scene(
     let Some((version_id, Some(mut doc))) = row else {
         return Ok(false);
     };
-    let scene = doc
-        .get_mut("scenes")
-        .and_then(|s| s.as_array_mut())
-        .and_then(|scenes| {
-            scenes
-                .iter_mut()
-                .find(|s| s.get("scene_id").and_then(|v| v.as_str()) == Some(scene_id))
-        });
-    let Some(scene) = scene else {
+    if !change(&mut doc) {
         return Ok(false);
-    };
-    change(scene);
+    }
     sqlx::query(
         "UPDATE video_versions SET scene_dsl_json = $2, scene_dsl_revision = scene_dsl_revision + 1 WHERE id = $1",
     )

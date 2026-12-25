@@ -362,6 +362,8 @@ mod tests {
         };
         let plan = |ends: &[usize], stressed: &[usize]| ScenePlan {
             direction: Direction::Story,
+            music: None,
+            world: None,
             scenes: ends.iter().map(|end| scene(*end)).collect(),
             emphasis_word_indices: stressed.to_vec(),
         };

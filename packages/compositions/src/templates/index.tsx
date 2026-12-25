@@ -18,7 +18,7 @@ import {
   sceneTokens,
   splitComparisonPair,
 } from "../motion.js";
-import { resolveBackground, SceneFrame, SpokenWords } from "./SceneFrame.js";
+import { Entrance, resolveBackground, SceneFrame, SpokenWords } from "./SceneFrame.js";
 
 export interface TemplateSceneProps {
   scene: SceneSpec;
@@ -26,6 +26,10 @@ export interface TemplateSceneProps {
   assetUrls: Record<string, string>;
   /** The narration of the episode, for scenes that move with it. */
   words?: readonly WordCue[];
+  /** The code that the drawn scenes of the episode share. */
+  world?: string;
+  /** The scene before this one. */
+  before?: SceneSpec;
   /** Has a custom scene say what is wrong with it. */
   checkCustom?: boolean;
 }
@@ -620,11 +624,13 @@ export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (given) => {
   const { custom } = props.scene;
   return (
     <SpokenWords.Provider value={props.words ?? NO_WORDS}>
-      {custom ? (
-        <CustomSceneFrame key={custom.code} {...props} custom={custom} />
-      ) : (
-        <TemplateRenderer {...props} />
-      )}
+      <Entrance from={props.before}>
+        {custom ? (
+          <CustomSceneFrame key={custom.code} {...props} custom={custom} />
+        ) : (
+          <TemplateRenderer {...props} />
+        )}
+      </Entrance>
     </SpokenWords.Provider>
   );
 };
@@ -652,6 +658,9 @@ const CustomSceneFrame: React.FC<TemplateSceneProps & { custom: CustomScene }> =
         custom={custom}
         styleTokens={styleTokens}
         words={words}
+        assetUrls={props.assetUrls}
+        world={props.world}
+        before={props.before}
         check={checkCustom}
         onError={fail}
       />

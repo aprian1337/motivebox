@@ -88,6 +88,15 @@ The mark of a channel, uploaded to a Project and shown in a top corner of its ep
 ### Sound Effect
 A short sound from the bundled library at a moment of one scene. A transition brings its own unless the scene goes out quietly.
 
+### Film
+An episode that AI edited itself: it writes one World and then every scene in code, looks at pictures of each and corrects it. The other way is to fill the layouts with Camera Footage.
+
+### World
+What the scenes of a Film share: characters, places and materials, as functions that every scene can draw with. A scene can also draw the picture of the scene before it, and so make its own transition.
+
+### Look
+Colors, type, backdrop, texture and a sentence on how things are drawn. 26 come with Motivebox, and people can keep their own.
+
 ### Camera Footage
 A clip or a photo made by somebody else, from a free library, behind a scene. Wikimedia Commons and NASA always work, Pexels and Pixabay when the server has their keys. The server keeps a copy with its Footage Credit. Different from a Scene Clip, which AI makes.
 

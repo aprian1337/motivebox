@@ -109,9 +109,10 @@ impl Work {
             JobStage::ScenePlan => Some(Self::Scenes),
             JobStage::Translate => Some(Self::Translation),
             JobStage::Footage => Some(Self::Footage),
-            JobStage::SceneVisuals | JobStage::SceneRegen | JobStage::CustomScene => {
-                Some(Self::Drawing)
-            }
+            JobStage::SceneVisuals
+            | JobStage::SceneRegen
+            | JobStage::CustomScene
+            | JobStage::Film => Some(Self::Drawing),
             JobStage::PublishKit | JobStage::ShortMoments => Some(Self::Publishing),
             JobStage::Voice
             | JobStage::Transcribe

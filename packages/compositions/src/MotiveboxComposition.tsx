@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { AbsoluteFill, Audio, Sequence, useVideoConfig } from "remotion";
-import type { SceneDocumentV1 } from "@motivebox/contracts";
+import type { SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
 import { CaptionOverlay } from "./CaptionOverlay.js";
 import { FootageLookContext } from "./footageLook.js";
 import { LogoLayer } from "./LogoLayer.js";
@@ -8,11 +8,13 @@ import {
   bgmDuckDbToPreviewVolume,
   msToFrames,
   msToStartFrame,
+  playedScenes,
   transitionFrames,
 } from "./motion.js";
 import { ProgressBar } from "./ProgressBar.js";
-import { soundCues } from "./sounds.js";
+import { musicAt, silencesOf, soundCues } from "./sounds.js";
 import { SceneTemplateRenderer } from "./templates/index.js";
+import { TextureLayer } from "./TextureLayer.js";
 import { Watermark } from "./Watermark.js";
 
 /** A player needs a free audio tag for every sound that is still going. */
@@ -33,6 +35,8 @@ export interface MotiveboxCompositionProps {
   watermark?: boolean;
   /** Has custom scenes report their problems to the console, for the renderer. */
   checkCustom?: boolean;
+  /** What comes before the first scene, when `document` is one scene out of a film. */
+  sceneBefore?: SceneSpec;
 }
 
 export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
@@ -42,12 +46,18 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
   soundsUrl,
   watermark = false,
   checkCustom = false,
+  sceneBefore,
 }) => {
   const { fps } = useVideoConfig();
   const narrationUrl = assetUrls[document.audio.narration_asset_id];
   const bgmUrl = document.audio.bgm_asset_id ? assetUrls[document.audio.bgm_asset_id] : undefined;
   const bgmVolume = bgmDuckDbToPreviewVolume(document.audio.bgm_duck_db);
 
+  const [firstBefore, scenes] = useMemo(() => {
+    const played = playedScenes(sceneBefore ? [sceneBefore, ...document.scenes] : document.scenes);
+    return sceneBefore ? [played[0], played.slice(1)] : [undefined, played];
+  }, [document.scenes, sceneBefore]);
+  const silences = useMemo(() => silencesOf(document), [document]);
   const logoUrl = document.logo ? assetUrls[document.logo.asset_id] : undefined;
   const cues = useMemo(
     () => (includeAudioPreview && soundsUrl ? soundCues(document) : []),
@@ -56,11 +66,13 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: document.style_tokens.surface_color }}>
-      {document.scenes.map((scene, index) => {
+      {scenes.map((scene, index) => {
         const from = msToStartFrame(scene.start_ms, fps);
-        const isLast = index === document.scenes.length - 1;
-        const durationInFrames =
-          msToFrames(scene.duration_ms, fps) + (isLast ? 0 : transitionFrames(scene, fps));
+        // Up to where the next one starts. Rounding both lengths would leave a frame with nothing.
+        const next = scenes[index + 1];
+        const durationInFrames = next
+          ? Math.max(1, msToStartFrame(next.start_ms, fps) - from) + transitionFrames(scene, fps)
+          : msToFrames(scene.duration_ms, fps);
         return (
           <Sequence
             key={scene.scene_id}
@@ -76,6 +88,8 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
                 styleTokens={document.style_tokens}
                 assetUrls={assetUrls}
                 words={document.captions.words}
+                world={document.world?.code}
+                before={scenes[index - 1] ?? firstBefore}
                 checkCustom={checkCustom}
               />
             </FootageLookContext>
@@ -84,6 +98,7 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
       })}
 
       <AbsoluteFill style={{ zIndex: document.scenes.length + 1 }}>
+        <TextureLayer styleTokens={document.style_tokens} />
         <CaptionOverlay
           captions={document.captions}
           styleTokens={document.style_tokens}
@@ -103,7 +118,14 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
       </AbsoluteFill>
 
       {includeAudioPreview && narrationUrl ? <Audio src={narrationUrl} /> : null}
-      {includeAudioPreview && bgmUrl ? <Audio src={bgmUrl} loop volume={bgmVolume} /> : null}
+      {includeAudioPreview && bgmUrl ? (
+        <Audio
+          src={bgmUrl}
+          loop
+          loopVolumeCurveBehavior="extend"
+          volume={(frame) => bgmVolume * musicAt(silences, (frame / fps) * 1000)}
+        />
+      ) : null}
       {cues.map((cue, i) => (
         <Sequence
           key={i}

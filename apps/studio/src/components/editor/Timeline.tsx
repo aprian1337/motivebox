@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Copy,
+  MagicWand,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
   Pause,
@@ -33,7 +34,9 @@ import {
 import { usePlayerFrame, usePlaying } from "../../lib/usePlayer.js";
 import { useWaveform } from "../../lib/useWaveform.js";
 import { ChapterMenu } from "./ChapterMenu.js";
+import { soundName } from "./SceneSounds.js";
 import { SceneThumb } from "./SceneThumb.js";
+import { TRANSITIONS } from "./SceneSettings.js";
 import { t, tx } from "../../lib/i18n.js";
 
 const ZOOM_STEPS = [0, 40, 70, 110, 170];
@@ -166,7 +169,58 @@ export interface TimelineProps {
   onEdit: (edit: SceneEdit) => void;
   onChange: (document: SceneDocumentV1) => void;
   onSeek: (ms: number) => void;
+  /** Where the AI made the edit, a change is asked for in words. Absent when it cannot be reached. */
+  onAsk?: (scene: SceneSpec) => void;
 }
+
+/** How a scene takes over from the one before it. */
+const entranceOf = (before: SceneSpec, scene: SceneSpec): string =>
+  scene.custom?.code && /\bbefore\s*\(/.test(scene.custom.code)
+    ? t("A change of scene of its own")
+    : TRANSITIONS[before.transition_out];
+
+/** What is heard and how scenes meet, drawn from the edit. A press goes to that moment. */
+const Marks: React.FC<{
+  scenes: SceneSpec[];
+  px: (ms: number) => number;
+  onSeek: (ms: number) => void;
+}> = ({ scenes, px, onSeek }) => (
+  <div className="tl-marks">
+    {scenes.map((scene, i) => (
+      <React.Fragment key={scene.scene_id}>
+        {scene.silence ? (
+          <i
+            title={t("Silence")}
+            style={{
+              left: px(scene.start_ms + scene.silence.at_ms),
+              width: px(scene.silence.for_ms),
+            }}
+          />
+        ) : null}
+        {i > 0 && (scene.custom || scenes[i - 1].transition_out !== "cut") ? (
+          <button
+            type="button"
+            data-kind="entrance"
+            title={entranceOf(scenes[i - 1], scene)}
+            aria-label={entranceOf(scenes[i - 1], scene)}
+            style={{ left: px(scene.start_ms) }}
+            onClick={() => onSeek(scene.start_ms - 300)}
+          />
+        ) : null}
+        {(scene.sounds ?? []).map(({ sound, at_ms = 0 }, j) => (
+          <button
+            key={j}
+            type="button"
+            title={soundName(sound)}
+            aria-label={soundName(sound)}
+            style={{ left: px(scene.start_ms + at_ms) }}
+            onClick={() => onSeek(scene.start_ms + at_ms - 200)}
+          />
+        ))}
+      </React.Fragment>
+    ))}
+  </div>
+);
 
 export const Timeline: React.FC<TimelineProps> = ({
   document: savedDocument,
@@ -179,6 +233,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   onEdit,
   onChange,
   onSeek,
+  onAsk,
 }) => {
   const [drag, setDrag] = useState<{ index: number; fromX: number; deltaMs: number } | null>(null);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -195,6 +250,8 @@ export const Timeline: React.FC<TimelineProps> = ({
   const drift = narration ? narrationDrift(document, narration.duration_ms) : 0;
   const selected = scenes[selectedIndex];
   const full = scenes.length >= MAX_SCENES;
+  // The AI timed every scene to the words, so its edit is shown here and not taken apart.
+  const edited = Boolean(document.world?.code);
   const titled = chaptersOf(document);
   const chapters =
     titled.length > 0 && titled[0].startMs > 0
@@ -264,7 +321,19 @@ export const Timeline: React.FC<TimelineProps> = ({
           aria-label={t("Selected scene")}
           className="flex min-w-0 overflow-x-auto"
         >
-          {tools.map(({ label, icon: Icon, off, run }) => (
+          {edited && onAsk ? (
+            <button
+              type="button"
+              className="mb-btn"
+              disabled={locked}
+              aria-label={t("Ask for a change here")}
+              onClick={() => onAsk(selected)}
+            >
+              <MagicWand size={16} aria-hidden="true" />
+              <span className="max-sm:hidden">{t("Ask for a change here")}</span>
+            </button>
+          ) : null}
+          {(edited ? [] : tools).map(({ label, icon: Icon, off, run }) => (
             <button
               key={label}
               type="button"
@@ -329,7 +398,7 @@ export const Timeline: React.FC<TimelineProps> = ({
         </div>
       </div>
 
-      {drift !== 0 ? (
+      {drift !== 0 && !edited ? (
         <div className="flex flex-wrap items-center gap-x-3 px-5 pb-2 text-sm text-warn">
           <span>
             {tx("The scenes run {toFixed}s {v} than the narration.", {
@@ -405,7 +474,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                 </span>
               </button>
             ))}
-            {locked
+            {locked || edited
               ? null
               : scenes.slice(1).map((scene, i) => (
                   <div
@@ -443,6 +512,10 @@ export const Timeline: React.FC<TimelineProps> = ({
                   />
                 ))}
           </div>
+
+          {scenes.some((scene) => scene.custom || scene.sounds?.length) ? (
+            <Marks scenes={scenes} px={px} onSeek={onSeek} />
+          ) : null}
 
           <Voice
             peaks={peaks}

@@ -81,6 +81,17 @@
     "video_id": {
       "type": "string",
       "format": "uuid"
+    },
+    "world": {
+      "description": "What the scenes that AI drew have in common.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/World"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -114,6 +125,26 @@
         }
       },
       "additionalProperties": false
+    },
+    "Backdrop": {
+      "description": "What stands behind a layout.",
+      "type": "string",
+      "enum": [
+        "plain",
+        "arc",
+        "grid",
+        "dots",
+        "hills",
+        "horizon",
+        "rays",
+        "waves",
+        "blobs",
+        "stripes",
+        "stars",
+        "rings",
+        "checks",
+        "beams"
+      ]
     },
     "BackgroundClip": {
       "description": "A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is shorter than its time.",
@@ -901,8 +932,19 @@
             }
           ]
         },
+        "silence": {
+          "description": "Where the music holds its breath.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Silence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "sounds": {
-          "description": "Up to 4 sounds of its own.",
+          "description": "Up to 12 sounds of its own.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/SceneSound"
@@ -953,8 +995,38 @@
           "enum": [
             "drawing"
           ]
+        },
+        {
+          "description": "Both in one picture: a drawing on or around the footage.",
+          "type": "string",
+          "enum": [
+            "mixed"
+          ]
         }
       ]
+    },
+    "Silence": {
+      "description": "A stretch of a scene in which the music stops, for the word after it.",
+      "type": "object",
+      "required": [
+        "at_ms",
+        "for_ms"
+      ],
+      "properties": {
+        "at_ms": {
+          "description": "Counted from the start of the scene.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "for_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "maximum": 10000.0,
+          "minimum": 100.0
+        }
+      },
+      "additionalProperties": false
     },
     "SoundEffect": {
       "description": "A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.",
@@ -975,7 +1047,19 @@
         "typing",
         "page_turn",
         "heartbeat",
-        "glitch"
+        "glitch",
+        "thump",
+        "flatline",
+        "drop",
+        "rumble",
+        "bubbles",
+        "wind",
+        "zap",
+        "blip",
+        "buzz",
+        "rewind",
+        "swish",
+        "clock"
       ]
     },
     "StyleTokens": {
@@ -990,6 +1074,25 @@
         "text_primary"
       ],
       "properties": {
+        "art": {
+          "description": "How things are drawn in this look, in words, for whoever draws a scene.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 600
+        },
+        "backdrop": {
+          "description": "Absent means the one that belongs to the preset.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Backdrop"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "brand_accent": {
           "type": "string"
         },
@@ -1010,17 +1113,100 @@
         },
         "text_primary": {
           "type": "string"
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Texture"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
     },
-    "TransitionKind": {
+    "Texture": {
+      "description": "What lies over the whole picture, as on film or on paper.",
       "type": "string",
       "enum": [
-        "cut",
-        "crossfade",
-        "soft_wipe_left",
-        "soft_wipe_up"
+        "none",
+        "grain",
+        "paper",
+        "halftone",
+        "scanlines",
+        "dust",
+        "vignette"
+      ]
+    },
+    "TransitionKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "cut",
+            "crossfade",
+            "soft_wipe_left",
+            "soft_wipe_up"
+          ]
+        },
+        {
+          "description": "Pushes the next scene in from the right.",
+          "type": "string",
+          "enum": [
+            "slide_left"
+          ]
+        },
+        {
+          "description": "Pushes the next scene in from below.",
+          "type": "string",
+          "enum": [
+            "slide_up"
+          ]
+        },
+        {
+          "description": "Flies into the picture and comes out in the next one.",
+          "type": "string",
+          "enum": [
+            "zoom_through"
+          ]
+        },
+        {
+          "description": "A camera that is thrown around, too fast to see.",
+          "type": "string",
+          "enum": [
+            "whip"
+          ]
+        },
+        {
+          "description": "A circle that closes on the old picture.",
+          "type": "string",
+          "enum": [
+            "iris"
+          ]
+        },
+        {
+          "description": "A burst of light.",
+          "type": "string",
+          "enum": [
+            "flash"
+          ]
+        },
+        {
+          "description": "Loses focus and finds it in the next scene.",
+          "type": "string",
+          "enum": [
+            "defocus"
+          ]
+        },
+        {
+          "description": "The film burns through to the next scene.",
+          "type": "string",
+          "enum": [
+            "film_burn"
+          ]
+        }
       ]
     },
     "VisualStylePreset": {
@@ -1056,6 +1242,26 @@
         },
         "word": {
           "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "World": {
+      "description": "The place, the light and the subject that come back in every drawn scene of an episode, so that they look like one film. The code never runs here, only in the sandbox of the scenes.",
+      "type": "object",
+      "required": [
+        "brief"
+      ],
+      "properties": {
+        "brief": {
+          "description": "In words: what the film looks like and who or what is in it.",
+          "type": "string",
+          "maxLength": 1500
+        },
+        "code": {
+          "description": "JavaScript functions that the code of every scene can call. Empty until it is written.",
+          "type": "string",
+          "maxLength": 24000
         }
       },
       "additionalProperties": false

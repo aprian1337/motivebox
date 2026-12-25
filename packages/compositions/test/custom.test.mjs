@@ -97,3 +97,23 @@ test("Every scene of the gallery plays from start to end, the same way each time
     program.dispose();
   }
 });
+
+test("Scenes share a world, and one can draw how it takes over from the last", () => {
+  const world = "const hill = (y) => circle(0, y, 9, {}); const beat2 = 1;";
+  const code = `const old = before({ length: 0.5 });
+    const beat2 = 7;
+    function draw(t) { return [hill(beat2), shot(old, { zoom: 2 })]; }`;
+  const program = new CustomSceneProgram(engine, code, facts, world);
+  const [hill, old] = program.frame(0.1);
+  assert.deepEqual(hill.at, [0, 7, 9, 9], "a name of the world can be used again");
+  assert.deepEqual([program.films[0].n, program.films[0].until, old.k], [0, 0.5, "film"]);
+  program.dispose();
+});
+
+test("The points of a limb make a line and a body", () => {
+  const [line, body] = play(
+    "function draw() { const l = limb(0, 0, 100, 0, () => 0, 4); return [poly(l, {}), tube(l, 5, {})]; }"
+  );
+  assert.deepEqual(line.points, [0, 0, 25, 0, 50, 0, 75, 0, 100, 0]);
+  assert.ok(body.d.startsWith("M"));
+});

@@ -75,6 +75,18 @@
     { "id": "sfx_typing", "title": "Typing", "trigger": "scene_sound", "file": "sfx/typing.wav" },
     { "id": "sfx_page_turn", "title": "Page Turn", "trigger": "scene_sound", "file": "sfx/page-turn.wav" },
     { "id": "sfx_heartbeat", "title": "Heartbeat", "trigger": "scene_sound", "file": "sfx/heartbeat.wav" },
-    { "id": "sfx_glitch", "title": "Glitch", "trigger": "scene_sound", "file": "sfx/glitch.wav" }
+    { "id": "sfx_glitch", "title": "Glitch", "trigger": "scene_sound", "file": "sfx/glitch.wav" },
+    { "id": "sfx_swish", "title": "Swish", "trigger": "scene_sound", "file": "sfx/swish.wav" },
+    { "id": "sfx_blip", "title": "Blip", "trigger": "scene_sound", "file": "sfx/blip.wav" },
+    { "id": "sfx_bubbles", "title": "Bubbles", "trigger": "scene_sound", "file": "sfx/bubbles.wav" },
+    { "id": "sfx_buzz", "title": "Buzz", "trigger": "scene_sound", "file": "sfx/buzz.wav" },
+    { "id": "sfx_clock", "title": "Clock", "trigger": "scene_sound", "file": "sfx/clock.wav" },
+    { "id": "sfx_drop", "title": "Drop", "trigger": "scene_sound", "file": "sfx/drop.wav" },
+    { "id": "sfx_flatline", "title": "Flatline", "trigger": "scene_sound", "file": "sfx/flatline.wav" },
+    { "id": "sfx_rewind", "title": "Rewind", "trigger": "scene_sound", "file": "sfx/rewind.wav" },
+    { "id": "sfx_rumble", "title": "Rumble", "trigger": "scene_sound", "file": "sfx/rumble.wav" },
+    { "id": "sfx_thump", "title": "Thump", "trigger": "scene_sound", "file": "sfx/thump.wav" },
+    { "id": "sfx_wind", "title": "Wind", "trigger": "scene_sound", "file": "sfx/wind.wav" },
+    { "id": "sfx_zap", "title": "Zap", "trigger": "scene_sound", "file": "sfx/zap.wav" }
   ]
 }

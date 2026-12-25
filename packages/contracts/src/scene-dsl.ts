@@ -24,7 +24,7 @@ export type MotionLoopKind = "none" | "float" | "pulse" | "breathe" | "spin";
 /**
  * How the scene planner meant a scene to be seen, before anybody made it.
  */
-export type ShownAs = "camera" | "drawing";
+export type ShownAs = "camera" | "drawing" | "mixed";
 /**
  * A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
  */
@@ -44,7 +44,19 @@ export type SoundEffect =
   | "typing"
   | "page_turn"
   | "heartbeat"
-  | "glitch";
+  | "glitch"
+  | "thump"
+  | "flatline"
+  | "drop"
+  | "rumble"
+  | "bubbles"
+  | "wind"
+  | "zap"
+  | "blip"
+  | "buzz"
+  | "rewind"
+  | "swish"
+  | "clock";
 export type SceneTemplate =
   | "hook_title_card"
   | "character_explain"
@@ -53,8 +65,39 @@ export type SceneTemplate =
   | "illustrated_pan"
   | "outro_cta"
   | "motion_canvas";
-export type TransitionKind = "cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up";
+export type TransitionKind =
+  | ("cut" | "crossfade" | "soft_wipe_left" | "soft_wipe_up")
+  | "slide_left"
+  | "slide_up"
+  | "zoom_through"
+  | "whip"
+  | "iris"
+  | "flash"
+  | "defocus"
+  | "film_burn";
+/**
+ * What stands behind a layout.
+ */
+export type Backdrop =
+  | "plain"
+  | "arc"
+  | "grid"
+  | "dots"
+  | "hills"
+  | "horizon"
+  | "rays"
+  | "waves"
+  | "blobs"
+  | "stripes"
+  | "stars"
+  | "rings"
+  | "checks"
+  | "beams";
 export type VisualStylePreset = "editorial_2d" | "clean_motion_graphics" | "paper_cutout" | "cinematic_illustration";
+/**
+ * What lies over the whole picture, as on film or on paper.
+ */
+export type Texture = "none" | "grain" | "paper" | "halftone" | "scanlines" | "dust" | "vignette";
 
 export interface SceneDocumentV1 {
   audio: AudioSpec;
@@ -85,6 +128,10 @@ export interface SceneDocumentV1 {
   schema_version: string;
   style_tokens: StyleTokens;
   video_id: string;
+  /**
+   * What the scenes that AI drew have in common.
+   */
+  world?: World | null;
 }
 export interface AudioSpec {
   bgm_asset_id?: string | null;
@@ -173,7 +220,11 @@ export interface SceneSpec {
    */
   shown_as?: ShownAs | null;
   /**
-   * Up to 4 sounds of its own.
+   * Where the music holds its breath.
+   */
+  silence?: Silence | null;
+  /**
+   * Up to 12 sounds of its own.
    */
   sounds?: SceneSound[];
   start_ms: number;
@@ -278,6 +329,16 @@ export interface SceneOverlay {
   headline?: string | null;
   stat_value?: string | null;
 }
+/**
+ * A stretch of a scene in which the music stops, for the word after it.
+ */
+export interface Silence {
+  /**
+   * Counted from the start of the scene.
+   */
+  at_ms: number;
+  for_ms: number;
+}
 export interface SceneSound {
   /**
    * Counted from the start of the scene. A sound that starts after its end is not heard.
@@ -287,6 +348,14 @@ export interface SceneSound {
   sound: SoundEffect;
 }
 export interface StyleTokens {
+  /**
+   * How things are drawn in this look, in words, for whoever draws a scene.
+   */
+  art?: string | null;
+  /**
+   * Absent means the one that belongs to the preset.
+   */
+  backdrop?: Backdrop | null;
   brand_accent: string;
   font_body: string;
   font_display: string;
@@ -294,4 +363,18 @@ export interface StyleTokens {
   preset: VisualStylePreset;
   surface_color: string;
   text_primary: string;
+  texture?: Texture | null;
+}
+/**
+ * The place, the light and the subject that come back in every drawn scene of an episode, so that they look like one film. The code never runs here, only in the sandbox of the scenes.
+ */
+export interface World {
+  /**
+   * In words: what the film looks like and who or what is in it.
+   */
+  brief: string;
+  /**
+   * JavaScript functions that the code of every scene can call. Empty until it is written.
+   */
+  code?: string;
 }

@@ -8,9 +8,13 @@ import { CustomSceneError } from "./sandbox.js";
 
 const MAX_NODES = 4000;
 const MAX_DEPTH = 12;
-const MAX_NUMBERS = 60_000;
+const MAX_NUMBERS = 150_000;
 const MAX_PATH_CHARS = 60_000;
 const FAR = 20_000;
+/** Every layer is a canvas as large as the video: so many inside each other, */
+const MAX_LAYERS_INSIDE = 8;
+/** and so many in one picture, which decides how long a frame takes. */
+const MAX_LAYERS = 48;
 
 type Raw = Record<string, unknown>;
 
@@ -26,6 +30,8 @@ export interface PaintedText extends PaintedBox {
   words: string;
   size: number;
   color: string;
+  /** The color of its outline, when that is thick enough to set it off from what is behind it. */
+  outline?: string;
   alpha: number;
   name?: string;
 }
@@ -37,8 +43,19 @@ export interface Painted {
   nodes: number;
 }
 
+/** The picture that a film shows at the moment, with its size. */
+export interface FilmFrame {
+  image: CanvasImageSource;
+  width: number;
+  height: number;
+}
+
 export interface PaintOptions {
   style: StyleTokens;
+  /** The picture of a film right now, or nothing while it loads. */
+  film?: (index: number) => FilmFrame | undefined;
+  /** Colors every film the same way, as a CSS filter. */
+  grade?: string;
   /** Leaves type out, to see what is behind it. */
   withoutText?: boolean;
 }
@@ -64,11 +81,29 @@ const nums = (value: unknown, length: number) =>
   Array.from({ length }, (_, i) => num(list(value)[i]));
 const isRaw = (value: unknown): value is Raw => typeof value === "object" && value !== null;
 
+const spares = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
+
+/** An empty canvas of the same size, used again for the next picture. */
+function spareCanvas(like: HTMLCanvasElement, index: number): HTMLCanvasElement {
+  const kept = spares.get(like) ?? [];
+  spares.set(like, kept);
+  const canvas = (kept[index] ??= document.createElement("canvas"));
+  // Setting the size also clears it and forgets every setting.
+  canvas.width = like.width;
+  canvas.height = like.height;
+  return canvas;
+}
+
 export function paintScene(
-  ctx: CanvasRenderingContext2D,
+  target: CanvasRenderingContext2D,
   shapes: unknown,
-  { style, withoutText = false }: PaintOptions
+  { style, withoutText = false, film, grade }: PaintOptions
 ): Painted {
+  let ctx = target;
+  /** How visible the layer is that is drawn on, for what is said about its text. */
+  let layerAlpha = 1;
+  let layers = 0;
+  let layersInside = 0;
   const painted: Painted = { texts: [], named: [], nodes: 0 };
   const names: Record<string, string> = {
     bg: style.surface_color,
@@ -82,6 +117,23 @@ export function paintScene(
   const color = (value: unknown): string | null => {
     if (typeof value !== "string") return null;
     return names[value] ?? (COLOR.test(value) ? value : null);
+  };
+
+  /** Blur and color changes of a shape, as a CSS filter. */
+  const filterOf = (value: unknown): string => {
+    if (!isRaw(value)) return "";
+    const { a, b } = ctx.getTransform();
+    const blur = within(value.blur, 0, 0, 200) * Math.hypot(a, b);
+    return [
+      blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : "",
+      value.gray ? `grayscale(${within(value.gray, 0, 0, 1)})` : "",
+      value.bright === undefined ? "" : `brightness(${within(value.bright, 1, 0, 4)})`,
+      value.contrast === undefined ? "" : `contrast(${within(value.contrast, 1, 0, 4)})`,
+      value.saturate === undefined ? "" : `saturate(${within(value.saturate, 1, 0, 4)})`,
+      value.hue ? `hue-rotate(${within(value.hue, 0, -360, 360)}deg)` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
   };
 
   const paintOf = (value: unknown): string | CanvasGradient | null => {
@@ -161,18 +213,19 @@ export function paintScene(
 
   const writeText = (node: Raw) => {
     const words = String(node.words ?? "").slice(0, 400);
+    const size0 = within(node.size, 64, 4, 1200);
     if (!words.trim()) return;
     const face = node.font === "body" ? style.font_body : style.font_display;
-    const weight = Math.round(within(node.weight, 600, 300, 800));
+    const weight = Math.round(within(node.weight, 600, 300, 900));
+    const track = within(node.track, size0 >= 40 ? -0.02 : 0, -0.1, 1);
     const max = node.max === undefined ? Number.POSITIVE_INFINITY : Math.max(1, num(node.max, 1));
     const most = within(node.lines, 20, 1, 20);
-    let size = within(node.size, 64, 4, 1200);
+    let size = size0;
     const smallest = size * 0.55;
     let rows: string[] = [];
     for (;;) {
       ctx.font = `${weight} ${size}px ${face}`;
-      if ("letterSpacing" in ctx)
-        ctx.letterSpacing = size >= 40 ? `${(-0.02 * size).toFixed(2)}px` : "0px";
+      if ("letterSpacing" in ctx) ctx.letterSpacing = `${(track * size).toFixed(2)}px`;
       rows = wrap(ctx, words, max);
       const fits =
         rows.length <= most && rows.every((row) => ctx.measureText(row).width <= max + 1);
@@ -189,6 +242,8 @@ export function paintScene(
     const box = boxOf(x - widest * align, top, x + widest * (1 - align), top + height);
     remember(node, box);
     const fill = paintOf(node.fill) ?? names.ink;
+    const stroke = paintOf(node.stroke);
+    const outlined = typeof stroke === "string" && within(node.width, 4, 0, 200) >= size * 0.06;
     const alpha = ctx.globalAlpha;
     const reveal = within(node.reveal, 1, 0, 1);
     painted.texts.push({
@@ -196,14 +251,14 @@ export function paintScene(
       words,
       size: size * Math.hypot(ctx.getTransform().a * base.a, ctx.getTransform().b * base.d),
       color: typeof fill === "string" ? fill : names.ink,
-      alpha: alpha * reveal,
+      outline: outlined ? stroke : undefined,
+      alpha: alpha * reveal * layerAlpha,
       name: typeof node.name === "string" ? node.name.slice(0, 60) : undefined,
     });
     if (withoutText) return;
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = fill;
-    const stroke = paintOf(node.stroke);
     if (stroke) {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = within(node.width, 4, 0, 200);
@@ -256,6 +311,16 @@ export function paintScene(
       if (typeof node.blend === "string" && BLENDS.has(node.blend)) {
         ctx.globalCompositeOperation = node.blend as GlobalCompositeOperation;
       }
+      const filter = node.k === "layer" || node.k === "film" ? "" : filterOf(node.filter);
+      if (filter) ctx.filter = filter;
+      if (isRaw(node.shadow)) {
+        const { a, b } = ctx.getTransform();
+        const scale = Math.hypot(a, b);
+        ctx.shadowColor = color(node.shadow.color) ?? "#00000080";
+        ctx.shadowBlur = within(node.shadow.size, 30, 0, 300) * scale;
+        ctx.shadowOffsetX = num(node.shadow.x) * scale;
+        ctx.shadowOffsetY = num(node.shadow.y, 12) * scale;
+      }
       if (isRaw(node.glow)) {
         ctx.shadowColor = color(node.glow.color) ?? names.accent;
         // Shadows ignore the scale of the canvas.
@@ -269,8 +334,132 @@ export function paintScene(
     }
   };
 
+  /** Draws on a canvas of its own in the same place, and gives that back. */
+  const apart = (draw: () => void): HTMLCanvasElement => {
+    if (++layers > MAX_LAYERS) {
+      throw new CustomSceneError(
+        `more than ${MAX_LAYERS} layers in one picture (a mask is one too)`
+      );
+    }
+    if (layersInside >= MAX_LAYERS_INSIDE) {
+      throw new CustomSceneError(`more than ${MAX_LAYERS_INSIDE} layers inside each other`);
+    }
+    const outer = ctx;
+    // Whoever asked for the canvas uses it at once, so the next one beside it can have it again.
+    const canvas = spareCanvas(target.canvas, layersInside++);
+    const inner = canvas.getContext("2d");
+    if (!inner) throw new CustomSceneError("no room for another layer");
+    inner.setTransform(outer.getTransform());
+    ctx = inner;
+    try {
+      draw();
+    } finally {
+      ctx = outer;
+      layersInside--;
+    }
+    return canvas;
+  };
+
+  const drawLayer = (node: Raw, depth: number) => {
+    const above = layerAlpha;
+    const alpha = ctx.globalAlpha;
+    layerAlpha *= alpha;
+    const picture = apart(() => {
+      for (const child of list(node.children)) visit(child, depth + 1);
+      if (!node.mask) return;
+      const texts = painted.texts.length;
+      const hole = apart(() => visit(node.mask, depth + 1));
+      // Letters that cut a hole are shapes, not something with a color of its own.
+      painted.texts.length = texts;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = node.cut ? "destination-out" : "destination-in";
+      ctx.drawImage(hole, 0, 0);
+    });
+    layerAlpha = above;
+    ctx.filter = filterOf(node.filter) || "none";
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(picture, 0, 0);
+  };
+
+  const drawFilm = (node: Raw) => {
+    const [x, y, w, h] = nums(node.at, 4).map((n, i) => (i > 1 ? Math.max(1, n) : n));
+    remember(node, boxOf(x, y, x + w, y + h));
+    const frame = film?.(num(node.film));
+    if (!frame || frame.width < 1 || frame.height < 1) return;
+    const zoom = within(node.zoom, 1, 0.2, 12);
+    const [fx, fy] = Array.isArray(node.focus) ? nums(node.focus, 2) : [0.5, 0.5];
+    const scale = Math.max(w / frame.width, h / frame.height) * zoom;
+    const [fw, fh] = [frame.width * scale, frame.height * scale];
+    // The point in focus goes to the middle, as far as the picture reaches.
+    const place0 = (from: number, space: number, size: number, focus: number) =>
+      size >= space
+        ? Math.min(from, Math.max(from + space - size, from + space / 2 - focus * size))
+        : from + space / 2 - (0.5 + (focus - 0.5) * (1 - size / space)) * size;
+    const [left, top] = [place0(x, w, fw, fx), place0(y, h, fh, fy)];
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, within(node.r, 0, 0, Math.min(w, h) / 2));
+    // The shadow belongs to the box and not to every picture in it.
+    if (ctx.shadowBlur > 0) {
+      ctx.fillStyle = names.bg;
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+    }
+    ctx.clip();
+    const filter = [grade, filterOf(node.filter)].filter(Boolean).join(" ");
+    const small = fw < w - 1 || fh < h - 1;
+    if (small) {
+      // Smaller than its box: the rest is a dark, soft copy of itself.
+      const tiny = document.createElement("canvas");
+      tiny.width = 24;
+      tiny.height = Math.max(4, Math.round((24 * h) / w));
+      const soft = tiny.getContext("2d");
+      const cover = Math.max(w / frame.width, h / frame.height) * 1.15;
+      const [cw, ch] = [(frame.width * cover * 24) / w, (frame.height * cover * 24) / w];
+      soft?.drawImage(
+        frame.image,
+        12 - fx * cw + (fx - 0.5) * (cw - 24),
+        (tiny.height - ch) / 2,
+        cw,
+        ch
+      );
+      ctx.filter =
+        `${filter} blur(${(18 * Math.hypot(ctx.getTransform().a, ctx.getTransform().b)).toFixed(1)}px) brightness(0.7)`.trim();
+      ctx.drawImage(tiny, x - w * 0.04, y - h * 0.04, w * 1.08, h * 1.08);
+    }
+    ctx.filter = filter || "none";
+    if (!small) {
+      ctx.drawImage(frame.image, left, top, fw, fh);
+      return;
+    }
+    const soft = apart(() => {
+      ctx.drawImage(frame.image, left, top, fw, fh);
+      ctx.globalCompositeOperation = "destination-in";
+      const across = fh >= h - 1;
+      const edge = across
+        ? ctx.createLinearGradient(left, 0, left + fw, 0)
+        : ctx.createLinearGradient(0, top, 0, top + fh);
+      for (const [at, tone] of [
+        [0, "#0000"],
+        [0.12, "#000"],
+        [0.88, "#000"],
+        [1, "#0000"],
+      ] as const)
+        edge.addColorStop(at, tone);
+      ctx.fillStyle = edge;
+      ctx.fillRect(left, top, fw, fh);
+    });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(soft, 0, 0);
+  };
+
   const drawNode = (node: Raw, depth: number) => {
     switch (node.k) {
+      case "layer":
+        drawLayer(node, depth);
+        return;
+      case "film":
+        drawFilm(node);
+        return;
       case "group": {
         if (Array.isArray(node.clip)) {
           const [x, y, w, h, r] = nums(node.clip, 5);
@@ -344,10 +533,10 @@ export function paintScene(
       }
       case "path": {
         const d = String(node.d ?? "");
-        numbers += d.length / 6;
-        if (d.length > MAX_PATH_CHARS || numbers > MAX_NUMBERS) {
-          throw new CustomSceneError("a path is too long");
-        }
+        // A coordinate that was calculated is written with some fifteen digits.
+        numbers += d.length / 12;
+        if (d.length > MAX_PATH_CHARS) throw new CustomSceneError("a path is too long");
+        if (numbers > MAX_NUMBERS) throw new CustomSceneError("too many paths at once");
         if (node.name && pathShape(d).length > 0) remember(node, boxOf(...pathShape(d).box));
         finish(node, new Path2D(d), () => pathShape(d).length, !node.fill);
         return;

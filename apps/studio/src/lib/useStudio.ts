@@ -65,6 +65,8 @@ export interface NewEpisode {
 }
 
 const AUTOSAVE_MS = 700;
+/** Until then a film prepares what its scenes share. */
+const FILM_SCENES_FROM_PCT = 35;
 const RUN_POLL_MS = 2000;
 const isActive = (status: string) => status === "queued" || status === "running";
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -466,7 +468,10 @@ export function useStudio(enabled: boolean) {
             error: isActive(ev.status) ? null : (ev.message ?? null),
           },
         }));
-        if (!isActive(ev.status) && ev.video_id) void reload(ev.video_id).catch(() => undefined);
+        // The scenes of a film come in one by one.
+        const sceneCameIn = ev.stage === "film" && ev.progress_pct > FILM_SCENES_FROM_PCT;
+        if ((!isActive(ev.status) || sceneCameIn) && ev.video_id)
+          void reload(ev.video_id).catch(() => undefined);
       },
       () => {
         const id = current.current.videoId;

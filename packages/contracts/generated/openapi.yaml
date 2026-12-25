@@ -2017,6 +2017,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/looks:
+    get:
+      summary: The looks of the workspace, newest first.
+      operationId: list_looks
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwnLook'
+    post:
+      summary: Keeps a look under a name.
+      operationId: save_look
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveLookRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnLook'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/looks/{look_id}:
+    delete:
+      summary: Forgets a look. Episodes that were made with it keep it.
+      operationId: delete_look
+      parameters:
+      - name: look_id
+        in: path
+        description: Look UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/members:
     get:
       operationId: list_members
@@ -5396,6 +5452,24 @@ components:
         type: string
       propertyNames:
         type: string
+    Backdrop:
+      type: string
+      description: What stands behind a layout.
+      enum:
+      - plain
+      - arc
+      - grid
+      - dots
+      - hills
+      - horizon
+      - rays
+      - waves
+      - blobs
+      - stripes
+      - stars
+      - rings
+      - checks
+      - beams
     BackgroundClip:
       type: object
       description: |-
@@ -7014,6 +7088,7 @@ components:
       - transcribe
       - scene_plan
       - scene_voice
+      - film
       - translate
       - character_sheet
       - scene_visuals
@@ -8169,6 +8244,24 @@ components:
           format: int64
         usd_cost_today:
           type: string
+    OwnLook:
+      type: object
+      required:
+      - id
+      - name
+      - style
+      - created_at
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        style:
+          $ref: '#/components/schemas/StyleTokens'
     OwnMedia:
       type: object
       required:
@@ -9493,6 +9586,16 @@ components:
           type: string
         client_secret:
           type: string
+    SaveLookRequest:
+      type: object
+      required:
+      - name
+      - style
+      properties:
+        name:
+          type: string
+        style:
+          $ref: '#/components/schemas/StyleTokens'
     SaveProviderKeyRequest:
       type: object
       required:
@@ -9622,6 +9725,11 @@ components:
         video_id:
           type: string
           format: uuid
+        world:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/World'
+            description: What the scenes that AI drew have in common.
       additionalProperties: false
     SceneDrawing:
       type: object
@@ -9770,11 +9878,16 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/ShownAs'
             description: Absent when the layout with its words is enough.
+        silence:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Silence'
+            description: Where the music holds its breath.
         sounds:
           type: array
           items:
             $ref: '#/components/schemas/SceneSound'
-          description: Up to 4 sounds of its own.
+          description: Up to 12 sounds of its own.
         start_ms:
           type: integer
           format: int32
@@ -10116,6 +10229,7 @@ components:
       enum:
       - camera
       - drawing
+      - mixed
     SignUpRequest:
       type: object
       required:
@@ -10146,6 +10260,23 @@ components:
           format: uuid
         name:
           type: string
+    Silence:
+      type: object
+      description: A stretch of a scene in which the music stops, for the word after it.
+      required:
+      - at_ms
+      - for_ms
+      properties:
+        at_ms:
+          type: integer
+          format: int32
+          description: Counted from the start of the scene.
+          minimum: 0
+        for_ms:
+          type: integer
+          format: int32
+          minimum: 0
+      additionalProperties: false
     SoundEffect:
       type: string
       description: A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
@@ -10166,6 +10297,18 @@ components:
       - page_turn
       - heartbeat
       - glitch
+      - thump
+      - flatline
+      - drop
+      - rumble
+      - bubbles
+      - wind
+      - zap
+      - blip
+      - buzz
+      - rewind
+      - swish
+      - clock
     StageHealth:
       type: object
       required:
@@ -10258,6 +10401,16 @@ components:
       - font_display
       - font_body
       properties:
+        art:
+          type:
+          - string
+          - 'null'
+          description: How things are drawn in this look, in words, for whoever draws a scene.
+        backdrop:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Backdrop'
+            description: Absent means the one that belongs to the preset.
         brand_accent:
           type: string
         font_body:
@@ -10272,6 +10425,10 @@ components:
           type: string
         text_primary:
           type: string
+        texture:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Texture'
       additionalProperties: false
     Subject:
       type: string
@@ -10364,6 +10521,17 @@ components:
           - string
           - 'null'
           description: The name of the bot, once there is one.
+    Texture:
+      type: string
+      description: What lies over the whole picture, as on film or on paper.
+      enum:
+      - none
+      - grain
+      - paper
+      - halftone
+      - scanlines
+      - dust
+      - vignette
     ThumbnailDesign:
       type: object
       description: A thumbnail made from a frame of the episode.
@@ -10509,6 +10677,14 @@ components:
       - crossfade
       - soft_wipe_left
       - soft_wipe_up
+      - slide_left
+      - slide_up
+      - zoom_through
+      - whip
+      - iris
+      - flash
+      - defocus
+      - film_burn
     TranslateVideoRequest:
       type: object
       required:
@@ -10712,6 +10888,7 @@ components:
       - scene_visual
       - scene_clips
       - custom_scene
+      - film
       - footage
       - publish_kit
       - short_moments
@@ -10731,6 +10908,9 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Price'
             description: Unknown until the scenes are planned.
+        film:
+          $ref: '#/components/schemas/Price'
+          description: Every scene that is planned and not made yet, made by AI in one go.
         footage:
           $ref: '#/components/schemas/Price'
           description: Camera footage for a whole episode. Picking a clip by hand is free.
@@ -11097,6 +11277,21 @@ components:
           format: uuid
         name:
           type: string
+    World:
+      type: object
+      description: |-
+        The place, the light and the subject that come back in every drawn scene of an episode, so that
+        they look like one film. The code never runs here, only in the sandbox of the scenes.
+      required:
+      - brief
+      properties:
+        brief:
+          type: string
+          description: 'In words: what the film looks like and who or what is in it.'
+        code:
+          type: string
+          description: JavaScript functions that the code of every scene can call. Empty until it is written.
+      additionalProperties: false
     YoutubeChannel:
       type: object
       required:

@@ -43,6 +43,10 @@ pub enum BillableOperation {
     },
     /// A scene drawn from scratch: written, looked at and corrected.
     CustomScene,
+    /// A whole episode, edited in code: what its scenes share, the search for footage, and each scene.
+    Film {
+        scenes: u32,
+    },
     /// Camera footage for a whole episode: what to look for, and a look at the finds for each scene.
     FootageMatch {
         seconds: u32,
@@ -125,6 +129,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         BillableOperation::SceneImage => 8,
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
         BillableOperation::CustomScene => 30,
+        BillableOperation::Film { scenes } => 30 * (1 + i64::from(scenes)),
         BillableOperation::FootageMatch { seconds } => by_length(6, 4, seconds),
         BillableOperation::PublishKit => 5,
         BillableOperation::ShortMoments => 6,
@@ -173,6 +178,14 @@ pub fn typical_episode_credits(minutes: u32) -> i64 {
     .into_iter()
     .map(estimate_operation_credits)
     .sum()
+}
+
+/// What it takes when AI edits an episode of this length itself, instead of the camera footage that
+/// is counted above. A scene is about five seconds long.
+pub fn film_episode_credits(minutes: u32) -> i64 {
+    estimate_operation_credits(BillableOperation::Film {
+        scenes: minutes * 12,
+    })
 }
 
 pub fn estimate_video_credits(input: &VideoEstimateInput) -> VideoCreditEstimate {

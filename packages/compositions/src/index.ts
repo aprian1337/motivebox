@@ -37,6 +37,8 @@ export {
   parseStatValue,
   resolveActiveCaptionWindow,
   resolveCameraTransform,
+  entersByItself,
+  playedScenes,
   shotsOf,
   shotStart,
   splitComparisonPair,
@@ -44,7 +46,17 @@ export {
   type ActiveCaptionWindow,
   type ParsedStatValue,
 } from "./motion.js";
-export { hasFootage, SOUND_FILES, SOUND_LEVEL_DB, soundCues, type SoundCue } from "./sounds.js";
+export {
+  hasFootage,
+  MUSIC_RETURNS_MS,
+  MUSIC_STOPS_MS,
+  silencesOf,
+  SOUND_FILES,
+  SOUND_LEVEL_DB,
+  soundCues,
+  type SoundCue,
+} from "./sounds.js";
+export { BackdropPicture, backdropOf } from "./templates/Backdrop.js";
 export { FOOTAGE_LOOKS } from "./footageLook.js";
 export { momentLook, momentMs, wordsOfScene, type MomentEffect } from "./moments.js";
 export { factsOf } from "./custom/facts.js";
