@@ -5,8 +5,20 @@
 //   cargo build --manifest-path backend/Cargo.toml && pnpm --filter @motivebox/renderer build
 //   PG_ADMIN_URL=postgres://postgres@127.0.0.1:5432/postgres node scripts/dev/e2e-developers.mjs
 import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import {
+  EXAMPLES,
+  RECEIVER,
+  RUN_SCRIPT,
+  SCRIPT,
+  setUp,
+} from "../../apps/studio/src/content/apiExamples.ts";
 import {
   base,
   join,
@@ -230,6 +242,64 @@ try {
   assert.deepEqual(await eko.call("GET", "/labs"), []);
   await dewi.call("PUT", "/labs/hands_off", { on: false }, 204);
   assert.deepEqual(await dewi.call("GET", "/labs"), []);
+
+  // The developer guide, word for word: every example in one shell, then its two programs.
+  const { secret: guideKey } = await dewi.call("POST", "/api-keys", { name: "Guide" }, 201);
+  const { endpoint: listening, secret: guideSecret } = await dewi.call(
+    "POST",
+    "/webhook-endpoints",
+    { url: "http://127.0.0.1:4931/" },
+    201
+  );
+  const folder = mkdtempSync(path.join(os.tmpdir(), "motivebox-guide-"));
+  writeFileSync(path.join(folder, "receive.mjs"), RECEIVER.text);
+  writeFileSync(path.join(folder, SCRIPT.title), SCRIPT.text);
+  const receiver = spawn("node", ["receive.mjs"], {
+    cwd: folder,
+    env: { ...process.env, MOTIVEBOX_WEBHOOK_SECRET: guideSecret, PORT: "4931" },
+  });
+  let heard = "";
+  receiver.stdout.on("data", (part) => (heard += part));
+  const start = setUp(base).text.replace("mbx_...", guideKey);
+  const shell = async (text) =>
+    (
+      await promisify(execFile)("bash", ["-euo", "pipefail", "-c", `${start}\n${text}`], {
+        cwd: folder,
+        timeout: 300_000,
+      })
+    ).stdout;
+  try {
+    // `curl` answers 0 to a refused request unless told otherwise.
+    writeFileSync(path.join(folder, ".curlrc"), "fail\nsilent\nshow-error\n");
+    const home = `export HOME=${JSON.stringify(folder)}\n`;
+    const { createProject, stop, ...rest } = EXAMPLES;
+    const examples = [createProject, ...Object.values(rest)].map(({ text }) => text);
+    // A run can only be stopped while there is one, so that comes last, on the translation.
+    const again = EXAMPLES.run.text.replaceAll("$VIDEO_ID", "$SPANISH_ID");
+    const jobOver = `until [ "$(curl "$MOTIVEBOX_URL/api/v1/videos/$SPANISH_ID/production" -H "Authorization: Bearer $MOTIVEBOX_KEY" | jq -r .script_text)" != null ]; do sleep 0.5; done`;
+    const out = await shell(
+      [home, ...examples, jobOver, again, stop.text.replaceAll("$VIDEO_ID", "$SPANISH_ID")].join(
+        "\n\n"
+      )
+    );
+    assert.match(out, /succeeded/);
+    const isVideo = () =>
+      readFileSync(path.join(folder, "episode.mp4")).subarray(4, 8).toString() === "ftyp";
+    assert.ok(isVideo(), "the example downloads an MP4");
+    rmSync(path.join(folder, "episode.mp4"));
+    assert.match(await shell(RUN_SCRIPT.text), /Saved episode\.mp4/);
+    assert.ok(isVideo(), "the program downloads an MP4");
+    await until("the receiver to hear of an export", async () =>
+      /job\.succeeded http.*download=1/.test(heard)
+    );
+    const forged = await fetch("http://127.0.0.1:4931/", { method: "POST", body: "{}" });
+    assert.equal(forged.status, 400);
+  } finally {
+    receiver.kill();
+    rmSync(folder, { recursive: true, force: true });
+  }
+  await dewi.call("DELETE", `/webhook-endpoints/${listening.id}`, undefined, 204);
+  step("every example in the developer guide works as written");
 
   let last = 200;
   for (let i = 0; i < 130 && last === 200; i += 1) {

@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - "apps/studio/src/content/apiExamples.ts"
       - "backend/**"
       - "config/**"
       - "packages/contracts/**"

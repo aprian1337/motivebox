@@ -197,6 +197,7 @@ async fn review_of(state: &AppState, video_id: Uuid) -> Result<Json<ReviewRespon
     }))
 }
 
+/// The review link of an episode and its notes.
 #[utoipa::path(
     get,
     path = "/api/v1/videos/{video_id}/review",
@@ -358,6 +359,7 @@ async fn add_note(
     review_of(&state, video_id).await
 }
 
+/// Marks a note as done, or opens it again.
 #[utoipa::path(
     put,
     path = "/api/v1/videos/{video_id}/review/notes/{note_id}",
@@ -393,6 +395,7 @@ async fn resolve_note(
     review_of(&state, video_id).await
 }
 
+/// Deletes a note.
 #[utoipa::path(
     delete,
     path = "/api/v1/videos/{video_id}/review/notes/{note_id}",

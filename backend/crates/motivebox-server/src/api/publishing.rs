@@ -73,6 +73,7 @@ pub struct PublishingResponse {
     pub short_of: Option<FullEpisode>,
 }
 
+/// The check before publishing, with titles, description, tags and thumbnail.
 #[utoipa::path(
     get,
     path = "/api/v1/videos/{video_id}/publishing",
@@ -252,6 +253,7 @@ pub struct JudgeFindingRequest {
     pub accepted: bool,
 }
 
+/// Accepts a finding of the check before publishing, or takes that back.
 #[utoipa::path(
     put,
     path = "/api/v1/videos/{video_id}/findings",

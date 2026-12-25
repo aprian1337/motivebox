@@ -268,7 +268,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
 
 async fn get_developer_spec() -> Json<&'static serde_json::Value> {
     static SPEC: std::sync::LazyLock<serde_json::Value> =
-        std::sync::LazyLock::new(crate::developer_spec);
+        std::sync::LazyLock::new(crate::developer_spec::developer_spec);
     Json(&SPEC)
 }
 
@@ -363,6 +363,7 @@ pub struct VideoResponse {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Adds an episode to a project. Nothing is made yet.
 #[utoipa::path(
     post,
     path = "/api/v1/videos",
@@ -452,6 +453,7 @@ async fn insert_video(
     .map_err(db_err)
 }
 
+/// One episode.
 #[utoipa::path(
     get,
     path = "/api/v1/videos/{video_id}",
@@ -475,6 +477,7 @@ async fn get_video(
     Ok(Json(row))
 }
 
+/// Works out credits from numbers alone. For the price of this episode use `prices`.
 #[utoipa::path(
     post,
     path = "/api/v1/videos/{video_id}/estimate",
@@ -508,6 +511,7 @@ pub struct EnqueueStageRequest {
     pub priority: Option<i16>,
 }
 
+/// Starts one step on its own. A run does all the missing ones.
 #[utoipa::path(
     post,
     path = "/api/v1/videos/{video_id}/stages/{stage}",
@@ -563,6 +567,7 @@ async fn start_stage(
         .await?)
 }
 
+/// Asks AI for an edit of the scenes. The answer is a proposal, nothing is saved.
 #[utoipa::path(
     post,
     path = "/api/v1/videos/{video_id}/co-editor/propose",
@@ -660,6 +665,7 @@ async fn propose_co_editor_edit(
     Ok(Json(response))
 }
 
+/// How one job is doing.
 #[utoipa::path(
     get,
     path = "/api/v1/jobs/{job_id}",
@@ -674,6 +680,7 @@ async fn get_job(
     Ok(Json(job))
 }
 
+/// Stops a job. Its credits come back.
 #[utoipa::path(
     post,
     path = "/api/v1/jobs/{job_id}/cancel",
@@ -688,6 +695,7 @@ async fn cancel_job(
     Ok(Json(job))
 }
 
+/// The progress of every job as it happens, as server-sent events.
 #[utoipa::path(
     get,
     path = "/api/v1/events/jobs",
@@ -729,6 +737,7 @@ pub struct CostSummaryResponse {
     pub breakdown: Vec<ProviderCostRow>,
 }
 
+/// What the AI calls of the workspace cost, by provider and model.
 #[utoipa::path(
     get,
     path = "/api/v1/costs",

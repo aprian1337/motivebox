@@ -143,6 +143,7 @@ pub struct EpisodeSummary {
     pub cover_document: Option<serde_json::Value>,
 }
 
+/// The episodes of a project.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/videos",
@@ -182,6 +183,7 @@ pub(super) async fn list_videos(
     Ok(Json(rows))
 }
 
+/// Changes the title, the brief, the length or the direction of an episode.
 #[utoipa::path(
     patch,
     path = "/api/v1/videos/{video_id}",
@@ -366,6 +368,7 @@ pub(super) async fn set_video_identity(
     Ok(Json(row))
 }
 
+/// Everything that was made for an episode: sources, script, narration, scenes and exports.
 #[utoipa::path(
     get,
     path = "/api/v1/videos/{video_id}/production",
@@ -520,6 +523,7 @@ pub(super) async fn get_production(
     Ok(Json(response))
 }
 
+/// Replaces the script. The narration has to be recorded again afterwards.
 #[utoipa::path(
     put,
     path = "/api/v1/videos/{video_id}/script",
@@ -568,6 +572,7 @@ pub(super) async fn save_script(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Saves edited scenes. Refused when somebody saved a newer edition first.
 #[utoipa::path(
     put,
     path = "/api/v1/videos/{video_id}/scene-document",
@@ -619,6 +624,7 @@ pub(super) async fn save_scene_document(
     Ok(Json(SaveSceneDocumentResponse { scene_revision }))
 }
 
+/// Uploads your own drawing for one expression.
 #[utoipa::path(
     put,
     path = "/api/v1/projects/{project_id}/characters/{character_id}/sprites/{expression}",

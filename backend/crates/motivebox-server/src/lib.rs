@@ -5,6 +5,7 @@ pub mod billing;
 pub mod bundled_assets;
 pub mod co_editor_service;
 pub mod config;
+pub mod developer_spec;
 pub mod dodo;
 pub mod email;
 pub mod footage;
@@ -100,31 +101,6 @@ async fn limit_time(request: Request, next: Next) -> Response {
 pub fn openapi_spec() -> utoipa::openapi::OpenApi {
     let (_router, openapi) = api::api_router().split_for_parts();
     openapi
-}
-
-/// The part of the API that keys can use, as other programs see it.
-pub fn developer_spec() -> serde_json::Value {
-    let mut spec = serde_json::json!(openapi_spec());
-    spec["info"]["title"] = "Motivebox API".into();
-    spec["info"]["description"] =
-        "Make episodes from your own programs. Create a key in Studio under Workspace.".into();
-    if let Some(paths) = spec["paths"].as_object_mut() {
-        paths.retain(|path, routes| {
-            if let Some(routes) = routes.as_object_mut() {
-                routes.retain(|method, _| {
-                    method
-                        .to_uppercase()
-                        .parse()
-                        .is_ok_and(|method| auth::is_developer_route(&method, path))
-                });
-            }
-            routes.as_object().is_some_and(|routes| !routes.is_empty())
-        });
-    }
-    spec["components"]["securitySchemes"] =
-        serde_json::json!({ "key": { "type": "http", "scheme": "bearer" } });
-    spec["security"] = serde_json::json!([{ "key": [] }]);
-    spec
 }
 
 pub struct ApiError(pub MotiveboxError);

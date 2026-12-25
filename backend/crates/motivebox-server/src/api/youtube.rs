@@ -116,6 +116,7 @@ async fn require_project(state: &AppState, project_id: Uuid) -> Result<(), ApiEr
     }
 }
 
+/// The YouTube channel of a project.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/youtube",
@@ -156,6 +157,7 @@ pub struct ConnectYoutubeResponse {
     pub url: String,
 }
 
+/// The Google address where a person connects their channel. They have to be signed in to Studio.
 #[utoipa::path(
     post,
     path = "/api/v1/projects/{project_id}/youtube/connect",
@@ -314,6 +316,7 @@ pub(super) async fn finish_connecting(
     })
 }
 
+/// Disconnects the YouTube channel of a project.
 #[utoipa::path(
     delete,
     path = "/api/v1/projects/{project_id}/youtube",
@@ -357,6 +360,7 @@ pub struct UploadToYoutubeRequest {
     pub details: YoutubeDetails,
 }
 
+/// Uploads an export to the connected YouTube channel.
 #[utoipa::path(
     post,
     path = "/api/v1/videos/{video_id}/youtube",

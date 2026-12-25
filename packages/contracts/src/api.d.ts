@@ -654,6 +654,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The plan of the workspace, its credits and what it uses. */
         get: operations["get_billing"];
         put?: never;
         post?: never;
@@ -755,6 +756,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** What the AI calls of the workspace cost, by provider and model. */
         get: operations["get_cost_summary"];
         put?: never;
         post?: never;
@@ -771,6 +773,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The progress of every job as it happens, as server-sent events. */
         get: operations["stream_job_events"];
         put?: never;
         post?: never;
@@ -787,6 +790,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** How one job is doing. */
         get: operations["get_job"];
         put?: never;
         post?: never;
@@ -805,6 +809,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Stops a job. Its credits come back. */
         post: operations["cancel_job"];
         delete?: never;
         options?: never;
@@ -901,8 +906,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every project in the workspace. */
         get: operations["list_projects"];
         put?: never;
+        /** Makes a project with a ready identity and the bundled host. */
         post: operations["create_project"];
         delete?: never;
         options?: never;
@@ -924,6 +931,7 @@ export interface paths {
         delete: operations["delete_project"];
         options?: never;
         head?: never;
+        /** Changes the name, the description, the language or the shape of new episodes. */
         patch: operations["update_project"];
         trace?: never;
     };
@@ -951,8 +959,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The cast of a project. */
         get: operations["list_characters"];
         put?: never;
+        /** Adds a character to the cast. */
         post: operations["create_character"];
         delete?: never;
         options?: never;
@@ -974,6 +984,7 @@ export interface paths {
         delete: operations["delete_character"];
         options?: never;
         head?: never;
+        /** Changes a character's name, role or traits. */
         patch: operations["update_character"];
         trace?: never;
     };
@@ -985,6 +996,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Keeps the chosen drafts as the drawings of the character. */
         put: operations["keep_drawings"];
         /** Draws the character once per expression. The drawings wait as drafts until they are kept. */
         post: operations["draw_character"];
@@ -1002,6 +1014,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Uploads your own drawing for one expression. */
         put: operations["upload_sprite"];
         post?: never;
         delete?: never;
@@ -1017,6 +1030,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The topics that were found for a project, and how the newest search is doing. */
         get: operations["list_ideas"];
         put?: never;
         /** Looks around the web for topics that fit the project. */
@@ -1068,8 +1082,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every identity version of a project. */
         get: operations["list_identity_versions"];
         put?: never;
+        /** Saves a new identity version. New episodes can use it, older ones keep theirs. */
         post: operations["create_identity_version"];
         delete?: never;
         options?: never;
@@ -1084,6 +1100,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The newest identity version, which new episodes should use. */
         get: operations["get_latest_identity_version"];
         put?: never;
         post?: never;
@@ -1134,6 +1151,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** What Motivebox learned from the creator's edits. */
         get: operations["list_suggestions"];
         put?: never;
         post?: never;
@@ -1167,6 +1185,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The episodes of a project. */
         get: operations["list_videos"];
         put?: never;
         post?: never;
@@ -1200,9 +1219,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The YouTube channel of a project. */
         get: operations["get_channel"];
         put?: never;
         post?: never;
+        /** Disconnects the YouTube channel of a project. */
         delete: operations["disconnect_channel"];
         options?: never;
         head?: never;
@@ -1218,6 +1239,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** The Google address where a person connects their channel. They have to be signed in to Studio. */
         post: operations["connect_channel"];
         delete?: never;
         options?: never;
@@ -1351,6 +1373,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Adds an episode to a project. Nothing is made yet. */
         post: operations["create_video"];
         delete?: never;
         options?: never;
@@ -1365,6 +1388,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** One episode. */
         get: operations["get_video"];
         put?: never;
         post?: never;
@@ -1372,6 +1396,7 @@ export interface paths {
         delete: operations["delete_video"];
         options?: never;
         head?: never;
+        /** Changes the title, the brief, the length or the direction of an episode. */
         patch: operations["update_video"];
         trace?: never;
     };
@@ -1384,6 +1409,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Asks AI for an edit of the scenes. The answer is a proposal, nothing is saved. */
         post: operations["propose_co_editor_edit"];
         delete?: never;
         options?: never;
@@ -1400,6 +1426,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Works out credits from numbers alone. For the price of this episode use `prices`. */
         post: operations["estimate_video_cost"];
         delete?: never;
         options?: never;
@@ -1415,6 +1442,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Accepts a finding of the check before publishing, or takes that back. */
         put: operations["judge_finding"];
         post?: never;
         delete?: never;
@@ -1498,6 +1526,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** What each step of this episode costs in credits. */
         get: operations["get_video_prices"];
         put?: never;
         post?: never;
@@ -1514,6 +1543,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Everything that was made for an episode: sources, script, narration, scenes and exports. */
         get: operations["get_production"];
         put?: never;
         post?: never;
@@ -1547,6 +1577,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The check before publishing, with titles, description, tags and thumbnail. */
         get: operations["get_publishing"];
         /** Keeps what the creator wrote. The suggestions stay. */
         put: operations["save_publish_words"];
@@ -1564,6 +1595,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The review link of an episode and its notes. */
         get: operations["get_review"];
         put?: never;
         post?: never;
@@ -1616,8 +1648,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Marks a note as done, or opens it again. */
         put: operations["resolve_note"];
         post?: never;
+        /** Deletes a note. */
         delete: operations["delete_note"];
         options?: never;
         head?: never;
@@ -1667,6 +1701,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Saves edited scenes. Refused when somebody saved a newer edition first. */
         put: operations["save_scene_document"];
         post?: never;
         delete?: never;
@@ -1700,6 +1735,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Replaces the script. The narration has to be recorded again afterwards. */
         put: operations["save_script"];
         post?: never;
         delete?: never;
@@ -1734,6 +1770,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Starts one step on its own. A run does all the missing ones. */
         post: operations["enqueue_video_stage"];
         delete?: never;
         options?: never;
@@ -1770,6 +1807,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Uploads an export to the connected YouTube channel. */
         post: operations["upload_video"];
         delete?: never;
         options?: never;

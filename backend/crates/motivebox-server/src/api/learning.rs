@@ -49,6 +49,7 @@ pub struct AnsweredSuggestion {
     pub created_at: DateTime<Utc>,
 }
 
+/// What Motivebox learned from the creator's edits.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/suggestions",

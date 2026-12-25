@@ -66,7 +66,7 @@ the media folder that was there next to the restored one.
 | `pnpm test:e2e` | Idea to mastered MP4 on the running app (start it with `pnpm dev:mock`) |
 | `MOCK_FAIL_RATE=0.1 pnpm dev:mock`, then `node scripts/dev/soak.mjs` | 30 episodes at once with a provider that refuses one request in ten. Fewer than 5% of steps may fail |
 | `PG_ADMIN_URL=... pnpm test:cloud` | Cloud mode with two workspaces: neither can reach the other through any route or table, and the console needs an operator with an authenticator |
-| `PG_ADMIN_URL=... pnpm test:api` | Another program makes an episode with an API key and gets signed webhooks |
+| `PG_ADMIN_URL=... pnpm test:api` | Another program makes an episode with an API key and gets signed webhooks. Runs every example of the guide at `/developers` |
 | `xvfb-run python3 scripts/dev/check-memory.py <url>` | Memory of every page in Safari's engine at iPhone size |
 | `PG_ADMIN_URL=... pnpm test:recovery` | Kills the server during paid work and during an export, then restores a backup. Nothing may be lost or paid for twice |
 

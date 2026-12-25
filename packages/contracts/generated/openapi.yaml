@@ -1085,6 +1085,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/billing:
     get:
+      summary: The plan of the workspace, its credits and what it uses.
       operationId: get_billing
       responses:
         '200':
@@ -1220,6 +1221,7 @@ paths:
                 $ref: '#/components/schemas/ShopResponse'
   /api/v1/costs:
     get:
+      summary: What the AI calls of the workspace cost, by provider and model.
       operationId: get_cost_summary
       responses:
         '200':
@@ -1230,12 +1232,14 @@ paths:
                 $ref: '#/components/schemas/CostSummaryResponse'
   /api/v1/events/jobs:
     get:
+      summary: The progress of every job as it happens, as server-sent events.
       operationId: stream_job_events
       responses:
         '200':
           description: Server-Sent Events stream of tenant-scoped job progress
   /api/v1/jobs/{job_id}:
     get:
+      summary: How one job is doing.
       operationId: get_job
       parameters:
       - name: job_id
@@ -1260,6 +1264,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/jobs/{job_id}/cancel:
     post:
+      summary: Stops a job. Its credits come back.
       operationId: cancel_job
       parameters:
       - name: job_id
@@ -1449,6 +1454,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects:
     get:
+      summary: Every project in the workspace.
       operationId: list_projects
       responses:
         '200':
@@ -1460,6 +1466,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/ProjectResponse'
     post:
+      summary: Makes a project with a ready identity and the bundled host.
       operationId: create_project
       requestBody:
         content:
@@ -1508,6 +1515,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
     patch:
+      summary: Changes the name, the description, the language or the shape of new episodes.
       operationId: update_project
       parameters:
       - name: project_id
@@ -1581,6 +1589,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/characters:
     get:
+      summary: The cast of a project.
       operationId: list_characters
       parameters:
       - name: project_id
@@ -1600,6 +1609,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/CharacterResponse'
     post:
+      summary: Adds a character to the cast.
       operationId: create_character
       parameters:
       - name: project_id
@@ -1663,6 +1673,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
     patch:
+      summary: Changes a character's name, role or traits.
       operationId: update_character
       parameters:
       - name: project_id
@@ -1706,6 +1717,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/characters/{character_id}/drawings:
     put:
+      summary: Keeps the chosen drafts as the drawings of the character.
       operationId: keep_drawings
       parameters:
       - name: project_id
@@ -1780,6 +1792,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/characters/{character_id}/sprites/{expression}:
     put:
+      summary: Uploads your own drawing for one expression.
       operationId: upload_sprite
       parameters:
       - name: project_id
@@ -1834,6 +1847,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/ideas:
     get:
+      summary: The topics that were found for a project, and how the newest search is doing.
       operationId: list_ideas
       parameters:
       - name: project_id
@@ -1970,6 +1984,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/identity:
     get:
+      summary: Every identity version of a project.
       operationId: list_identity_versions
       parameters:
       - name: project_id
@@ -1989,6 +2004,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/IdentityVersionResponse'
     post:
+      summary: Saves a new identity version. New episodes can use it, older ones keep theirs.
       operationId: create_identity_version
       parameters:
       - name: project_id
@@ -2019,6 +2035,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/identity/latest:
     get:
+      summary: The newest identity version, which new episodes should use.
       operationId: get_latest_identity_version
       parameters:
       - name: project_id
@@ -2098,6 +2115,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/suggestions:
     get:
+      summary: What Motivebox learned from the creator's edits.
       operationId: list_suggestions
       parameters:
       - name: project_id
@@ -2165,6 +2183,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/videos:
     get:
+      summary: The episodes of a project.
       operationId: list_videos
       parameters:
       - name: project_id
@@ -2232,6 +2251,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/youtube:
     get:
+      summary: The YouTube channel of a project.
       operationId: get_channel
       parameters:
       - name: project_id
@@ -2255,6 +2275,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
     delete:
+      summary: Disconnects the YouTube channel of a project.
       operationId: disconnect_channel
       parameters:
       - name: project_id
@@ -2281,6 +2302,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/youtube/connect:
     post:
+      summary: The Google address where a person connects their channel. They have to be signed in to Studio.
       operationId: connect_channel
       parameters:
       - name: project_id
@@ -2532,6 +2554,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos:
     post:
+      summary: Adds an episode to a project. Nothing is made yet.
       operationId: create_video
       requestBody:
         content:
@@ -2560,6 +2583,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}:
     get:
+      summary: One episode.
       operationId: get_video
       parameters:
       - name: video_id
@@ -2609,6 +2633,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
     patch:
+      summary: Changes the title, the brief, the length or the direction of an episode.
       operationId: update_video
       parameters:
       - name: video_id
@@ -2645,6 +2670,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/co-editor/propose:
     post:
+      summary: Asks AI for an edit of the scenes. The answer is a proposal, nothing is saved.
       operationId: propose_co_editor_edit
       parameters:
       - name: video_id
@@ -2681,6 +2707,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/estimate:
     post:
+      summary: Works out credits from numbers alone. For the price of this episode use `prices`.
       operationId: estimate_video_cost
       parameters:
       - name: video_id
@@ -2711,6 +2738,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/findings:
     put:
+      summary: Accepts a finding of the check before publishing, or takes that back.
       operationId: judge_finding
       parameters:
       - name: video_id
@@ -2941,6 +2969,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/prices:
     get:
+      summary: What each step of this episode costs in credits.
       operationId: get_video_prices
       parameters:
       - name: video_id
@@ -2965,6 +2994,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/production:
     get:
+      summary: 'Everything that was made for an episode: sources, script, narration, scenes and exports.'
       operationId: get_production
       parameters:
       - name: video_id
@@ -3026,6 +3056,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/publishing:
     get:
+      summary: The check before publishing, with titles, description, tags and thumbnail.
       operationId: get_publishing
       parameters:
       - name: video_id
@@ -3080,6 +3111,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/review:
     get:
+      summary: The review link of an episode and its notes.
       operationId: get_review
       parameters:
       - name: video_id
@@ -3196,6 +3228,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/review/notes/{note_id}:
     put:
+      summary: Marks a note as done, or opens it again.
       operationId: resolve_note
       parameters:
       - name: video_id
@@ -3232,6 +3265,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
     delete:
+      summary: Deletes a note.
       operationId: delete_note
       parameters:
       - name: video_id
@@ -3359,6 +3393,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/scene-document:
     put:
+      summary: Saves edited scenes. Refused when somebody saved a newer edition first.
       operationId: save_scene_document
       parameters:
       - name: video_id
@@ -3434,6 +3469,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/script:
     put:
+      summary: Replaces the script. The narration has to be recorded again afterwards.
       operationId: save_script
       parameters:
       - name: video_id
@@ -3503,6 +3539,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/stages/{stage}:
     post:
+      summary: Starts one step on its own. A run does all the missing ones.
       operationId: enqueue_video_stage
       parameters:
       - name: video_id
@@ -3590,6 +3627,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/youtube:
     post:
+      summary: Uploads an export to the connected YouTube channel.
       operationId: upload_video
       parameters:
       - name: video_id

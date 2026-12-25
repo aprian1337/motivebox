@@ -73,6 +73,7 @@ pub struct IdeaBoard {
     pub search: Option<IdeaSearch>,
 }
 
+/// The topics that were found for a project, and how the newest search is doing.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/ideas",

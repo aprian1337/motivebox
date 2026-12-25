@@ -508,6 +508,7 @@ pub struct VideoPrices {
     pub trial_export: bool,
 }
 
+/// What each step of this episode costs in credits.
 #[utoipa::path(
     get,
     path = "/api/v1/videos/{video_id}/prices",
@@ -634,6 +635,7 @@ pub struct BillingResponse {
     pub topic_ideas_price: Price,
 }
 
+/// The plan of the workspace, its credits and what it uses.
 #[utoipa::path(
     get,
     path = "/api/v1/billing",

@@ -117,6 +117,21 @@
     font-size: 15px;
   }
 
+  .docs-text .docs-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .docs-list dt {
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+
+  .docs-list dd {
+    padding-bottom: 14px;
+    color: var(--mb-ink-2);
+  }
+
   .docs-code {
     min-width: 0;
     overflow: hidden;

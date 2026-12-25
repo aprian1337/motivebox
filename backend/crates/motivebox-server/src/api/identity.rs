@@ -69,6 +69,7 @@ pub struct ProjectResponse {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Makes a project with a ready identity and the bundled host.
 #[utoipa::path(
     post,
     path = "/api/v1/projects",
@@ -116,6 +117,7 @@ pub(super) async fn create_project(
     Ok((StatusCode::CREATED, Json(project)))
 }
 
+/// Every project in the workspace.
 #[utoipa::path(
     get,
     path = "/api/v1/projects",
@@ -158,6 +160,7 @@ pub struct IdentityVersionResponse {
     pub created_at: DateTime<Utc>,
 }
 
+/// Saves a new identity version. New episodes can use it, older ones keep theirs.
 #[utoipa::path(
     post,
     path = "/api/v1/projects/{project_id}/identity",
@@ -250,6 +253,7 @@ pub(super) async fn insert_identity_version(
     .map_err(db_err)
 }
 
+/// The newest identity version, which new episodes should use.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/identity/latest",
@@ -314,6 +318,7 @@ pub struct CharacterResponse {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Adds a character to the cast.
 #[utoipa::path(
     post,
     path = "/api/v1/projects/{project_id}/characters",
@@ -404,6 +409,7 @@ impl CharacterResponse {
     }
 }
 
+/// The cast of a project.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/characters",
@@ -479,6 +485,7 @@ pub struct UpdateProjectRequest {
     pub default_aspect_ratio: Option<AspectRatio>,
 }
 
+/// Changes the name, the description, the language or the shape of new episodes.
 #[utoipa::path(
     patch,
     path = "/api/v1/projects/{project_id}",
@@ -632,6 +639,7 @@ pub(super) async fn delete_project(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Every identity version of a project.
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/identity",
@@ -772,6 +780,7 @@ pub struct UpdateCharacterRequest {
     pub traits_json: Option<serde_json::Value>,
 }
 
+/// Changes a character's name, role or traits.
 #[utoipa::path(
     patch,
     path = "/api/v1/projects/{project_id}/characters/{character_id}",
@@ -942,6 +951,7 @@ pub struct KeepDrawingsRequest {
     pub keep: Vec<String>,
 }
 
+/// Keeps the chosen drafts as the drawings of the character.
 #[utoipa::path(
     put,
     path = "/api/v1/projects/{project_id}/characters/{character_id}/drawings",
