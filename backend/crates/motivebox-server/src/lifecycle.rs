@@ -11,19 +11,21 @@ use motivebox_core::commerce::{
 use motivebox_core::error::{MotiveboxError, Result};
 use sqlx::PgPool;
 use tokio::sync::watch;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use uuid::Uuid;
 
 use crate::alerts;
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
 use crate::email::{self, Header, Message};
+use crate::google::GoogleAccess;
 use crate::payments::{self, billing_emails, day};
 use crate::productions::remove_files;
 use crate::settings::Settings;
 use crate::storage::MediaStorage;
 use crate::tenancy::as_system;
-use crate::vault::Vault;
+use crate::vault::{Sealed, Vault};
 use crate::webhooks::{self, Webhooks};
+use crate::youtube::{Channel, YouTube, token_context};
 
 /// Between two rounds of email and webhooks.
 const EMAIL_INTERVAL: Duration = Duration::from_secs(5);
@@ -32,12 +34,24 @@ const HOUSEKEEPING_EVERY: u32 = 12;
 /// Only one server does the housekeeping at a time.
 const HOUSEKEEPING_LOCK: i64 = 0x6d62_6f78;
 
+/// YouTube allows 30 days for what it says about a channel. Asking weekly leaves time for failures.
+const CHANNEL_REFRESH_DAYS: i32 = 7;
+const CHANNEL_KEPT_DAYS: i32 = 29;
+
+#[derive(sqlx::FromRow)]
+struct ChannelRow {
+    project_id: Uuid,
+    nonce: Vec<u8>,
+    ciphertext: Vec<u8>,
+}
+
 pub struct Lifecycle {
     pub settings: Settings,
     pub pool: PgPool,
     pub storage: MediaStorage,
     pub webhooks: Option<Webhooks>,
     pub vault: Option<Vault>,
+    pub google: GoogleAccess,
 }
 
 impl Lifecycle {
@@ -83,6 +97,8 @@ impl Lifecycle {
         report("retention", self.keep_retention().await);
         report("lost uploads", self.forget_lost_uploads().await);
         report("old refused texts", self.forget_refused_texts().await);
+        report("YouTube channels", self.refresh_channels().await);
+        report("old YouTube channels", self.forget_old_channels().await);
         report("old webhooks", webhooks::forget_old(&self.pool).await);
         let app = &now.config.public_base_url;
         report(
@@ -106,6 +122,119 @@ impl Lifecycle {
             .execute(&self.pool)
             .await
             .map_err(db_err)?;
+        Ok(())
+    }
+
+    /// Asks YouTube again what a channel is called, and learns of permissions that were withdrawn.
+    async fn refresh_channels(&self) -> Result<()> {
+        let due: Vec<ChannelRow> = sqlx::query_as(
+            r#"
+            SELECT project_id, nonce, ciphertext FROM youtube_channels
+            WHERE NOT needs_reconnect
+              AND checked_at < NOW() - make_interval(days => $1)
+              AND tried_at < NOW() - INTERVAL '1 day'
+            ORDER BY checked_at LIMIT 10
+            "#,
+        )
+        .bind(CHANNEL_REFRESH_DAYS)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        if due.is_empty() {
+            return Ok(());
+        }
+        let Some(youtube) = self.google.youtube().await? else {
+            return Ok(());
+        };
+        for row in due {
+            sqlx::query("UPDATE youtube_channels SET tried_at = NOW() WHERE project_id = $1")
+                .bind(row.project_id)
+                .execute(&self.pool)
+                .await
+                .map_err(db_err)?;
+            // The token is part of each condition: someone may connect another channel meanwhile.
+            match self.ask_channel(&youtube, &row).await {
+                Ok(channel) => {
+                    sqlx::query(
+                        r#"
+                        UPDATE youtube_channels
+                        SET channel_id = $3, title = $4, thumbnail_url = $5, checked_at = NOW()
+                        WHERE project_id = $1 AND ciphertext = $2
+                        "#,
+                    )
+                    .bind(row.project_id)
+                    .bind(&row.ciphertext)
+                    .bind(&channel.id)
+                    .bind(&channel.title)
+                    .bind(&channel.thumbnail_url)
+                    .execute(&self.pool)
+                    .await
+                    .map_err(db_err)?;
+                }
+                Err(MotiveboxError::Unauthorized(_)) => {
+                    sqlx::query(
+                        "UPDATE youtube_channels SET needs_reconnect = TRUE WHERE project_id = $1 AND ciphertext = $2",
+                    )
+                    .bind(row.project_id)
+                    .bind(&row.ciphertext)
+                    .execute(&self.pool)
+                    .await
+                    .map_err(db_err)?;
+                }
+                // Asked again tomorrow.
+                Err(err) => {
+                    warn!(project_id = %row.project_id, error = %err, "could not ask YouTube about a channel");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn channel_token(&self, row: &ChannelRow) -> Result<String> {
+        let vault = self
+            .vault
+            .as_ref()
+            .ok_or_else(|| MotiveboxError::Internal("the server has no VAULT_KEY".to_string()))?;
+        let sealed = Sealed {
+            nonce: row.nonce.clone(),
+            ciphertext: row.ciphertext.clone(),
+        };
+        String::from_utf8(vault.open(&sealed, &token_context(row.project_id))?).map_err(|_| {
+            MotiveboxError::Internal("the stored YouTube token is damaged".to_string())
+        })
+    }
+
+    async fn ask_channel(&self, youtube: &YouTube, row: &ChannelRow) -> Result<Channel> {
+        let access = youtube.access_token(&self.channel_token(row)?).await?;
+        youtube.channel(&access).await
+    }
+
+    /// Channels that YouTube told us nothing about for too long, most often because the creator
+    /// withdrew the permission at Google.
+    async fn forget_old_channels(&self) -> Result<()> {
+        let gone: Vec<ChannelRow> = sqlx::query_as(
+            r#"
+            DELETE FROM youtube_channels WHERE checked_at < NOW() - make_interval(days => $1)
+            RETURNING project_id, nonce, ciphertext
+            "#,
+        )
+        .bind(CHANNEL_KEPT_DAYS)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        if gone.is_empty() {
+            return Ok(());
+        }
+        let youtube = self.google.youtube().await?;
+        for row in gone {
+            info!(project_id = %row.project_id, "forgot a YouTube channel");
+            // The permission may still stand, and nothing here can use it any more.
+            if let (Some(youtube), Ok(token)) = (&youtube, self.channel_token(&row))
+                && let Err(err) = youtube.revoke(&token).await
+            {
+                warn!(project_id = %row.project_id, error = %err, "Google was not told");
+            }
+        }
         Ok(())
     }
 

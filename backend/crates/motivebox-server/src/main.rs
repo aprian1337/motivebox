@@ -216,6 +216,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 storage: storage.clone(),
                 webhooks,
                 vault: vault.clone(),
+                google: google.clone(),
             };
             let rx = shutdown_rx.clone();
             let lifecycle_rx = shutdown_rx.clone();

@@ -148,10 +148,18 @@ try {
   assert.equal(state.video.published_at, null, "only a public video counts as published");
   await finish(alice, await alice.call("POST", `/videos/${a.video.id}/youtube`, { ...details, privacy: "public" }));
   assert.ok((await alice.call("GET", `/videos/${a.video.id}`)).published_at);
+  assert.equal((await alice.call("GET", `/videos/${a.video.id}/production`)).youtube.channel_title, "Motion Lab");
+  // The housekeeping runs every minute.
+  const aged = (days, more = "") => sql(ownerDb, `UPDATE youtube_channels SET checked_at = NOW() - INTERVAL '${days} days', tried_at = NOW() - INTERVAL '2 days'${more} WHERE project_id = '${a.project.id}'`);
+  aged(8, ", title = 'Old name'");
+  await until("the channel's name to be asked again", async () => (await alice.call("GET", channelOf)).channel.title === "Motion Lab", 90_000);
   await services("/_youtube/revoke");
   const late = await finish(alice, await alice.call("POST", `/videos/${a.video.id}/youtube`, details));
   assert.match(late.last_error, /connect the channel again/);
   assert.equal((await alice.call("GET", channelOf)).channel.needs_reconnect, true);
+  aged(30);
+  await until("the old channel to be forgotten", async () => (await alice.call("GET", channelOf)).channel === null, 90_000);
+  assert.equal((await alice.call("GET", `/videos/${a.video.id}/production`)).youtube.channel_title, null, "its name is gone from the upload too");
   step("an export reached YouTube in one piece after a broken connection, and a withdrawn permission is noticed");
 
   // A client without an account watches the episode and says something about it.

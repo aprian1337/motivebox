@@ -4600,7 +4600,8 @@ export interface components {
             channel?: null | components["schemas"]["YoutubeChannel"];
         };
         YoutubeUpload: {
-            channel_title: string;
+            /** @description None once the channel is no longer connected. */
+            channel_title?: string | null;
             /** Format: date-time */
             created_at: string;
             /** @description Where the creator changes the details on YouTube. */

@@ -2023,10 +2023,10 @@ async fn run_youtube_stage(
             "uploads to YouTube are not set up".to_string(),
         ));
     };
-    let (project_id, channel_title, nonce, ciphertext): (Uuid, String, Vec<u8>, Vec<u8>) =
+    let (project_id, channel_id, nonce, ciphertext): (Uuid, String, Vec<u8>, Vec<u8>) =
         sqlx::query_as(
             r#"
-            SELECT c.project_id, c.title, c.nonce, c.ciphertext
+            SELECT c.project_id, c.channel_id, c.nonce, c.ciphertext
             FROM youtube_channels c JOIN videos v ON v.project_id = c.project_id
             WHERE v.id = $1 AND v.organization_id = $2
             "#,
@@ -2144,7 +2144,7 @@ async fn run_youtube_stage(
     sqlx::query(
         r#"
         INSERT INTO youtube_uploads (
-            id, organization_id, video_id, youtube_id, channel_title, title, privacy, publish_at
+            id, organization_id, video_id, youtube_id, channel_id, title, privacy, publish_at
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (id) DO NOTHING
@@ -2154,7 +2154,7 @@ async fn run_youtube_stage(
     .bind(job.organization_id)
     .bind(video_id)
     .bind(&uploaded.id)
-    .bind(&channel_title)
+    .bind(&channel_id)
     .bind(payload.details.title.trim())
     .bind(privacy.as_str())
     .bind(payload.details.publish_at)

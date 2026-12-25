@@ -9863,7 +9863,6 @@ components:
     YoutubeUpload:
       type: object
       required:
-      - channel_title
       - title
       - privacy
       - created_at
@@ -9871,7 +9870,10 @@ components:
       - edit_url
       properties:
         channel_title:
-          type: string
+          type:
+          - string
+          - 'null'
+          description: None once the channel is no longer connected.
         created_at:
           type: string
           format: date-time

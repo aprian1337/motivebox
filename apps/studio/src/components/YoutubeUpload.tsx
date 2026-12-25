@@ -294,18 +294,20 @@ export const LastUpload: React.FC<{
   upload: NonNullable<ProductionResponse["youtube"]>;
 }> = ({ upload }) => {
   const waits = upload.publish_at && new Date(upload.publish_at) > new Date();
+  // The name is forgotten when the channel is disconnected.
+  const channeltitle = upload.channel_title ?? "YouTube";
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
       <p className="text-ink-secondary">
         {waits
           ? t("On {channeltitle}, public {toLocaleString}", {
-              channeltitle: upload.channel_title,
+              channeltitle,
               toLocaleString: new Date(upload.publish_at!).toLocaleString(dateLocale(), {
                 dateStyle: "medium",
                 timeStyle: "short",
               }),
             })
-          : t("On {channeltitle}", { channeltitle: upload.channel_title })}
+          : t("On {channeltitle}", { channeltitle })}
       </p>
       <p className="flex gap-4">
         {[

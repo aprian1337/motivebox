@@ -45,7 +45,8 @@ pub struct YoutubeChannel {
 pub struct YoutubeUpload {
     #[serde(skip)]
     pub youtube_id: String,
-    pub channel_title: String,
+    /// None once the channel is no longer connected.
+    pub channel_title: Option<String>,
     pub title: String,
     pub privacy: String,
     pub publish_at: Option<DateTime<Utc>>,
@@ -63,9 +64,13 @@ pub(super) async fn latest_upload(
 ) -> Result<Option<YoutubeUpload>, ApiError> {
     let row: Option<YoutubeUpload> = sqlx::query_as(
         r#"
-        SELECT youtube_id, channel_title, title, privacy, publish_at, created_at
-        FROM youtube_uploads WHERE video_id = $1 AND organization_id = $2
-        ORDER BY created_at DESC LIMIT 1
+        SELECT u.youtube_id, c.title AS channel_title, u.title, u.privacy, u.publish_at, u.created_at
+        FROM youtube_uploads u
+        JOIN videos v ON v.id = u.video_id
+        LEFT JOIN youtube_channels c
+            ON c.project_id = v.project_id AND c.channel_id = u.channel_id
+        WHERE u.video_id = $1 AND u.organization_id = $2
+        ORDER BY u.created_at DESC LIMIT 1
         "#,
     )
     .bind(video_id)
@@ -286,7 +291,7 @@ pub(super) async fn finish_connecting(
             SET channel_id = EXCLUDED.channel_id, title = EXCLUDED.title,
                 thumbnail_url = EXCLUDED.thumbnail_url, nonce = EXCLUDED.nonce,
                 ciphertext = EXCLUDED.ciphertext, connected_by = EXCLUDED.connected_by,
-                needs_reconnect = FALSE, created_at = NOW()
+                needs_reconnect = FALSE, created_at = NOW(), checked_at = NOW(), tried_at = NOW()
             "#,
         )
         .bind(project_id)
