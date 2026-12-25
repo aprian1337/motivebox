@@ -159,8 +159,8 @@ jobs:
     env:
       SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
       SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
-      APP_DOMAIN: studio.aprian1337.dev
-      ADMIN_DOMAIN: ops.aprian1337.dev
+      APP_DOMAIN: motivebox-studio.aprian1337.dev
+      ADMIN_DOMAIN: motivebox-ops.aprian1337.dev
       R2_ENDPOINT: https://c8844a581a845b072e7275860763ef1e.r2.cloudflarestorage.com
       R2_BUCKET: motivebox
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -170,7 +170,7 @@ jobs:
       # Optional. Camera footage works without them, and finds more with them.
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-      FOOTAGE_CONTACT: https://studio.aprian1337.dev
+      FOOTAGE_CONTACT: https://motivebox-studio.aprian1337.dev
       REGISTRY_TOKEN: ${{ github.token }}
       REGISTRY_USER: ${{ github.actor }}
     steps:
