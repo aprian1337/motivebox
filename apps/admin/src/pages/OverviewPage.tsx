@@ -71,7 +71,7 @@ interface Problem {
   link?: { label: string; to: string };
 }
 
-function problems({ totals, configured_providers }: Overview): Problem[] {
+function problems({ totals, configured_providers, backup_missing }: Overview): Problem[] {
   const list: Problem[] = [];
   const failedJobs = { label: "See the failed jobs", to: "/jobs/failed" };
   const waiting = Math.round((totals.oldest_queued_seconds ?? 0) / 60);
@@ -107,6 +107,11 @@ function problems({ totals, configured_providers }: Overview): Problem[] {
     list.push({
       text: `${totals.failed_emails} emails could not be sent in the last 24 hours.`,
       link: { label: "See why", to: "/services" },
+    });
+  }
+  if (backup_missing) {
+    list.push({
+      text: "The database has no copy outside this server from the last two days. The server says why in backups/last-run.log.",
     });
   }
   if (!configured_providers.includes("openrouter")) {

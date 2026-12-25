@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{AppendHeaders, IntoResponse};
 use axum::{Extension, Json};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use motivebox_core::domain::LOCAL_ORGANIZATION_ID;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use qrcode::QrCode;
@@ -26,8 +26,9 @@ use crate::auth::{
     ADMIN_COOKIE, ADMIN_SESSION_HOURS, AdminSession, Operator, clear_throttle, hash_password,
     hash_token, new_token, random_bytes, set_cookie, throttle, verify_password,
 };
+use crate::config::DeploymentMode;
 use crate::vault::{Sealed, Vault};
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, backups};
 
 pub(super) const PAGE_SIZE: i64 = 50;
 const INVITE_DAYS: i32 = 14;
@@ -524,6 +525,8 @@ pub struct OverviewResponse {
     /// The last 14 days in Jakarta time, oldest first.
     pub days: Vec<DailyActivity>,
     pub configured_providers: Vec<String>,
+    /// No copy of the database left this server in the last two days.
+    pub backup_missing: bool,
 }
 
 #[utoipa::path(
@@ -604,7 +607,21 @@ async fn overview(State(state): State<AppState>) -> Result<Json<OverviewResponse
         totals,
         days,
         configured_providers: state.providers.managed().configured_provider_ids(),
+        backup_missing: backup_missing(&state).await,
     }))
+}
+
+async fn backup_missing(state: &AppState) -> bool {
+    if state.config.mode == DeploymentMode::Local {
+        return false;
+    }
+    match state.storage.newest(backups::PREFIX).await {
+        Ok(newest) => newest.is_none_or(|at| at < Utc::now() - Duration::days(2)),
+        Err(err) => {
+            tracing::warn!(error = %err, "could not look for copies of the database");
+            true
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

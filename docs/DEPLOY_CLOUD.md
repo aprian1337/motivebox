@@ -142,9 +142,19 @@ Pexels for more before you invite many people. Results are kept for 24 hours, as
 
 ## 8. Backups
 
-The install script saves the database every day in `backups` and keeps two weeks. Copy that folder to another
-place. To save it now, run `bash scripts/backup-local.sh --database-only`. Files in R2 are not part of it. To
-restore, stop `motivebox-server`, then run `bash scripts/restore-local.sh --database-only <folder>`.
+Every day at 20:17, by the clock of the server, the database is saved twice: in `backups` on the server, which keeps
+two weeks, and in the R2 bucket as `backups/database-<day>.sql.gz`. There is one name for each day of the month, so R2
+keeps a month and nothing has to be cleaned up. The copy is read back and compared. `backups/last-run.log` says how
+the last one went, and the console says so when there is no copy from the last two days. Each update makes one too.
+To make one now, run `bash scripts/backup-offsite.sh`.
+
+To go back, run `bash scripts/restore-offsite.sh <day>`, for example `07`. It saves what is there now, stops the
+server, puts the copy in place and starts the server again. After losing a server, install a new one with the same
+bucket and **the same `VAULT_KEY`** first. Without that key everything comes back except the provider keys that
+creators saved, which they then enter again.
+
+Keep the bucket private: no public address and no domain of its own. The copies hold the email addresses of everybody
+who signed up. The media files are only in R2 and are not copied anywhere else.
 
 ## Long videos
 

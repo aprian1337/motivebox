@@ -5,7 +5,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use futures_util::stream::{Stream, StreamExt, TryStreamExt};
 use motivebox_core::error::{MotiveboxError, Result};
 use object_store::aws::AmazonS3Builder;
@@ -219,6 +219,16 @@ impl MediaStorage {
             Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
             Err(err) => Err(map_store_error(storage_key, err)),
         }
+    }
+
+    /// When the newest object under a prefix was stored.
+    pub async fn newest(&self, prefix: &str) -> Result<Option<DateTime<Utc>>> {
+        self.store
+            .list(Some(&ObjectPath::from(prefix)))
+            .map_ok(|object| object.last_modified)
+            .try_fold(None, |newest, at| async move { Ok(newest.max(Some(at))) })
+            .await
+            .map_err(|err| map_store_error(prefix, err))
     }
 
     /// Streams object bytes directly without buffering large exports into RAM.

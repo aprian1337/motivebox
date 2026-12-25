@@ -2,6 +2,7 @@ pub mod affiliates;
 pub mod api;
 pub mod audio;
 pub mod auth;
+pub mod backups;
 pub mod billing;
 pub mod bundled_assets;
 pub mod co_editor_service;

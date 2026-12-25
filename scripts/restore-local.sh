@@ -36,6 +36,10 @@ DO $$ BEGIN
     EXECUTE format('GRANT motivebox_tenant TO %I', current_user);
   END IF;
 END $$;
+-- Tables that are newer than the copy would stand in the way of the update that makes them.
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public;
+GRANT USAGE ON SCHEMA public TO PUBLIC;
 SQL
   cat "$BACKUP_DIR/motivebox.sql"
 } | pg_client psql --quiet --single-transaction --set ON_ERROR_STOP=1 --output /dev/null

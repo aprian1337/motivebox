@@ -98,13 +98,19 @@ if [ -z "${ready:-}" ]; then
   exit 1
 fi
 
-backup="cd $PWD && bash scripts/backup-local.sh --database-only && find backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -r {} +"
-{ crontab -l 2>/dev/null | grep -v "cd $PWD && bash scripts/backup-local.sh" || true; echo "17 20 * * * $backup"; } | crontab -
+mkdir -p backups
+backup="cd $PWD && bash scripts/backup-offsite.sh > backups/last-run.log 2>&1"
+{ crontab -l 2>/dev/null | grep -v "cd $PWD && bash scripts/backup-" || true; echo "17 20 * * * $backup"; } | crontab -
+
+bash scripts/backup-offsite.sh > backups/last-run.log 2>&1 || {
+  cat backups/last-run.log >&2
+  echo "::warning::Motivebox runs, but the database could not be copied to the bucket."
+}
 
 echo
 echo "Studio:  https://$(saved APP_DOMAIN)"
 echo "Console: https://$(saved ADMIN_DOMAIN)"
-echo "The database is saved every day in $PWD/backups. Copy that folder, and VAULT_KEY from $ENV_FILE, to another place."
+echo "The database is saved every day in $PWD/backups and in the R2 bucket. Copy VAULT_KEY from $ENV_FILE to another place."
 if [ -z "$(saved INSTALLED)" ]; then
   save INSTALLED yes
   echo "Set up your operator account: bash $PWD/scripts/operator-link.sh you@example.com"
