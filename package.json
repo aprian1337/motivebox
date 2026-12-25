@@ -12,6 +12,7 @@
     "test:commerce": "node scripts/dev/e2e-commerce.mjs",
     "test:promotions": "node scripts/dev/e2e-promotions.mjs",
     "test:e2e": "node scripts/dev/e2e-studio.mjs && node scripts/dev/e2e.mjs",
+    "test:booth": "node scripts/dev/e2e-booth.mjs",
     "test:recovery": "node scripts/dev/recovery-drill.mjs",
     "gen:contracts": "bash scripts/gen-contracts.sh",
     "typecheck": "pnpm -r --if-present typecheck",

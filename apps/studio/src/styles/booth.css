@@ -1,0 +1,752 @@
+/* The recording booth and its door in the Narration step. Both wear the look of the episode, which
+   `boothColors` turns into the variables used here. Values are explained in DESIGN.md. */
+@layer components {
+  .own-voice {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 210px;
+    width: 100%;
+    min-height: 248px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: 24px;
+    background: var(--booth);
+    color: var(--booth-ink);
+  }
+
+  .own-voice-words {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 28px 0 28px 28px;
+  }
+
+  .own-voice h3 {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+
+  .own-voice-words > p {
+    max-width: 38ch;
+    margin: 10px 0 22px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .own-voice-ways {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin-top: auto;
+  }
+
+  .own-voice-small {
+    flex-basis: 100%;
+    margin-top: 6px;
+    font-size: 13px;
+  }
+
+  .own-voice-host {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .own-voice-host .booth-host {
+    position: absolute;
+    right: -18px;
+    bottom: -46px;
+    width: 260px;
+    height: 260px;
+  }
+
+  .booth {
+    position: fixed;
+    inset: 0;
+    z-index: 72;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--booth);
+    color: var(--booth-ink);
+    outline: none;
+    animation: booth-in 320ms var(--mb-ease);
+  }
+
+  .booth :focus-visible,
+  .own-voice :focus-visible {
+    outline-color: var(--booth-ink);
+  }
+
+  @keyframes booth-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
+  .booth-top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: calc(14px + env(safe-area-inset-top)) 24px 0;
+  }
+
+  .booth-top h2 {
+    margin-right: auto;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+
+  .booth-main,
+  .booth-quietly,
+  .booth-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 0 22px;
+    border-radius: 9999px;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color 120ms,
+      transform 240ms var(--mb-bounce);
+  }
+
+  .booth-main {
+    background: var(--booth-ink);
+    color: var(--booth);
+  }
+
+  .booth-main .mb-cost {
+    color: inherit;
+  }
+
+  .booth-main:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--booth-ink) 86%, var(--booth));
+  }
+
+  .booth-quietly,
+  .booth-icon {
+    padding: 0 16px;
+  }
+
+  .booth-icon {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .booth-quietly:hover:not(:disabled),
+  .booth-icon:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--booth-ink) 14%, transparent);
+  }
+
+  .booth-main:active:not(:disabled),
+  .booth-quietly:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .booth button:disabled,
+  .own-voice button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .booth-stage {
+    position: relative;
+    min-height: 0;
+  }
+
+  /* Words */
+  .booth-text,
+  .booth-check {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    padding: 24px min(38vw, 560px) 40px clamp(24px, 6vw, 96px);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .booth-text {
+    mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 56px), transparent);
+  }
+
+  .booth-where {
+    display: flex;
+    gap: 14px;
+    margin: 12px 0 20px;
+    font-size: 15px;
+  }
+
+  .booth-words {
+    max-width: 19ch;
+    font-family: var(--booth-font);
+    font-size: clamp(34px, 4.6vw, 68px);
+    font-weight: 700;
+    line-height: 1.16;
+    letter-spacing: -0.025em;
+    text-wrap: pretty;
+  }
+
+  .booth-text[data-long="true"] .booth-words {
+    max-width: 26ch;
+    font-size: clamp(30px, 3.5vw, 52px);
+  }
+
+  .booth-words span {
+    padding: 0 0.1em;
+    margin: 0 -0.1em;
+    border-radius: 0.16em;
+    transition: opacity 240ms;
+  }
+
+  .booth-words span[data-state="said"] {
+    opacity: 0.42;
+  }
+
+  .booth-words span[data-state="now"] {
+    background: var(--booth-mark);
+    color: var(--booth-on-mark);
+  }
+
+  .booth[data-activity="recording"] .booth-words span {
+    cursor: pointer;
+  }
+
+  .booth-after {
+    max-width: 40ch;
+    margin-top: 40px;
+    font-size: 19px;
+    line-height: 1.45;
+    opacity: 0.72;
+  }
+
+  /* Before the first take */
+  .booth-check {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .booth-check h2 {
+    max-width: 15ch;
+    font-family: var(--booth-font);
+    font-size: clamp(36px, 5vw, 72px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .booth-check > p {
+    max-width: 44ch;
+    margin: 20px 0 28px;
+    font-size: 18px;
+    line-height: 1.5;
+  }
+
+  .booth-check > .booth-problem {
+    margin: 20px 0 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .booth-level {
+    width: min(100%, 420px);
+    height: 20px;
+    margin-top: 32px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--booth-ink) 18%, transparent);
+  }
+
+  .booth-level i {
+    display: block;
+    height: 100%;
+    background: var(--booth-mark);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+
+  .booth-check .booth-level + p {
+    margin: 14px 0 12px;
+  }
+
+  .booth-settings {
+    display: grid;
+    gap: 14px;
+    width: min(100%, 420px);
+    margin-bottom: 32px;
+    font-size: 15px;
+  }
+
+  .booth-settings label > span {
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .booth-settings select {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 36px 0 12px;
+    border: 1px solid color-mix(in srgb, var(--booth-ink) 60%, transparent);
+    border-radius: 8px;
+    appearance: none;
+    background:
+      linear-gradient(45deg, transparent 50%, var(--booth-ink) 50%) calc(100% - 19px) 50% / 5px 5px
+        no-repeat,
+      linear-gradient(-45deg, transparent 50%, var(--booth-ink) 50%) calc(100% - 14px) 50% / 5px 5px
+        no-repeat,
+      var(--booth);
+    color: inherit;
+    font-size: 16px;
+    text-overflow: ellipsis;
+  }
+
+  .booth-settings .booth-tick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .booth-settings .booth-tick > span {
+    margin: 0;
+  }
+
+  .booth-tick input {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--booth-ink);
+  }
+
+  /* Host */
+  .booth-host {
+    pointer-events: none;
+  }
+
+  .booth-stage .booth-host {
+    position: absolute;
+    right: clamp(-40px, 1vw, 40px);
+    bottom: -8px;
+    width: min(40vw, 74vh, 620px);
+    aspect-ratio: 940 / 980;
+    max-height: 100%;
+  }
+
+  .booth-host .pupil {
+    --look-x: -8px;
+    --look-y: -1px;
+  }
+
+  .booth-host img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: 50% 100%;
+    transform: scaleY(calc(1 + var(--voice, 0) * 0.03));
+    transform-origin: 50% 100%;
+  }
+
+  .booth-talking,
+  .booth-host[data-talking="true"] .booth-quiet {
+    visibility: hidden;
+  }
+
+  .booth-host[data-talking="true"] .booth-talking {
+    visibility: visible;
+  }
+
+  .booth-mouth {
+    transform: scale(calc(0.62 + var(--voice, 0) * 0.42), calc(0.1 + var(--voice, 0) * 1.05));
+    transform-box: fill-box;
+    transform-origin: 50% 30%;
+    visibility: hidden;
+  }
+
+  .booth-host[data-talking="true"] .booth-mouth {
+    visibility: visible;
+  }
+
+  .booth-host[data-talking="true"] .booth-lips {
+    visibility: hidden;
+  }
+
+  .booth-record b {
+    font-family: var(--font-display);
+    font-size: 44px;
+    font-weight: 800;
+    line-height: 1;
+    animation: booth-count 650ms var(--mb-ease);
+  }
+
+  @keyframes booth-count {
+    from {
+      transform: scale(1.25);
+      opacity: 0;
+    }
+  }
+
+  /* The narration as one strip */
+  .booth-foot {
+    position: relative;
+    z-index: 2;
+    padding: 0 24px calc(14px + env(safe-area-inset-bottom));
+    background: var(--booth);
+  }
+
+  .booth-foot[hidden] {
+    display: none;
+  }
+
+  .booth-strip {
+    position: relative;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    margin: 0 -4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .booth-strip li {
+    flex: 1 0 34px;
+    min-width: 34px;
+  }
+
+  .booth-strip button {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 64px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--booth-ink) 10%, transparent);
+    transition: background-color 240ms;
+  }
+
+  .booth-strip button:disabled {
+    opacity: 1;
+  }
+
+  .booth-strip button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--booth-ink) 18%, transparent);
+  }
+
+  .booth-strip button[aria-current] {
+    box-shadow: 0 0 0 2px var(--booth-ink);
+  }
+
+  .booth-strip svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .booth-strip path {
+    fill: none;
+    stroke: var(--booth-mark);
+    stroke-width: 2.5px;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .booth-strip .booth-flat {
+    stroke: color-mix(in srgb, var(--booth-ink) 45%, transparent);
+    stroke-width: 2px;
+    stroke-dasharray: 1 6;
+  }
+
+  .booth-head {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 2px;
+    background: var(--booth-ink);
+  }
+
+  .booth-says {
+    min-height: 24px;
+    margin: 12px auto 0;
+    font-size: 15px;
+    text-align: center;
+  }
+
+  .booth-says[role="alert"] {
+    font-weight: 600;
+  }
+
+  .booth-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    margin-top: 8px;
+  }
+
+  .booth-side {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    font-size: 20px;
+  }
+
+  .booth-side.booth-right {
+    justify-content: flex-start;
+  }
+
+  .booth-record {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 80px;
+    height: 80px;
+    border-radius: 9999px;
+    background: var(--booth);
+    box-shadow: inset 0 0 0 4px var(--booth-ink);
+  }
+
+  .booth-record::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--booth-ink) 26%, transparent);
+    content: "";
+    transform: scale(calc(1 + var(--voice, 0) * 0.42));
+  }
+
+  .booth-record[data-live="false"]::before {
+    transform: none;
+  }
+
+  .booth-record i {
+    width: 58px;
+    height: 58px;
+    border-radius: 29px;
+    background: #e5322d;
+    transition:
+      border-radius 240ms var(--mb-ease),
+      transform 240ms var(--mb-ease);
+  }
+
+  .booth-record:hover i {
+    transform: scale(0.94);
+  }
+
+  .booth-record[data-live="true"] i {
+    border-radius: 14px;
+    transform: scale(0.52);
+  }
+
+  .booth-under {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 32px;
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 32px;
+  }
+
+  .booth-under button {
+    min-height: 32px;
+    padding: 0 4px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .booth kbd {
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--booth-ink) 14%, transparent);
+    font-family: var(--font-sans);
+    font-size: 13px;
+  }
+
+  @media (max-width: 767px) {
+    .own-voice {
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 0;
+    }
+
+    .own-voice-words {
+      padding: 24px 20px 20px;
+    }
+
+    .own-voice-host {
+      order: -1;
+      height: 150px;
+    }
+
+    .own-voice-host .booth-host {
+      right: 0;
+      bottom: -96px;
+      left: 0;
+      width: 250px;
+      margin: 0 auto;
+    }
+
+    .booth-top {
+      padding-right: 12px;
+      padding-left: 20px;
+    }
+
+    .booth-check {
+      justify-content: flex-start;
+      padding: 12px 20px 0;
+    }
+
+    /* The host stands below the words, never behind them. */
+    .booth-text {
+      height: calc(100% - 118px);
+      padding: 0 20px 32px;
+    }
+
+    .booth-after {
+      margin-top: 24px;
+      font-size: 17px;
+    }
+
+    .booth-words {
+      font-size: 34px;
+    }
+
+    .booth-text[data-long="true"] .booth-words {
+      font-size: 29px;
+    }
+
+    .booth-stage .booth-host {
+      right: 4px;
+      width: 124px;
+    }
+
+    .booth[data-view="check"] .booth-stage .booth-host {
+      right: 0;
+      left: 0;
+      width: min(66vw, 30dvh);
+      margin: 0 auto;
+    }
+
+    .booth-foot {
+      padding-right: 16px;
+      padding-left: 16px;
+    }
+
+    .booth-strip button {
+      height: 52px;
+    }
+
+    .booth-controls {
+      gap: 8px;
+    }
+
+    .booth-side .booth-main {
+      padding: 0 16px;
+    }
+
+    .booth-side .booth-quietly {
+      gap: 6px;
+      padding: 0 6px;
+      font-size: 14px;
+    }
+
+    .booth-says {
+      display: grid;
+      place-items: center;
+      min-height: 44px;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+
+    .booth-wide,
+    .booth-keys {
+      display: none;
+    }
+
+    .booth-under {
+      justify-content: center;
+      margin-top: 4px;
+    }
+  }
+}
+
+/* An iPhone with the bars of Safari around the page. The words get the room. */
+@media (max-height: 700px) and (max-width: 767px) {
+  .booth .booth-text {
+    height: calc(100% - 64px);
+    padding-top: 0;
+  }
+
+  .booth[data-view="read"] .booth-stage .booth-host {
+    width: 74px;
+  }
+
+  .booth[data-view="check"] .booth-stage .booth-host {
+    width: 21dvh;
+  }
+
+  .booth .booth-where {
+    margin: 4px 0 10px;
+  }
+
+  .booth .booth-strip button {
+    height: 40px;
+  }
+
+  .booth .booth-record {
+    width: 68px;
+    height: 68px;
+  }
+
+  .booth .booth-record i {
+    width: 48px;
+    height: 48px;
+  }
+
+  .booth .booth-says {
+    margin-top: 2px;
+  }
+
+  .booth .booth-controls {
+    margin-top: 0;
+  }
+}
+
+@media (max-height: 640px) and (min-width: 768px) {
+  .booth-says {
+    margin-top: 4px;
+  }
+
+  .booth-under {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booth-host img,
+  .booth-record::before {
+    transform: none;
+  }
+}

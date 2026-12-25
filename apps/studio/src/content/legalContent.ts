@@ -34,7 +34,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
       name: "Privacy policy",
       intro:
         "This policy is for motivebox.aprian1337.dev and Motivebox Studio at motivebox-studio.aprian1337.dev. Motivebox turns a question into an animated explainer video. It is run by an independent developer.",
-      updated: "Last changed on December 25, 2026",
+      updated: "Last changed on December 26, 2026",
       sections: [
         {
           id: "stored",
@@ -44,6 +44,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
             [
               "Your account: name, email address, and a password that is stored only as a hash. If you use Google, there may be no password.",
               "Your work: projects, briefs, scripts, characters, recordings, pictures, videos, and notes left on review links with the name that was typed there.",
+              "Your voice: takes you read in the recording booth stay in your browser, for 14 days or until you delete them or sign out. They come to us only when you press \"Use it\". From then on the recording is stored with your work. We do not copy your voice or train AI with it.",
               "Payments: what was bought, when, for how much and by which method. We never see card numbers.",
               "Payouts to affiliates: the bank account you enter. After the transfer only its last four digits stay.",
               "Keys of your own AI accounts, encrypted.",
@@ -136,7 +137,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
       name: "Kebijakan privasi",
       intro:
         "Kebijakan ini berlaku untuk motivebox.aprian1337.dev dan Motivebox Studio di motivebox-studio.aprian1337.dev. Motivebox mengubah sebuah pertanyaan menjadi video penjelasan beranimasi. Motivebox dikelola oleh seorang developer independen.",
-      updated: "Terakhir diubah 25 Desember 2026",
+      updated: "Terakhir diubah 26 Desember 2026",
       sections: [
         {
           id: "stored",
@@ -146,6 +147,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
             [
               "Akunmu: nama, alamat email, dan kata sandi yang hanya disimpan dalam bentuk hash. Kalau kamu memakai Google, bisa jadi tidak ada kata sandi.",
               "Karyamu: proyek, brief, naskah, karakter, rekaman, gambar, video, dan catatan di tautan ulasan beserta nama yang diketik di sana.",
+              "Suaramu: rekaman yang kamu baca di ruang rekam tinggal di browsermu, selama 14 hari atau sampai kamu menghapusnya atau keluar dari akun. Rekaman itu baru sampai ke kami saat kamu menekan \"Pakai\". Sejak itu rekamannya disimpan bersama karyamu. Kami tidak meniru suaramu dan tidak melatih AI dengannya.",
               "Pembayaran: apa yang dibeli, kapan, berapa, dan lewat metode apa. Kami tidak pernah melihat nomor kartu.",
               "Pencairan komisi afiliasi: rekening bank yang kamu isi. Setelah ditransfer, hanya empat digit terakhirnya yang tersisa.",
               "Kunci akun AI milikmu sendiri, dalam keadaan terenkripsi.",

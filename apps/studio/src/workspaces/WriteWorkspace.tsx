@@ -6,7 +6,7 @@ import { DirectionPicker } from "../components/DirectionPicker.js";
 import { DIRECTIONS } from "../lib/directions.js";
 import { LengthField } from "../components/LengthField.js";
 import { LanguageVersions } from "../components/LanguageVersions.js";
-import { RecordingUpload } from "../components/RecordingUpload.js";
+import { OwnVoice } from "../components/booth/OwnVoice.js";
 import { ScriptEditor } from "../components/ScriptEditor.js";
 import { LevelPicker } from "../components/LevelPicker.js";
 import { Step, StepPage, type StepLink } from "../components/Step.js";
@@ -366,12 +366,17 @@ export const WriteWorkspace: React.FC<{
                 narration ? t("Record again") : t("Record narration"),
                 Boolean(script.trim()) && !running("transcribe")
               )}
-              <RecordingUpload studio={studio} busy={making || Boolean(running("voice"))} />
               {studio.readOnly ? null : (
                 <button type="button" className="mb-text-btn text-sm" onClick={onOpenVoice}>
                   {t("Choose another voice")}
                 </button>
               )}
+              <OwnVoice
+                studio={studio}
+                script={script}
+                targetSec={targetSec}
+                busy={making || Boolean(running("voice"))}
+              />
             </>
           )
         }

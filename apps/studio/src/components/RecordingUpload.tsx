@@ -27,14 +27,14 @@ export const RecordingUpload: React.FC<{ studio: Studio; busy: boolean }> = ({ s
       />
       <button
         type="button"
-        className="mb-btn mb-btn-lg"
+        className="booth-quietly"
         disabled={studio.readOnly || busy || sending || listening}
         onClick={() => input.current?.click()}
       >
-        {sending ? t("Uploading...") : listening ? t("Listening to it...") : t("Upload your voice")}
+        {sending ? t("Uploading...") : t("Upload a file")}
       </button>
-      <span className="text-sm text-ink-secondary">
-        {tx("MP3, M4A or WAV up to 10 minutes{v}", {
+      <span className="own-voice-small">
+        {tx("Up to 10 minutes{v}. Files as MP3, M4A or WAV.", {
           v: perMinute ? t(", {perMinute} a minute", { perMinute: formatCredits(perMinute) }) : "",
         })}
       </span>

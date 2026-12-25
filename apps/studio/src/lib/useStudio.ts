@@ -28,6 +28,7 @@ import {
   type Work,
   type YoutubeUploadRequest,
 } from "./api.js";
+import { dropAllTakes } from "./booth/takes.js";
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
 import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "./sampleProject.js";
@@ -405,6 +406,7 @@ export function useStudio(enabled: boolean) {
       setError(messageOf(err));
       return;
     }
+    await dropAllTakes();
     // A full load leaves nothing of this account in memory.
     window.location.assign("/studio");
   }, []);
@@ -510,18 +512,23 @@ export function useStudio(enabled: boolean) {
     [flush, reloadBilling, track]
   );
 
-  /** Uses the creator's own voice, for the episode or one scene. The script follows what is said. */
+  /**
+   * Uses the creator's own voice, for the episode or one scene. The script follows what is said.
+   * False when it was not taken.
+   */
   const uploadNarration = useCallback(
-    async (recording: Blob, sceneId?: string) => {
+    async (recording: Blob, sceneId?: string): Promise<boolean> => {
       const id = current.current.videoId;
-      if (!id) return;
+      if (!id) return false;
       setError(null);
       try {
         await flush();
         track(await studioApi.uploadNarration(id, recording, sceneId), sceneId ?? null);
         await reloadBilling();
+        return true;
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
+        return false;
       }
     },
     [flush, reloadBilling, track]

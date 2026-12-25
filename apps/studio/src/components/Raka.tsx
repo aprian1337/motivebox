@@ -8,7 +8,7 @@ const DRAWINGS = { neutral, curious, explaining, surprised };
 export type RakaExpression = keyof typeof DRAWINGS;
 
 /** Marks the eyes of the bundled drawing so CSS can blink them and move the pupils. */
-function withLiveEyes(svg: string): string {
+export function withLiveEyes(svg: string): string {
   return svg
     .replace(/width="\d+" height="\d+" role="img" aria-label="[^"]*"/, 'preserveAspectRatio="xMidYMax meet" aria-hidden="true"')
     .replace(/<ellipse /g, '<ellipse class="eyeball" ')
