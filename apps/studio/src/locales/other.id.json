@@ -159,5 +159,14 @@
   "your own logo comes with a pass": "logo sendiri tersedia dengan pass",
   "upload the logo as PNG, WebP or JPEG": "unggah logo dalam PNG, WebP, atau JPEG",
   "this logo cannot be read": "logo ini tidak bisa dibaca",
-  "the logo is larger than 16 megapixels": "logonya lebih besar dari 16 megapiksel"
+  "the logo is larger than 16 megapixels": "logonya lebih besar dari 16 megapiksel",
+  "this gift was opened already, or it is over": "hadiah ini sudah dibuka atau sudah berakhir",
+  "this offer counts by itself when you buy something": "penawaran ini otomatis berlaku saat kamu membeli",
+  "this code does not exist, check the spelling": "kode ini tidak ada, periksa ejaannya",
+  "this code is over": "kode ini sudah berakhir",
+  "this code is not meant for your workspace": "kode ini bukan untuk ruang kerjamu",
+  "you used this code before": "kode ini sudah pernah kamu pakai",
+  "this code has been used up": "jatah kode ini sudah habis",
+  "this offer is part of other payments that still wait, finish one of them": "penawaran ini ada di pembayaran lain yang masih menunggu, selesaikan salah satunya",
+  "this link does not work any more": "tautan ini sudah tidak berlaku"
 }

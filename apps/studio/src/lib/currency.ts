@@ -56,6 +56,12 @@ export const formatUsd = (cents: number) =>
 export const formatMoney = (currency: Currency, { idr, usdCents }: Money) =>
   currency === "USD" ? formatUsd(usdCents) : formatIdr(idr);
 
+/** The price without an offer, when that is a different one. */
+export const priceBefore = (currency: Currency, now: Money, list: Money): string | null =>
+  (currency === "USD" ? list.usdCents > now.usdCents : list.idr > now.idr)
+    ? formatMoney(currency, list)
+    : null;
+
 /** What an order cost, in the currency it was sold in. */
 export const formatOrder = (order: { amount_idr: number; amount_usd_cents?: number | null }) =>
   order.amount_usd_cents ? formatUsd(order.amount_usd_cents) : formatIdr(order.amount_idr);

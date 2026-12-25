@@ -48,6 +48,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
               "Payouts to affiliates: the bank account you enter. After the transfer only its last four digits stay.",
               "Keys of your own AI accounts, encrypted.",
               "Sign-in attempts with the email and IP address, to stop people from guessing passwords.",
+              "Gifts and offers: which ones your workspace got and used. We choose who gets them by the day you were last here, your payments, credits, pass and number of exports, never by what is in your videos. An email about an offer has a link that stops such emails.",
             ],
           ],
         },
@@ -149,6 +150,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
               "Pencairan komisi afiliasi: rekening bank yang kamu isi. Setelah ditransfer, hanya empat digit terakhirnya yang tersisa.",
               "Kunci akun AI milikmu sendiri, dalam keadaan terenkripsi.",
               "Percobaan masuk beserta email dan alamat IP, untuk mencegah orang menebak kata sandi.",
+              "Hadiah dan penawaran: mana yang diterima dan dipakai ruang kerjamu. Penerimanya kami pilih dari hari terakhir kamu datang, pembayaran, kredit, pass, dan jumlah ekspormu, tidak pernah dari isi videomu. Email penawaran selalu punya tautan untuk menghentikan email seperti itu.",
             ],
           ],
         },
@@ -296,6 +298,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
           title: "Credits and payments",
           body: [
             "You see the price before a step starts. If a step fails, its credits come back by themselves. Credits last 12 months, and each purchase makes that 12 months again for the whole balance.",
+            "Promo credits are a gift. They are used before your other credits, end on the day Studio shows, and cannot be exchanged for money. One offer counts for each purchase. When a purchase is refunded, the promo credits that came with it are taken back.",
             "Money goes back for a payment that was made twice or by mistake and was not used, within 7 working days after you tell us. Your rights under consumer law stay as they are.",
           ],
         },
@@ -380,6 +383,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
           title: "Kredit dan pembayaran",
           body: [
             "Kamu melihat harganya sebelum sebuah langkah dimulai. Kalau langkah itu gagal, kreditnya kembali sendiri. Kredit berlaku 12 bulan, dan setiap pembelian mengulang 12 bulan itu untuk seluruh saldo.",
+            "Kredit promo adalah hadiah. Kredit ini dipakai sebelum kredit lainnya, berakhir pada tanggal yang terlihat di Studio, dan tidak bisa ditukar dengan uang. Satu penawaran berlaku untuk setiap pembelian. Kalau sebuah pembelian dikembalikan uangnya, kredit promo yang menyertainya ikut ditarik.",
             "Uang dikembalikan untuk pembayaran ganda atau keliru yang belum dipakai, dalam 7 hari kerja setelah kamu memberi tahu kami. Hakmu menurut hukum perlindungan konsumen tetap berlaku.",
           ],
         },

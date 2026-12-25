@@ -15,6 +15,10 @@ const ReviewPage = lazy(() =>
   import("./pages/ReviewPage.js").then((m) => ({ default: m.ReviewPage }))
 );
 
+const UnsubscribePage = lazy(() =>
+  import("./pages/UnsubscribePage.js").then((m) => ({ default: m.UnsubscribePage }))
+);
+
 const DevelopersPage = lazy(() =>
   import("./pages/DevelopersPage.js").then((m) => ({ default: m.DevelopersPage }))
 );
@@ -23,11 +27,13 @@ const LegalPage = lazy(() =>
   import("./pages/LegalPage.js").then((m) => ({ default: m.LegalPage }))
 );
 
-type AppRoute = "home" | "privacy" | "terms" | "developers" | "studio" | "welcome" | "review";
+type AppRoute =
+  "home" | "privacy" | "terms" | "developers" | "studio" | "welcome" | "review" | "unsubscribe";
 
 function resolveRoute(pathname: string): AppRoute {
   if (pathname.startsWith("/welcome/")) return "welcome";
   if (pathname.startsWith("/review/")) return "review";
+  if (pathname.startsWith("/unsubscribe/")) return "unsubscribe";
   if (pathname === "/developers") return "developers";
   if (pathname === "/privacy") return "privacy";
   if (pathname === "/terms") return "terms";
@@ -72,6 +78,7 @@ export const App: React.FC = () => {
       studio: t("Studio | MOTIVEBOX"),
       welcome: t("Welcome | MOTIVEBOX"),
       review: t("Review | MOTIVEBOX"),
+      unsubscribe: t("Emails | MOTIVEBOX"),
       developers: "API guide | MOTIVEBOX",
       privacy: `${t("Privacy")} | MOTIVEBOX`,
       terms: `${t("Terms")} | MOTIVEBOX`,
@@ -96,6 +103,10 @@ export const App: React.FC = () => {
   ) : route === "review" ? (
     <Suspense fallback={null}>
       <ReviewPage token={window.location.pathname.split("/")[2] ?? ""} />
+    </Suspense>
+  ) : route === "unsubscribe" ? (
+    <Suspense fallback={null}>
+      <UnsubscribePage token={window.location.pathname.split("/")[2] ?? ""} />
     </Suspense>
   ) : route === "privacy" || route === "terms" ? (
     <Suspense fallback={null}>

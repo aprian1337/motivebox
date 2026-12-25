@@ -3,13 +3,15 @@ import { Modal } from "@motivebox/ui";
 import { Affiliate } from "../components/billing/Affiliate.js";
 import { Checkout, Payment } from "../components/billing/Checkout.js";
 import { CurrencyToggle } from "../components/billing/CurrencyToggle.js";
-import { PackPicker, type Pack } from "../components/billing/PackPicker.js";
+import { CodeField, GiftPanel, LiveOffers, Lots } from "../components/billing/Gifts.js";
+import { PackPicker, packWords, type Pack } from "../components/billing/PackPicker.js";
 import { shortDate } from "../components/PublishForm.js";
 import {
   formatCredits,
   studioApi,
   type BillingResponse,
   type CreditEntry,
+  type Offer,
   type OrderResponse,
   type PassOffer,
   type Purchase,
@@ -18,6 +20,7 @@ import {
 import {
   formatMoney,
   formatOrder,
+  priceBefore,
   sellingIn,
   useCurrency,
   type Currency,
@@ -65,6 +68,8 @@ const KINDS: Record<string, string> = {
   expiry: t("Expired"),
   adjustment: t("Changed by Motivebox"),
   affiliate: t("Earned with your link"),
+  promo: t("Gift from Motivebox"),
+  promo_expiry: t("Gift ended"),
 };
 
 const HISTORY_PAGE = 50;
@@ -83,7 +88,9 @@ function walletNote({ wallet, trial, pass }: BillingResponse): string {
     parts.push(
       t("{reserved} held by work in progress.", { reserved: formatCredits(wallet.reserved) })
     );
-  if (wallet.balance > 0 && wallet.expires_at) {
+  if (wallet.promo.length > 0) {
+    // Each part has an end of its own, which stands in the list below.
+  } else if (wallet.bought > 0 && wallet.expires_at) {
     parts.push(
       `${trial ? t("Free to try until") : t("Good until")} ${shortDate(wallet.expires_at)}${
         trial ? "." : t(", and every purchase makes that a year from then.")
@@ -185,7 +192,7 @@ const Passes: React.FC<{
   billing: BillingResponse;
   currency: Currency;
   canBuy: boolean;
-  onBuy: (purchase: Purchase, name: string, detail: string, amount: Money) => void;
+  onBuy: (purchase: Purchase, name: string, detail: string, amount: Money, list: Money) => void;
 }> = ({ offers, billing, currency, canBuy, onBuy }) => {
   const [yearly, setYearly] = useState(false);
   const current = billing.pass?.state === "ended" ? null : billing.pass;
@@ -228,6 +235,15 @@ const Passes: React.FC<{
           const month = { idr: pass.month_idr, usdCents: pass.month_usd_cents };
           const year = { idr: pass.year_idr, usdCents: pass.year_usd_cents };
           const amount = yearly ? year : month;
+          const list = yearly
+            ? { idr: pass.year_list_idr, usdCents: pass.year_list_usd_cents }
+            : { idr: pass.month_list_idr, usdCents: pass.month_list_usd_cents };
+          const parts = yearly ? 12 : 1;
+          const each = (money: Money) => ({
+            idr: money.idr / parts,
+            usdCents: money.usdCents / parts,
+          });
+          const before = priceBefore(currency, each(amount), each(list));
           const verb = mine ? t("Add") : current ? t("Switch for") : t("Buy");
           return (
             <li key={pass.plan} className="flex flex-col border-t border-line py-7">
@@ -238,10 +254,13 @@ const Passes: React.FC<{
                 ) : null}
               </h3>
               <p className="mt-3 font-display text-[34px] leading-none font-extrabold tracking-[-0.04em]">
-                {formatMoney(
-                  currency,
-                  yearly ? { idr: year.idr / 12, usdCents: year.usdCents / 12 } : month
-                )}
+                {before ? (
+                  <s className="mb-1 block text-[17px] font-normal tracking-normal text-ink-secondary">
+                    <span className="sr-only">{t("Before")} </span>
+                    {before}
+                  </s>
+                ) : null}
+                {formatMoney(currency, each(amount))}
               </p>
               <p className="mt-2 text-sm text-ink-secondary">
                 {yearly
@@ -278,7 +297,8 @@ const Passes: React.FC<{
                       : yearly
                         ? t("One year")
                         : t("One month"),
-                    amount
+                    amount,
+                    list
                   )
                 }
               >
@@ -376,6 +396,7 @@ type Sale = {
   name: string;
   detail: string;
   amount: Money;
+  list: Money;
 };
 
 /** The wallet, the pass and the shop. Only for workspaces that pay as they go. */
@@ -389,6 +410,8 @@ export const CreditsWorkspace: React.FC<{
   const [selected, setSelected] = useState<Pack["pack"]>("creator");
   const [minutes, setMinutes] = useState(1);
   const [sale, setSale] = useState<Sale | null>(null);
+  /** Stays on screen after it is opened, to say what was in it. */
+  const [openedGift, setOpenedGift] = useState<Offer | null>(null);
   const [resumed, setResumed] = useState<OrderResponse | null>(null);
   const { canBuy } = studio;
   const [preferred, setCurrency] = useCurrency();
@@ -410,7 +433,8 @@ export const CreditsWorkspace: React.FC<{
   }, []);
   // A purchase changes the bonus and the list of payments.
   const { balance } = billing.wallet;
-  useEffect(() => void load(), [balance, billing.pass?.ends_at, load]);
+  const offered = billing.offers.map((offer) => offer.id).join();
+  useEffect(() => void load(), [balance, billing.pass?.ends_at, offered, load]);
   useEffect(() => {
     if (window.location.hash === "#passes" && shop) {
       document.getElementById("passes")?.scrollIntoView();
@@ -431,8 +455,16 @@ export const CreditsWorkspace: React.FC<{
   const waiting = orders.find((order) => order.status === "pending");
   const paid = orders.filter((order) => order.paid_at);
   const lapsed = billing.wallet.expires_at
-    ? Date.parse(billing.wallet.expires_at) - Date.now() < 14 * DAY_MS && balance > 0
+    ? Date.parse(billing.wallet.expires_at) - Date.now() < 14 * DAY_MS && billing.wallet.bought > 0
     : false;
+  const gifts = billing.offers.filter((offer) => offer.is_gift);
+  const unopened = gifts.filter((gift) => gift.id !== openedGift?.id);
+  // One at a time, so there is one thing to do.
+  const shownGifts = [...(openedGift ? [openedGift] : []), ...unopened.slice(0, 1)];
+  const onOpened = (gift: Offer) => {
+    setOpenedGift(gift);
+    void studio.reloadBilling();
+  };
   const close = () => {
     setSale(null);
     setResumed(null);
@@ -451,6 +483,22 @@ export const CreditsWorkspace: React.FC<{
       >
         {walletNote(billing)}
       </p>
+
+      <Lots billing={billing} />
+
+      {shownGifts.length ? (
+        <div className="mt-10 grid gap-3">
+          {shownGifts.map((gift) => (
+            <GiftPanel
+              key={gift.id}
+              gift={gift}
+              isOpen={gift === openedGift}
+              canOpen={canBuy}
+              onOpened={onOpened}
+            />
+          ))}
+        </div>
+      ) : null}
 
       {waiting && canBuy ? (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-md bg-accent-soft px-5 py-4 text-[15px]">
@@ -506,6 +554,7 @@ export const CreditsWorkspace: React.FC<{
                 <CurrencyToggle value={currency} onChange={setCurrency} />
               ) : null}
             </div>
+            <LiveOffers offers={billing.offers.filter((offer) => !offer.is_gift)} />
             <PackPicker
               packs={shop.packs}
               currency={currency}
@@ -521,14 +570,16 @@ export const CreditsWorkspace: React.FC<{
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
               <button
                 type="button"
-                className="mb-btn mb-btn-primary mb-btn-lg"
+                // Opening a gift comes first.
+                className={`mb-btn mb-btn-lg ${unopened.length ? "" : "mb-btn-primary"}`}
                 disabled={!open || !canBuy}
                 onClick={() =>
                   setSale({
                     purchase: { kind: "pack", pack: pack.pack },
                     name: pack.name,
-                    detail: formatCredits(pack.credits),
+                    detail: packWords(pack),
                     amount: { idr: pack.price_idr, usdCents: pack.price_usd_cents },
+                    list: { idr: pack.list_idr, usdCents: pack.list_usd_cents },
                   })
                 }
               >
@@ -544,6 +595,7 @@ export const CreditsWorkspace: React.FC<{
                     : t("Payments are not open yet.")}
               </p>
             </div>
+            {canBuy ? <CodeField onUsed={onOpened} /> : null}
           </>
         )}
       </section>
@@ -554,7 +606,9 @@ export const CreditsWorkspace: React.FC<{
           billing={billing}
           currency={currency}
           canBuy={canBuy && open}
-          onBuy={(purchase, name, detail, amount) => setSale({ purchase, name, detail, amount })}
+          onBuy={(purchase, name, detail, amount, list) =>
+            setSale({ purchase, name, detail, amount, list })
+          }
         />
       ) : null}
 

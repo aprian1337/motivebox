@@ -61,6 +61,7 @@ export type Price = ApiComponents["schemas"]["Price"];
 export type CreditEntry = ApiComponents["schemas"]["CreditEntry"];
 export type ShopResponse = ApiComponents["schemas"]["ShopResponse"];
 export type AffiliateResponse = ApiComponents["schemas"]["AffiliateResponse"];
+export type Offer = ApiComponents["schemas"]["OfferResponse"];
 export type PassOffer = ApiComponents["schemas"]["PassOffer"];
 export type OrderResponse = ApiComponents["schemas"]["OrderResponse"];
 export type Purchase = ApiComponents["schemas"]["Purchase"];
@@ -286,6 +287,16 @@ export const studioApi = {
       method: "POST",
       body: JSON.stringify(to),
     }),
+
+  openGift: (giftId: string) =>
+    requestJson<Offer>(`/api/v1/billing/gifts/${giftId}/open`, { method: "POST" }),
+
+  /** A gift opens at once, an offer waits for the next purchase. */
+  enterCode: (code: string) =>
+    requestJson<Offer>("/api/v1/billing/codes", { method: "POST", body: JSON.stringify({ code }) }),
+
+  stopOffers: (key: string) =>
+    requestJson<void>(`/api/v1/unsubscribe/${encodeURIComponent(key)}`, { method: "POST" }),
 
   getShop: () => requestJson<ShopResponse>("/api/v1/billing/shop"),
 

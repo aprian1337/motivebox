@@ -19,6 +19,7 @@ import {
   formatIdr,
   formatMoney,
   formatOrder,
+  priceBefore,
   type Currency,
   type Money,
 } from "../../lib/currency.js";
@@ -121,7 +122,7 @@ export const Payment: React.FC<{
         </div>
         <p className="font-display text-2xl font-extrabold tracking-[-0.03em]">
           {order.kind === "pack"
-            ? `${formatCredits(order.credits)} added`
+            ? t("{credits} added", { credits: formatCredits(order.credits + order.promo_credits) })
             : t("{name} is on", { name: order.name })}
         </p>
         <p className="mt-2 text-[15px] text-ink-secondary">
@@ -249,12 +250,15 @@ export const Checkout: React.FC<{
   detail: string;
   currency: Currency;
   amount: Money;
+  /** The price without an offer. */
+  list: Money;
   onPaid: () => void;
   onDone: () => void;
-}> = ({ purchase, name, detail, currency, amount, onPaid, onDone }) => {
+}> = ({ purchase, name, detail, currency, amount, list, onPaid, onDone }) => {
   const card = currency === "USD";
   const [method, setMethod] = useState<PaymentMethod>("qris");
   const shown = formatMoney(currency, amount);
+  const before = priceBefore(currency, amount, list);
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const form = useSubmit(
     async () => {
@@ -293,7 +297,15 @@ export const Checkout: React.FC<{
           <p className="text-[17px] font-bold">{name}</p>
           <p className="mt-0.5 text-sm text-ink-secondary">{detail}</p>
         </div>
-        <p className="text-[17px] font-bold whitespace-nowrap">{shown}</p>
+        <p className="text-right text-[17px] font-bold whitespace-nowrap">
+          {before ? (
+            <s className="block text-sm font-normal text-ink-secondary">
+              <span className="sr-only">{t("Before")} </span>
+              {before}
+            </s>
+          ) : null}
+          {shown}
+        </p>
       </div>
       {card ? (
         <p className="flex gap-3 text-[15px] leading-relaxed text-ink-secondary">

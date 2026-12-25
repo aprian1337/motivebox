@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Modal } from "@motivebox/ui";
-import { formatCredits, studioApi, type ShopResponse } from "../../lib/api.js";
+import { studioApi, type ShopResponse } from "../../lib/api.js";
 import { sellingIn, useCurrency } from "../../lib/currency.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { Checkout } from "./Checkout.js";
 import { CurrencyToggle } from "./CurrencyToggle.js";
-import { PackPicker, type Pack } from "./PackPicker.js";
+import { PackPicker, packWords, type Pack } from "./PackPicker.js";
 import { t } from "../../lib/i18n.js";
 
 /** Opens where the work stopped, so topping up does not lose the place. */
@@ -59,9 +59,10 @@ export const Paywall: React.FC<{
         <Checkout
           purchase={{ kind: "pack", pack: pack.pack }}
           name={pack.name}
-          detail={formatCredits(pack.credits)}
+          detail={packWords(pack)}
           currency={currency}
           amount={{ idr: pack.price_idr, usdCents: pack.price_usd_cents }}
+          list={{ idr: pack.list_idr, usdCents: pack.list_usd_cents }}
           onPaid={() => void studio.reloadBilling()}
           onDone={studio.dismissPaywall}
         />
