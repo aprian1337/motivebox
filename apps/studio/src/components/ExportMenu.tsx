@@ -8,6 +8,7 @@ import type { Studio } from "../lib/useStudio.js";
 import { Cost } from "./billing/Cost.js";
 import { PublishForm } from "./PublishForm.js";
 import { LastUpload, YoutubeUpload } from "./YoutubeUpload.js";
+import { isPublicSite, STUDIO_URL } from "../lib/site.js";
 import { dateLocale, t, tx } from "../lib/i18n.js";
 
 function takeConnectResult(): string | null {
@@ -82,7 +83,15 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
   const blocker = !open
     ? null
     : demo
-      ? t("This is a demo. To export, run Motivebox on your own machine and open Studio there.")
+      ? isPublicSite
+        ? tx("This is a demo. To export, make the episode in {studio}.", {
+            studio: (
+              <a href={STUDIO_URL} className="font-semibold text-accent-text hover:underline">
+                {t("the real Studio")}
+              </a>
+            ),
+          })
+        : t("This is a demo. To export, run Motivebox on your own machine and open Studio there.")
       : production && !production.narration
         ? t("Record the narration first. Until then you hear the original.")
         : exportBlocker(history.document, production?.narration?.duration_ms);

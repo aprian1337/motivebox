@@ -37,6 +37,7 @@ import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
 import { PublishWorkspace } from "./workspaces/PublishWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
+import { isPublicSite, STUDIO_URL } from "./lib/site.js";
 import { numberLocale, t } from "./lib/i18n.js";
 
 type Page =
@@ -140,7 +141,13 @@ const Activity: React.FC<{ studio: Studio }> = ({ studio }) => {
   } else if (studio.videoId) {
     content = studio.saveState === "saving" ? t("Saving...") : t("Saved");
   } else if (studio.demo) {
-    content = "Demo";
+    content = isPublicSite ? (
+      <a href={STUDIO_URL} className="mb-text-btn">
+        {t("Demo, open the real Studio")}
+      </a>
+    ) : (
+      "Demo"
+    );
   }
   return (
     <span role="status" className="truncate text-sm text-ink-secondary">
@@ -545,7 +552,14 @@ const Screens: React.FC<
 
       <main className="min-w-0 flex-1 px-4 py-8 md:px-10 lg:py-10">
         <div className="mx-auto max-w-[1280px]">
-          {studio.demo ? (
+          {studio.demo && isPublicSite ? (
+            <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
+              {t("This is a demo, nothing is saved.")}
+              <a href={STUDIO_URL} className="mb-text-btn">
+                {t("Open the real Studio")}
+              </a>
+            </p>
+          ) : studio.demo ? (
             <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
               {t(
                 "This is a demo, nothing is saved. Run Motivebox on your own machine to make episodes."

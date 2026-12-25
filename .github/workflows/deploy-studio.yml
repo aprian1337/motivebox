@@ -40,6 +40,9 @@ jobs:
           pnpm --filter @motivebox/compositions run test
 
       - name: Typecheck & build Motivebox Studio
+        env:
+          # This site has no server: its own /studio is a demo, and links to Studio lead here.
+          VITE_STUDIO_URL: https://motivebox-studio.aprian1337.dev
         run: |
           pnpm --filter @motivebox/studio run typecheck
           pnpm --filter @motivebox/studio run build

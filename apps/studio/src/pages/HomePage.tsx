@@ -21,6 +21,7 @@ import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject
 import { useMedia } from "../lib/useMedia.js";
 import { useNearScreen } from "../lib/useNearScreen.js";
 import "../styles/home.css";
+import { isPublicSite, STUDIO_URL } from "../lib/site.js";
 import { t, tx } from "../lib/i18n.js";
 
 // The templates and Remotion are heavy, so the page loads them only on the way to the looks.
@@ -422,9 +423,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             >
               {resolvedTheme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
             </button>
-            <button type="button" className="home-cta home-cta-small" onClick={onOpenStudio}>
+            <a href={STUDIO_URL} className="home-cta home-cta-small">
               {t("Open Studio")}
-            </button>
+            </a>
           </div>
         </div>
       </header>
@@ -447,7 +448,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               )}
             </p>
             <button type="button" className="home-cta mt-9" onClick={onOpenStudio}>
-              {t("Try the demo")}
+              {isPublicSite ? t("Try the demo") : t("Open Studio")}
               <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
           </div>
@@ -487,7 +488,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <h2 className="max-w-[10ch]">{t("Free on your own machine")}</h2>
             <p className="max-w-[48ch] text-lg leading-relaxed text-ink-secondary">
               {tx(
-                "Run Motivebox yourself and you only pay your AI providers. A hosted version is coming. These are the monthly prices we plan to open with, and you will also be able to buy credits instead, {v}.",
+                "Run Motivebox yourself and you only pay your AI providers. The hosted version is open by invitation for now. These are the monthly prices we plan to open with, and you will also be able to buy credits instead, {v}.",
                 { v: currency === "USD" ? t("by card") : t("with QRIS") }
               )}
             </p>
@@ -537,7 +538,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 className="home-cta mt-9 !bg-night !text-white"
                 onClick={onOpenStudio}
               >
-                {t("Try the demo")}
+                {isPublicSite ? t("Try the demo") : t("Open Studio")}
                 <ArrowRight size={20} weight="bold" aria-hidden="true" />
               </button>
             </div>
