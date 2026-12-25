@@ -687,6 +687,26 @@ pub async fn live(conn: &mut PgConnection, org: Uuid) -> Result<Vec<Gift>> {
         .map_err(db_err)
 }
 
+/// The workspaces where a gift waits for this person to open it.
+pub async fn gifts_of(pool: &PgPool, user_id: Uuid) -> Result<Vec<Uuid>> {
+    sqlx::query_scalar(
+        r#"
+        SELECT DISTINCT g.organization_id
+        FROM organization_members m
+        JOIN organizations o ON o.id = m.organization_id AND o.status = 'active'
+        JOIN promotion_gifts g ON g.organization_id = o.id
+        JOIN promotions p ON p.id = g.promotion_id
+        WHERE m.user_id = $1 AND m.role IN ('owner', 'admin') AND g.status = 'waiting'
+          AND g.ends_at > NOW() AND p.status = 'running'
+          AND p.reward->>'kind' IN ('credits', 'pass_days')
+        "#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+    .map_err(db_err)
+}
+
 /// Opens a gift: its credits or its days are there right away. Opening it twice gives it once.
 pub async fn open(tx: &mut PgConnection, org: Uuid, id: Uuid) -> Result<Gift> {
     let gift: Option<Gift> = sqlx::query_as(&format!("{LIVE_GIFTS} AND g.id = $2 FOR UPDATE OF g"))

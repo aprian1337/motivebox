@@ -18,6 +18,7 @@ use crate::auth::{
     Account, MAX_SESSIONS, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password,
     hash_token, new_token, set_cookie, throttle, verify_password,
 };
+use crate::promotions;
 use crate::providers::{
     KeyProvider, check_provider_key, credential_context, openrouter_key_from_code,
 };
@@ -57,6 +58,8 @@ pub struct SessionResponse {
     pub role: Option<String>,
     /// Every workspace this person belongs to.
     pub workspaces: Vec<WorkspaceResponse>,
+    /// The ones where a gift waits that this person may open.
+    pub gifts_in: Vec<Uuid>,
     /// Whether anyone may create an account here.
     pub open_signup: bool,
     /// Whether people can sign in with Google.
@@ -83,6 +86,7 @@ pub(super) async fn get_session(
             workspace: None,
             role: None,
             workspaces: vec![],
+            gifts_in: vec![],
             open_signup: state.config().open_signup,
             google: false,
             google_confirm: None,
@@ -95,6 +99,7 @@ pub(super) async fn get_session(
             workspace: None,
             role: None,
             workspaces: vec![],
+            gifts_in: vec![],
             open_signup: state.config().open_signup,
             google: state.google.client().await?.is_some(),
             google_confirm: google::waiting_for_password(&state, &headers),
@@ -139,12 +144,14 @@ pub(super) async fn session_of(
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
+    let gifts_in = promotions::gifts_of(&state.pool, user_id).await?;
     Ok(SessionResponse {
         mode: "cloud".to_string(),
         user: Some(user),
         workspace: Some(workspace),
         role: Some(role),
         workspaces,
+        gifts_in,
         open_signup: state.config().open_signup,
         google: state.google.client().await?.is_some(),
         google_confirm: None,

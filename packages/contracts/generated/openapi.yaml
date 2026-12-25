@@ -9928,9 +9928,16 @@ components:
       required:
       - mode
       - workspaces
+      - gifts_in
       - open_signup
       - google
       properties:
+        gifts_in:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The ones where a gift waits that this person may open.
         google:
           type: boolean
           description: Whether people can sign in with Google.

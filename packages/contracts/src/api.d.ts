@@ -4749,6 +4749,8 @@ export interface components {
             telegram: boolean;
         };
         SessionResponse: {
+            /** @description The ones where a gift waits that this person may open. */
+            gifts_in: string[];
             /** @description Whether people can sign in with Google. */
             google: boolean;
             /** @description This address has an account. Its password joins it to the Google account just used. */

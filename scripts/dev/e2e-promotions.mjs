@@ -98,10 +98,13 @@ try {
   assert.ok(gift.is_gift);
   assert.deepEqual(await amounts(budi), [75, 0, 0], "a gift counts from the day it is opened");
   await maya.call("POST", `/billing/gifts/${gift.id}/open`, {}, 404);
+  const giftsIn = async () => (await budi.call("GET", "/auth/session")).gifts_in;
+  assert.deepEqual(await giftsIn(), [budi.org], "the banner finds it from any workspace");
   const opened = await Promise.all([1, 2, 3].map(() => budi.raw("POST", `/api/v1/billing/gifts/${gift.id}/open`)));
   assert.deepEqual(opened.map((resp) => resp.status).sort(), [200, 404, 404]);
   assert.deepEqual(await amounts(budi), [75, 100, 0]);
   assert.equal((await budi.call("GET", "/billing")).trial, true, "a gift is not a payment");
+  assert.deepEqual(await giftsIn(), []);
   step("a gift goes to one segment and opens once");
 
   // Promo credits go first, and come back to where they were.
