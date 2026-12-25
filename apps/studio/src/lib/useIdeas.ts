@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, studioApi, type IdeaBoard, type IdeaResponse } from "./api.js";
+import { ApiError, studioApi, type IdeaBoard, type IdeaResponse, type Level } from "./api.js";
 import { SAMPLE_IDEAS } from "./sampleIdeas.js";
 import type { Studio } from "./useStudio.js";
 
@@ -43,11 +43,11 @@ export function useIdeas(studio: Studio) {
     return () => window.clearInterval(timer);
   }, [demo, looking, read]);
 
-  const find = async (wish: string) => {
+  const find = async (wish: string, level: Level) => {
     if (!projectId) return;
     setError(null);
     try {
-      await studioApi.findIdeas(projectId, wish.trim() || null);
+      await studioApi.findIdeas(projectId, wish.trim() || null, level);
       await read();
     } catch (err) {
       // A missing payment has a dialog of its own.
@@ -58,7 +58,7 @@ export function useIdeas(studio: Studio) {
   const answer = async (idea: IdeaResponse, status: IdeaResponse["status"]) => {
     const put = (next: IdeaResponse) =>
       setBoard((prev) =>
-        prev ? { ...prev, ideas: prev.ideas.map((i) => (i.id === next.id ? next : i)) } : prev,
+        prev ? { ...prev, ideas: prev.ideas.map((i) => (i.id === next.id ? next : i)) } : prev
       );
     setError(null);
     put({ ...idea, status });

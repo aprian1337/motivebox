@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Cost } from "./billing/Cost.js";
+import { LevelPicker } from "./LevelPicker.js";
 import { LanguageOptions } from "./LanguageOptions.js";
 import { progressOf } from "../lib/episodes.js";
 import { LANGUAGES, languageName, type Language } from "../lib/languages.js";
@@ -85,6 +86,7 @@ export const LanguageVersions: React.FC<{ studio: Studio }> = ({ studio }) => {
             {starting ? t("Starting...") : t("Translate")}
             <Cost price={studio.prices?.translate} />
           </button>
+          <LevelPicker studio={studio} work="translation" disabled={starting} />
         </div>
       ) : null}
     </>

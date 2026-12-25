@@ -5,7 +5,7 @@ use base64::Engine;
 use motivebox_core::domain::WordCue;
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
-    CitedSource, ImageGenProvider, ImageGenRequest, ImageGenResponse, SearchProvider,
+    CitedSource, ImageGenProvider, ImageGenRequest, ImageGenResponse, ModelUse, SearchProvider,
     SearchRequest, SearchResponse, StructuredLlmRequest, StructuredLlmResponse, SttAlignProvider,
     SttAlignRequest, SttAlignResponse, TextLlmProvider, TtsRequest, TtsResponse, VideoGenProvider,
     VideoGenRequest, VideoGenState, VoiceTtsProvider,
@@ -24,6 +24,15 @@ use crate::providers::{apply_pronunciation_rules, map_provider_http_error, parse
 use crate::security::build_http_client;
 
 const DEFAULT_OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
+
+/// A clever model thinks for minutes before a long answer.
+const ANSWER_PATIENCE: Duration = Duration::from_secs(5 * 60);
+
+fn add_effort(body: &mut serde_json::Value, model: &ModelUse) {
+    if let Some(effort) = model.effort {
+        body["reasoning"] = json!({ "effort": effort.as_str() });
+    }
+}
 
 #[derive(Clone)]
 pub struct OpenRouterClient {
@@ -99,6 +108,20 @@ impl OpenRouterClient {
             pricing: Pricing,
             #[serde(default)]
             supported_parameters: Vec<String>,
+            #[serde(default)]
+            architecture: Architecture,
+            #[serde(default)]
+            reasoning: Option<Reasoning>,
+        }
+        #[derive(Default, Deserialize)]
+        struct Architecture {
+            #[serde(default)]
+            input_modalities: Vec<String>,
+        }
+        #[derive(Deserialize)]
+        struct Reasoning {
+            #[serde(default)]
+            supported_efforts: Option<Vec<String>>,
         }
         /// Dollars for one token, as text. Below zero when there is no fixed price.
         #[derive(Deserialize)]
@@ -133,6 +156,15 @@ impl OpenRouterClient {
             })
             .filter_map(|model| {
                 Some(ModelChoice {
+                    sees: model
+                        .architecture
+                        .input_modalities
+                        .iter()
+                        .any(|m| m == "image"),
+                    efforts: model
+                        .reasoning
+                        .and_then(|r| r.supported_efforts)
+                        .unwrap_or_default(),
                     usd_in: per_million(&model.pricing.prompt)?,
                     usd_out: per_million(&model.pricing.completion)?,
                     id: model.id,
@@ -179,6 +211,10 @@ pub struct ModelChoice {
     pub name: String,
     pub usd_in: f64,
     pub usd_out: f64,
+    /// Whether it can look at pictures.
+    pub sees: bool,
+    /// How long it can be told to think. Empty when it cannot, or when nobody says.
+    pub efforts: Vec<String>,
 }
 
 /// The limit is one the owner set for this key, in dollars. Without one the account's balance counts.
@@ -255,6 +291,7 @@ impl TextLlmProvider for OpenRouterClient {
 
     async fn complete_structured(
         &self,
+        model: &ModelUse,
         req: StructuredLlmRequest,
     ) -> Result<StructuredLlmResponse> {
         let url = format!("{}/chat/completions", self.base_url);
@@ -269,7 +306,7 @@ impl TextLlmProvider for OpenRouterClient {
         };
 
         let mut body = json!({
-            "model": req.model,
+            "model": model.model,
             "messages": [
                 { "role": "system", "content": req.system_prompt },
                 { "role": "user", "content": user_content }
@@ -286,6 +323,7 @@ impl TextLlmProvider for OpenRouterClient {
         if let Some(temp) = req.temperature {
             body["temperature"] = json!(temp);
         }
+        add_effort(&mut body, model);
 
         let resp = self
             .http
@@ -293,6 +331,7 @@ impl TextLlmProvider for OpenRouterClient {
             .bearer_auth(self.api_key.expose_secret())
             .header("HTTP-Referer", "https://motivebox.app")
             .header("X-Title", "Motivebox Studio")
+            .timeout(ANSWER_PATIENCE)
             .json(&body)
             .send()
             .await
@@ -329,7 +368,7 @@ impl TextLlmProvider for OpenRouterClient {
 
         Ok(StructuredLlmResponse {
             provider: "openrouter".to_string(),
-            model: parsed.model.unwrap_or(req.model),
+            model: parsed.model.unwrap_or_else(|| model.model.clone()),
             json_output,
             input_tokens: usage.prompt_tokens,
             cached_tokens,
@@ -539,15 +578,11 @@ impl VideoGenProvider for OpenRouterClient {
 #[derive(Clone)]
 pub struct OpenRouterExaSearchAdapter {
     client: OpenRouterClient,
-    synthesis_model: String,
 }
 
 impl OpenRouterExaSearchAdapter {
-    pub fn new(client: OpenRouterClient, synthesis_model: impl Into<String>) -> Self {
-        Self {
-            client,
-            synthesis_model: synthesis_model.into(),
-        }
+    pub fn new(client: OpenRouterClient) -> Self {
+        Self { client }
     }
 }
 
@@ -557,10 +592,10 @@ impl SearchProvider for OpenRouterExaSearchAdapter {
         "openrouter_exa"
     }
 
-    async fn search(&self, req: SearchRequest) -> Result<SearchResponse> {
+    async fn search(&self, model: &ModelUse, req: SearchRequest) -> Result<SearchResponse> {
         let url = format!("{}/chat/completions", self.client.base_url);
-        let body = json!({
-            "model": self.synthesis_model,
+        let mut body = json!({
+            "model": model.model,
             "plugins": [{
                 "id": "web",
                 "max_results": req.max_results.clamp(1, 10)
@@ -576,6 +611,7 @@ impl SearchProvider for OpenRouterExaSearchAdapter {
                 }
             ]
         });
+        add_effort(&mut body, model);
 
         let resp = self
             .client
@@ -584,6 +620,7 @@ impl SearchProvider for OpenRouterExaSearchAdapter {
             .bearer_auth(self.client.api_key.expose_secret())
             .header("HTTP-Referer", "https://motivebox.app")
             .header("X-Title", "Motivebox Studio")
+            .timeout(ANSWER_PATIENCE)
             .json(&body)
             .send()
             .await
@@ -632,7 +669,7 @@ impl SearchProvider for OpenRouterExaSearchAdapter {
 
         Ok(SearchResponse {
             provider: "openrouter_exa".to_string(),
-            model: parsed.model.unwrap_or_else(|| self.synthesis_model.clone()),
+            model: parsed.model.unwrap_or_else(|| model.model.clone()),
             summary,
             sources,
             usd_cost,
@@ -831,12 +868,13 @@ fn extract_domain(raw_url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use motivebox_core::domain::ProviderVoiceRef;
-    use wiremock::matchers::{header, method, path};
+    use wiremock::matchers::{body_partial_json, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use std::str::FromStr;
 
     use super::*;
+    use motivebox_core::providers::Effort;
 
     #[tokio::test]
     async fn openrouter_structured_llm_parses_tokens_and_cost() {
@@ -844,6 +882,9 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/chat/completions"))
             .and(header("authorization", "Bearer or-test-key"))
+            .and(body_partial_json(
+                json!({ "reasoning": { "effort": "low" } }),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "model": "anthropic/claude-sonnet-5.5",
                 "choices": [{
@@ -867,16 +908,22 @@ mod tests {
             DeploymentMode::Local,
         )
         .expect("client");
+        let model = ModelUse {
+            model: "anthropic/claude-sonnet-5.5".to_string(),
+            effort: Some(Effort::Low),
+        };
         let res = client
-            .complete_structured(StructuredLlmRequest {
-                model: "anthropic/claude-sonnet-5.5".to_string(),
-                system_prompt: "You are a storyteller.".to_string(),
-                user_prompt: "Write a script.".to_string(),
-                json_schema_name: "ScriptDraft".to_string(),
-                json_schema: json!({"type": "object"}),
-                temperature: Some(0.5),
-                images: vec![],
-            })
+            .complete_structured(
+                &model,
+                StructuredLlmRequest {
+                    system_prompt: "You are a storyteller.".to_string(),
+                    user_prompt: "Write a script.".to_string(),
+                    json_schema_name: "ScriptDraft".to_string(),
+                    json_schema: json!({"type": "object"}),
+                    temperature: Some(0.5),
+                    images: vec![],
+                },
+            )
             .await
             .expect("structured completion");
 
@@ -902,16 +949,22 @@ mod tests {
             DeploymentMode::Local,
         )
         .expect("client");
+        let model = ModelUse {
+            model: "anthropic/claude-sonnet-5.5".to_string(),
+            effort: None,
+        };
         let err = client
-            .complete_structured(StructuredLlmRequest {
-                model: "anthropic/claude-sonnet-5.5".to_string(),
-                system_prompt: "sys".to_string(),
-                user_prompt: "user".to_string(),
-                json_schema_name: "Test".to_string(),
-                json_schema: json!({"type": "object"}),
-                temperature: None,
-                images: vec![],
-            })
+            .complete_structured(
+                &model,
+                StructuredLlmRequest {
+                    system_prompt: "sys".to_string(),
+                    user_prompt: "user".to_string(),
+                    json_schema_name: "Test".to_string(),
+                    json_schema: json!({"type": "object"}),
+                    temperature: None,
+                    images: vec![],
+                },
+            )
             .await
             .unwrap_err();
         assert!(err.is_retryable());

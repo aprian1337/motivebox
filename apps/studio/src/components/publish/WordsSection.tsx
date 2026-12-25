@@ -6,6 +6,7 @@ import { downloadText, fileName } from "../../lib/download.js";
 import { srtText } from "../../lib/subtitles.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { Cost } from "../billing/Cost.js";
+import { LevelPicker } from "../LevelPicker.js";
 import { CopyButton } from "../CopyButton.js";
 import { Step } from "../Step.js";
 import { t } from "../../lib/i18n.js";
@@ -56,21 +57,24 @@ export const WordsSection: React.FC<{
       error={studio.failureOf("publish_kit")}
       action={
         demo ? null : (
-          <button
-            type="button"
-            className="mb-btn mb-btn-lg"
-            disabled={readOnly || Boolean(job)}
-            onClick={() => void studio.run("publish_kit")}
-          >
-            {job ? (
-              t("Writing...")
-            ) : (
-              <>
-                {written ? t("Suggest new ones") : t("Suggest titles and words")}
-                <Cost price={studio.prices?.publish_kit} />
-              </>
-            )}
-          </button>
+          <>
+            <button
+              type="button"
+              className="mb-btn mb-btn-lg"
+              disabled={readOnly || Boolean(job)}
+              onClick={() => void studio.run("publish_kit")}
+            >
+              {job ? (
+                t("Writing...")
+              ) : (
+                <>
+                  {written ? t("Suggest new ones") : t("Suggest titles and words")}
+                  <Cost price={studio.prices?.publish_kit} />
+                </>
+              )}
+            </button>
+            <LevelPicker studio={studio} work="publishing" disabled={Boolean(job)} />
+          </>
         )
       }
     >

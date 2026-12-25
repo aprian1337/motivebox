@@ -362,15 +362,21 @@ http
       }
       if (req.url === "/models") {
         // Prices are dollars for one token, as text.
-        const model = (id, name, prompt, completion, supported_parameters = ["structured_outputs", "temperature"]) => ({ id, name, pricing: { prompt, completion }, supported_parameters });
+        const model = (id, name, prompt, completion, { parameters = ["structured_outputs", "temperature"], sees = ["text", "image"], efforts } = {}) => ({
+          id, name, pricing: { prompt, completion }, supported_parameters: parameters,
+          architecture: { input_modalities: sees }, ...(efforts && { reasoning: { supported_efforts: efforts } }),
+        });
         return json(200, {
           data: [
-            model("anthropic/claude-sonnet-5.5", "Anthropic: Claude Sonnet 5.5", "0.000003", "0.000015"),
-            model("anthropic/claude-haiku-5.5", "Anthropic: Claude Haiku 5.5", "0.000001", "0.000005"),
-            model("openai/gpt-5.6-sol", "OpenAI: GPT-5.6 Sol", "0.0000025", "0.00001"),
-            model("google/gemini-3.8-flash", "Google: Gemini 3.8 Flash", "0.0000003", "0.0000025"),
-            model("google/gemini-3.5-flash-lite", "Google: Gemini 3.5 Flash Lite", "0.0000001", "0.0000004"),
-            model("mock/only-prose", "Mock: Only Prose", "0.000001", "0.000002", ["temperature"]),
+            model("deepseek/deepseek-v4.1-flash-1214", "DeepSeek: DeepSeek V4.1 Flash", "0.00000015", "0.0000006", { efforts: ["max", "high", "low", "none"] }),
+            model("anthropic/claude-haiku-5.5", "Anthropic: Claude Haiku 5.5", "0.0000001", "0.0000005"),
+            model("google/gemini-helium", "Google: Gemini Helium", "0.0000015", "0.0000075"),
+            model("google/gemini-4-neon", "Google: Gemini 4 Neon", "0.000003", "0.000015"),
+            model("openai/gpt-6.2-sol", "OpenAI: GPT-6.2 Sol", "0.000002", "0.00001"),
+            model("anthropic/claude-sonnet-5.6", "Anthropic: Claude Sonnet 5.6", "0.000002", "0.00001"),
+            model("anthropic/claude-opus-5.6", "Anthropic: Claude Opus 5.6", "0.000004", "0.00002"),
+            model("mock/no-eyes", "Mock: No Eyes", "0.0000001", "0.0000002", { sees: ["text"] }),
+            model("mock/only-prose", "Mock: Only Prose", "0.000001", "0.000002", { parameters: ["temperature"] }),
             model("openrouter/auto", "Auto Router", "-1", "-1"),
           ],
         });

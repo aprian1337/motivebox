@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use motivebox_core::error::{MotiveboxError, Result};
-use motivebox_core::providers::{StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider};
+use motivebox_core::providers::{
+    ModelUse, StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider,
+};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use tokio::process::Command;
@@ -134,6 +136,7 @@ impl TextLlmProvider for ClaudeCodeCliAdapter {
 
     async fn complete_structured(
         &self,
+        model: &ModelUse,
         req: StructuredLlmRequest,
     ) -> Result<StructuredLlmResponse> {
         let schema_str = serde_json::to_string(&req.json_schema).map_err(|err| {
@@ -154,8 +157,11 @@ impl TextLlmProvider for ClaudeCodeCliAdapter {
             .arg("--json-schema")
             .arg(&schema_str);
 
-        if !req.model.is_empty() && req.model != "default" {
-            cmd.arg("--model").arg(&req.model);
+        if !model.model.is_empty() && model.model != "default" {
+            cmd.arg("--model").arg(&model.model);
+        }
+        if let Some(effort) = model.effort {
+            cmd.arg("--effort").arg(effort.as_str());
         }
 
         let output = tokio::time::timeout(self.timeout, cmd.output())
@@ -192,7 +198,7 @@ impl TextLlmProvider for ClaudeCodeCliAdapter {
             )
         })?;
 
-        parse_claude_cli_stdout(&stdout, &req.model)
+        parse_claude_cli_stdout(&stdout, &model.model)
     }
 }
 

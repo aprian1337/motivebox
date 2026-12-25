@@ -3,7 +3,9 @@ use motivebox_core::co_editor::{
     apply_and_validate_proposal,
 };
 use motivebox_core::error::{MotiveboxError, Result};
-use motivebox_core::providers::{StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider};
+use motivebox_core::providers::{
+    ModelUse, StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider,
+};
 use tracing::warn;
 
 const CO_EDITOR_SYSTEM_PROMPT: &str = r#"You are Motivebox Studio's deterministic AI Co-Editor.
@@ -35,9 +37,8 @@ Strict Rules:
 /// - Deterministic Rust `SceneDocumentV1` validation
 /// - 1 automatic repair retry feeding exact validation error context back to the LLM
 pub async fn propose_edit_with_retry(
-    primary: &dyn TextLlmProvider,
-    primary_model: &str,
-    fallback: Option<(&dyn TextLlmProvider, &str)>,
+    (primary, primary_model): (&dyn TextLlmProvider, &ModelUse),
+    fallback: Option<(&dyn TextLlmProvider, &ModelUse)>,
     req: &CoEditorProposeRequest,
 ) -> Result<(CoEditorProposeResponse, StructuredLlmResponse)> {
     let instruction = req.instruction.trim();
@@ -76,7 +77,6 @@ pub async fn propose_edit_with_retry(
         };
 
         let llm_req = StructuredLlmRequest {
-            model: primary_model.to_string(),
             system_prompt: CO_EDITOR_SYSTEM_PROMPT.to_string(),
             user_prompt,
             json_schema: schema.clone(),
@@ -85,19 +85,20 @@ pub async fn propose_edit_with_retry(
             images: vec![],
         };
 
-        let llm_resp = match primary.complete_structured(llm_req.clone()).await {
+        let llm_resp = match primary
+            .complete_structured(primary_model, llm_req.clone())
+            .await
+        {
             Ok(resp) => resp,
             Err(err) => {
                 if let Some((fb_provider, fb_model)) = fallback {
                     warn!(
                         error = %err,
-                        primary_model,
-                        fallback_model = fb_model,
+                        primary_model = %primary_model.model,
+                        fallback_model = %fb_model.model,
                         "primary co-editor model failed; retrying on fallback model"
                     );
-                    let mut fb_req = llm_req;
-                    fb_req.model = fb_model.to_string();
-                    fb_provider.complete_structured(fb_req).await?
+                    fb_provider.complete_structured(fb_model, llm_req).await?
                 } else {
                     return Err(err);
                 }
@@ -179,13 +180,14 @@ mod tests {
 
         async fn complete_structured(
             &self,
+            model: &ModelUse,
             req: StructuredLlmRequest,
         ) -> Result<StructuredLlmResponse> {
             self.seen_prompts.lock().unwrap().push(req.user_prompt);
             let next = self.responses.lock().unwrap().remove(0);
             Ok(StructuredLlmResponse {
                 provider: "mock_llm".to_string(),
-                model: req.model,
+                model: model.model.clone(),
                 json_output: next,
                 input_tokens: 1800,
                 cached_tokens: 1000,
@@ -304,10 +306,13 @@ mod tests {
         };
 
         let req = fixture_request("Ganti scene 1 jadi Split Compare dan highlight kata DOMS");
-        let (resp, llm_meta) =
-            propose_edit_with_retry(&mock, "anthropic/claude-haiku-5.5", None, &req)
-                .await
-                .expect("repair retry should succeed");
+        let model = ModelUse {
+            model: "deepseek/deepseek-v4.1-flash-1214".to_string(),
+            effort: None,
+        };
+        let (resp, llm_meta) = propose_edit_with_retry((&mock, &model), None, &req)
+            .await
+            .expect("repair retry should succeed");
 
         assert_eq!(
             resp.proposed_document.scenes[0].template,

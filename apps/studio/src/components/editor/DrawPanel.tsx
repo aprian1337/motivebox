@@ -219,6 +219,8 @@ export interface DrawPanelProps {
   canAsk: boolean;
   readOnly: boolean;
   price?: Price;
+  /** Chooses which AI draws. */
+  level: React.ReactNode;
   /** How far the drawing of this scene is, while there is one. */
   progress: number | null;
   problem: string | null;
@@ -241,6 +243,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
   canAsk,
   readOnly,
   price,
+  level,
   progress,
   problem,
   things,
@@ -375,6 +378,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
           <Cost price={price} />
         </button>
       )}
+      {working ? null : level}
       {problem && !working ? (
         <p role="alert" className="mt-3 text-sm text-err">
           {problem}

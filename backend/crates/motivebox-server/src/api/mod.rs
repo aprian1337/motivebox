@@ -49,6 +49,7 @@ use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, Language, WordCue,
 };
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::levels::{Level, Work};
 use motivebox_core::scene_dsl::{
     AudioSpec, CameraMotion, CanvasSpec, CaptionPosition, CaptionStyle, CaptionTrack,
     CharacterLayer, CharacterPosition, MotionElement, MotionElementKind, MotionEnterKind,
@@ -70,7 +71,7 @@ use uuid::Uuid;
 use crate::billing::{Plan, spend};
 use crate::co_editor_service;
 use crate::jobs::{EnqueueJobRequest, JobProgressEvent, JobRecord, RenderCompletionParams};
-use crate::providers::KeyProvider;
+use crate::productions::load_context;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 use identity::{
@@ -369,6 +370,9 @@ pub struct VideoResponse {
     /// How the scenes should be directed. Absent when the scene planner chooses.
     #[schema(value_type = Option<Direction>)]
     pub direction: Option<String>,
+    /// The level of each kind of work that was chosen for this episode. The rest is as usual.
+    #[schema(value_type = HashMap<Work, Level>)]
+    pub ai_levels: serde_json::Value,
     pub current_stage: String,
     pub published_at: Option<DateTime<Utc>>,
     pub published_url: Option<String>,
@@ -447,9 +451,13 @@ async fn insert_video(
         r#"
         INSERT INTO videos (
             id, organization_id, project_id, identity_version_id,
-            title, topic_brief, aspect_ratio, target_duration_sec
+            title, topic_brief, aspect_ratio, target_duration_sec, ai_levels
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        -- The next episode starts with the levels of the last one.
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE((
+            SELECT ai_levels FROM videos WHERE organization_id = $2 AND project_id = $3
+            ORDER BY created_at DESC, id DESC LIMIT 1
+        ), '{}'))
         RETURNING *
         "#,
     )
@@ -613,28 +621,33 @@ async fn propose_co_editor_edit(
     let look_locked =
         serde_json::from_value::<IdentityLocks>(locks).is_ok_and(|saved| saved.enforce_palette);
 
-    let route = &state.config().providers.routing.co_editor;
     let org = current_org()?;
-    let quote = Plan::load(&state.config(), &state.pool, org).await?.quote(
-        KeyProvider::of_adapter(&route.provider),
+    let config = state.config();
+    let routing = &config.providers.routing;
+    let level = load_context(&state.pool, org, video_id)
+        .await?
+        .level(routing, Work::Edits);
+    let route = routing.levels.get(level);
+    let quote = Plan::load(&config, &state.pool, org).await?.quote_work(
+        routing,
+        Work::Edits,
+        Some(level),
         BillableOperation::AiCoEditorPatch,
     );
     quote.check_provider()?;
     let providers = state.providers.registry(org, quote.billing_mode).await?;
     let primary = providers.text_llm(&route.provider)?;
-    let fallback_provider = route
-        .fallback_provider
-        .as_deref()
-        .and_then(|id| providers.text_llm(id).ok());
-    let fallback = match (&fallback_provider, route.fallback_model.as_deref()) {
-        (Some(p), Some(m)) => Some((p.as_ref(), m)),
-        _ => None,
-    };
+    let backup_provider = providers.text_llm(&route.backup_provider).ok();
+    let backup_model = route.backup();
+    let fallback = backup_provider.as_deref().zip(backup_model.as_ref());
 
     let spent = spend(&state.pool, org, "ai_edit", Some(video_id), quote.charge).await?;
-    let (mut response, llm_meta) =
-        co_editor_service::propose_edit_with_retry(primary.as_ref(), &route.model, fallback, &req)
-            .await?;
+    let (mut response, llm_meta) = co_editor_service::propose_edit_with_retry(
+        (primary.as_ref(), &route.main()),
+        fallback,
+        &req,
+    )
+    .await?;
     spent.keep();
 
     let look = &req.current_document.style_tokens;

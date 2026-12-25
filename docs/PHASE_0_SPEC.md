@@ -181,20 +181,19 @@ Allows switching models/providers dynamically in Phase 0 without code edits—in
 ```toml
 [routing.research]
 search_provider = "openrouter_exa"
-synthesis_provider = "openrouter"
-synthesis_model = "google/gemini-3.8-flash"
 
-[routing.script_and_scene]
-# Switch between "openrouter", "anthropic", or local dev-only "claude_code_cli"
-provider = "openrouter"
-model = "anthropic/claude-sonnet-5.5"
-fallback_model = "openai/gpt-5.6-sol"
+# Four levels, each with a model, a backup, an effort and a weight. See config/providers.local.toml.
+[routing.levels.saver]
+model = "deepseek/deepseek-v4.1-flash-1214"
+backup_model = "anthropic/claude-haiku-5.5"
+effort = "low"
+weight = 25
 
-[routing.co_editor]
-# Fast structured JSON Patch tier (~Rp 8-22 COGS/call; never route 1-credit patches to heavy models)
-provider = "openrouter"
-model = "anthropic/claude-haiku-5.5"
-fallback_model = "google/gemini-3.5-flash-lite"
+# The level each kind of work starts at.
+[routing.work]
+research = "saver"
+script = "smart"
+edits = "saver"
 
 [routing.image]
 provider = "fal_flux"

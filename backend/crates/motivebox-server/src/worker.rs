@@ -22,6 +22,7 @@ use motivebox_core::domain::{
 };
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::footage::{self, FootageClip, FootagePlan, FootageSource, FootageWish};
+use motivebox_core::levels::{Level, Work};
 use motivebox_core::providers::{
     ImageGenRequest, ImageGenResponse, SearchRequest, SearchResponse, StructuredLlmRequest,
     StructuredLlmResponse, SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest,
@@ -48,7 +49,7 @@ use uuid::Uuid;
 
 use crate::audio;
 use crate::bundled_assets::DEFAULT_BGM_ASSET_ID;
-use crate::config::AppConfig;
+use crate::config::{AppConfig, LevelModel, RoutingConfig};
 use crate::footage::Footage;
 use crate::google::GoogleAccess;
 use crate::ideas::{self, Look, LookPlan};
@@ -104,6 +105,21 @@ pub struct WorkerContext {
 struct StageContext<'a> {
     worker: &'a WorkerContext,
     providers: ProviderRegistry,
+    /// The text model of the level that was chosen, and paid, for this job.
+    model: LevelModel,
+}
+
+impl StageContext<'_> {
+    /// The model for what Motivebox checks for itself.
+    fn checker(&self) -> &LevelModel {
+        level_model(&self.config.providers.routing, Work::Checks, None)
+    }
+}
+
+/// The model of `level`, or else of the usual level for this work.
+fn level_model(routing: &RoutingConfig, work: Work, level: Option<Level>) -> &LevelModel {
+    let level = level.unwrap_or_else(|| routing.usual_level(work));
+    routing.levels.get(level)
 }
 
 impl Deref for StageContext<'_> {
@@ -225,9 +241,15 @@ async fn process_claimed_job(ctx: &WorkerContext, job: JobRecord) {
         .await
     {
         Ok(providers) => {
+            let work = serde_json::from_value(json!(job.stage))
+                .ok()
+                .and_then(Work::of_stage)
+                .unwrap_or(Work::Checks);
+            let level = job.payload_json["level"].as_str().and_then(Level::parse);
             let stage = StageContext {
                 worker: ctx,
                 providers,
+                model: level_model(&ctx.config.providers.routing, work, level).clone(),
             };
             execute_stage(&stage, &job, lease_rx.clone()).await
         }
@@ -471,14 +493,10 @@ async fn judge_content(
     job: &JobRecord,
     content: &str,
 ) -> Result<(bool, Option<String>)> {
-    let routing = &ctx.config.providers.routing.co_editor;
-    let res = complete_llm_with_fallback(
+    let res = complete_llm(
         ctx,
-        &routing.provider,
-        routing.fallback_provider.as_deref(),
-        routing.fallback_model.as_deref(),
+        ctx.checker(),
         StructuredLlmRequest {
-            model: routing.model.clone(),
             system_prompt: "You check text that a customer wants turned into an explainer video. \
                 Refuse only sexual content involving minors, pornography, instructions for weapons, \
                 drugs or attacks, praise of terrorism, hatred against a group, encouragement of \
@@ -544,15 +562,7 @@ async fn ask<T: serde::de::DeserializeOwned>(
     if let Some(saved) = ctx.jobs.load_checkpoint(job.id, step).await? {
         return parsed(&saved);
     }
-    let routing = &ctx.config.providers.routing.script_and_scene;
-    let res = complete_llm_with_fallback(
-        ctx,
-        &routing.provider,
-        routing.fallback_provider.as_deref(),
-        routing.fallback_model.as_deref(),
-        req,
-    )
-    .await?;
+    let res = complete_llm(ctx, &ctx.model, req).await?;
     record_llm_cost(ctx, job, &res).await;
     let answer = parsed(&res)?;
     ctx.jobs.save_checkpoint(job.id, step, &res).await?;
@@ -577,51 +587,41 @@ async fn ask_all<T: serde::de::DeserializeOwned>(
 
 /// Runs one structured completion per job, reusing the saved answer when an earlier attempt
 /// already paid for it. The flag is true when the answer was reused.
-async fn checkpointed_routed_llm(
+async fn checkpointed_llm(
     ctx: &StageContext<'_>,
     job: &JobRecord,
-    provider: &str,
-    fallback_provider: Option<&str>,
-    fallback_model: Option<&str>,
     req: StructuredLlmRequest,
 ) -> Result<(StructuredLlmResponse, bool)> {
     if let Some(saved) = ctx.jobs.load_checkpoint(job.id, "llm").await? {
         return Ok((saved, true));
     }
-    let res =
-        complete_llm_with_fallback(ctx, provider, fallback_provider, fallback_model, req).await?;
+    let res = complete_llm(ctx, &ctx.model, req).await?;
     ctx.jobs.save_checkpoint(job.id, "llm", &res).await?;
     Ok((res, false))
 }
 
-async fn complete_llm_with_fallback(
+/// Asks the model of a level, and its backup when that one does not answer.
+async fn complete_llm(
     ctx: &StageContext<'_>,
-    provider: &str,
-    fallback_provider: Option<&str>,
-    fallback_model: Option<&str>,
+    level: &LevelModel,
     req: StructuredLlmRequest,
 ) -> Result<StructuredLlmResponse> {
-    let primary = ctx.providers.text_llm(provider)?;
-    match primary.complete_structured(req.clone()).await {
-        Ok(res) => Ok(res),
+    let primary = ctx.providers.text_llm(&level.provider)?;
+    match primary
+        .complete_structured(&level.main(), req.clone())
+        .await
+    {
         Err(err) if err.is_retryable() => {
-            if let (Some(fb_provider), Some(fb_model)) = (fallback_provider, fallback_model)
-                && let Ok(fallback) = ctx.providers.text_llm(fb_provider)
-            {
-                warn!(
-                    primary_provider = %provider,
-                    fallback_provider = %fb_provider,
-                    fallback_model = %fb_model,
-                    error = %err,
-                    "primary LLM failed transiently; trying configured fallback"
-                );
-                let mut fb_req = req;
-                fb_req.model = fb_model.to_string();
-                return fallback.complete_structured(fb_req).await;
-            }
-            Err(err)
+            let Some(backup) = level.backup() else {
+                return Err(err);
+            };
+            let Ok(provider) = ctx.providers.text_llm(&level.backup_provider) else {
+                return Err(err);
+            };
+            warn!(model = %level.model, backup = %backup.model, error = %err, "asking the backup model");
+            provider.complete_structured(&backup, req).await
         }
-        Err(err) => Err(err),
+        answer => answer,
     }
 }
 
@@ -673,11 +673,14 @@ async fn run_research_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<S
         Some(res) => res,
         None => {
             let res = search
-                .search(SearchRequest {
-                    query: query.to_string(),
-                    language: language.to_string(),
-                    max_results: 5,
-                })
+                .search(
+                    &ctx.model.main(),
+                    SearchRequest {
+                        query: query.to_string(),
+                        language: language.to_string(),
+                        max_results: 5,
+                    },
+                )
                 .await?;
             ctx.jobs.save_checkpoint(job.id, "search", &res).await?;
             res
@@ -737,15 +740,7 @@ async fn run_ideas_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
     let looks: Vec<Look> = match ctx.jobs.load_checkpoint(job.id, "looks").await? {
         Some(looks) => looks,
         None => {
-            let routing = &ctx.config.providers.routing.co_editor;
-            let res = complete_llm_with_fallback(
-                ctx,
-                &routing.provider,
-                routing.fallback_provider.as_deref(),
-                routing.fallback_model.as_deref(),
-                channel.plan_request(&routing.model, wish, &today),
-            )
-            .await?;
+            let res = complete_llm(ctx, &ctx.model, channel.plan_request(wish, &today)).await?;
             record_llm_cost(ctx, job, &res).await;
             let plan: LookPlan = parsed(&res)?;
             let looks = plan.looks();
@@ -773,11 +768,14 @@ async fn run_ideas_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
             Some(res) => res,
             None => {
                 let res = search
-                    .search(SearchRequest {
-                        query: look.query.clone(),
-                        language: channel.language_name().to_string(),
-                        max_results: 5,
-                    })
+                    .search(
+                        &ctx.model.main(),
+                        SearchRequest {
+                            query: look.query.clone(),
+                            language: channel.language_name().to_string(),
+                            max_results: 5,
+                        },
+                    )
                     .await?;
                 ctx.jobs.save_checkpoint(job.id, &step, &res).await?;
                 record_cost_event(
@@ -808,15 +806,8 @@ async fn run_ideas_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
     let drafts: Drafts = match saved {
         Some(res) => parsed(&res)?,
         None => {
-            let routing = &ctx.config.providers.routing.script_and_scene;
-            let res = complete_llm_with_fallback(
-                ctx,
-                &routing.provider,
-                routing.fallback_provider.as_deref(),
-                routing.fallback_model.as_deref(),
-                channel.ideas_request(&routing.model, wish, &today, &found),
-            )
-            .await?;
+            let res =
+                complete_llm(ctx, &ctx.model, channel.ideas_request(wish, &today, &found)).await?;
             record_llm_cost(ctx, job, &res).await;
             // Kept only once it can be read, so that another attempt asks again.
             let drafts = parsed(&res)?;
@@ -860,7 +851,6 @@ async fn record_llm_cost(ctx: &StageContext<'_>, job: &JobRecord, res: &Structur
 }
 
 async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
-    let routing = &ctx.config.providers.routing.script_and_scene;
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let version = latest_version(&ctx.pool, job.organization_id, video_id).await?;
@@ -924,7 +914,6 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         job,
         "llm",
         StructuredLlmRequest {
-            model: routing.model.clone(),
             system_prompt: format!(
                 "You write narration for short animated explainer videos. Write in {language}, the way \
                  a person talks, not the way an article reads. {}\nEditorial rules for this channel, \
@@ -963,7 +952,6 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         job,
         "edit",
         StructuredLlmRequest {
-            model: routing.model.clone(),
             system_prompt: format!(
                 "{}\nWrite in {language}. Rules of this channel, which win over the ones above: {}{}",
                 craft::editor_rules(seconds),
@@ -1062,7 +1050,6 @@ async fn write_long_script(
     /// The opening is one short promise, whatever the length of the episode.
     const OPENING_WORDS: u32 = 70;
 
-    let model = &ctx.config.providers.routing.script_and_scene.model;
     let seconds = video.target_duration_sec.unsigned_abs();
     let count = chapter_count(seconds);
     let chapter_words = (seconds * 150 / 60).saturating_sub(OPENING_WORDS) / count;
@@ -1078,7 +1065,6 @@ async fn write_long_script(
         video.content_rules()
     );
     let question = |name: &str, user_prompt: String, json_schema| StructuredLlmRequest {
-        model: model.clone(),
         system_prompt: voice.clone(),
         user_prompt,
         json_schema_name: name.to_string(),
@@ -1678,7 +1664,6 @@ async fn record_takes(
 /// Says and writes another episode in the language of this one, over the same scenes.
 async fn run_translate_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let org = job.organization_id;
-    let routing = &ctx.config.providers.routing.script_and_scene;
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, org, video_id).await?;
     let source_id = video.translated_from.ok_or_else(|| {
@@ -1718,7 +1703,6 @@ async fn run_translate_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<
             scenes: scenes.to_vec(),
         };
         let request = StructuredLlmRequest {
-            model: routing.model.clone(),
             system_prompt: system_prompt.clone(),
             user_prompt: json!(part).to_string(),
             json_schema_name: "EpisodeWordsV1".to_string(),
@@ -1790,7 +1774,6 @@ async fn run_translate_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<
 }
 
 async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
-    let routing = &ctx.config.providers.routing.script_and_scene;
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let version = latest_version(&ctx.pool, job.organization_id, video_id)
@@ -1879,7 +1862,6 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             format!("\nChapters of the video: {}", titles.join("; "))
         };
         StructuredLlmRequest {
-            model: routing.model.clone(),
             system_prompt: format!(
                 "You are the director of short factual videos. Split the narration into scenes and \
                  choose how each one is shown. On-screen text is in {}.\n{}\nRules:\n\
@@ -2419,19 +2401,15 @@ async fn look_at_drawing(
         drawing.mime_type,
         base64::engine::general_purpose::STANDARD.encode(&drawing.image_bytes)
     );
-    let routing = &ctx.config.providers.routing.co_editor;
     let compared = if reference.is_some() {
         "The first image is the new drawing, the second the same person drawn before. "
     } else {
         ""
     };
-    let res = complete_llm_with_fallback(
+    let res = complete_llm(
         ctx,
-        &routing.provider,
-        routing.fallback_provider.as_deref(),
-        routing.fallback_model.as_deref(),
+        ctx.checker(),
         StructuredLlmRequest {
-            model: routing.model.clone(),
             system_prompt: "You check one drawing of the host of an animated video before anybody \
                 sees it. Name only what a viewer would notice at once: a different person, face, \
                 hair, skin or clothes than before; an extra, missing or broken hand, arm or face; \
@@ -2499,7 +2477,6 @@ const EXPRESSION_POSES: [(&str, &str); 4] = [
 ];
 
 async fn run_image_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
-    let routing = &ctx.config.providers.routing.motion;
     let prompt = job
         .payload_json
         .get("prompt")
@@ -2574,7 +2551,6 @@ async fn run_image_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
     });
 
     let req = StructuredLlmRequest {
-        model: routing.model.clone(),
         system_prompt: "You illustrate one scene of a short animated explainer with simple vector \
             shapes. The stage is a 1000 x 1000 square in the middle of the frame; keep everything \
             between 60 and 940. The headline sits above it and captions below it, so do not repeat \
@@ -2595,15 +2571,7 @@ async fn run_image_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
         temperature: Some(0.3),
     };
 
-    let (llm_res, reused) = checkpointed_routed_llm(
-        ctx,
-        job,
-        &routing.provider,
-        routing.fallback_provider.as_deref(),
-        routing.fallback_model.as_deref(),
-        req,
-    )
-    .await?;
+    let (llm_res, reused) = checkpointed_llm(ctx, job, req).await?;
 
     let mut elements: Vec<MotionElement> = llm_res
         .json_output
@@ -2737,7 +2705,7 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
                 None,
             )
             .await?;
-        let request = custom_scene_request(ctx, &task, latest.as_ref());
+        let request = custom_scene_request(&task, latest.as_ref());
         let step = format!("drawing-{round}");
         let drawing: Drawing = match ask(ctx, job, &step, request.clone()).await {
             Err(err) if !request.images.is_empty() => {
@@ -2861,7 +2829,6 @@ fn custom_scene_task(
 
 /// The question for the first drawing, or about the one that was just played.
 fn custom_scene_request(
-    ctx: &StageContext<'_>,
     task: &str,
     latest: Option<&(CustomScene, SceneCheck)>,
 ) -> StructuredLlmRequest {
@@ -2897,7 +2864,6 @@ fn custom_scene_request(
             .collect();
     }
     StructuredLlmRequest {
-        model: ctx.config.providers.routing.script_and_scene.model.clone(),
         system_prompt: CUSTOM_SCENE_GUIDE.to_string(),
         user_prompt,
         images,
@@ -3450,7 +3416,6 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
     let doc = document().await?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let wide = doc.canvas.width > doc.canvas.height;
-    let routing = &ctx.config.providers.routing.co_editor;
 
     let wishes: Vec<FootageWish> = match ctx.jobs.load_checkpoint(job.id, "wishes").await? {
         Some(wishes) => wishes,
@@ -3462,12 +3427,10 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
                 .collect();
             let mut plan = FootagePlan::default();
             for scenes in open.chunks(SEARCHED_AT_ONCE) {
-                let res = complete_llm_with_fallback(
+                let res = complete_llm(
                     ctx,
-                    &routing.provider,
-                    routing.fallback_provider.as_deref(),
-                    routing.fallback_model.as_deref(),
-                    footage_plan_request(&routing.model, &video.title, &doc, scenes),
+                    &ctx.model,
+                    footage_plan_request(&video.title, &doc, scenes),
                 )
                 .await?;
                 record_llm_cost(ctx, job, &res).await;
@@ -3549,7 +3512,6 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
 }
 
 fn footage_plan_request(
-    model: &str,
     title: &str,
     doc: &SceneDocumentV1,
     scenes: &[&SceneSpec],
@@ -3568,7 +3530,6 @@ fn footage_plan_request(
         })
         .collect();
     StructuredLlmRequest {
-        model: model.to_string(),
         system_prompt: format!(
             "You direct a short factual video that mixes camera footage with drawings. \
              Choose the scenes that become camera footage from free libraries, and write what \
@@ -3615,7 +3576,6 @@ async fn choose_footage<'a>(
     struct Choice {
         numbers: Vec<usize>,
     }
-    let routing = &ctx.config.providers.routing.co_editor;
     let list: String = choices
         .iter()
         .enumerate()
@@ -3629,7 +3589,6 @@ async fn choose_footage<'a>(
         })
         .collect();
     let mut request = StructuredLlmRequest {
-        model: routing.model.clone(),
         system_prompt:
             "You pick the clip that shows what the narrator is saying. The pictures are \
              stills of the numbered clips, in the same order. Choose clips whose subject matches \
@@ -3654,21 +3613,17 @@ async fn choose_footage<'a>(
         temperature: Some(0.0),
         images: choices.iter().map(|c| c.poster_url.clone()).collect(),
     };
-    let provider = ctx.providers.text_llm(&routing.provider)?;
-    let res = match provider.complete_structured(request.clone()).await {
+    let provider = ctx.providers.text_llm(&ctx.model.provider)?;
+    let res = match provider
+        .complete_structured(&ctx.model.main(), request.clone())
+        .await
+    {
         Ok(res) => res,
         Err(err) => {
             // The model may not reach the pictures. The titles still say what each clip shows.
             warn!(job_id = %job.id, error = %err, "choosing footage by title");
             request.images.clear();
-            complete_llm_with_fallback(
-                ctx,
-                &routing.provider,
-                routing.fallback_provider.as_deref(),
-                routing.fallback_model.as_deref(),
-                request,
-            )
-            .await?
+            complete_llm(ctx, &ctx.model, request).await?
         }
     };
     record_llm_cost(ctx, job, &res).await;

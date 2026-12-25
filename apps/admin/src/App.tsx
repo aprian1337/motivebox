@@ -31,6 +31,7 @@ import { JobsPage } from "./pages/JobsPage.js";
 import { OperatorsPage } from "./pages/OperatorsPage.js";
 import { OverviewPage } from "./pages/OverviewPage.js";
 import { Setup, SignIn } from "./pages/SignIn.js";
+import { ModelsPage } from "./pages/ModelsPage.js";
 import { SettingsPage, isService } from "./pages/SettingsPage.js";
 import { TelegramPage } from "./pages/TelegramPage.js";
 import { WorkspacesPage } from "./pages/WorkspacesPage.js";
@@ -220,8 +221,15 @@ export const App: React.FC = () => {
               <GooglePage onBack={() => go("/services")} />
             ) : detail === "telegram" && role === "super_admin" ? (
               <TelegramPage onBack={() => go("/services")} />
+            ) : detail === "models" && role === "super_admin" ? (
+              <ModelsPage onBack={() => go("/services")} />
             ) : isService(detail) && role === "super_admin" ? (
-              <SettingsPage key={detail} service={detail} onBack={() => go("/services")} />
+              <SettingsPage
+                key={detail}
+                service={detail}
+                onBack={() => go("/services")}
+                onOpenModels={() => go("/services/models")}
+              />
             ) : (
               <ServicesPage
                 onSetUp={role === "super_admin" ? (part) => go(`/services/${part}`) : undefined}

@@ -54,6 +54,8 @@ export type ProductionResponse = Omit<
   "scene_document"
 > & { scene_document?: SceneDocumentV1 | null };
 export type BillingResponse = ApiComponents["schemas"]["BillingResponse"];
+export type Level = ApiComponents["schemas"]["Level"];
+export type Work = ApiComponents["schemas"]["Work"];
 export type VideoPrices = ApiComponents["schemas"]["VideoPrices"];
 export type Price = ApiComponents["schemas"]["Price"];
 export type CreditEntry = ApiComponents["schemas"]["CreditEntry"];
@@ -400,10 +402,10 @@ export const studioApi = {
   listIdeas: (projectId: string) => requestJson<IdeaBoard>(`/api/v1/projects/${projectId}/ideas`),
 
   /** Without a wish the project decides what to look for. */
-  findIdeas: (projectId: string, wish: string | null) =>
+  findIdeas: (projectId: string, wish: string | null, level: Level) =>
     requestJson<JobRecord>(`/api/v1/projects/${projectId}/ideas`, {
       method: "POST",
-      body: JSON.stringify({ wish }),
+      body: JSON.stringify({ wish, level }),
     }),
 
   answerIdea: (projectId: string, ideaId: string, status: IdeaResponse["status"]) =>
@@ -521,6 +523,8 @@ export const studioApi = {
       target_duration_sec?: number;
       /** Null lets the scene planner choose. */
       direction?: Direction | null;
+      /** The usual level counts as no choice. */
+      ai_levels?: Partial<Record<Work, Level>>;
     }
   ) =>
     requestJson<VideoResponse>(`/api/v1/videos/${videoId}`, {

@@ -55,21 +55,46 @@ try {
 
   // Models.
   const choices = await ops.call("GET", "/admin/model-choices");
-  assert.deepEqual(choices.find((m) => m.id === "anthropic/claude-sonnet-5.5"), { id: "anthropic/claude-sonnet-5.5", name: "Anthropic: Claude Sonnet 5.5", usd_in: 3, usd_out: 15 });
+  assert.deepEqual(choices.find((m) => m.id === "deepseek/deepseek-v4.1-flash-1214"), {
+    id: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek: DeepSeek V4.1 Flash", usd_in: 0.15, usd_out: 0.6, sees: true, efforts: ["max", "high", "low", "none"],
+  });
+  assert.equal(choices.find((m) => m.id === "mock/no-eyes").sees, false);
   assert.ok(!choices.some((m) => m.id === "mock/only-prose" || m.id === "openrouter/auto"), "only models that fit");
-  await refuse("models", { writing: "mock/only-prose" }, /pick one from the list/);
-  const other = "google/gemini-3.8-flash";
-  const models = await save("models", { writing: other });
-  assert.equal(field(models, "writing").value, other);
-  assert.equal(field(models, "edits").value, field(fresh.models, "edits").value, "the others stay");
-  const before = (await calls()).byModel[other] ?? 0;
-  await runStage(alice, video.id, "script");
-  assert.ok((await calls()).byModel[other] > before, "the next script is written by it");
-  assert.equal((await save("models", { writing: field(fresh.models, "writing").value })).updated_by, null, "back to the standard is no choice");
-  step("operators pick the model for each kind of work");
+  await refuse("models", { smart_model: "mock/only-prose" }, /pick one from the list/);
+  await refuse("models", { saver_effort: "medium" }, /cannot think at 'medium'/);
+  await refuse("models", { script: "genius" }, /./);
+  const uses = async (stage, model) => {
+    const before = (await calls()).byModel[model] ?? 0;
+    await runStage(alice, video.id, stage);
+    assert.ok((await calls()).byModel[model] > before, `${stage} is done by ${model}`);
+  };
+  await uses("research", "deepseek/deepseek-v4.1-flash-1214");
+  await uses("script", "anthropic/claude-sonnet-5.6");
+  step("each step has its own model");
+
+  const other = "google/gemini-4-neon";
+  const models = await save("models", { smart_model: other });
+  assert.equal(field(models, "smart_model").value, other);
+  assert.equal(field(models, "best_model").value, field(fresh.models, "best_model").value, "the others stay");
+  await uses("script", other);
+  await save("models", { smart_model: field(fresh.models, "smart_model").value, script: "best" });
+  await uses("script", "anthropic/claude-opus-5.6");
+  const levelsOf = async (work) => (await alice.call("GET", `/videos/${video.id}/prices`)).levels.find((one) => one.work === work);
+  assert.deepEqual([(await levelsOf("script")).level, (await levelsOf("script")).usual], ["best", "best"]);
+  assert.equal((await save("models", { script: "smart" })).updated_by, null, "back to the standard is no choice");
+  step("operators pick the model of a level, and the level of each step");
+
+  // Creators choose for their own episode.
+  await alice.call("PATCH", `/videos/${video.id}`, { ai_levels: { script: "saver" } });
+  assert.deepEqual([(await levelsOf("script")).level, (await levelsOf("script")).usual], ["saver", "smart"]);
+  assert.equal((await levelsOf("research")).level, "saver", "the other steps stay as they were");
+  await uses("script", "deepseek/deepseek-v4.1-flash-1214");
+  await alice.call("PATCH", `/videos/${video.id}`, { ai_levels: { script: "smart" } });
+  await uses("script", "anthropic/claude-sonnet-5.6");
+  step("creators pick a level for one step of one episode");
 
   const { detail_json } = (await ops.call("GET", "/admin/audit-logs?page=0")).find((row) => row.target === "models" && row.action === "settings.save");
-  assert.deepEqual(detail_json, { writing: other }, "the audit log names only what changed");
+  assert.deepEqual(detail_json, { smart_model: "anthropic/claude-sonnet-5.6", script: "best" }, "the audit log names only what changed");
 
   // Email, and who may come in.
   await refuse("signup", { open: "true" }, /needs Resend/);

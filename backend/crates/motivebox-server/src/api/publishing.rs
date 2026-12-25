@@ -365,10 +365,10 @@ pub(super) async fn make_short(
         r#"
         INSERT INTO videos (
             id, organization_id, project_id, identity_version_id, title, topic_brief, aspect_ratio,
-            target_duration_sec, language, direction, short_of
+            target_duration_sec, language, direction, short_of, ai_levels
         )
         SELECT $1, organization_id, project_id, identity_version_id, $3, topic_brief, $4, $5, $6,
-               direction, id
+               direction, id, ai_levels
         FROM videos WHERE id = $2
         RETURNING *
         "#,

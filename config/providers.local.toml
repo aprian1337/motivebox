@@ -3,29 +3,48 @@
 
 [routing.research]
 search_provider = "openrouter_exa"
-synthesis_provider = "openrouter"
-synthesis_model = "google/gemini-3.8-flash"
 
-[routing.script_and_scene]
-# Supported: "openrouter", "openai_compat", or dev-only "claude_code_cli" (requires --features dev-cli-providers)
-provider = "openrouter"
-model = "anthropic/claude-sonnet-5.5"
-fallback_provider = "openrouter"
-fallback_model = "openai/gpt-5.6-sol"
+# Four text models, from the cheapest to the best. Creators choose a level for each step, and the
+# console changes the models. `provider` and `backup_provider` are "openrouter" unless they say
+# "openai_compat" or the dev-only "claude_code_cli" (requires --features dev-cli-providers).
+# `effort` is how long a model thinks: low, medium, high, or left out. `weight` is how dear a level
+# is compared with the others, and moves the credits.
+[routing.levels.saver]
+model = "deepseek/deepseek-v4.1-flash-1214"
+backup_model = "anthropic/claude-haiku-5.5"
+effort = "low"
+weight = 25
 
-[routing.co_editor]
-# Fast structured JSON Patch tier (~Rp 8-22 COGS/call; never route 1-credit patches to Sonnet 5.5)
-provider = "openrouter"
-model = "anthropic/claude-haiku-5.5"
-fallback_provider = "openrouter"
-fallback_model = "google/gemini-3.5-flash-lite"
+[routing.levels.balanced]
+model = "google/gemini-helium"
+backup_model = "openai/gpt-6.2-sol"
+effort = "low"
+weight = 75
 
-[routing.motion]
-# LLM-authored declarative Remotion vector animations (motion_elements) — zero fal.ai required
-provider = "openrouter"
-model = "anthropic/claude-sonnet-5.5"
-fallback_provider = "openrouter"
-fallback_model = "openai/gpt-5.6-sol"
+[routing.levels.smart]
+model = "anthropic/claude-sonnet-5.6"
+backup_model = "openai/gpt-6.2-sol"
+effort = "medium"
+weight = 100
+
+[routing.levels.best]
+model = "anthropic/claude-opus-5.6"
+backup_model = "google/gemini-4-neon"
+effort = "medium"
+weight = 200
+
+# The level of each kind of work when nobody chooses one. It costs the usual credits.
+[routing.work]
+ideas = "balanced"
+research = "saver"
+script = "smart"
+scenes = "balanced"
+translation = "balanced"
+edits = "saver"
+footage = "saver"
+drawing = "smart"
+publishing = "balanced"
+checks = "saver"
 
 [routing.image]
 # Draws characters. Needs transparent backgrounds and reference images.

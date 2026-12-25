@@ -136,6 +136,8 @@ export const SceneSettings: React.FC<{
   drawing: boolean;
   canDraw: boolean;
   price?: Price;
+  /** Chooses which AI draws. */
+  level: React.ReactNode;
   drawError: string | null;
   onChange: (patch: Partial<SceneSpec>) => void;
   onDraw: () => void;
@@ -166,6 +168,7 @@ export const SceneSettings: React.FC<{
   drawing,
   canDraw,
   price,
+  level,
   drawError,
   onChange,
   onDraw,
@@ -387,6 +390,7 @@ export const SceneSettings: React.FC<{
                     : t("Draw it")}
                 {drawing ? null : <Cost price={price} />}
               </button>
+              {level}
               <button
                 type="button"
                 className="mb-btn mt-2 w-full"

@@ -292,6 +292,126 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Which AI does the work: four bars, like the strength of a signal. */
+  .mb-level {
+    position: relative;
+  }
+
+  .mb-level-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 9999px;
+    color: var(--mb-ink-2);
+    font-size: 14px;
+    font-weight: 600;
+    transition: background-color 120ms;
+  }
+
+  .mb-level-button:hover:not(:disabled),
+  .mb-level-button[aria-expanded="true"] {
+    background: var(--mb-muted);
+    color: var(--mb-ink);
+  }
+
+  .mb-level-button:disabled {
+    opacity: 0.5;
+  }
+
+  .mb-level-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+  }
+
+  .mb-level-bars i {
+    width: 3px;
+    border-radius: 9999px;
+    background: var(--mb-line-strong);
+  }
+
+  .mb-level-bars i:nth-child(1) {
+    height: 5px;
+  }
+
+  .mb-level-bars i:nth-child(2) {
+    height: 8px;
+  }
+
+  .mb-level-bars i:nth-child(3) {
+    height: 11px;
+  }
+
+  .mb-level-bars i:nth-child(4) {
+    height: 14px;
+  }
+
+  .mb-level-bars i[data-on="true"] {
+    background: var(--mb-accent);
+  }
+
+  .mb-level-menu {
+    position: fixed;
+    inset: auto;
+    max-height: calc(100dvh - 16px);
+    margin: 0;
+    border: 0;
+    overflow-y: auto;
+    color: inherit;
+    width: min(360px, calc(100vw - 32px));
+    transform-origin: top left;
+  }
+
+  .mb-level-menu button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto 16px;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    font-weight: 400;
+  }
+
+  .mb-level-menu button > span:nth-child(2) {
+    display: grid;
+    gap: 1px;
+    color: var(--mb-ink-2);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .mb-level-menu strong {
+    color: var(--mb-ink);
+    font-size: 15px;
+  }
+
+  .mb-level-menu small {
+    margin-left: 8px;
+    color: var(--mb-ink-2);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .mb-level-menu .mb-mono {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mb-level-menu .mb-cost {
+    grid-column: 3;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .mb-level-menu button > svg:last-child,
+  .mb-level-menu button > i:last-child {
+    grid-column: 4;
+  }
+
   .mb-waiting {
     width: 10px;
     height: 10px;

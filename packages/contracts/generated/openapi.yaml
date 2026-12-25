@@ -5014,7 +5014,7 @@ components:
       - usage
       - character_price
       - ai_edit_price
-      - topic_ideas_price
+      - topic_ideas
       properties:
         ai_edit_price:
           $ref: '#/components/schemas/Price'
@@ -5036,8 +5036,8 @@ components:
         pays_with_credits:
           type: boolean
           description: False for local mode and for invited workspaces, which pay nothing.
-        topic_ideas_price:
-          $ref: '#/components/schemas/Price'
+        topic_ideas:
+          $ref: '#/components/schemas/WorkLevels'
         trial:
           type: boolean
           description: True until the first purchase.
@@ -5889,6 +5889,11 @@ components:
     FindIdeasRequest:
       type: object
       properties:
+        level:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Level'
+            description: How clever the model is that looks for them. The usual one when it is left out.
         wish:
           type:
           - string
@@ -6245,6 +6250,11 @@ components:
           type:
           - string
           - 'null'
+        level:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Level'
+            description: How clever the model was.
         looked:
           type: integer
           format: int64
@@ -6633,6 +6643,29 @@ components:
           type: integer
           format: int32
           description: The version that was on screen.
+    Level:
+      type: string
+      description: Four models, from the cheapest to the best. The server says which model stands behind each.
+      enum:
+      - saver
+      - balanced
+      - smart
+      - best
+    LevelOption:
+      type: object
+      description: One of the levels a piece of work can be done at.
+      required:
+      - level
+      - model
+      - price
+      properties:
+        level:
+          $ref: '#/components/schemas/Level'
+        model:
+          type: string
+          description: The name of the model at OpenRouter.
+        price:
+          $ref: '#/components/schemas/Price'
     Limits:
       type: object
       required:
@@ -6830,11 +6863,21 @@ components:
       - name
       - usd_in
       - usd_out
+      - sees
+      - efforts
       properties:
+        efforts:
+          type: array
+          items:
+            type: string
+          description: How long it can be told to think. Empty when it cannot, or when nobody says.
         id:
           type: string
         name:
           type: string
+        sees:
+          type: boolean
+          description: Whether it can look at pictures.
         usd_in:
           type: number
           format: double
@@ -9415,6 +9458,29 @@ components:
     UpdateVideoRequest:
       type: object
       properties:
+        ai_levels:
+          type:
+          - object
+          - 'null'
+          description: |-
+            How clever the model for a kind of work is from now on. What is left out stays, and the usual
+            level counts as no choice.
+          additionalProperties:
+            $ref: '#/components/schemas/Level'
+          propertyNames:
+            type: string
+            description: The kinds of work that a text model does. Each has a level of its own.
+            enum:
+            - ideas
+            - research
+            - script
+            - scenes
+            - translation
+            - edits
+            - footage
+            - drawing
+            - publishing
+            - checks
         direction:
           oneOf:
           - type: 'null'
@@ -9532,6 +9598,7 @@ components:
       - scene_voice
       - whole_episode
       - trial_export
+      - levels
       properties:
         ai_edit:
           $ref: '#/components/schemas/Price'
@@ -9546,6 +9613,11 @@ components:
         footage:
           $ref: '#/components/schemas/Price'
           description: Camera footage for a whole episode. Picking a clip by hand is free.
+        levels:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkLevels'
+          description: The levels of each kind of work a creator chooses for.
         publish_kit:
           $ref: '#/components/schemas/Price'
           description: Titles, a description, tags and lines for a thumbnail.
@@ -9596,10 +9668,30 @@ components:
       - topic_brief
       - aspect_ratio
       - target_duration_sec
+      - ai_levels
       - current_stage
       - created_at
       - updated_at
       properties:
+        ai_levels:
+          type: object
+          description: The level of each kind of work that was chosen for this episode. The rest is as usual.
+          additionalProperties:
+            $ref: '#/components/schemas/Level'
+          propertyNames:
+            type: string
+            description: The kinds of work that a text model does. Each has a level of its own.
+            enum:
+            - ideas
+            - research
+            - script
+            - scenes
+            - translation
+            - edits
+            - footage
+            - drawing
+            - publishing
+            - checks
         aspect_ratio:
           type: string
         created_at:
@@ -9760,6 +9852,42 @@ components:
         word:
           type: string
       additionalProperties: false
+    Work:
+      type: string
+      description: The kinds of work that a text model does. Each has a level of its own.
+      enum:
+      - ideas
+      - research
+      - script
+      - scenes
+      - translation
+      - edits
+      - footage
+      - drawing
+      - publishing
+      - checks
+    WorkLevels:
+      type: object
+      description: How clever the model for one kind of work is, and what the other levels would cost.
+      required:
+      - work
+      - level
+      - usual
+      - options
+      properties:
+        level:
+          $ref: '#/components/schemas/Level'
+          description: The one in use.
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/LevelOption'
+          description: From the cheapest to the best.
+        usual:
+          $ref: '#/components/schemas/Level'
+          description: The one in use when nobody chooses.
+        work:
+          $ref: '#/components/schemas/Work'
     WorkspaceMember:
       type: object
       required:

@@ -206,7 +206,12 @@ const MODES: Array<{ id: Mode; label: string }> = [
 ];
 
 /** One episode, full screen: write it, edit it, then get it ready to publish. */
-const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ studio, onClose }) => {
+const EpisodeScreen: React.FC<{
+  studio: Studio;
+  onClose: () => void;
+  /** Leaves the episode for the look and the voice of its project. */
+  onOpenIdentity: () => void;
+}> = ({ studio, onClose, onOpenIdentity }) => {
   const { history, hasScenes } = studio;
   // Open where the next piece of work is.
   const [mode, setMode] = useState<Mode>(hasScenes ? "edit" : "write");
@@ -327,7 +332,11 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
               onOpenWriting={openWriting}
             />
           ) : (
-            <WriteWorkspace studio={studio} onOpenEditor={() => open("edit")} />
+            <WriteWorkspace
+              studio={studio}
+              onOpenEditor={() => open("edit")}
+              onOpenVoice={onOpenIdentity}
+            />
           )}
         </ErrorBoundary>
       </main>
@@ -420,6 +429,10 @@ const Screens: React.FC<
           key={studio.production?.video.id ?? "demo"}
           studio={studio}
           onClose={close}
+          onOpenIdentity={() => {
+            setPage("identity");
+            close();
+          }}
         />
       );
     }
@@ -578,9 +591,7 @@ const Screens: React.FC<
             </p>
           ) : studio.demo ? (
             <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
-              {t(
-                "Studio cannot reach its server, so this is a demo and nothing is saved."
-              )}
+              {t("Studio cannot reach its server, so this is a demo and nothing is saved.")}
               <button type="button" className="mb-text-btn" onClick={() => void studio.connect()}>
                 {t("Connect again")}
               </button>

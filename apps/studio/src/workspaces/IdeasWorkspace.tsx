@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check } from "@phosphor-icons/react";
 import { Cost } from "../components/billing/Cost.js";
+import { LevelMenu } from "../components/LevelPicker.js";
 import { IdeaDetail } from "../components/ideas/IdeaDetail.js";
 import { Raka } from "../components/Raka.js";
 import { SceneStill } from "../components/SceneStill.js";
-import type { IdeaBoard, IdeaResponse, TopicIdea } from "../lib/api.js";
+import type { IdeaBoard, IdeaResponse, Level, TopicIdea } from "../lib/api.js";
 import { identityStyle } from "../lib/episodeDefaults.js";
 import { LEVELS, LOOKS_AT, MAX_RATING, ideaCover } from "../lib/ideas.js";
 import { STARTER_ASSET_URLS } from "../lib/sampleProject.js";
@@ -172,6 +173,7 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   const { demo } = studio;
   const { board, search, looking, error, find, answer, makeEpisode, retry } = useIdeas(studio);
   const [wish, setWish] = useState("");
+  const [level, setLevel] = useState<Level | null>(null);
   const [asking, setAsking] = useState(false);
   const [filter, setFilter] = useState<Filter>("open");
   const [selected, setSelected] = useState<string | null>(null);
@@ -210,6 +212,9 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   };
 
   const busy = looking || asking;
+  const offered = demo ? undefined : studio.billing?.topic_ideas;
+  const wanted = level ?? search?.level ?? offered?.usual ?? "balanced";
+  const price = offered?.options.find((option) => option.level === wanted)?.price;
   return (
     <>
       <div className={opened ? "max-[1199px]:hidden" : ""}>
@@ -223,7 +228,7 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
           onSubmit={(e) => {
             e.preventDefault();
             setAsking(true);
-            void find(wish).finally(() => setAsking(false));
+            void find(wish, wanted).finally(() => setAsking(false));
           }}
         >
           <div className="flex flex-wrap gap-2">
@@ -242,8 +247,14 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
               disabled={demo || studio.readOnly || busy || !board}
             >
               {busy ? t("Looking...") : all.length > 0 ? t("Find more") : t("Find topics")}
-              {busy ? null : <Cost price={studio.billing?.topic_ideas_price} />}
+              {busy ? null : <Cost price={price} />}
             </button>
+            <LevelMenu
+              levels={offered && { ...offered, level: wanted }}
+              label={t("AI that finds the ideas")}
+              disabled={studio.readOnly || busy}
+              onChange={setLevel}
+            />
           </div>
           {demo || studio.readOnly ? null : (
             <p className="mt-2 flex flex-wrap gap-x-5">

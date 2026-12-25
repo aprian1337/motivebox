@@ -9,13 +9,14 @@ use motivebox_core::commerce::{CLEANUP_DAYS, Limits, Pass, PassPlan, PassState, 
 use motivebox_core::credits::{BillableOperation, VoiceQualityTier, estimate_operation_credits};
 use motivebox_core::domain::BillingMode;
 use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::levels::{Level, Work, scaled};
 use serde::Serialize;
 use sqlx::{FromRow, PgConnection, PgPool};
 use tracing::error;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::config::AppConfig;
+use crate::config::{AppConfig, RoutingConfig};
 use crate::providers::KeyProvider;
 use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::tenancy::as_system;
@@ -303,6 +304,31 @@ impl Plan {
             _ if own => BillingMode::Byok,
             _ => BillingMode::Managed,
         }
+    }
+
+    /// The price of work by a text model of this level, or of the usual one for that work.
+    pub fn quote_work(
+        &self,
+        routing: &RoutingConfig,
+        work: Work,
+        level: Option<Level>,
+        operation: BillableOperation,
+    ) -> Quote {
+        let usual = routing.levels.get(routing.usual_level(work));
+        let model = level.map_or(usual, |level| routing.levels.get(level));
+        let mut quote = self.quote(KeyProvider::of_adapter(&model.provider), operation);
+        let base = estimate_operation_credits(operation);
+        quote.charge = match quote.charge {
+            Charge::Credits(credits) => {
+                Charge::Credits(scaled(credits, model.weight, usual.weight))
+            }
+            // A pass includes edits by the usual model, not by a dearer one.
+            Charge::AiEdit if model.weight > usual.weight => {
+                Charge::Credits(scaled(base, model.weight, usual.weight))
+            }
+            charge => charge,
+        };
+        quote
     }
 
     /// The price of a call to an AI provider.
@@ -746,6 +772,29 @@ mod tests {
         let lapsed = plan(Access::Credits, Some(-4), keys);
         assert_eq!(script(&lapsed), paid);
         assert_eq!(lapsed.limits(), Some(PassPlan::Editor.limits()));
+    }
+
+    #[test]
+    fn a_cleverer_model_costs_more_credits() {
+        let routing = RoutingConfig::default();
+        let with_pass = plan(Access::Credits, Some(5), vec![]);
+        let charge = |plan: &Plan, work, level, operation| {
+            plan.quote_work(&routing, work, level, operation).charge
+        };
+        let script = BillableOperation::ScriptAndHooks { seconds: 60 };
+        let scripts = Level::ALL.map(|l| charge(&with_pass, Work::Script, Some(l), script));
+        assert_eq!(scripts, [2, 6, 8, 16].map(Charge::Credits));
+        assert_eq!(charge(&with_pass, Work::Script, None, script), scripts[2]);
+        // A pass includes edits by the usual model only.
+        let edit = BillableOperation::AiCoEditorPatch;
+        let edits =
+            [Level::Saver, Level::Smart].map(|l| charge(&with_pass, Work::Edits, Some(l), edit));
+        assert_eq!(edits, [Charge::AiEdit, Charge::Credits(4)]);
+        let invited = plan(Access::Managed, None, vec![]);
+        assert_eq!(
+            charge(&invited, Work::Script, Some(Level::Best), script),
+            Charge::Free
+        );
     }
 
     #[test]

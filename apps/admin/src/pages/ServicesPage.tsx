@@ -39,7 +39,7 @@ export const ServicesPage: React.FC<{ onSetUp?: (part: string) => void }> = ({ o
     {
       name: "AI models",
       on: has("openrouter"),
-      note: "Which model does which work",
+      note: "Four levels from cheap to clever, and which step uses which",
       part: "models",
     },
     {

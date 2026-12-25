@@ -84,8 +84,10 @@ What was set in `.env.cloud` (`OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`, `RESEN
 until something is saved in the console. The domains, the bucket, the tunnel and the server's own secrets stay in the
 file: the server needs them before it can open the database.
 
-**OpenRouter** carries all the AI of workspaces that pay with credits. Under **AI models** you pick the model for
-each kind of work. Credits keep their price, so look at the Money page after a change.
+**OpenRouter** carries all the AI of workspaces that pay with credits. Under **AI models** there
+are four levels (Saver, Balanced, Smart, Best). You pick the model behind each, and the level each step starts at.
+Creators can choose another level for a step, which moves its credits. The level you start a step at always costs
+the normal credits, so look at the Money page after a change.
 
 With the settings so far only people you invite can come in. To sell credits and Studio Passes, add Resend and at
 least one of the two payment services, then open **Sign-up**.

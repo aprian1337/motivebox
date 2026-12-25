@@ -8,6 +8,7 @@ import { LengthField } from "../components/LengthField.js";
 import { LanguageVersions } from "../components/LanguageVersions.js";
 import { RecordingUpload } from "../components/RecordingUpload.js";
 import { ScriptEditor } from "../components/ScriptEditor.js";
+import { LevelPicker } from "../components/LevelPicker.js";
 import { Step, StepPage, type StepLink } from "../components/Step.js";
 import { WholeEpisode } from "../components/WholeEpisode.js";
 import { Cost } from "../components/billing/Cost.js";
@@ -22,7 +23,7 @@ import {
 import type { ResearchSource } from "../lib/description.js";
 import { adviceFor } from "../lib/readiness.js";
 import { usePublishing } from "../lib/usePublishing.js";
-import type { JobStage } from "../lib/api.js";
+import type { JobStage, Work } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
 import { numberLocale, t, tx } from "../lib/i18n.js";
 
@@ -46,12 +47,22 @@ export function replaceOpening(script: string, hook: string, hooks: string[]): s
   return writeChapters([{ ...first, text }, ...rest]);
 }
 
+/** The work of each step that a text model does. */
+const LEVEL_OF: Partial<Record<JobStage, Work>> = {
+  research: "research",
+  script: "script",
+  translate: "translation",
+  scene_plan: "scenes",
+};
+
 type StepId = "brief" | "sources" | "script" | "narration" | "scenes" | "languages";
 
 export const WriteWorkspace: React.FC<{
   studio: Studio;
   onOpenEditor: () => void;
-}> = ({ studio, onOpenEditor }) => {
+  /** To where the voice of the project is chosen. */
+  onOpenVoice: () => void;
+}> = ({ studio, onOpenEditor, onOpenVoice }) => {
   const { production, demo } = studio;
   const script = demo ? DEMO_SCRIPT : studio.script;
   /** Made from another episode, so its words come from there and not from a brief. */
@@ -123,6 +134,13 @@ export const WriteWorkspace: React.FC<{
     !studio.readOnly &&
     (making || (studio.labs.includes("hands_off") && !studio.hasScenes));
 
+  const levelFor = (stage: JobStage) => {
+    const work = LEVEL_OF[stage];
+    return work ? (
+      <LevelPicker studio={studio} work={work} disabled={making || Boolean(running(stage))} />
+    ) : null;
+  };
+
   const stageButton = (stage: JobStage, label: string, enabled = true) => {
     const job = running(stage);
     const price =
@@ -166,7 +184,8 @@ export const WriteWorkspace: React.FC<{
             id: "languages" as const,
             label: t("Languages"),
             done: studio.videos.some(
-              (v) => v.translated_from === (production?.video.translated_from ?? production?.video.id)
+              (v) =>
+                v.translated_from === (production?.video.translated_from ?? production?.video.id)
             ),
             optional: true,
           },
@@ -193,9 +212,12 @@ export const WriteWorkspace: React.FC<{
           progress={running("research")?.progressPct}
           error={studio.failureOf("research")}
           action={
-            demo
-              ? null
-              : stageButton("research", research ? t("Find sources again") : t("Find sources"))
+            demo ? null : (
+              <>
+                {stageButton("research", research ? t("Find sources again") : t("Find sources"))}
+                {levelFor("research")}
+              </>
+            )
           }
         >
           <textarea
@@ -292,6 +314,7 @@ export const WriteWorkspace: React.FC<{
               {translated
                 ? stageButton("translate", script.trim() ? t("Translate it again") : t("Translate"))
                 : stageButton("script", script.trim() ? t("Write it again") : t("Write script"))}
+              {levelFor(writing)}
               {script.trim() ? (
                 <span className="text-sm text-ink-secondary">
                   {translated
@@ -344,6 +367,11 @@ export const WriteWorkspace: React.FC<{
                 Boolean(script.trim()) && !running("transcribe")
               )}
               <RecordingUpload studio={studio} busy={making || Boolean(running("voice"))} />
+              {studio.readOnly ? null : (
+                <button type="button" className="mb-text-btn text-sm" onClick={onOpenVoice}>
+                  {t("Choose another voice")}
+                </button>
+              )}
             </>
           )
         }
@@ -398,6 +426,7 @@ export const WriteWorkspace: React.FC<{
                   studio.hasScenes ? t("Plan scenes again") : t("Plan scenes"),
                   Boolean(narration)
                 )}
+            {demo ? null : levelFor("scene_plan")}
             {studio.hasScenes && !demo ? (
               <span className="text-sm text-ink-secondary">
                 {t("Undo in the editor brings these scenes back.")}

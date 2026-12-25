@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ArrowLeft } from "@phosphor-icons/react";
 import { ConfirmDialog, SecretInput } from "@motivebox/ui";
-import { adminApi, type ModelChoice, type ServiceName, type ServiceSettings } from "../api.js";
+import { adminApi, type ServiceName, type ServiceSettings } from "../api.js";
 import { when } from "../format.js";
 import { CopyLine, Outside, Step } from "../Steps.js";
 import { FormError, ListState, PageTitle, useLoad, useSubmit } from "../shared.js";
@@ -235,20 +235,15 @@ const GUIDES: Record<Exclude<ServiceName, "models">, Guide> = {
   },
 };
 
-const WORK: Array<{ name: string; label: string; note: string }> = [
-  { name: "research", label: "Research", note: "Reads the sources and collects the facts" },
-  { name: "writing", label: "Writing", note: "Scripts, scenes, translations and titles" },
-  { name: "edits", label: "Quick work", note: "Edits by request, footage searches and checks" },
-  { name: "drawing", label: "Drawing", note: "Scenes that move, and free scenes" },
-];
+type Guided = Exclude<ServiceName, "models">;
 
-export const isService = (name: string | null): name is ServiceName =>
-  name === "models" || (name !== null && name in GUIDES);
+/** The services set up with a guide; the models have a page of their own. */
+export const isService = (name: string | null): name is Guided => name !== null && name in GUIDES;
 
-const valueOf = (settings: ServiceSettings, name: string) =>
+export const valueOf = (settings: ServiceSettings, name: string) =>
   settings.fields.find((field) => field.name === name)?.value ?? "";
 
-const Head: React.FC<{ title: string; intro: string; onBack: () => void }> = ({
+export const Head: React.FC<{ title: string; intro: string; onBack: () => void }> = ({
   title,
   intro,
   onBack,
@@ -381,10 +376,11 @@ const FieldInput: React.FC<{
 };
 
 /** Sets up one service: how to get what it needs, and the fields for it. */
-const GuidePage: React.FC<{ service: Exclude<ServiceName, "models">; onBack: () => void }> = ({
-  service,
-  onBack,
-}) => {
+export const SettingsPage: React.FC<{
+  service: Guided;
+  onBack: () => void;
+  onOpenModels: () => void;
+}> = ({ service, onBack, onOpenModels }) => {
   const guide = GUIDES[service];
   const { data, error, setData, reload } = useLoad(adminApi.settings, service);
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -456,6 +452,11 @@ const GuidePage: React.FC<{ service: Exclude<ServiceName, "models">; onBack: () 
     <>
       <Head title={guide.title} intro={guide.intro} onBack={onBack} />
       <Status settings={settings} onRemove={() => setRemoving(true)}>
+        {service === "openrouter" ? (
+          <button type="button" className="mb-btn" onClick={onOpenModels}>
+            Choose the models
+          </button>
+        ) : null}
         {service === "resend" ? (
           <button
             type="button"
@@ -493,159 +494,3 @@ const GuidePage: React.FC<{ service: Exclude<ServiceName, "models">; onBack: () 
     </>
   );
 };
-
-const price = (usd: number) => `$${Number.isInteger(usd) ? usd : usd.toFixed(2)}`;
-
-const ModelInput: React.FC<{
-  id: string;
-  label: string;
-  value: string;
-  choices: ModelChoice[];
-  onChange: (value: string) => void;
-}> = ({ id, label, value, choices, onChange }) => {
-  const picked = choices.find((choice) => choice.id === value);
-  return (
-    <div className="mb-field">
-      <label className="mb-label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        className="mb-input mb-mono"
-        list="model-choices"
-        autoComplete="off"
-        spellCheck={false}
-        required
-        aria-describedby={`${id}-price`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <p id={`${id}-price`} className="mt-1.5 min-h-5 text-sm text-ink-secondary">
-        {picked
-          ? `${price(picked.usd_in)} to read and ${price(picked.usd_out)} to write a million tokens`
-          : choices.length
-            ? "Not in the list of OpenRouter"
-            : ""}
-      </p>
-    </div>
-  );
-};
-
-/** Which model does which work. */
-const ModelsPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const { data, error, setData, reload } = useLoad(adminApi.settings, "models");
-  const list = useLoad(adminApi.modelChoices, "choices");
-  const [typed, setTyped] = useState<Record<string, string>>({});
-  const [note, setNote] = useState("");
-  const [removing, setRemoving] = useState(false);
-  const settings = data?.find((one) => one.service === "models");
-  const replace = (next: ServiceSettings) => {
-    setData((all) => all && all.map((one) => (one.service === "models" ? next : one)));
-    setTyped({});
-  };
-  const form = useSubmit(async () => {
-    setNote("");
-    replace(await adminApi.saveSettings("models", typed));
-    setNote("Saved. The next step of each video uses them.");
-  });
-  const head = (
-    <Head
-      title="AI models"
-      intro="Pick a model of OpenRouter for each kind of work, and one that takes over when the first does not answer. Credits keep their price, so a dearer model leaves less for you."
-      onBack={onBack}
-    />
-  );
-  if (!settings) {
-    return (
-      <>
-        {head}
-        <ListState loading error={error} empty={false} onRetry={reload} />
-      </>
-    );
-  }
-  const input = (name: string, label: string) => (
-    <ModelInput
-      id={`models-${name}`}
-      label={label}
-      value={typed[name] ?? valueOf(settings, name)}
-      choices={list.data ?? []}
-      onChange={(value) => {
-        setNote("");
-        setTyped((all) => ({ ...all, [name]: value.trim() }));
-      }}
-    />
-  );
-  const changed = Object.entries(typed).some(([name, value]) => value !== valueOf(settings, name));
-  return (
-    <>
-      {head}
-      <datalist id="model-choices">
-        {list.data?.map((choice) => (
-          <option key={choice.id} value={choice.id}>
-            {`${choice.name}, ${price(choice.usd_in)} and ${price(choice.usd_out)}`}
-          </option>
-        ))}
-      </datalist>
-      {list.error ? (
-        <p role="alert" className="mb-6 text-[15px] text-err">
-          The list of models did not load: {list.error}
-        </p>
-      ) : null}
-      <form onSubmit={form.onSubmit}>
-        <div className="mb-6 border-b border-line">
-          {WORK.map(({ name, label, note: does }) => (
-            <fieldset
-              key={name}
-              className="grid gap-x-8 gap-y-3 border-t border-line py-6 lg:grid-cols-[220px_minmax(0,1fr)_minmax(0,1fr)]"
-            >
-              <legend className="sr-only">{label}</legend>
-              <div>
-                <p aria-hidden="true" className="text-[17px] font-bold">
-                  {label}
-                </p>
-                <p className="text-sm text-ink-secondary">{does}</p>
-              </div>
-              {input(name, "Model")}
-              {name === "research" ? null : input(`${name}_backup`, "Backup")}
-            </fieldset>
-          ))}
-        </div>
-        <FormError error={form.error} />
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className="mb-btn mb-btn-primary" disabled={form.busy || !changed}>
-            {form.busy ? "Checking..." : "Save"}
-          </button>
-          {settings.updated_by ? (
-            <button type="button" className="mb-btn" onClick={() => setRemoving(true)}>
-              Use the standard models
-            </button>
-          ) : null}
-          <span role="status" className="text-[15px] text-ink-secondary">
-            {note ||
-              (settings.updated_by
-                ? `Saved by ${settings.updated_by} ${settings.updated_at ? when(settings.updated_at) : ""}`
-                : "")}
-          </span>
-        </div>
-      </form>
-      <ConfirmDialog
-        open={removing}
-        onOpenChange={setRemoving}
-        title="Use the standard models?"
-        body="Your choices are forgotten, and Motivebox works with the models it was built with."
-        action="Use them"
-        onConfirm={async () => replace(await adminApi.resetSettings("models"))}
-      />
-    </>
-  );
-};
-
-export const SettingsPage: React.FC<{ service: ServiceName; onBack: () => void }> = ({
-  service,
-  onBack,
-}) =>
-  service === "models" ? (
-    <ModelsPage onBack={onBack} />
-  ) : (
-    <GuidePage service={service} onBack={onBack} />
-  );

@@ -94,6 +94,8 @@ const FreeFootage: React.FC<{
   wide: boolean;
   readOnly: boolean;
   price?: Price;
+  /** Chooses which AI looks at the finds. */
+  level: React.ReactNode;
   /** How far the search for the whole episode is. */
   matching: number | null;
   /** The scenes that are fetching a clip. */
@@ -109,6 +111,7 @@ const FreeFootage: React.FC<{
   wide,
   readOnly,
   price,
+  level,
   matching,
   fetching,
   problem,
@@ -189,6 +192,7 @@ const FreeFootage: React.FC<{
           : t("Finding footage, {matching}%", { matching })}
         {matching === null ? <Cost price={price} /> : null}
       </button>
+      {level}
       <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
         {matching === null
           ? t("Looks at each find and keeps the drawing where no clip fits. Your own clips stay.")

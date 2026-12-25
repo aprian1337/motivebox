@@ -23,7 +23,9 @@ import {
   type SessionResponse,
   type SuggestionAnswers,
   type SuggestionInbox,
+  type Level,
   type VideoPrices,
+  type Work,
   type YoutubeUploadRequest,
 } from "./api.js";
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
@@ -379,10 +381,10 @@ export function useStudio(enabled: boolean) {
     if (cloud) setBilling(await studioApi.getBilling());
   }, [cloud]);
 
-  // Prices follow the script, the scenes, the pass and the keys.
-  const paying = billing?.pays_with_credits ?? false;
+  // Prices follow the script, the scenes, the levels of the AI, the pass and the keys. Who pays
+  // nothing still needs the levels.
   useEffect(() => {
-    if (!paying || !videoId) {
+    if (!videoId || connection !== "online") {
       setPrices(null);
       return;
     }
@@ -394,7 +396,7 @@ export function useStudio(enabled: boolean) {
     return () => {
       active = false;
     };
-  }, [billing, paying, production, videoId]);
+  }, [billing, connection, production, videoId]);
 
   const signOut = useCallback(async () => {
     await studioApi.logout();
@@ -688,6 +690,21 @@ export function useStudio(enabled: boolean) {
     }
   }, []);
 
+  const chooseLevel = useCallback(
+    (work: Work, level: Level) => {
+      // Shown at once. The prices of the other steps come with the answer.
+      setPrices(
+        (prev) =>
+          prev && {
+            ...prev,
+            levels: prev.levels.map((one) => (one.work === work ? { ...one, level } : one)),
+          }
+      );
+      return updateEpisode({ ai_levels: { [work]: level } });
+    },
+    [updateEpisode]
+  );
+
   const saveIdentity = useCallback(
     async (patch: {
       style?: StyleTokens;
@@ -905,6 +922,7 @@ export function useStudio(enabled: boolean) {
     translateEpisode,
     makeShort,
     updateEpisode,
+    chooseLevel,
     identity,
     inbox,
     answerSuggestions,

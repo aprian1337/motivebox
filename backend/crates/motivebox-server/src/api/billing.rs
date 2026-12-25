@@ -9,6 +9,7 @@ use motivebox_core::credits::BillableOperation;
 use motivebox_core::custom_scene::MAX_REQUEST_CHARS;
 use motivebox_core::domain::{JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::levels::{Level, Work};
 use motivebox_core::publishing::ThumbnailDesign;
 use motivebox_core::retake::MAX_TAKE_CHARS;
 use motivebox_core::scene_dsl::SceneDocumentV1;
@@ -20,9 +21,9 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::db_err;
-use super::ideas::ideas_quote;
 use super::runs::{RunUntil, missing_stages};
 use crate::billing::{Allowance, Charge, Plan, Price, Quote, allowance, voice_tier};
+use crate::config::RoutingConfig;
 use crate::productions::{
     VideoContext, VideoVersionRow, asset_duration_ms, latest_version, load_context,
 };
@@ -58,6 +59,10 @@ pub(super) async fn stage_quote(
         check_limit(state, plan, Resource::File).await?;
     }
     let routing = &state.config().providers.routing;
+    let work = Work::of_stage(stage);
+    let level = work.map(|work| video.level(routing, work));
+    let work_quote =
+        |operation| plan.quote_work(routing, work.unwrap_or(Work::Checks), level, operation);
     let quote = match stage {
         JobStage::Voice => {
             let script = latest_version(&state.pool, org, video_id)
@@ -147,40 +152,25 @@ pub(super) async fn stage_quote(
                 quote
             }
         }
-        JobStage::Research => plan.quote(
-            KeyProvider::of_adapter(&routing.research.search_provider),
-            BillableOperation::TopicResearch,
-        ),
+        JobStage::Research => work_quote(BillableOperation::TopicResearch),
         JobStage::Translate if video.translated_from.is_none() => {
             return Err(MotiveboxError::Validation(
                 "this episode is not a translation".to_string(),
             )
             .into());
         }
-        JobStage::Translate => plan.quote(
-            KeyProvider::of_adapter(&routing.script_and_scene.provider),
-            BillableOperation::Translation {
-                seconds: episode_seconds(state, org, video_id, &video).await?,
-            },
-        ),
-        JobStage::Script => plan.quote(
-            KeyProvider::of_adapter(&routing.script_and_scene.provider),
-            BillableOperation::ScriptAndHooks {
-                seconds: video.target_duration_sec.unsigned_abs(),
-            },
-        ),
-        JobStage::ScenePlan => plan.quote(
-            KeyProvider::of_adapter(&routing.script_and_scene.provider),
-            BillableOperation::ScenePlan {
-                seconds: episode_seconds(state, org, video_id, &video).await?,
-            },
-        ),
+        JobStage::Translate => work_quote(BillableOperation::Translation {
+            seconds: episode_seconds(state, org, video_id, &video).await?,
+        }),
+        JobStage::Script => work_quote(BillableOperation::ScriptAndHooks {
+            seconds: video.target_duration_sec.unsigned_abs(),
+        }),
+        JobStage::ScenePlan => work_quote(BillableOperation::ScenePlan {
+            seconds: episode_seconds(state, org, video_id, &video).await?,
+        }),
         JobStage::SceneVisuals | JobStage::SceneRegen => {
             check_visual_prompt(payload)?;
-            plan.quote(
-                KeyProvider::of_adapter(&routing.motion.provider),
-                BillableOperation::SceneImage,
-            )
+            work_quote(BillableOperation::SceneImage)
         }
         JobStage::SceneClip => {
             check_limit(state, plan, Resource::File).await?;
@@ -239,12 +229,12 @@ pub(super) async fn stage_quote(
             *payload = json!({
                 "scene_id": scene.scene_id, "request": request, "base": base, "over": over,
             });
-            custom_scene_quote(state, plan)
+            work_quote(BillableOperation::CustomScene)
         }
         JobStage::SceneFootage | JobStage::Footage => {
             check_limit(state, plan, Resource::File).await?;
             let seconds = episode_seconds(state, org, video_id, &video).await?;
-            let mut quote = footage_quote(state, plan, seconds);
+            let mut quote = work_quote(BillableOperation::FootageMatch { seconds });
             // The libraries are free. Only the choosing costs something.
             if stage == JobStage::SceneFootage {
                 quote.charge = Charge::Free;
@@ -259,7 +249,7 @@ pub(super) async fn stage_quote(
             {
                 return Err(MotiveboxError::Validation("write a script first".to_string()).into());
             }
-            publish_kit_quote(state, plan)
+            work_quote(BillableOperation::PublishKit)
         }
         JobStage::ShortMoments => {
             let doc = stored_scenes(state, org, video_id).await?;
@@ -269,7 +259,7 @@ pub(super) async fn stage_quote(
                 )
                 .into());
             }
-            short_moments_quote(state, plan)
+            work_quote(BillableOperation::ShortMoments)
         }
         // Drawn from what is there already.
         JobStage::Thumbnail => {
@@ -309,6 +299,10 @@ pub(super) async fn stage_quote(
             .into());
         }
     };
+    // The worker takes the level that was paid for, whatever is chosen by then.
+    if let Some(level) = level {
+        payload["level"] = json!(level);
+    }
     Ok(quote)
 }
 
@@ -337,27 +331,6 @@ async fn stored_scenes(
         .and_then(|v| v.scene_dsl_json)
         .and_then(|doc| serde_json::from_value(doc).ok())
         .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))?)
-}
-
-fn publish_kit_quote(state: &AppState, plan: &Plan) -> Quote {
-    plan.quote(
-        KeyProvider::of_adapter(&state.config().providers.routing.script_and_scene.provider),
-        BillableOperation::PublishKit,
-    )
-}
-
-fn short_moments_quote(state: &AppState, plan: &Plan) -> Quote {
-    plan.quote(
-        KeyProvider::of_adapter(&state.config().providers.routing.script_and_scene.provider),
-        BillableOperation::ShortMoments,
-    )
-}
-
-fn custom_scene_quote(state: &AppState, plan: &Plan) -> Quote {
-    plan.quote(
-        KeyProvider::of_adapter(&state.config().providers.routing.script_and_scene.provider),
-        BillableOperation::CustomScene,
-    )
 }
 
 fn clip_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
@@ -394,13 +367,6 @@ async fn episode_seconds(
         Some(text) if !text.trim().is_empty() => text.chars().count() as u32 / CHARS_PER_SECOND,
         _ => video.target_duration_sec.unsigned_abs(),
     })
-}
-
-fn footage_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
-    plan.quote(
-        KeyProvider::of_adapter(&state.config().providers.routing.co_editor.provider),
-        BillableOperation::FootageMatch { seconds },
-    )
 }
 
 pub(super) fn character_quote(state: &AppState, plan: &Plan) -> Quote {
@@ -471,22 +437,26 @@ pub(super) async fn run_credits(
         None => seconds * CHARS_PER_SECOND,
     };
     let length = episode_seconds(state, org, video_id, &video).await?;
-    let writer = &routing.script_and_scene.provider;
-    let of = |provider: &str, operation| plan.quote(KeyProvider::of_adapter(provider), operation);
+    let of = |work, operation| {
+        plan.quote_work(routing, work, Some(video.level(routing, work)), operation)
+    };
     Ok(stages
         .iter()
         .map(|stage| match stage {
-            JobStage::Research => of(
-                &routing.research.search_provider,
-                BillableOperation::TopicResearch,
-            ),
+            JobStage::Research => of(Work::Research, BillableOperation::TopicResearch),
             JobStage::Voice => {
                 plan.quote_voice(&voice.provider, voice_operation(&voice, spoken_chars))
             }
-            JobStage::ScenePlan => of(writer, BillableOperation::ScenePlan { seconds: length }),
-            JobStage::Translate => of(writer, BillableOperation::Translation { seconds: length }),
+            JobStage::ScenePlan => of(
+                Work::Scenes,
+                BillableOperation::ScenePlan { seconds: length },
+            ),
+            JobStage::Translate => of(
+                Work::Translation,
+                BillableOperation::Translation { seconds: length },
+            ),
             JobStage::Render => plan.quote_export(seconds * 1000),
-            _ => of(writer, BillableOperation::ScriptAndHooks { seconds }),
+            _ => of(Work::Script, BillableOperation::ScriptAndHooks { seconds }),
         })
         .map(|quote| Price::of(quote.charge, left.as_ref()).credits)
         .sum())
@@ -537,6 +507,54 @@ pub struct ClipPrice {
     pub price: Price,
 }
 
+/// One of the levels a piece of work can be done at.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LevelOption {
+    pub level: Level,
+    /// The name of the model at OpenRouter.
+    pub model: String,
+    pub price: Price,
+}
+
+/// How clever the model for one kind of work is, and what the other levels would cost.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WorkLevels {
+    pub work: Work,
+    /// The one in use.
+    pub level: Level,
+    /// The one in use when nobody chooses.
+    pub usual: Level,
+    /// From the cheapest to the best.
+    pub options: Vec<LevelOption>,
+}
+
+fn work_levels(
+    routing: &RoutingConfig,
+    plan: &Plan,
+    left: Option<&Allowance>,
+    work: Work,
+    level: Level,
+    operation: BillableOperation,
+) -> WorkLevels {
+    WorkLevels {
+        work,
+        level,
+        usual: routing.usual_level(work),
+        options: Level::ALL
+            .into_iter()
+            .map(|level| LevelOption {
+                level,
+                model: routing.levels.get(level).model.clone(),
+                price: Price::of(
+                    plan.quote_work(routing, work, Some(level), operation)
+                        .charge,
+                    left,
+                ),
+            })
+            .collect(),
+    }
+}
+
 /// What each step of an episode costs this workspace now. All zero when it pays nothing.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct VideoPrices {
@@ -569,6 +587,8 @@ pub struct VideoPrices {
     pub whole_episode: Price,
     /// The trial exports once, in 720p with a watermark.
     pub trial_export: bool,
+    /// The levels of each kind of work a creator chooses for.
+    pub levels: Vec<WorkLevels>,
 }
 
 /// What each step of this episode costs in credits.
@@ -601,19 +621,37 @@ pub(super) async fn get_video_prices(
     let left = allowance(&state.pool, org).await?;
     let length = episode_seconds(&state, org, video_id, &video).await?;
     let price = |quote: Quote| Price::of(quote.charge, left.as_ref());
-    let llm =
-        |provider: &str, operation| price(plan.quote(KeyProvider::of_adapter(provider), operation));
+    let script_seconds = video.target_duration_sec.unsigned_abs();
+    let script_work = BillableOperation::ScriptAndHooks {
+        seconds: script_seconds,
+    };
+    let scenes_work = BillableOperation::ScenePlan { seconds: length };
+    let translation_work = BillableOperation::Translation { seconds: length };
+    let footage_work = BillableOperation::FootageMatch { seconds: length };
+    // What each kind of work is priced by where a level is chosen.
+    let levels: Vec<WorkLevels> = [
+        (Work::Research, BillableOperation::TopicResearch),
+        (Work::Script, script_work),
+        (Work::Scenes, scenes_work),
+        (Work::Translation, translation_work),
+        (Work::Edits, BillableOperation::AiCoEditorPatch),
+        (Work::Footage, footage_work),
+        (Work::Drawing, BillableOperation::CustomScene),
+        (Work::Publishing, BillableOperation::PublishKit),
+    ]
+    .into_iter()
+    .map(|(work, operation)| {
+        let level = video.level(routing, work);
+        work_levels(routing, &plan, left.as_ref(), work, level, operation)
+    })
+    .collect();
+    let of = |work, operation| {
+        let level = Some(video.level(routing, work));
+        price(plan.quote_work(routing, work, level, operation))
+    };
     Ok(Json(VideoPrices {
-        research: llm(
-            &routing.research.search_provider,
-            BillableOperation::TopicResearch,
-        ),
-        script: llm(
-            &routing.script_and_scene.provider,
-            BillableOperation::ScriptAndHooks {
-                seconds: video.target_duration_sec.unsigned_abs(),
-            },
-        ),
+        research: of(Work::Research, BillableOperation::TopicResearch),
+        script: of(Work::Script, script_work),
         voice: script
             .filter(|text| !text.trim().is_empty())
             .map(|text| price(voice_quote(&state, &plan, &video, &text))),
@@ -621,15 +659,9 @@ pub(super) async fn get_video_prices(
             plan.quote_voice(&voice.provider, voice_operation(&voice, USUAL_TAKE_CHARS)),
         ),
         recording_minute: price(listening_quote(&state, &plan, 60)),
-        scene_plan: llm(
-            &routing.script_and_scene.provider,
-            BillableOperation::ScenePlan { seconds: length },
-        ),
-        translate: llm(
-            &routing.script_and_scene.provider,
-            BillableOperation::Translation { seconds: length },
-        ),
-        scene_visual: llm(&routing.motion.provider, BillableOperation::SceneImage),
+        scene_plan: of(Work::Scenes, scenes_work),
+        translate: of(Work::Translation, translation_work),
+        scene_visual: of(Work::Drawing, BillableOperation::SceneImage),
         scene_clips: routing
             .video
             .seconds
@@ -639,14 +671,12 @@ pub(super) async fn get_video_prices(
                 price: price(clip_quote(&state, &plan, seconds)),
             })
             .collect(),
-        custom_scene: price(custom_scene_quote(&state, &plan)),
-        footage: price(footage_quote(&state, &plan, length)),
-        publish_kit: price(publish_kit_quote(&state, &plan)),
-        short_moments: price(short_moments_quote(&state, &plan)),
-        ai_edit: llm(
-            &routing.co_editor.provider,
-            BillableOperation::AiCoEditorPatch,
-        ),
+        custom_scene: of(Work::Drawing, BillableOperation::CustomScene),
+        footage: of(Work::Footage, footage_work),
+        publish_kit: of(Work::Publishing, BillableOperation::PublishKit),
+        short_moments: of(Work::Publishing, BillableOperation::ShortMoments),
+        ai_edit: of(Work::Edits, BillableOperation::AiCoEditorPatch),
+        levels,
         export: document
             .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
             .map(|doc| price(plan.quote_export(length_ms(&doc)))),
@@ -699,7 +729,7 @@ pub struct BillingResponse {
     pub usage: ResourceUsage,
     pub character_price: Price,
     pub ai_edit_price: Price,
-    pub topic_ideas_price: Price,
+    pub topic_ideas: WorkLevels,
 }
 
 /// The plan of the workspace, its credits and what it uses.
@@ -728,8 +758,12 @@ pub(super) async fn get_billing(
     let usage = resource_usage(&state, org).await?;
     let left = allowance(&state.pool, org).await?;
     let now = Utc::now();
-    let ai_edit = plan.quote(
-        KeyProvider::of_adapter(&state.config().providers.routing.co_editor.provider),
+    let config = state.config();
+    let routing = &config.providers.routing;
+    let ai_edit = plan.quote_work(
+        routing,
+        Work::Edits,
+        None,
         BillableOperation::AiCoEditorPatch,
     );
     Ok(Json(BillingResponse {
@@ -749,7 +783,14 @@ pub(super) async fn get_billing(
         usage,
         character_price: Price::of(character_quote(&state, &plan).charge, left.as_ref()),
         ai_edit_price: Price::of(ai_edit.charge, left.as_ref()),
-        topic_ideas_price: Price::of(ideas_quote(&state, &plan).charge, left.as_ref()),
+        topic_ideas: work_levels(
+            routing,
+            &plan,
+            left.as_ref(),
+            Work::Ideas,
+            routing.usual_level(Work::Ideas),
+            BillableOperation::TopicIdeas,
+        ),
     }))
 }
 

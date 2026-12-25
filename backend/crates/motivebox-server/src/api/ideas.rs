@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use motivebox_core::credits::BillableOperation;
 use motivebox_core::domain::{AspectRatio, JobStage, VideoStage};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::levels::{Level, Work};
 use motivebox_core::topic_ideas::TopicIdea;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -16,10 +17,9 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{CreateVideoRequest, VideoResponse, db_err, insert_video};
-use crate::billing::{Plan, Quote};
+use crate::billing::Plan;
 use crate::ideas::Look;
 use crate::jobs::{EnqueueJobRequest, JobRecord};
-use crate::providers::KeyProvider;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
 
@@ -63,6 +63,9 @@ pub struct IdeaSearch {
     /// Searches that are done.
     pub looked: i64,
     pub sources: i64,
+    /// How clever the model was.
+    #[schema(value_type = Option<Level>)]
+    pub level: Option<String>,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -111,7 +114,7 @@ pub(super) async fn list_ideas(
     .map_err(db_err)?;
     let search = sqlx::query_as(
         r#"
-        SELECT id, status, progress_pct, last_error, payload_json->>'wish' AS wish,
+        SELECT id, status, progress_pct, last_error, payload_json->>'wish' AS wish, payload_json->>'level' AS level,
                COALESCE(checkpoint_json->'looks', '[]') AS looks,
                (SELECT COUNT(*) FROM jsonb_object_keys(checkpoint_json) k WHERE k LIKE 'look\_%') AS looked,
                (SELECT COALESCE(SUM(jsonb_array_length(value->'sources')), 0)::BIGINT
@@ -134,13 +137,8 @@ pub(super) async fn list_ideas(
 pub struct FindIdeasRequest {
     /// A topic, a mood or a question to start from. Without it the project decides.
     pub wish: Option<String>,
-}
-
-pub(super) fn ideas_quote(state: &AppState, plan: &Plan) -> Quote {
-    plan.quote(
-        KeyProvider::of_adapter(&state.config().providers.routing.research.search_provider),
-        BillableOperation::TopicIdeas,
-    )
+    /// How clever the model is that looks for them. The usual one when it is left out.
+    pub level: Option<Level>,
 }
 
 /// Looks around the web for topics that fit the project.
@@ -199,7 +197,12 @@ pub(super) async fn find_ideas(
         }
         Some((false, false)) => {}
     }
-    let plan = Plan::load(&state.config(), &state.pool, org).await?;
+    let config = state.config();
+    let routing = &config.providers.routing;
+    let level = req
+        .level
+        .unwrap_or_else(|| routing.usual_level(Work::Ideas));
+    let plan = Plan::load(&config, &state.pool, org).await?;
     let job = state
         .jobs
         .enqueue(EnqueueJobRequest {
@@ -207,9 +210,14 @@ pub(super) async fn find_ideas(
             video_id: None,
             stage: JobStage::TopicIdeas,
             priority: plan.priority(),
-            quote: ideas_quote(&state, &plan),
+            quote: plan.quote_work(
+                routing,
+                Work::Ideas,
+                Some(level),
+                BillableOperation::TopicIdeas,
+            ),
             idempotency_key: format!("ideas:{project_id}:{}", Uuid::now_v7()),
-            payload_json: json!({ "project_id": project_id, "wish": wish }),
+            payload_json: json!({ "project_id": project_id, "wish": wish, "level": level }),
             max_attempts: 3,
         })
         .await?;

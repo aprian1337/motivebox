@@ -66,6 +66,12 @@ try {
   assert.deepEqual([prices.research.credits, prices.script.credits, prices.voice, prices.scene_visual.credits], [4, 8, null, 8]);
   assert.deepEqual(prices.scene_clips.map((c) => [c.seconds, c.price.credits]), [[4, 28], [6, 42], [8, 56]]);
   assert.equal(prices.recording_minute.credits, 2);
+  // A cheaper AI costs fewer credits, a cleverer one more, and the choice sets the price of the step.
+  assert.deepEqual(prices.levels.find((one) => one.work === "script").options.map((one) => one.price.credits), [2, 6, 8, 16]);
+  const choose = (level) => maya.call("PATCH", `/videos/${m.video.id}`, { ai_levels: { script: level } });
+  await choose("best");
+  assert.equal((await maya.call("GET", `/videos/${m.video.id}/prices`)).script.credits, 16);
+  await choose("smart");
   const research = await maya.call("POST", `/videos/${m.video.id}/stages/research`, { payload_json: {} });
   assert.equal(research.credits, 4);
   await finish(maya, research);
@@ -86,7 +92,8 @@ try {
   assert.equal((await wallet(maya)).balance, 44);
   const nia = await signUp("nia@example.com", "10.0.2.5");
   const n = await newEpisode(nia, "Nia's channel");
-  assert.equal((await nia.call("GET", "/billing")).topic_ideas_price.credits, 24);
+  const ideas = (await nia.call("GET", "/billing")).topic_ideas;
+  assert.deepEqual([ideas.level, ideas.options.map((one) => one.price.credits)], ["balanced", [8, 24, 32, 64]]);
   assert.equal((await finish(nia, await nia.call("POST", `/projects/${n.project.id}/ideas`, {}))).status, "succeeded");
   assert.deepEqual(await wallet(nia).then((w) => [w.balance, w.reserved]), [51, 0]);
   step("every step costs its price and a refused one gives it back");

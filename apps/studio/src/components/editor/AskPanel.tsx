@@ -15,6 +15,8 @@ const EXAMPLES = [
 
 export interface AskPanelProps {
   price?: Price;
+  /** Chooses which AI makes the edit. */
+  level: React.ReactNode;
   instruction: string;
   onInstructionChange: (value: string) => void;
   onSubmit: (instruction: string) => void;
@@ -29,6 +31,7 @@ export interface AskPanelProps {
 /** Edits by request. A request only produces a preview; the stage holds Apply and Discard. */
 export const AskPanel: React.FC<AskPanelProps> = ({
   price,
+  level,
   instruction,
   onInstructionChange,
   onSubmit,
@@ -101,6 +104,7 @@ export const AskPanel: React.FC<AskPanelProps> = ({
           {loading ? t("Working on it...") : t("Preview the edit")}
           {loading ? null : <Cost price={price} />}
         </button>
+        {level}
       </form>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-err">

@@ -2491,7 +2491,7 @@ export interface components {
             pass?: null | components["schemas"]["PassResponse"];
             /** @description False for local mode and for invited workspaces, which pay nothing. */
             pays_with_credits: boolean;
-            topic_ideas_price: components["schemas"]["Price"];
+            topic_ideas: components["schemas"]["WorkLevels"];
             /** @description True until the first purchase. */
             trial: boolean;
             usage: components["schemas"]["ResourceUsage"];
@@ -2857,6 +2857,7 @@ export interface components {
             to_email: string;
         };
         FindIdeasRequest: {
+            level?: null | components["schemas"]["Level"];
             /** @description A topic, a mood or a question to start from. Without it the project decides. */
             wish?: string | null;
         };
@@ -3005,6 +3006,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             last_error?: string | null;
+            level?: null | components["schemas"]["Level"];
             /**
              * Format: int64
              * @description Searches that are done.
@@ -3183,6 +3185,18 @@ export interface components {
              */
             scene_revision: number;
         };
+        /**
+         * @description Four models, from the cheapest to the best. The server says which model stands behind each.
+         * @enum {string}
+         */
+        Level: "saver" | "balanced" | "smart" | "best";
+        /** @description One of the levels a piece of work can be done at. */
+        LevelOption: {
+            level: components["schemas"]["Level"];
+            /** @description The name of the model at OpenRouter. */
+            model: string;
+            price: components["schemas"]["Price"];
+        };
         Limits: {
             /**
              * Format: int64
@@ -3274,8 +3288,12 @@ export interface components {
         };
         /** @description A model that can be chosen, with its price for a million tokens. */
         ModelChoice: {
+            /** @description How long it can be told to think. Empty when it cannot, or when nobody says. */
+            efforts: string[];
             id: string;
             name: string;
+            /** @description Whether it can look at pictures. */
+            sees: boolean;
             /** Format: double */
             usd_in: number;
             /** Format: double */
@@ -4400,6 +4418,13 @@ export interface components {
             name?: string | null;
         };
         UpdateVideoRequest: {
+            /**
+             * @description How clever the model for a kind of work is from now on. What is left out stays, and the usual
+             *     level counts as no choice.
+             */
+            ai_levels?: {
+                [key: string]: components["schemas"]["Level"];
+            } | null;
             direction?: null | components["schemas"]["Direction"];
             /** Format: int32 */
             target_duration_sec?: number | null;
@@ -4449,6 +4474,8 @@ export interface components {
             export?: null | components["schemas"]["Price"];
             /** @description Camera footage for a whole episode. Picking a clip by hand is free. */
             footage: components["schemas"]["Price"];
+            /** @description The levels of each kind of work a creator chooses for. */
+            levels: components["schemas"]["WorkLevels"][];
             /** @description Titles, a description, tags and lines for a thumbnail. */
             publish_kit: components["schemas"]["Price"];
             /** @description Every started minute of a recording of one's own. */
@@ -4472,6 +4499,10 @@ export interface components {
             whole_episode: components["schemas"]["Price"];
         };
         VideoResponse: {
+            /** @description The level of each kind of work that was chosen for this episode. The rest is as usual. */
+            ai_levels: {
+                [key: string]: components["schemas"]["Level"];
+            };
             aspect_ratio: string;
             /** Format: date-time */
             created_at: string;
@@ -4552,6 +4583,21 @@ export interface components {
             /** Format: int32 */
             start_ms: number;
             word: string;
+        };
+        /**
+         * @description The kinds of work that a text model does. Each has a level of its own.
+         * @enum {string}
+         */
+        Work: "ideas" | "research" | "script" | "scenes" | "translation" | "edits" | "footage" | "drawing" | "publishing" | "checks";
+        /** @description How clever the model for one kind of work is, and what the other levels would cost. */
+        WorkLevels: {
+            /** @description The one in use. */
+            level: components["schemas"]["Level"];
+            /** @description From the cheapest to the best. */
+            options: components["schemas"]["LevelOption"][];
+            /** @description The one in use when nobody chooses. */
+            usual: components["schemas"]["Level"];
+            work: components["schemas"]["Work"];
         };
         WorkspaceMember: {
             email: string;

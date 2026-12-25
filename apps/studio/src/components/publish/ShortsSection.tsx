@@ -5,6 +5,7 @@ import { clockText } from "../../lib/chapters.js";
 import type { Publishing } from "../../lib/usePublishing.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { Cost } from "../billing/Cost.js";
+import { LevelPicker } from "../LevelPicker.js";
 import { SceneThumb } from "../editor/SceneThumb.js";
 import { Step } from "../Step.js";
 import { t, tx } from "../../lib/i18n.js";
@@ -158,21 +159,24 @@ export const ShortsSection: React.FC<{
       progress={job?.progressPct}
       error={studio.failureOf("short_moments")}
       action={
-        <button
-          type="button"
-          className="mb-btn mb-btn-lg"
-          disabled={studio.readOnly || Boolean(job)}
-          onClick={() => void studio.run("short_moments")}
-        >
-          {job ? (
-            t("Looking through the episode...")
-          ) : (
-            <>
-              {moments.length > 0 ? t("Look for others") : t("Find the best parts")}
-              <Cost price={studio.prices?.short_moments} />
-            </>
-          )}
-        </button>
+        <>
+          <button
+            type="button"
+            className="mb-btn mb-btn-lg"
+            disabled={studio.readOnly || Boolean(job)}
+            onClick={() => void studio.run("short_moments")}
+          >
+            {job ? (
+              t("Looking through the episode...")
+            ) : (
+              <>
+                {moments.length > 0 ? t("Look for others") : t("Find the best parts")}
+                <Cost price={studio.prices?.short_moments} />
+              </>
+            )}
+          </button>
+          <LevelPicker studio={studio} work="publishing" disabled={Boolean(job)} />
+        </>
       }
     >
       {shorts.length > 0 ? (

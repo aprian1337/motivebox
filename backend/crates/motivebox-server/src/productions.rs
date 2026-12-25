@@ -8,6 +8,7 @@ use motivebox_core::director::Direction;
 use motivebox_core::domain::{Language, ProviderVoiceRef};
 use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::learning;
+use motivebox_core::levels::{Level, Work};
 use motivebox_core::scene_dsl::{
     BackgroundClip, MAX_MORE_SHOTS, MotionElement, SceneDocumentV1, SceneValidationContext,
     StyleTokens, VisualStylePreset,
@@ -18,7 +19,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::config::VoiceRouting;
+use crate::config::{RoutingConfig, VoiceRouting};
 use crate::storage::MediaStorage;
 
 #[derive(Debug, Clone, FromRow)]
@@ -48,6 +49,7 @@ pub struct VideoContext {
     pub short_of: Option<Uuid>,
     /// Absent when the scene planner may choose.
     pub direction: Option<String>,
+    pub ai_levels: serde_json::Value,
     pub style_bible_json: serde_json::Value,
     pub voice_bible_json: serde_json::Value,
     pub storytelling_bible_json: serde_json::Value,
@@ -67,6 +69,14 @@ impl VideoContext {
                 .unwrap_or_default()
         };
         rule("avoid", "Never say or claim") + &rule("sign_off", "Close every script with")
+    }
+
+    /// How clever the model for this work is: as chosen for the episode, or else as usual.
+    pub fn level(&self, routing: &RoutingConfig, work: Work) -> Level {
+        self.ai_levels[work.as_str()]
+            .as_str()
+            .and_then(Level::parse)
+            .unwrap_or_else(|| routing.usual_level(work))
     }
 
     pub fn language_name(&self) -> &str {
@@ -127,7 +137,7 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
         r#"
         SELECT v.project_id, v.identity_version_id, v.title, v.topic_brief, v.aspect_ratio,
                v.target_duration_sec, COALESCE(v.language, p.language) AS language,
-               v.translated_from, v.short_of, v.direction,
+               v.translated_from, v.short_of, v.direction, v.ai_levels,
                i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json,
                i.content_rules_json
         FROM videos v

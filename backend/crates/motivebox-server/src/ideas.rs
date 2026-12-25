@@ -188,15 +188,9 @@ impl Channel {
         )
     }
 
-    pub fn plan_request(
-        &self,
-        model: &str,
-        wish: Option<&str>,
-        today: &str,
-    ) -> StructuredLlmRequest {
+    pub fn plan_request(&self, wish: Option<&str>, today: &str) -> StructuredLlmRequest {
         let query = json!({ "type": "string" });
         StructuredLlmRequest {
-            model: model.to_string(),
             system_prompt: format!(
                 "You plan web searches that help a video channel find its next topic. Today is \
                  {today}. Write one search query of 5 to 14 words for each side: `asked` finds \
@@ -223,7 +217,6 @@ impl Channel {
 
     pub fn ideas_request(
         &self,
-        model: &str,
         wish: Option<&str>,
         today: &str,
         found: &[(Look, SearchResponse)],
@@ -250,7 +243,6 @@ impl Channel {
         }
         let language = self.language_name();
         StructuredLlmRequest {
-            model: model.to_string(),
             system_prompt: format!(
                 "You are the head of topics of a video channel that explains things in short \
                  animated episodes. Today is {today}. Propose {IDEAS_PER_SEARCH} episodes that this \

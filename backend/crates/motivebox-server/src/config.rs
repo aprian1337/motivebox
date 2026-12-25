@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use motivebox_core::domain::ProviderVoiceRef;
 use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::levels::{Level, Work};
+use motivebox_core::providers::{Effort, ModelUse};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
 
@@ -336,19 +339,123 @@ impl ProvidersConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct RoutingConfig {
     pub research: ResearchRouting,
-    pub script_and_scene: ScriptRouting,
-    #[serde(default = "default_co_editor_routing")]
-    pub co_editor: ScriptRouting,
-    #[serde(default = "default_motion_routing")]
-    pub motion: MotionRouting,
-    #[serde(default)]
+    pub levels: LevelModels,
+    /// The level of each kind of work when nobody chooses one.
+    pub work: BTreeMap<Work, Level>,
     pub image: ImageRouting,
-    #[serde(default)]
     pub video: VideoRouting,
     pub voice: VoiceRouting,
+}
+
+impl RoutingConfig {
+    pub fn usual_level(&self, work: Work) -> Level {
+        self.work.get(&work).copied().unwrap_or(work.usual_level())
+    }
+}
+
+pub const OPENROUTER: &str = "openrouter";
+
+fn openrouter() -> String {
+    OPENROUTER.to_string()
+}
+
+/// The text model of one level, and the one that takes over when it does not answer.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LevelModel {
+    #[serde(default = "openrouter")]
+    pub provider: String,
+    pub model: String,
+    #[serde(default = "openrouter")]
+    pub backup_provider: String,
+    pub backup_model: Option<String>,
+    /// Without one the model decides how long it thinks.
+    pub effort: Option<Effort>,
+    /// How dear it is compared with the other levels. Only the proportions count.
+    pub weight: u32,
+}
+
+impl LevelModel {
+    fn new(model: &str, backup: &str, effort: Effort, weight: u32) -> Self {
+        Self {
+            provider: openrouter(),
+            model: model.to_string(),
+            backup_provider: openrouter(),
+            backup_model: Some(backup.to_string()),
+            effort: Some(effort),
+            weight,
+        }
+    }
+
+    pub fn main(&self) -> ModelUse {
+        ModelUse {
+            model: self.model.clone(),
+            effort: self.effort,
+        }
+    }
+
+    pub fn backup(&self) -> Option<ModelUse> {
+        Some(ModelUse {
+            model: self.backup_model.clone()?,
+            effort: self.effort,
+        })
+    }
+}
+
+/// Chosen in December 2026 by price and by what they are good at. Each backup is of another maker,
+/// so that both are rarely down together.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct LevelModels {
+    pub saver: LevelModel,
+    pub balanced: LevelModel,
+    pub smart: LevelModel,
+    pub best: LevelModel,
+}
+
+impl Default for LevelModels {
+    fn default() -> Self {
+        let sol = "openai/gpt-6.2-sol";
+        Self {
+            saver: LevelModel::new(
+                "deepseek/deepseek-v4.1-flash-1214",
+                "anthropic/claude-haiku-5.5",
+                Effort::Low,
+                25,
+            ),
+            balanced: LevelModel::new("google/gemini-helium", sol, Effort::Low, 75),
+            smart: LevelModel::new("anthropic/claude-sonnet-5.6", sol, Effort::Medium, 100),
+            best: LevelModel::new(
+                "anthropic/claude-opus-5.6",
+                "google/gemini-4-neon",
+                Effort::Medium,
+                200,
+            ),
+        }
+    }
+}
+
+impl LevelModels {
+    pub fn get(&self, level: Level) -> &LevelModel {
+        match level {
+            Level::Saver => &self.saver,
+            Level::Balanced => &self.balanced,
+            Level::Smart => &self.smart,
+            Level::Best => &self.best,
+        }
+    }
+
+    pub fn get_mut(&mut self, level: Level) -> &mut LevelModel {
+        match level {
+            Level::Saver => &mut self.saver,
+            Level::Balanced => &mut self.balanced,
+            Level::Smart => &mut self.smart,
+            Level::Best => &mut self.best,
+        }
+    }
 }
 
 /// Makes the clips behind scenes. Prices in `BillableOperation::SceneClip` assume this model.
@@ -403,81 +510,17 @@ impl Default for ImageRouting {
     }
 }
 
-fn default_motion_routing() -> MotionRouting {
-    MotionRouting {
-        provider: "openrouter".to_string(),
-        model: "anthropic/claude-sonnet-5.5".to_string(),
-        fallback_provider: Some("openrouter".to_string()),
-        fallback_model: Some("openai/gpt-5.6-sol".to_string()),
-    }
-}
-
-fn default_co_editor_routing() -> ScriptRouting {
-    ScriptRouting {
-        provider: "openrouter".to_string(),
-        model: "anthropic/claude-haiku-5.5".to_string(),
-        fallback_provider: Some("openrouter".to_string()),
-        fallback_model: Some("google/gemini-3.5-flash-lite".to_string()),
-    }
-}
-
-impl Default for RoutingConfig {
-    fn default() -> Self {
-        Self {
-            research: ResearchRouting {
-                search_provider: "openrouter_exa".to_string(),
-                synthesis_provider: "openrouter".to_string(),
-                synthesis_model: "google/gemini-3.8-flash".to_string(),
-            },
-            script_and_scene: ScriptRouting {
-                provider: "openrouter".to_string(),
-                model: "anthropic/claude-sonnet-5.5".to_string(),
-                fallback_provider: Some("openrouter".to_string()),
-                fallback_model: Some("openai/gpt-5.6-sol".to_string()),
-            },
-            co_editor: default_co_editor_routing(),
-            motion: MotionRouting {
-                provider: "openrouter".to_string(),
-                model: "anthropic/claude-sonnet-5.5".to_string(),
-                fallback_provider: Some("openrouter".to_string()),
-                fallback_model: Some("openai/gpt-5.6-sol".to_string()),
-            },
-            image: ImageRouting::default(),
-            video: VideoRouting::default(),
-            voice: VoiceRouting {
-                provider: built_in::BUILT_IN_VOICE.to_string(),
-                model: "elevenlabs/eleven-v4".to_string(),
-                voice_id: "george".to_string(),
-                align_provider: Some("openrouter_stt".to_string()),
-                align_model: Some("elevenlabs/scribe-v2".to_string()),
-                fallback_provider: Some("openrouter_tts".to_string()),
-                fallback_model: Some("elevenlabs/eleven-v4-turbo".to_string()),
-            },
-        }
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct ResearchRouting {
     pub search_provider: String,
-    pub synthesis_provider: String,
-    pub synthesis_model: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct ScriptRouting {
-    pub provider: String,
-    pub model: String,
-    pub fallback_provider: Option<String>,
-    pub fallback_model: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct MotionRouting {
-    pub provider: String,
-    pub model: String,
-    pub fallback_provider: Option<String>,
-    pub fallback_model: Option<String>,
+impl Default for ResearchRouting {
+    fn default() -> Self {
+        Self {
+            search_provider: "openrouter_exa".to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -489,6 +532,20 @@ pub struct VoiceRouting {
     pub align_model: Option<String>,
     pub fallback_provider: Option<String>,
     pub fallback_model: Option<String>,
+}
+
+impl Default for VoiceRouting {
+    fn default() -> Self {
+        Self {
+            provider: built_in::BUILT_IN_VOICE.to_string(),
+            model: "elevenlabs/eleven-v4".to_string(),
+            voice_id: "george".to_string(),
+            align_provider: Some("openrouter_stt".to_string()),
+            align_model: Some("elevenlabs/scribe-v2".to_string()),
+            fallback_provider: Some("openrouter_tts".to_string()),
+            fallback_model: Some("elevenlabs/eleven-v4-turbo".to_string()),
+        }
+    }
 }
 
 impl VoiceRouting {
@@ -547,10 +604,15 @@ mod tests {
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../config/providers.local.toml");
         let cfg = ProvidersConfig::load_or_default(&path).expect("valid providers.local.toml");
         assert_eq!(cfg.routing.research.search_provider, "openrouter_exa");
-        assert_eq!(cfg.routing.script_and_scene.provider, "openrouter");
-        assert_eq!(cfg.routing.co_editor.provider, "openrouter");
-        assert_eq!(cfg.routing.co_editor.model, "anthropic/claude-haiku-5.5");
-        assert_eq!(cfg.routing.motion.provider, "openrouter");
+        // The file repeats what the server does without it, for people who want to change it.
+        let own = RoutingConfig::default();
+        for level in Level::ALL {
+            let (said, usual) = (cfg.routing.levels.get(level), own.levels.get(level));
+            assert_eq!(format!("{said:?}"), format!("{usual:?}"));
+        }
+        for work in Work::ALL {
+            assert_eq!(cfg.routing.work.get(&work), Some(&work.usual_level()));
+        }
         let voice = &cfg.routing.voice;
         let of = |provider, model, voice_id| {
             let found = voice.voice(provider, model, voice_id);

@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::levels::{Level, Work};
+use motivebox_core::providers::{Effort, ModelUse};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -15,7 +17,7 @@ use tracing::{error, info};
 use utoipa::ToSchema;
 
 use crate::auth::db_error;
-use crate::config::{AppConfig, RoutingConfig};
+use crate::config::{AppConfig, OPENROUTER, RoutingConfig};
 use crate::email::Mailer;
 use crate::footage::Footage;
 use crate::payments::Gateways;
@@ -107,14 +109,35 @@ impl Service {
 
     pub fn fields(self) -> &'static [Field] {
         const KEY: &[Field] = &[secret("api_key")];
+        // In the order of `Level::ALL` and `Work::ALL`.
         const MODELS: &[Field] = &[
+            text("saver_model"),
+            text("saver_backup"),
+            text("saver_effort"),
+            text("saver_weight"),
+            text("balanced_model"),
+            text("balanced_backup"),
+            text("balanced_effort"),
+            text("balanced_weight"),
+            text("smart_model"),
+            text("smart_backup"),
+            text("smart_effort"),
+            text("smart_weight"),
+            text("best_model"),
+            text("best_backup"),
+            text("best_effort"),
+            text("best_weight"),
+            text("ideas"),
             text("research"),
-            text("writing"),
-            optional(text("writing_backup")),
+            text("script"),
+            text("scenes"),
+            text("translation"),
             text("edits"),
-            optional(text("edits_backup")),
+            text("footage"),
             text("drawing"),
-            optional(text("drawing_backup")),
+            text("publishing"),
+            text("checks"),
+            text("image_quality"),
         ];
         const FOOTAGE: &[Field] = &[
             optional(secret("pexels_key")),
@@ -156,15 +179,7 @@ impl Service {
         let values: Vec<Option<String>> = match self {
             Self::Openrouter => vec![open(&config.openrouter_api_key)],
             Self::Elevenlabs => vec![open(&config.elevenlabs_api_key)],
-            Self::Models => vec![
-                Some(routing.research.synthesis_model.clone()),
-                Some(routing.script_and_scene.model.clone()),
-                routing.script_and_scene.fallback_model.clone(),
-                Some(routing.co_editor.model.clone()),
-                routing.co_editor.fallback_model.clone(),
-                Some(routing.motion.model.clone()),
-                routing.motion.fallback_model.clone(),
-            ],
+            Self::Models => read_models(routing),
             Self::Footage => vec![
                 open(&config.pexels_api_key),
                 open(&config.pixabay_api_key),
@@ -240,52 +255,56 @@ impl Service {
     }
 }
 
+/// Said instead of an effort when the model decides how long it thinks.
+const AUTO: &str = "auto";
+
+fn read_models(routing: &RoutingConfig) -> Vec<Option<String>> {
+    let mut values = Vec::new();
+    for level in Level::ALL {
+        let set = routing.levels.get(level);
+        values.push(Some(set.model.clone()));
+        values.push(set.backup_model.clone());
+        values.push(Some(set.effort.map_or(AUTO, Effort::as_str).to_string()));
+        values.push(Some(set.weight.to_string()));
+    }
+    for work in Work::ALL {
+        values.push(Some(routing.usual_level(work).as_str().to_string()));
+    }
+    values.push(Some(routing.image.quality.clone()));
+    values
+}
+
 /// Leaves the server's own choice where nothing was chosen. A model means OpenRouter.
 fn write_models(values: &Values, routing: &mut RoutingConfig) {
-    const OPENROUTER: &str = "openrouter";
-    let choose = |name: &str, provider: &mut String, model: &mut String| {
-        if let Some(chosen) = values.get(name)
-            && chosen != model
-        {
-            *provider = OPENROUTER.to_string();
-            chosen.clone_into(model);
+    for level in Level::ALL {
+        let of = |part: &str| values.get(&format!("{}_{part}", level.as_str()));
+        let set = routing.levels.get_mut(level);
+        if let Some(model) = of("model").filter(|model| **model != set.model) {
+            set.provider = OPENROUTER.to_string();
+            set.model.clone_from(model);
         }
-    };
-    let research = &mut routing.research;
-    choose(
-        "research",
-        &mut research.synthesis_provider,
-        &mut research.synthesis_model,
-    );
-    let script = &mut routing.script_and_scene;
-    choose("writing", &mut script.provider, &mut script.model);
-    let edits = &mut routing.co_editor;
-    choose("edits", &mut edits.provider, &mut edits.model);
-    let motion = &mut routing.motion;
-    choose("drawing", &mut motion.provider, &mut motion.model);
-    for (name, provider, model) in [
-        (
-            "writing_backup",
-            &mut script.fallback_provider,
-            &mut script.fallback_model,
-        ),
-        (
-            "edits_backup",
-            &mut edits.fallback_provider,
-            &mut edits.fallback_model,
-        ),
-        (
-            "drawing_backup",
-            &mut motion.fallback_provider,
-            &mut motion.fallback_model,
-        ),
-    ] {
-        if let Some(chosen) = values.get(name)
-            && model.as_ref() != Some(chosen)
+        if let Some(model) = of("backup").filter(|model| Some(*model) != set.backup_model.as_ref())
         {
-            *provider = Some(OPENROUTER.to_string());
-            *model = Some(chosen.clone());
+            set.backup_provider = OPENROUTER.to_string();
+            set.backup_model = Some(model.clone());
         }
+        if let Some(effort) = of("effort") {
+            set.effort = Effort::parse(effort);
+        }
+        if let Some(weight) = of("weight").and_then(|weight| weight.parse().ok()) {
+            set.weight = weight;
+        }
+    }
+    for work in Work::ALL {
+        if let Some(level) = values
+            .get(work.as_str())
+            .and_then(|name| Level::parse(name))
+        {
+            routing.work.insert(work, level);
+        }
+    }
+    if let Some(quality) = values.get("image_quality") {
+        routing.image.quality.clone_from(quality);
     }
 }
 
@@ -521,6 +540,7 @@ fn check_shape(service: Service, field: &Field, value: &str) -> Result<()> {
         (_, "live" | "open") if !matches!(value, "true" | "false") => {
             Err(refused(format!("{name} is either true or false")))
         }
+        (Service::Models, name) => check_model_value(name, value),
         (_, "from") if !is_sender(value) => Err(refused(
             "a sender looks like Motivebox <hello@example.com>".to_string(),
         )),
@@ -529,6 +549,31 @@ fn check_shape(service: Service, field: &Field, value: &str) -> Result<()> {
         )),
         _ => Ok(()),
     }
+}
+
+fn check_model_value(name: &str, value: &str) -> Result<()> {
+    let is_work = Work::ALL.iter().any(|work| work.as_str() == name);
+    let fits = if is_work {
+        Level::parse(value).is_some()
+    } else if name.ends_with("_effort") {
+        value == AUTO || Effort::parse(value).is_some()
+    } else if name.ends_with("_weight") {
+        value
+            .parse()
+            .is_ok_and(|weight: u32| (1..=1000).contains(&weight))
+    } else if name == "image_quality" {
+        matches!(value, "low" | "medium" | "high")
+    } else {
+        true
+    };
+    if fits {
+        return Ok(());
+    }
+    Err(refused(if name.ends_with("_weight") {
+        "how dear a level is goes from 1 to 1000".to_string()
+    } else {
+        format!("'{value}' is no choice for {}", name.replace('_', " "))
+    }))
 }
 
 fn is_sender(value: &str) -> bool {
@@ -571,20 +616,37 @@ async fn check(service: Service, config: &AppConfig, before: &AppConfig) -> Resu
             check_provider_key(config, provider, key).await?;
         }
         Service::Models => {
-            let used = service.read(before);
-            let chosen: Vec<_> = service
-                .read(config)
+            let changed: Vec<_> = Level::ALL
                 .into_iter()
-                .filter(|(name, model)| used.get(name) != Some(model))
+                .flat_map(|level| {
+                    let (new, old) = (
+                        config.providers.routing.levels.get(level),
+                        before.providers.routing.levels.get(level),
+                    );
+                    let main = (new.main() != old.main()).then(|| new.main());
+                    let backup = new.backup().filter(|_| new.backup() != old.backup());
+                    [main, backup]
+                })
+                .flatten()
                 .collect();
-            if chosen.is_empty() {
+            if changed.is_empty() {
                 return Ok(());
             }
             let known = list_models(config).await?;
-            for (_, model) in chosen {
-                if !known.iter().any(|choice| choice.id == model) {
+            for ModelUse { model, effort } in changed {
+                let Some(choice) = known.iter().find(|choice| choice.id == model) else {
                     return Err(refused(format!(
                         "OpenRouter has no model '{model}' that can fill in a form, pick one from the list"
+                    )));
+                };
+                if let Some(effort) = effort.map(Effort::as_str)
+                    && !choice.efforts.is_empty()
+                    && !choice.efforts.iter().any(|known| known == effort)
+                {
+                    return Err(refused(format!(
+                        "{} cannot think at '{effort}', it knows {}",
+                        choice.name,
+                        choice.efforts.join(", ")
                     )));
                 }
             }
@@ -631,6 +693,12 @@ mod tests {
                 .map(|field| {
                     let value = match field.name {
                         "live" | "open" => "true".to_string(),
+                        "image_quality" => "high".to_string(),
+                        name if name.ends_with("_effort") => "high".to_string(),
+                        name if name.ends_with("_weight") => "333".to_string(),
+                        name if Work::ALL.iter().any(|work| work.as_str() == name) => {
+                            "best".to_string()
+                        }
                         name => format!("new-{name}"),
                     };
                     (field.name.to_string(), value)
@@ -649,11 +717,46 @@ mod tests {
     #[test]
     fn a_model_that_was_not_chosen_stays() {
         let mut routing = RoutingConfig::default();
-        let writing = routing.script_and_scene.model.clone();
-        write_models(&values(&[("edits", "a/b")]), &mut routing);
-        assert_eq!(routing.co_editor.model, "a/b");
-        assert_eq!(routing.script_and_scene.model, writing);
-        assert!(routing.co_editor.fallback_model.is_some());
+        let before = routing.levels.smart.clone();
+        write_models(
+            &values(&[
+                ("smart_model", "a/b"),
+                ("saver_effort", "auto"),
+                ("script", "best"),
+            ]),
+            &mut routing,
+        );
+        assert_eq!(routing.levels.smart.model, "a/b");
+        assert_eq!(routing.levels.smart.backup_model, before.backup_model);
+        assert_eq!(routing.levels.smart.effort, before.effort);
+        assert_eq!(routing.levels.saver.effort, None);
+        assert_eq!(routing.usual_level(Work::Script), Level::Best);
+        assert_eq!(
+            routing.usual_level(Work::Scenes),
+            Work::Scenes.usual_level()
+        );
+    }
+
+    #[test]
+    fn only_choices_that_exist_are_taken() {
+        for (name, value) in [
+            ("script", "smart"),
+            ("smart_effort", "auto"),
+            ("best_weight", "300"),
+            ("image_quality", "low"),
+            ("saver_model", "a/b"),
+        ] {
+            assert!(check_model_value(name, value).is_ok(), "{name} {value}");
+        }
+        for (name, value) in [
+            ("script", "genius"),
+            ("smart_effort", "max"),
+            ("best_weight", "0"),
+            ("best_weight", "-3"),
+            ("image_quality", "4k"),
+        ] {
+            assert!(check_model_value(name, value).is_err(), "{name} {value}");
+        }
     }
 
     #[test]

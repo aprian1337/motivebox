@@ -6,9 +6,40 @@ use utoipa::ToSchema;
 use crate::domain::{ProviderVoiceRef, WordCue};
 use crate::error::Result;
 
+/// How long a model thinks before it answers. Thoughts are paid like words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+}
+
+impl Effort {
+    pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|effort| effort.as_str() == raw)
+    }
+}
+
+/// Which model answers, and how. Without an effort the model decides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelUse {
+    pub model: String,
+    pub effort: Option<Effort>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StructuredLlmRequest {
-    pub model: String,
     pub system_prompt: String,
     pub user_prompt: String,
     pub json_schema_name: String,
@@ -33,8 +64,11 @@ pub struct StructuredLlmResponse {
 #[async_trait]
 pub trait TextLlmProvider: Send + Sync {
     fn provider_id(&self) -> &'static str;
-    async fn complete_structured(&self, req: StructuredLlmRequest)
-    -> Result<StructuredLlmResponse>;
+    async fn complete_structured(
+        &self,
+        model: &ModelUse,
+        req: StructuredLlmRequest,
+    ) -> Result<StructuredLlmResponse>;
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -66,7 +100,8 @@ pub struct SearchResponse {
 #[async_trait]
 pub trait SearchProvider: Send + Sync {
     fn provider_id(&self) -> &'static str;
-    async fn search(&self, req: SearchRequest) -> Result<SearchResponse>;
+    /// `model` sums up what was found.
+    async fn search(&self, model: &ModelUse, req: SearchRequest) -> Result<SearchResponse>;
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

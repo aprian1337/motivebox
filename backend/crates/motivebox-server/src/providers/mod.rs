@@ -280,10 +280,7 @@ impl Default for ProviderRegistry {
 impl ProviderRegistry {
     fn add_openrouter(&mut self, config: &AppConfig, key: SecretString) -> Result<()> {
         let client = openrouter_client(config, key)?;
-        let search = OpenRouterExaSearchAdapter::new(
-            client.clone(),
-            config.providers.routing.research.synthesis_model.clone(),
-        );
+        let search = OpenRouterExaSearchAdapter::new(client.clone());
         self.text_llms
             .insert("openrouter".to_string(), Arc::new(client.clone()));
         self.searches

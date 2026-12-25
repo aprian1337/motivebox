@@ -2,6 +2,7 @@
 //! the creator's edits back.
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use axum::Json;
 use axum::body::Bytes;
@@ -12,6 +13,7 @@ use motivebox_core::director::Direction;
 use motivebox_core::domain::{AssetKind, WordCue};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::footage::{FootageCredit, FootageSource};
+use motivebox_core::levels::{Level, Work};
 use motivebox_core::scene_dsl::{SceneDocumentV1, StyleTokens};
 use motivebox_core::scene_planner::CHARACTER_EXPRESSIONS;
 use rust_decimal::Decimal;
@@ -126,6 +128,9 @@ pub struct UpdateVideoRequest {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<Direction>)]
     pub direction: Option<Option<Direction>>,
+    /// How clever the model for a kind of work is from now on. What is left out stays, and the usual
+    /// level counts as no choice.
+    pub ai_levels: Option<HashMap<Work, Level>>,
 }
 
 /// Tells a null apart from a field that was left out.
@@ -226,6 +231,16 @@ pub(super) async fn update_video(
             MotiveboxError::Validation("title and topic cannot be empty".to_string()).into(),
         );
     }
+    let config = state.config();
+    let levels: HashMap<Work, Option<Level>> = req
+        .ai_levels
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(work, level)| {
+            let usual = config.providers.routing.usual_level(work);
+            (work, Some(level).filter(|level| *level != usual))
+        })
+        .collect();
     let row = sqlx::query_as(
         r#"
         UPDATE videos
@@ -233,6 +248,7 @@ pub(super) async fn update_video(
             topic_brief = COALESCE($4, topic_brief),
             target_duration_sec = COALESCE($5, target_duration_sec),
             direction = CASE WHEN $6 THEN $7 ELSE direction END,
+            ai_levels = jsonb_strip_nulls(ai_levels || $8),
             updated_at = NOW()
         WHERE id = $1 AND organization_id = $2
         RETURNING *
@@ -245,6 +261,7 @@ pub(super) async fn update_video(
     .bind(req.target_duration_sec.map(|s| s.clamp(10, 600)))
     .bind(req.direction.is_some())
     .bind(req.direction.flatten().map(Direction::as_str))
+    .bind(json!(levels))
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?

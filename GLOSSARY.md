@@ -37,6 +37,9 @@ A proposed change to a Project Identity, made when a creator made the same edit 
 ### Job
 An asynchronous, durable unit of pipeline work (research, scripting, voice synthesis, visual generation, or video rendering) tracked with retries, idempotency, progress, and crash recovery.
 
+### Level
+How clever, and how dear, the AI for one Stage is: Saver, Balanced, Smart or Best. An operator puts a model behind each, a creator picks one per step.
+
 ### Organization
 The top-level tenant, billing, and ownership boundary that holds Projects, Assets, Credit Wallets, Studio Pass subscriptions, and members.
 

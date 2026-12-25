@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use motivebox_core::error::{MotiveboxError, Result};
-use motivebox_core::providers::{StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider};
+use motivebox_core::providers::{
+    ModelUse, StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider,
+};
 use reqwest::Client;
 use rust_decimal::Decimal;
 use secrecy::{ExposeSecret, SecretString};
@@ -73,6 +75,7 @@ impl TextLlmProvider for OpenAiCompatAdapter {
 
     async fn complete_structured(
         &self,
+        model: &ModelUse,
         req: StructuredLlmRequest,
     ) -> Result<StructuredLlmResponse> {
         let url = format!("{}/chat/completions", self.base_url);
@@ -87,7 +90,7 @@ impl TextLlmProvider for OpenAiCompatAdapter {
         };
 
         let mut body = json!({
-            "model": req.model,
+            "model": model.model,
             "messages": [
                 { "role": "system", "content": req.system_prompt },
                 { "role": "user", "content": user_content }
@@ -103,6 +106,9 @@ impl TextLlmProvider for OpenAiCompatAdapter {
         });
         if let Some(temp) = req.temperature {
             body["temperature"] = json!(temp);
+        }
+        if let Some(effort) = model.effort {
+            body["reasoning_effort"] = json!(effort.as_str());
         }
 
         let mut builder = self.http.post(&url).json(&body);
@@ -138,7 +144,7 @@ impl TextLlmProvider for OpenAiCompatAdapter {
 
         Ok(StructuredLlmResponse {
             provider: "openai_compat".to_string(),
-            model: parsed.model.unwrap_or(req.model),
+            model: parsed.model.unwrap_or_else(|| model.model.clone()),
             json_output,
             input_tokens: usage.prompt_tokens,
             cached_tokens: 0,
@@ -175,15 +181,20 @@ mod tests {
         let adapter =
             OpenAiCompatAdapter::new(&server.uri(), None, DeploymentMode::Local).expect("adapter");
         let res = adapter
-            .complete_structured(StructuredLlmRequest {
-                model: "qwen2.5:14b".to_string(),
-                system_prompt: "sys".to_string(),
-                user_prompt: "user".to_string(),
-                json_schema_name: "Hook".to_string(),
-                json_schema: json!({"type": "object"}),
-                temperature: None,
-                images: vec![],
-            })
+            .complete_structured(
+                &ModelUse {
+                    model: "qwen2.5:14b".to_string(),
+                    effort: None,
+                },
+                StructuredLlmRequest {
+                    system_prompt: "sys".to_string(),
+                    user_prompt: "user".to_string(),
+                    json_schema_name: "Hook".to_string(),
+                    json_schema: json!({"type": "object"}),
+                    temperature: None,
+                    images: vec![],
+                },
+            )
             .await
             .expect("compat completion");
 

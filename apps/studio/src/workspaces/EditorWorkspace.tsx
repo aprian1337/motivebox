@@ -21,6 +21,7 @@ import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
 import { Cost } from "../components/billing/Cost.js";
 import { AskPanel } from "../components/editor/AskPanel.js";
 import { CaptionsPanel } from "../components/editor/CaptionsPanel.js";
+import { LevelPicker } from "../components/LevelPicker.js";
 import { DrawPanel } from "../components/editor/DrawPanel.js";
 import { PointLayer, shapesOn, useThings } from "../components/editor/PointLayer.js";
 import { FootagePanel } from "../components/editor/FootagePanel.js";
@@ -36,7 +37,7 @@ import { Timeline } from "../components/editor/Timeline.js";
 import { UndoButtons } from "../components/editor/UndoButtons.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { SafeZoneOverlay, type SafeZonePlatform } from "../components/SafeZoneOverlay.js";
-import { studioApi, type CoEditorProposeResponse, type OwnMedia } from "../lib/api.js";
+import { studioApi, type CoEditorProposeResponse, type OwnMedia, type Work } from "../lib/api.js";
 import { SOUNDS_URL } from "../lib/audioCatalog.js";
 import { LONG_EPISODE_SEC } from "../lib/chapters.js";
 import { episodeDefaults, finishOf } from "../lib/episodeDefaults.js";
@@ -322,6 +323,9 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
     }
   };
 
+  const levelOf = (work: Work, disabled = false) =>
+    demo ? null : <LevelPicker studio={studio} work={work} disabled={disabled} />;
+
   const settings = (
     <SceneSettings
       scene={scene}
@@ -340,6 +344,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       drawing={drawing(scene.scene_id)}
       canDraw={!demo && !studio.readOnly}
       price={studio.prices?.scene_visual}
+      level={levelOf("drawing", drawing(scene.scene_id))}
       drawError={studio.failureOf("scene_regen")}
       onChange={(patch) => push(patchScene(document, selectedIndex, patch))}
       onDraw={() => void draw(scene)}
@@ -432,6 +437,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             canAsk={!demo && !studio.readOnly}
             readOnly={studio.readOnly}
             price={studio.prices?.custom_scene}
+            level={levelOf("drawing")}
             progress={drawingJob ? drawingJob.progressPct : null}
             problem={studio.failureOf("custom_scene")}
             things={things}
@@ -458,6 +464,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             onUse={putOwn}
             wide={horizontal}
             price={studio.prices?.footage}
+            level={levelOf(
+              "footage",
+              studio.activeJobs.some((job) => job.stage === "footage")
+            )}
             matching={studio.activeJobs.find((job) => job.stage === "footage")?.progressPct ?? null}
             fetching={working("scene_footage", scene.scene_id)}
             problem={studio.failureOf("footage") ?? studio.failureOf("scene_footage")}
@@ -562,6 +572,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
         return (
           <AskPanel
             price={studio.prices?.ai_edit}
+            level={levelOf("edits", proposing)}
             instruction={instruction}
             onInstructionChange={setInstruction}
             onSubmit={(text) => void propose(text)}

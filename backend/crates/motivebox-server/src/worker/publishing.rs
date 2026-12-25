@@ -34,7 +34,6 @@ pub(super) async fn run_kit_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Re
     let script: String = script.chars().take(KIT_SCRIPT_CHARS).collect();
     let language = video.language_name();
     let request = StructuredLlmRequest {
-        model: ctx.config.providers.routing.script_and_scene.model.clone(),
         system_prompt: format!(
             "You write what stands around a video on YouTube, in {language}. Rules:\n\
              - Promise only what the script delivers. A viewer who came for the title must find \
@@ -85,7 +84,6 @@ pub(super) async fn run_moments_stage(
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
     let doc = stored_scenes(ctx, job.organization_id, video_id).await?;
     let request = StructuredLlmRequest {
-        model: ctx.config.providers.routing.script_and_scene.model.clone(),
         system_prompt: format!(
             "You choose the parts of a longer video that work as Shorts. Each scene has a number, \
              its length in seconds and what is said. Rules:\n\
