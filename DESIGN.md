@@ -96,6 +96,7 @@ Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1
 - **Shorts:** each moment has its upright opening beside the title and the first line, which change the still while they are typed.
 - **Google button:** `.mb-btn-google` above the form it replaces, with a line that says what the form is for. Google sets its colors, mark and words ([guidelines](https://developers.google.com/identity/branding-guidelines)). The ink pill stays with the form.
 - **Setup steps:** numbered rows with one task each, links that open the right page at the other service, and exact values to copy. The form sits in the step where its values appear (console, Services, Google).
+- **Passwords and keys:** always `SecretInput`, never a bare password field. The eye at the end of the field shows what was typed, keeps the cursor where it was, and names what it does ("Show password", "Hide password"). Sending the form hides it again.
 - **Class names:** never start one with `ad`, `ads`, `banner` or `sponsor`. Ad blockers hide such elements, and `ad-code` once took the code field out of the console. The console's own classes start with `con-`.
 - **Connections:** one row for each outside account: a gray square mark, the name, what it is for, then a dot with the state in words and the account behind it. Buttons sit on the right. The result of a press stays in its row. Only a missing OpenRouter account has the ink pill. A key can be pasted, but that is the small way.
 - **Empty states:** `Welcome`, with the host on a film color and one button.

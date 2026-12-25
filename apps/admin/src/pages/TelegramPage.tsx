@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight } from "@phosphor-icons/react";
-import { ConfirmDialog } from "@motivebox/ui";
+import { ConfirmDialog, SecretInput } from "@motivebox/ui";
 import { adminApi } from "../api.js";
 import { Outside, Step } from "../Steps.js";
 import { FormError, ListState, PageTitle, useLoad, useSubmit } from "../shared.js";
@@ -99,10 +99,11 @@ export const TelegramPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 <label className="mb-label" htmlFor="telegram-token">
                   {data.username ? "Another token" : "Token"}
                 </label>
-                <input
+                <SecretInput
                   id="telegram-token"
-                  type="password"
-                  className="mb-input mb-mono"
+                  showLabel="Show token"
+                  hideLabel="Hide token"
+                  className="mb-mono"
                   autoComplete="off"
                   required
                   value={token}

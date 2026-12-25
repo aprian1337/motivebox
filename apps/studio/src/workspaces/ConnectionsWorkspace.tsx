@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { YoutubeLogo } from "@phosphor-icons/react";
-import { ConfirmDialog } from "@motivebox/ui";
+import { ConfirmDialog, SecretInput } from "@motivebox/ui";
 import { FormError } from "../components/AccountLayout.js";
 import { shortDate } from "../components/PublishForm.js";
 import { studioApi, type KeyProvider, type YoutubeStatus } from "../lib/api.js";
@@ -95,10 +95,11 @@ const KeyForm: React.FC<{
           {t("Create one")}
         </a>
       </label>
-      <input
+      <SecretInput
         id={`key-${provider}`}
-        type="password"
-        className="mb-input mb-mono"
+        showLabel={t("Show key")}
+        hideLabel={t("Hide key")}
+        className="mb-mono"
         autoComplete="off"
         spellCheck={false}
         autoFocus

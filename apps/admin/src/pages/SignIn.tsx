@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Lockup } from "@motivebox/ui";
+import { Lockup, SecretInput } from "@motivebox/ui";
 import { adminApi, type AdminSession } from "../api.js";
 import { FormError, messageOf, useSubmit } from "../shared.js";
 
@@ -55,10 +55,10 @@ const Password: React.FC<{ onNext: Next }> = ({ onNext }) => {
           <label className="mb-label" htmlFor="password">
             Password
           </label>
-          <input
+          <SecretInput
             id="password"
-            type="password"
-            className="mb-input"
+            showLabel="Show password"
+            hideLabel="Hide password"
             autoComplete="current-password"
             required
             value={password}
@@ -84,10 +84,10 @@ export const Setup: React.FC<{ token: string; onNext: Next }> = ({ token, onNext
             Password
             <span>At least 10 characters</span>
           </label>
-          <input
+          <SecretInput
             id="new-password"
-            type="password"
-            className="mb-input"
+            showLabel="Show password"
+            hideLabel="Hide password"
             autoComplete="new-password"
             required
             minLength={10}
@@ -157,7 +157,9 @@ const Enroll: React.FC<{ onNext: Next }> = ({ onNext }) => {
             dangerouslySetInnerHTML={{ __html: secret.qr_svg.replace(/<\?xml[^>]*\?>/, "") }}
           />
           <p className="mt-4 text-sm text-ink-secondary">Cannot scan? Type this key instead:</p>
-          <p className="mb-mono mt-1 text-sm break-all">{secret.secret.match(/.{1,4}/g)?.join(" ")}</p>
+          <p className="mb-mono mt-1 text-sm break-all">
+            {secret.secret.match(/.{1,4}/g)?.join(" ")}
+          </p>
         </div>
       ) : null}
       <CodeForm onNext={onNext} />
@@ -169,13 +171,18 @@ export const SignIn: React.FC<{ step: string; onNext: Next }> = ({ step, onNext 
   if (step === "enroll") return <Enroll onNext={onNext} />;
   if (step === "code") {
     return (
-      <Frame title="Enter your code" intro="Open your authenticator app and look for Motivebox Admin.">
+      <Frame
+        title="Enter your code"
+        intro="Open your authenticator app and look for Motivebox Admin."
+      >
         <CodeForm onNext={onNext} />
         <button
           type="button"
           className="mb-text-btn mt-6"
           onClick={() =>
-            void adminApi.logout().then(() => onNext({ step: "signed_out", email: null, role: null }))
+            void adminApi
+              .logout()
+              .then(() => onNext({ step: "signed_out", email: null, role: null }))
           }
         >
           Use another account

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ArrowLeft, Check, Copy } from "@phosphor-icons/react";
-import { ConfirmDialog } from "@motivebox/ui";
+import { ConfirmDialog, SecretInput } from "@motivebox/ui";
 import { adminApi } from "../api.js";
 import { when } from "../format.js";
 import { Outside, Step } from "../Steps.js";
@@ -121,10 +121,11 @@ export const GooglePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                   <label className="mb-label" htmlFor="google-secret">
                     Client secret
                   </label>
-                  <input
+                  <SecretInput
                     id="google-secret"
-                    type="password"
-                    className="mb-input mb-mono"
+                    showLabel="Show client secret"
+                    hideLabel="Hide client secret"
+                    className="mb-mono"
                     autoComplete="off"
                     required
                     value={secret}

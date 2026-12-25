@@ -1,6 +1,7 @@
 import { LanguageSwitch } from "./LanguageSwitch.js";
 import React from "react";
-import { Lockup } from "@motivebox/ui";
+import { t } from "../lib/i18n.js";
+import { Lockup, SecretInput } from "@motivebox/ui";
 import { Raka, type RakaExpression } from "./Raka.js";
 
 /** The pages before Studio: a form, and the host on a film color who reacts to it. */
@@ -59,10 +60,10 @@ export const PasswordField: React.FC<{
       {label}
       {hint ? <span id={`${id}-hint`}>{hint}</span> : null}
     </label>
-    <input
+    <SecretInput
       id={id}
-      type="password"
-      className="mb-input"
+      showLabel={t("Show password")}
+      hideLabel={t("Hide password")}
       autoComplete={autoComplete}
       aria-describedby={hint ? `${id}-hint` : undefined}
       required
