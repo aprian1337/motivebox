@@ -68,7 +68,7 @@ Motivebox Studio explicitly **does not** chase hobbyist zero-budget creators loo
 1. **Dogfood-First Proof (Phases 0–1):** Operate 2 real Indonesian channels produced 100% with Motivebox Studio. Publish behind-the-scenes production breakdowns showing consistent characters created in under 20 minutes.
 2. **Direct Sample Outreach (Phase 2):** Reach out to 50 active Indonesian educational/storytelling channel owners and micro-agencies with a bespoke 30-second sample produced in their own channel's visual style.
 3. **Founder-Led Beta Cohort (Phase 2–3):** Onboard 15–30 private beta creators with direct WhatsApp support to refine Bahasa Indonesia TTS pacing, templates, and pricing conversion before public launch.
-4. **Affiliate & Creator Community Loop (Phase 4):** 20% recurring/pack affiliate program with Indonesian creator educators once onboarding is self-serve.
+4. **Affiliate & Creator Community Loop (Phase 4):** 20% recurring/pack affiliate program with Indonesian creator educators once onboarding is self-serve. *Built Dec 25, 2026:* every workspace that pays with credits has a link. It earns 20% of each pack and pass a new customer pays for in the 12 months after signing up. Earnings wait 14 days for refunds, then go out as credits (Rp 150 each) or, from Rp 100,000, as a bank transfer an operator makes by hand. A commission comes on top of the AI cost, so the two large packs keep about 26% to 28%, and 14% to 18% with the 20% bonus of the largest pass (estimates).
 
 ---
 
@@ -121,6 +121,10 @@ Designed for frictionless adoption by non-technical Indonesian creators who do n
 | **Creator Pack** | **Rp 99,000** | **520 cr** | Rp 190 | ~4–6 videos | **0% MDR** (≤ Rp 100k, all categories)* |
 | **Pro Pack** | **Rp 249,000** | **1,400 cr** | Rp 178 | ~10–15 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
 | **Studio Pack** | **Rp 499,000** | **3,000 cr** | Rp 166 | ~20–33 videos | **0% if UMI** (≤ Rp 500k) / **0.7%** Regular |
+| **Long Pack** (added Dec 25, 2026) | **Rp 899,000** | **6,000 cr** | Rp 150 | ~12 videos of 10 minutes | **0.7%** Regular |
+| **Channel Pack** (added Dec 25, 2026) | **Rp 1,749,000** | **12,000 cr** | Rp 146 | ~24 videos of 10 minutes | **0.7%** Regular |
+
+*A 10-minute episode usually takes 484 credits: research 4, script 32, studio voice 190, scene plan 56, camera footage 76, titles 6 and export 120. One credit costs about Rp 78 to deliver, so the two large packs keep 46% to 48%, and 34% to 38% with the 20% bonus of the largest pass. These are estimates until real models have made long episodes.*
 
 *\*Note: Bank Indonesia Press Release No. 28/159/DKom reduced QRIS MDR to 0% on transactions ≤ Rp 100,000 effective Oct 1, 2026 (and 0% ≤ Rp 500,000 for Usaha Mikro). Written confirmation with Midtrans on PJP fee pass-through is tracked in Section 9.*
 

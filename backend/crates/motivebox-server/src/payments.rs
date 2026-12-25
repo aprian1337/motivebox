@@ -24,6 +24,7 @@ use tracing::{error, info, warn};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::affiliates;
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
 use crate::config::AppConfig;
 use crate::dodo::{self, Dodo};
@@ -828,6 +829,7 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
     if let (Purchase::Pass { .. }, Some(pass)) = (order.purchase()?, pass) {
         save_pass(tx, org, pass).await?;
     }
+    affiliates::earn(tx, org, order.id, order.amount_idr).await?;
     // Credits stay valid while a pass runs, and for a year after the last payment.
     let valid_from = pass.map_or(now, |pass| pass.ends_at.max(now));
     sqlx::query(

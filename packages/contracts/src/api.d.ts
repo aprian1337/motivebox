@@ -394,6 +394,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bank transfers for affiliates, the open ones first. */
+        get: operations["list_payouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payouts/{payout_id}/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["settle_payout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/services": {
         parameters: {
             query?: never;
@@ -658,6 +691,39 @@ export interface paths {
         get: operations["get_billing"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_affiliate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/earnings/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pays out everything that is available. */
+        post: operations["request_payout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2041,6 +2107,25 @@ export interface components {
             status: string;
             term?: string | null;
         };
+        AdminPayout: {
+            account_name?: string | null;
+            /** @description The last four digits once it is settled. */
+            account_number?: string | null;
+            /** Format: int64 */
+            amount_idr: number;
+            bank?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            /** Format: uuid */
+            organization_id: string;
+            organization_name: string;
+            /** Format: date-time */
+            settled_at?: string | null;
+            status: string;
+        };
         AdminSessionResponse: {
             email?: string | null;
             role?: string | null;
@@ -2060,6 +2145,57 @@ export interface components {
             first_paid_at?: string | null;
             /** Format: int64 */
             reserved: number;
+        };
+        AffiliatePayout: {
+            /** Format: int64 */
+            amount_idr: number;
+            bank?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            credits: number;
+            /** Format: uuid */
+            id: string;
+            /** @description `credits` or `bank`. */
+            kind: string;
+            note?: string | null;
+            /** @description `requested`, `paid` or `refused`. */
+            status: string;
+        };
+        AffiliateResponse: {
+            /** Format: int64 */
+            available_idr: number;
+            /** @description The newest 50. */
+            commissions: components["schemas"]["Commission"][];
+            /** Format: int64 */
+            hold_days: number;
+            /**
+             * Format: int64
+             * @description What a credit costs when earnings are taken as credits.
+             */
+            idr_per_credit: number;
+            link: string;
+            /** Format: int64 */
+            min_bank_idr: number;
+            /**
+             * Format: int32
+             * @description How long each customer earns something, from the day they signed up.
+             */
+            months: number;
+            /** Format: int64 */
+            paid_out_idr: number;
+            /** Format: int64 */
+            paying: number;
+            payouts: components["schemas"]["AffiliatePayout"][];
+            /** Format: int64 */
+            percent: number;
+            /** Format: int64 */
+            signed_up: number;
+            /**
+             * Format: int64
+             * @description Earned, but the payment can still be taken back.
+             */
+            waiting_idr: number;
         };
         /** @description What is left this month in an active pass. */
         Allowance: {
@@ -2284,6 +2420,17 @@ export interface components {
             proposed_document: components["schemas"]["SceneDocumentV1"];
             summary_id: string;
         };
+        Commission: {
+            /** Format: int64 */
+            amount_idr: number;
+            /** Format: date-time */
+            available_at: string;
+            /** Format: date-time */
+            created_at: string;
+            paid_out: boolean;
+            /** @description The payment was refunded. */
+            reversed: boolean;
+        };
         ConfirmGoogleRequest: {
             /** @description Of the account that uses the same address. */
             password: string;
@@ -2400,7 +2547,7 @@ export interface components {
             retail_idr: number;
         };
         /** @enum {string} */
-        CreditPack: "starter" | "creator" | "pro" | "studio";
+        CreditPack: "starter" | "creator" | "pro" | "studio" | "long" | "channel";
         /** @description Takes the place of the layout of a scene while it is set. */
         CustomScene: {
             /** @description JavaScript with a function `draw(t)`. */
@@ -2464,6 +2611,15 @@ export interface components {
             qr_svg: string;
             /** @description For typing into the authenticator app by hand. */
             secret: string;
+        };
+        EpisodeSize: {
+            /**
+             * Format: int64
+             * @description What an episode of this length usually takes, from topic to export.
+             */
+            credits: number;
+            /** Format: int32 */
+            minutes: number;
         };
         /** @description An episode in a list, with enough of its document to draw a cover. */
         EpisodeSummary: components["schemas"]["VideoResponse"] & {
@@ -2929,6 +3085,11 @@ export interface components {
             why: string;
         };
         MoneyMonth: {
+            /**
+             * Format: int64
+             * @description Shares of affiliates.
+             */
+            affiliates_idr: number;
             /** Format: int64 */
             ai_cost_idr: number;
             /** @description What providers billed Motivebox, trials and invited workspaces included. */
@@ -3183,6 +3344,8 @@ export interface components {
              */
             payments_to_review: number;
             /** Format: int64 */
+            payouts_to_send: number;
+            /** Format: int64 */
             previously_active_organizations: number;
             /** Format: int64 */
             published_videos: number;
@@ -3281,6 +3444,17 @@ export interface components {
         PassTerm: "month" | "year";
         /** @enum {string} */
         PaymentMethod: "qris" | "bca" | "bni" | "bri" | "permata" | "card";
+        PayoutRequest: {
+            /** @enum {string} */
+            kind: "credits";
+        } | {
+            account_name: string;
+            account_number: string;
+            /** @description A bank or an e-wallet. */
+            bank: string;
+            /** @enum {string} */
+            kind: "bank";
+        };
         /** @enum {string} */
         PotentialLevel: "long_shot" | "fair" | "strong" | "very_strong";
         PreviewVoiceRequest: {
@@ -3655,6 +3829,12 @@ export interface components {
             /** Format: uuid */
             identity_version_id: string;
         };
+        SettlePayoutRequest: {
+            /** @description The reference of the transfer, or why it was refused. The affiliate reads it. */
+            note: string;
+            /** @description Whether the money was sent. Otherwise it goes back to what the affiliate can take. */
+            paid: boolean;
+        };
         /** @description What someone with the link sees. */
         SharedEpisode: {
             asset_urls: {
@@ -3668,12 +3848,18 @@ export interface components {
             workspace_name: string;
         };
         ShopResponse: {
+            episode_sizes: components["schemas"]["EpisodeSize"][];
             /** @description Whether rupiah can be paid, by QRIS and bank transfer. */
             idr_open: boolean;
             packs: components["schemas"]["PackOffer"][];
             passes: components["schemas"]["PassOffer"][];
             /** @description Whether dollars can be paid, by card. */
             usd_open: boolean;
+        };
+        SignUpRequest: {
+            /** @description The code in the link that led here, if an affiliate shared it. */
+            affiliate_code?: string | null;
+            email: string;
         };
         SignedInUser: {
             email: string;
@@ -3707,6 +3893,8 @@ export interface components {
             updated_at: string;
         };
         StartGoogleRequest: {
+            /** @description The code in the link that led here, if an affiliate shared it. */
+            affiliate_code?: string | null;
             /** @description The token of an invitation to accept. */
             link?: string | null;
         };
@@ -4944,6 +5132,73 @@ export interface operations {
             };
         };
     };
+    list_payouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPayout"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    settle_payout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payout */
+                payout_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlePayoutRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     services: {
         parameters: {
             query?: never;
@@ -5425,7 +5680,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EmailRequest"];
+                "application/json": components["schemas"]["SignUpRequest"];
             };
         };
         responses: {
@@ -5507,6 +5762,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingResponse"];
+                };
+            };
+        };
+    };
+    get_affiliate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AffiliateResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    request_payout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayoutRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AffiliateResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

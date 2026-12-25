@@ -11,11 +11,11 @@ import { ADMIN, APP, Browser, join, keepNoLogs, ownerDb, services, setUpOperator
 const unescape = (text) => text.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
 /** Presses a button on Google's page and returns the way back to Motivebox. */
 const answer = async (url, id = "allow") => unescape(new RegExp(`id="${id}" href="([^"]+)"`).exec(await (await fetch(url)).text())[1]).slice(APP.length);
-const start = async (browser, link) => (await browser.call("POST", "/auth/google", { link })).url;
+const start = async (browser, link, affiliate_code) => (await browser.call("POST", "/auth/google", { link, affiliate_code })).url;
 const land = async (browser, route) => (await browser.raw("GET", route)).headers.get("location")?.slice(APP.length);
-const signIn = async (browser, email, link) => {
+const signIn = async (browser, email, link, affiliate_code) => {
   await services(`/_google/${encodeURIComponent(email)}`);
-  return land(browser, await answer(await start(browser, link)));
+  return land(browser, await answer(await start(browser, link, affiliate_code)));
 };
 const who = (browser) => browser.call("GET", "/auth/session");
 const count = (table) => Number(sql(ownerDb, `SELECT COUNT(*) FROM ${table}`));
@@ -117,6 +117,11 @@ try {
   nia.server = open.url;
   assert.equal(await signIn(nia, "nia@example.com"), "/studio");
   assert.equal((await nia.call("GET", "/billing")).wallet.balance, 75);
+  const from = sql(ownerDb, "INSERT INTO affiliate_links (organization_id, code) SELECT organization_id, 'friend' FROM credit_wallets LIMIT 1 RETURNING organization_id").split("\n")[0];
+  const brought = new Browser(APP, "10.1.0.17");
+  brought.server = open.url;
+  await signIn(brought, "brought@example.com", undefined, "friend");
+  assert.equal(sql(ownerDb, "SELECT affiliate_id FROM referrals"), from, "Google brings the affiliate's code along");
   open.child.kill();
   step("with open sign-up a Google account is enough, and brings the trial");
 

@@ -8,7 +8,7 @@ const src = path.join(import.meta.dirname, "../src");
 /** Names that are the same everywhere. */
 const SAME = new Set([
   ...["BCA", "BNI", "BRI", "Permata", "OpenRouter", "ElevenLabs", "Pro"],
-  ...["Starter Pack", "Creator Pack", "Pro Pack", "Studio Pack", "Studio Pass", "Rp {toLocaleString}"],
+  ...["Starter Pack", "Creator Pack", "Pro Pack", "Studio Pack", "Long Pack", "Channel Pack", "Studio Pass", "Rp {toLocaleString}"],
   ...["Motivebox, {workspaceName}", "Sports Medicine, 2003"],
   "Delayed onset muscle soreness: treatment strategies and performance factors",
   "Treatment and prevention of delayed onset muscle soreness",

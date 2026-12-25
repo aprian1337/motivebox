@@ -1,6 +1,7 @@
 mod account;
 mod admin;
 mod admin_money;
+mod affiliates;
 mod billing;
 mod developers;
 mod drawings;
@@ -261,6 +262,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(billing::list_credit_history))
         .routes(routes!(billing::get_video_prices))
         .routes(routes!(orders::get_shop))
+        .routes(routes!(affiliates::get_affiliate))
+        .routes(routes!(affiliates::request_payout))
         .routes(routes!(orders::list_orders, orders::create_order))
         .routes(routes!(orders::get_order))
         .routes(routes!(orders::get_order_qr))

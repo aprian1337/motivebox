@@ -8,6 +8,7 @@ export type OrganizationDetail = Schemas["OrganizationDetail"];
 export type OrganizationChange = Schemas["OrganizationChange"];
 export type OrganizationBilling = Schemas["OrganizationBilling"];
 export type AdminPayment = Schemas["AdminPayment"];
+export type AdminPayout = Schemas["AdminPayout"];
 export type InviteRow = Schemas["InviteRow"];
 export type IssuedLink = Schemas["IssuedLink"];
 export type JobRow = Schemas["AdminJobRow"];
@@ -35,9 +36,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   return (resp.status === 204 ? undefined : await resp.json()) as T;
 }
 
-const query = (values: Record<string, string | number>) => `?${new URLSearchParams(
-  Object.entries(values).map(([k, v]) => [k, String(v)])
-)}`;
+const query = (values: Record<string, string | number>) =>
+  `?${new URLSearchParams(Object.entries(values).map(([k, v]) => [k, String(v)]))}`;
 
 export const adminApi = {
   session: () => send<AdminSession>("GET", "/auth/session"),
@@ -66,6 +66,9 @@ export const adminApi = {
   checkPayment: (id: string) => send<AdminPayment>("POST", `/payments/${id}/check`),
   resolvePayment: (id: string, body: Schemas["ResolvePaymentRequest"]) =>
     send<AdminPayment>("POST", `/payments/${id}/resolve`, body),
+  payouts: () => send<AdminPayout[]>("GET", "/payouts"),
+  settlePayout: (id: string, body: Schemas["SettlePayoutRequest"]) =>
+    send<void>("POST", `/payouts/${id}/settle`, body),
   money: () => send<Schemas["MoneyResponse"]>("GET", "/money"),
   services: () => send<Schemas["ServicesResponse"]>("GET", "/services"),
   google: () => send<Schemas["GoogleClientResponse"]>("GET", "/google"),

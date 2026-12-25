@@ -142,6 +142,32 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
     }
 }
 
+/// Narration of a minute, spaces included.
+const CHARS_PER_MINUTE: u32 = 950;
+
+/// What an episode of this length usually takes from topic to export: every step once, the better
+/// voice, and camera footage. For people who choose a pack.
+pub fn typical_episode_credits(minutes: u32) -> i64 {
+    let seconds = minutes * 60;
+    [
+        BillableOperation::TopicResearch,
+        BillableOperation::ScriptAndHooks { seconds },
+        BillableOperation::VoiceTts {
+            tier: VoiceQualityTier::Studio,
+            char_count: minutes * CHARS_PER_MINUTE,
+        },
+        BillableOperation::ScenePlan { seconds },
+        BillableOperation::FootageMatch { seconds },
+        BillableOperation::PublishKit,
+        BillableOperation::PaygExport1080p {
+            duration_sec: seconds,
+        },
+    ]
+    .into_iter()
+    .map(estimate_operation_credits)
+    .sum()
+}
+
 pub fn estimate_video_credits(input: &VideoEstimateInput) -> VideoCreditEstimate {
     let mut items = Vec::new();
     let mut push = |label: &str, credits: i64| {
@@ -213,6 +239,7 @@ pub fn estimate_video_credits(input: &VideoEstimateInput) -> VideoCreditEstimate
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commerce::CreditPack;
 
     #[test]
     fn matches_spec_worked_example_sprite_reuse_60s_video() {
@@ -250,6 +277,15 @@ mod tests {
 
         assert_eq!(est.total_credits, 148);
         assert_eq!(est.total_retail_idr, 29_600);
+    }
+
+    #[test]
+    fn a_long_pack_makes_twelve_episodes_of_ten_minutes() {
+        assert_eq!(
+            [1, 3, 5, 10].map(typical_episode_credits),
+            [70, 151, 249, 484]
+        );
+        assert_eq!(CreditPack::Long.credits() / typical_episode_credits(10), 12);
     }
 
     #[test]

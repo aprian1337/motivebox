@@ -1,3 +1,4 @@
+pub mod affiliates;
 pub mod api;
 pub mod audio;
 pub mod auth;

@@ -67,8 +67,14 @@ export const MoneyPage: React.FC = () => {
       </>
     );
   }
-  type Row = { revenue_idr: number; fees_idr: number; ai_cost_idr: number };
-  const left = (row: Row) => row.revenue_idr - row.fees_idr - row.ai_cost_idr;
+  type Row = {
+    revenue_idr: number;
+    fees_idr: number;
+    ai_cost_idr: number;
+    affiliates_idr?: number;
+  };
+  const left = (row: Row) =>
+    row.revenue_idr - row.fees_idr - row.ai_cost_idr - (row.affiliates_idr ?? 0);
   const margin = (row: Row) => (row.revenue_idr ? (left(row) / row.revenue_idr) * 100 : null);
   const now = data.months[data.months.length - 1];
   const thisMonth = margin(now);
@@ -122,7 +128,7 @@ export const MoneyPage: React.FC = () => {
           18.500.
         </p>
         <Table
-          head={["Month", "Paid", "Fees", "AI", "Left", "Margin"]}
+          head={["Month", "Paid", "Fees", "AI", "Affiliates", "Left", "Margin"]}
           keys={data.months.map((m) => m.month)}
           rows={[...data.months]
             .reverse()
@@ -131,6 +137,7 @@ export const MoneyPage: React.FC = () => {
               idr(m.revenue_idr),
               idr(m.fees_idr),
               idr(m.ai_cost_idr),
+              idr(m.affiliates_idr),
               idr(left(m)),
               <Margin percent={margin(m)} />,
             ])}

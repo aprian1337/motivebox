@@ -8,9 +8,11 @@ import "@motivebox/ui/tokens.css";
 import "@motivebox/ui/controls.css";
 import "./styles/studio.css";
 import { loadLanguage, t } from "./lib/i18n.js";
+import { keepReferral } from "./lib/referral.js";
 import { reloadWhenBuildIsStale } from "./lib/staleBuild.js";
 
 reloadWhenBuildIsStale();
+keepReferral();
 
 async function start() {
   // English is built in, so a language that cannot be fetched stops nobody.

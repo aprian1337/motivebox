@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use chrono::{DateTime, Duration, Utc};
 use motivebox_core::commerce::{CreditPack, PassPlan, PassState, PassTerm, pack_credits};
+use motivebox_core::credits::typical_episode_credits;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use qrcode::QrCode;
 use qrcode::render::svg;
@@ -51,6 +52,16 @@ pub struct PassOffer {
     pub pack_bonus_percent: i64,
 }
 
+/// Lengths a person can compare packs by.
+const EPISODE_MINUTES: [u32; 4] = [1, 3, 5, 10];
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EpisodeSize {
+    pub minutes: u32,
+    /// What an episode of this length usually takes, from topic to export.
+    pub credits: i64,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ShopResponse {
     /// Whether rupiah can be paid, by QRIS and bank transfer.
@@ -59,6 +70,7 @@ pub struct ShopResponse {
     pub usd_open: bool,
     pub packs: Vec<PackOffer>,
     pub passes: Vec<PassOffer>,
+    pub episode_sizes: Vec<EpisodeSize>,
 }
 
 #[utoipa::path(
@@ -110,6 +122,13 @@ pub(super) async fn get_shop(
                     ai_edits: plan.ai_edits_per_month(),
                     pack_bonus_percent: plan.pack_bonus_percent(),
                 }
+            })
+            .collect(),
+        episode_sizes: EPISODE_MINUTES
+            .into_iter()
+            .map(|minutes| EpisodeSize {
+                minutes,
+                credits: typical_episode_credits(minutes),
             })
             .collect(),
     }))

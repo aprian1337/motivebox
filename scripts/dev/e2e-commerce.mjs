@@ -15,9 +15,9 @@ const mailTo = async (address, subject) =>
 const linkIn = (mail) => /\/welcome\/([\w-]+)/.exec(mail.text)[1];
 const inTheDatabase = (query) => sql(ownerDb, query);
 
-async function signUp(email, address, name = "Maya") {
+async function signUp(email, address, name = "Maya", affiliate_code = undefined) {
   const browser = new Browser(APP, address);
-  await browser.call("POST", "/auth/signup", { email }, 202);
+  await browser.call("POST", "/auth/signup", { email, affiliate_code }, 202);
   const token = linkIn(await mailTo(email, "Confirm your email"));
   assert.equal((await browser.call("GET", `/auth/links/${token}`)).kind, "signup");
   const session = await browser.call("POST", `/auth/links/${token}`, { password: "a long password", name, workspace_name: `${name}'s studio` });
@@ -264,6 +264,59 @@ try {
   assert.equal(inTheDatabase("SELECT COUNT(*) FROM credit_wallets w JOIN (SELECT organization_id, SUM(balance_change) b, SUM(reserved_change) r FROM credit_ledger_entries GROUP BY 1) l USING (organization_id) WHERE (balance, reserved) IS DISTINCT FROM (b, r)"), "0");
   step("expired credits leave the wallet, and every wallet equals its ledger");
 
+  // An affiliate earns from the people who came through the link.
+  const { link } = await nia.call("GET", "/billing/earnings");
+  const code = new URL(link).searchParams.get("ref");
+  assert.match(code, /^[0-9a-f]{10}$/);
+  assert.equal((await nia.call("GET", "/billing/earnings")).link, link, "the link stays the same");
+  const eka = await signUp("eka@example.com", "10.0.4.1", "Eka", code);
+  await signUp("ni.a@example.com", "10.0.4.2", "Nobody", "0000000000");
+  await signUp("mayax+3@gmail.com", "10.0.4.3", "Third", code);
+  const earned = async () => {
+    const a = await nia.call("GET", "/billing/earnings");
+    return [a.signed_up, a.paying, a.waiting_idr, a.available_idr, a.paid_out_idr];
+  };
+  assert.deepEqual(await earned(), [1, 0, 0, 0, 0], "a mailbox that had its trial is nobody new");
+  const holdOver = () => inTheDatabase("UPDATE affiliate_commissions SET available_at = NOW() - INTERVAL '1 minute'");
+  const ekas = await buy(eka, { kind: "pack", pack: "creator" });
+  await Promise.all([pay(ekas), pay(ekas)]);
+  assert.deepEqual(await earned(), [1, 1, 19_800, 0, 0], "a fifth, once");
+  await nia.call("POST", "/billing/earnings/payouts", { kind: "credits" }, 409);
+  holdOver();
+  const toBank = { kind: "bank", bank: "BCA", account_number: "123 456-7890", account_name: "Nia" };
+  await nia.call("POST", "/billing/earnings/payouts", toBank, 409);
+  const taken = await Promise.all([1, 2, 3].map(() => nia.raw("POST", "/api/v1/billing/earnings/payouts", { kind: "credits" })));
+  assert.deepEqual(taken.map((r) => r.status).sort(), [201, 409, 409], "earnings are taken once");
+  assert.equal((await wallet(nia)).balance, 51 + 132);
+  assert.equal((await nia.call("GET", "/billing/history"))[0].kind, "affiliate");
+  const channel = await buy(eka, { kind: "pack", pack: "channel" });
+  await pay(channel);
+  holdOver();
+  assert.equal((await nia.call("POST", "/billing/earnings/payouts", { ...toBank, account_number: "12ab" }, 400)).message, "Enter the account number in digits");
+  const asked = await nia.call("POST", "/billing/earnings/payouts", toBank, 201);
+  assert.deepEqual([asked.available_idr, asked.payouts[0].status], [0, "requested"]);
+  assert.equal((await ops.call("GET", "/admin/overview")).totals.payouts_to_send, 1);
+  const [open] = await ops.call("GET", "/admin/payouts");
+  assert.deepEqual([open.amount_idr, open.account_number, open.status], [349_800, "1234567890", "requested"]);
+  await ops.call("POST", `/admin/payouts/${open.id}/settle`, { paid: false, note: "Wrong number" }, 204);
+  await mailTo(nia.email, "did not go through");
+  assert.equal((await earned())[3], 349_800, "a refused transfer comes back");
+  await nia.call("POST", "/billing/earnings/payouts", toBank, 201);
+  const [sent] = await ops.call("GET", "/admin/payouts");
+  await ops.call("POST", `/admin/payouts/${sent.id}/settle`, { paid: true, note: "TRX 881" }, 204);
+  await ops.call("POST", `/admin/payouts/${sent.id}/settle`, { paid: true, note: "TRX 881" }, 409);
+  await mailTo(nia.email, "on their way");
+  assert.equal((await ops.call("GET", "/admin/payouts")).find((p) => p.id === sent.id).account_number, "7890", "only the last digits stay");
+  const regretted = await buy(eka, { kind: "pack", pack: "starter" });
+  await pay(regretted);
+  assert.equal((await earned())[2], 10_000);
+  await ops.call("POST", `/admin/payments/${regretted.id}/resolve`, { note: "Changed their mind", refunded: true });
+  assert.deepEqual(await earned(), [1, 1, 0, 0, 19_800 + 349_800], "a refund takes the share back");
+  inTheDatabase(`UPDATE referrals SET created_at = NOW() - INTERVAL '13 months'`);
+  await pay(await buy(eka, { kind: "pack", pack: "starter" }));
+  assert.equal((await earned())[2], 0, "nothing after the first year");
+  step("an affiliate earns a fifth of what new customers pay, once, and gets it as credits or money");
+
   // What operators can do about money.
   const requestId = crypto.randomUUID();
   const gift = { request_id: requestId, credits: 30, reason: "Slow export on Friday" };
@@ -287,12 +340,13 @@ try {
   const money = await ops.call("GET", "/admin/money");
   const month = money.months.at(-1);
   assert.equal(money.months.length, 6);
-  assert.equal(month.revenue_idr, 50_000 + 50_000 + 92_500 + 99_000 + 399_000);
-  assert.equal(month.fees_idr, 4000 + 4000 + 12_488 + 693 + 2793);
+  assert.equal(month.affiliates_idr, 19_800 + 349_800);
+  assert.equal(month.revenue_idr, 99_000 + 1_749_000 + 50_000 + 50_000 + 50_000 + 92_500 + 99_000 + 399_000);
+  assert.equal(month.fees_idr, 693 + 12_243 + 350 + 4000 + 4000 + 12_488 + 693 + 2793);
   assert.equal(money.tiers.reduce((sum, t) => sum + t.revenue_idr, 0), month.revenue_idr);
   assert.ok((await ops.call("GET", "/admin/services")).models.length > 0);
   const actions = (await ops.call("GET", "/admin/audit-logs")).map((row) => row.action);
-  for (const action of ["credits.adjust", "payment.resolve", "pass.set"]) assert.ok(actions.includes(action), action);
+  for (const action of ["credits.adjust", "payment.resolve", "pass.set", "payout.settle"]) assert.ok(actions.includes(action), action);
   step("operators adjust, refund and give passes, and all of it is written down");
   keepNoLogs();
 } finally {

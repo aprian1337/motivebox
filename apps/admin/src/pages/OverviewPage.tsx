@@ -97,6 +97,12 @@ function problems({ totals, configured_providers }: Overview): Problem[] {
       link: { label: "Look at them", to: "/payments/review" },
     });
   }
+  if (totals.payouts_to_send > 0) {
+    list.push({
+      text: `${totals.payouts_to_send} affiliates wait for their money.`,
+      link: { label: "Send it", to: "/payouts" },
+    });
+  }
   if (totals.failed_emails > 0) {
     list.push({
       text: `${totals.failed_emails} emails could not be sent in the last 24 hours.`,

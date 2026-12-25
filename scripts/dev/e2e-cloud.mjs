@@ -290,7 +290,7 @@ try {
   const asTenant = (org, query) => sql(db, `SELECT set_config('role','motivebox_tenant',false); SELECT set_config('app.current_org_id','${org}',false); ${query}`).split("\n").at(-1);
   const refused = (org, query) => assert.throws(() => asTenant(org, query), /row-level security|permission denied/);
   for (const table of tables) {
-    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox"].includes(table)) {
+    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox", "referrals"].includes(table)) {
       refused(budi.org, `SELECT * FROM ${table}`);
       continue;
     }

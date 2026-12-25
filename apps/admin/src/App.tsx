@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Buildings,
   EnvelopeSimple,
+  HandCoins,
   IdentificationBadge,
   ListChecks,
   MapTrifold,
@@ -18,6 +19,7 @@ import { Lockup, useTheme } from "@motivebox/ui";
 import { adminApi, onSignedOut, type AdminSession } from "./api.js";
 import { MoneyPage } from "./pages/MoneyPage.js";
 import { PaymentsPage } from "./pages/PaymentsPage.js";
+import { PayoutsPage } from "./pages/PayoutsPage.js";
 import { RoadmapPage } from "./pages/RoadmapPage.js";
 import { ServicesPage } from "./pages/ServicesPage.js";
 import { AuditPage } from "./pages/AuditPage.js";
@@ -35,6 +37,7 @@ const PAGES = [
   { id: "invitations", label: "Invitations", icon: EnvelopeSimple },
   { id: "jobs", label: "Jobs", icon: ListChecks },
   { id: "payments", label: "Payments", icon: QrCode },
+  { id: "payouts", label: "Payouts", icon: HandCoins },
   { id: "money", label: "Money", icon: Wallet },
   { id: "services", label: "Services", icon: PlugsConnected },
   { id: "audit", label: "Audit log", icon: Scroll },
@@ -105,9 +108,13 @@ export const App: React.FC = () => {
 
   const role = session.role ?? "";
   const operates = role === "super_admin" || role === "ops";
-  const seesMoney = operates || role === "finance";
+  const paysOut = role === "super_admin" || role === "finance";
+  const seesMoney = operates || paysOut;
   const pages = PAGES.filter(
-    ({ id }) => (id !== "operators" || role === "super_admin") && (id !== "money" || seesMoney)
+    ({ id }) =>
+      (id !== "operators" || role === "super_admin") &&
+      (id !== "money" || seesMoney) &&
+      (id !== "payouts" || paysOut)
   );
 
   const actions = (
@@ -194,6 +201,8 @@ export const App: React.FC = () => {
               initialStatus={detail ?? ""}
               onOpenWorkspace={(id) => go(`/workspaces/${id}`)}
             />
+          ) : page === "payouts" && paysOut ? (
+            <PayoutsPage onOpenWorkspace={(id) => go(`/workspaces/${id}`)} />
           ) : page === "money" && seesMoney ? (
             <MoneyPage />
           ) : page === "services" ? (

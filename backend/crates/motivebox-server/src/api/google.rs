@@ -29,6 +29,7 @@ use super::account::{
 use super::admin::audit;
 use super::youtube::GoogleAnswer;
 use super::{db_err, members};
+use crate::affiliates;
 use crate::auth::{
     Operator, clear_throttle, cookie, new_token, set_cookie, throttle, verify_password,
 };
@@ -69,6 +70,7 @@ enum TripStep {
         nonce: String,
         /// The one-time link the person came with.
         link: Option<String>,
+        affiliate_code: Option<String>,
     },
     /// Back, with an address that has an account. Its password joins the two.
     Confirm { google_id: String, email: String },
@@ -120,6 +122,9 @@ async fn set_up(state: &AppState) -> Result<(Google, &Vault), ApiError> {
 pub struct StartGoogleRequest {
     /// The token of an invitation to accept.
     pub link: Option<String>,
+    /// The code in the link that led here, if an affiliate shared it.
+    #[serde(default)]
+    pub affiliate_code: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -154,6 +159,7 @@ async fn start_google(
         verifier,
         nonce,
         link: req.link,
+        affiliate_code: affiliates::clean(req.affiliate_code),
     };
     Ok((
         AppendHeaders([(header::SET_COOKIE, pack(vault, away)?)]),
@@ -196,6 +202,7 @@ async fn finish_google(
         verifier,
         nonce,
         link,
+        affiliate_code,
     }) = unpack(&state, &headers)
     else {
         return Ok(to(cookies, sign_in("expired")));
@@ -212,7 +219,7 @@ async fn finish_google(
     };
     let (google, vault) = set_up(&state).await?;
     let landing = match google.identity(&code, &verifier, &nonce).await {
-        Ok(who) => welcome(&state, &who, link.as_deref()).await,
+        Ok(who) => welcome(&state, &who, link.as_deref(), affiliate_code).await,
         Err(err) => Err(err.into()),
     };
     let landing = landing.unwrap_or_else(|ApiError(err)| {
@@ -243,6 +250,7 @@ async fn welcome(
     state: &AppState,
     who: &Identity,
     link: Option<&str>,
+    affiliate_code: Option<String>,
 ) -> Result<Landing, ApiError> {
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let known: Option<Uuid> =
@@ -291,7 +299,8 @@ async fn welcome(
             email: who.email.clone(),
         },
         None if state.config.open_signup => {
-            found(state, tx, who, &AccountLink::sign_up(&who.email)).await?
+            let link = AccountLink::sign_up(&who.email, affiliate_code);
+            found(state, tx, who, &link).await?
         }
         None => Landing::Problem("no_account"),
     })

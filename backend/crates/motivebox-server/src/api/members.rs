@@ -15,6 +15,7 @@ use super::account::{
     CookieResponse, SessionResponse, dead_link, normalize_email, require_role, start_session,
 };
 use super::db_err;
+use crate::affiliates;
 use crate::auth::{Account, OrgRole, hash_token, new_token, throttle, verify_password};
 use crate::billing::{Hold, LedgerEntry, Plan, post};
 use crate::email::{self, Message};
@@ -30,12 +31,20 @@ pub struct EmailRequest {
     pub email: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct SignUpRequest {
+    pub email: String,
+    /// The code in the link that led here, if an affiliate shared it.
+    #[serde(default)]
+    pub affiliate_code: Option<String>,
+}
+
 /// Sends a link that confirms the address and creates the account. The answer is the same for an
 /// address that has an account already; its owner gets a link to sign in.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/signup",
-    request_body = EmailRequest,
+    request_body = SignUpRequest,
     responses(
         (status = 202),
         (status = 400, body = ErrorBody),
@@ -46,7 +55,7 @@ pub struct EmailRequest {
 pub(super) async fn sign_up(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(req): Json<EmailRequest>,
+    Json(req): Json<SignUpRequest>,
 ) -> Result<StatusCode, ApiError> {
     if !state.config.open_signup {
         return Err(MotiveboxError::Forbidden(
@@ -86,6 +95,14 @@ pub(super) async fn sign_up(
             hours: SIGNUP_HOURS,
         };
         let token = issue(&mut tx, link).await?;
+        if let Some(code) = affiliates::clean(req.affiliate_code) {
+            sqlx::query("UPDATE account_links SET affiliate_code = $2 WHERE token_hash = $1")
+                .bind(hash_token(&token))
+                .bind(code)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+        }
         Message {
             organization_id: None,
             kind: "signup",
@@ -200,12 +217,12 @@ async fn issue(tx: &mut PgConnection, link: NewLink<'_>) -> Result<String, ApiEr
     Ok(token)
 }
 
-/// The free credits of a new account, once for each mailbox.
+/// The free credits of a new account, once for each mailbox. False if it had them before.
 pub(super) async fn grant_trial(
     tx: &mut PgConnection,
     org: Uuid,
     email: &str,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     let claimed = sqlx::query(
         "INSERT INTO trial_claims (mailbox_hash, organization_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     )
@@ -215,7 +232,7 @@ pub(super) async fn grant_trial(
     .await
     .map_err(db_err)?;
     if claimed.rows_affected() == 0 {
-        return Ok(());
+        return Ok(false);
     }
     let entry = LedgerEntry {
         kind: "trial",
@@ -240,7 +257,7 @@ pub(super) async fn grant_trial(
     .execute(tx)
     .await
     .map_err(db_err)?;
-    Ok(())
+    Ok(true)
 }
 
 /// The mailbox behind an address: `d.wi+x@gmail.com` and `dwi@gmail.com` are the same one.
