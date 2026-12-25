@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Modal } from "@motivebox/ui";
+import { Affiliate } from "../components/billing/Affiliate.js";
 import { Checkout, Payment } from "../components/billing/Checkout.js";
 import { CurrencyToggle } from "../components/billing/CurrencyToggle.js";
 import { PackPicker, type Pack } from "../components/billing/PackPicker.js";
@@ -52,6 +53,8 @@ const ITEMS: Record<string, string> = {
   creator: t("Creator Pack"),
   pro: t("Pro Pack"),
   studio: t("Studio Pack"),
+  long: t("Long Pack"),
+  channel: t("Channel Pack"),
 };
 
 const KINDS: Record<string, string> = {
@@ -60,6 +63,7 @@ const KINDS: Record<string, string> = {
   refund: t("Returned, it did not finish"),
   expiry: t("Expired"),
   adjustment: t("Changed by Motivebox"),
+  affiliate: t("Earned with your link"),
 };
 
 const HISTORY_PAGE = 50;
@@ -106,7 +110,7 @@ const Meter: React.FC<{
       <p className="mb-2 flex justify-between gap-3 text-[15px]">
         <span className="font-semibold">{label}</span>
         <span className="text-ink-secondary">
-          {of === null ? shown(used) : `${shown(used)} of ${shown(of)}`}
+          {of === null ? shown(used) : t("{used} of {of}", { used: shown(used), of: shown(of) })}
         </span>
       </p>
       {of === null ? null : (
@@ -167,7 +171,9 @@ const passPoints = (pass: PassOffer): string[] => [
   t("{storagebytes} GB that stays as long as the pass", {
     storagebytes: gigabytes(pass.storage_bytes),
   }),
-  pass.seats > 1 ? `${pass.seats} people` : `${pass.characters} characters`,
+  pass.seats > 1
+    ? t("{count} people", { count: pass.seats })
+    : t("{count} characters", { count: pass.characters }),
   t("{packbonuspercent}% more credits in every pack", {
     packbonuspercent: pass.pack_bonus_percent,
   }),
@@ -221,7 +227,7 @@ const Passes: React.FC<{
           const month = { idr: pass.month_idr, usdCents: pass.month_usd_cents };
           const year = { idr: pass.year_idr, usdCents: pass.year_usd_cents };
           const amount = yearly ? year : month;
-          const verb = mine ? "Add" : current ? t("Switch for") : "Buy";
+          const verb = mine ? t("Add") : current ? t("Switch for") : t("Buy");
           return (
             <li key={pass.plan} className="flex flex-col border-t border-line py-7">
               <h3 className="text-[17px] font-bold">
@@ -380,6 +386,7 @@ export const CreditsWorkspace: React.FC<{
   const [orders, setOrders] = useState<OrderResponse[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Pack["pack"]>("creator");
+  const [minutes, setMinutes] = useState(1);
   const [sale, setSale] = useState<Sale | null>(null);
   const [resumed, setResumed] = useState<OrderResponse | null>(null);
   const { canBuy } = studio;
@@ -472,17 +479,44 @@ export const CreditsWorkspace: React.FC<{
           </p>
         ) : (
           <>
-            {shop.idr_open && shop.usd_open ? (
-              <div className="mb-5 flex">
-                <CurrencyToggle value={currency} onChange={setCurrency} />
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <span id="episode-length" className="text-[15px] font-semibold">
+                  {t("For videos of")}
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="episode-length"
+                  className="mb-segmented whitespace-nowrap"
+                >
+                  {shop.episode_sizes.map((size) => (
+                    <button
+                      key={size.minutes}
+                      type="button"
+                      aria-pressed={size.minutes === minutes}
+                      onClick={() => setMinutes(size.minutes)}
+                    >
+                      {t("{count} min", { count: size.minutes })}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ) : null}
+              {shop.idr_open && shop.usd_open ? (
+                <CurrencyToggle value={currency} onChange={setCurrency} />
+              ) : null}
+            </div>
             <PackPicker
               packs={shop.packs}
               currency={currency}
               value={selected}
+              perEpisode={shop.episode_sizes.find((s) => s.minutes === minutes)?.credits}
               onChange={setSelected}
             />
+            <p className="mt-4 max-w-[70ch] text-sm leading-relaxed text-ink-secondary">
+              {t(
+                "Counted with research, script, narration, scenes, camera footage, titles and one export for each video. Edits by hand are free."
+              )}
+            </p>
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
               <button
                 type="button"
@@ -522,6 +556,8 @@ export const CreditsWorkspace: React.FC<{
           onBuy={(purchase, name, detail, amount) => setSale({ purchase, name, detail, amount })}
         />
       ) : null}
+
+      {canBuy ? <Affiliate onCredits={() => void studio.reloadBilling()} /> : null}
 
       <section aria-label={t("Usage")} className="mt-20">
         <H2>{t("In use")}</H2>

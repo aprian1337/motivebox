@@ -1,4 +1,5 @@
 import { fromServer, numberLocale, t } from "./i18n.js";
+import { referral } from "./referral.js";
 import type { ApiComponents, Direction, SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 
 export type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
@@ -56,6 +57,7 @@ export type VideoPrices = ApiComponents["schemas"]["VideoPrices"];
 export type Price = ApiComponents["schemas"]["Price"];
 export type CreditEntry = ApiComponents["schemas"]["CreditEntry"];
 export type ShopResponse = ApiComponents["schemas"]["ShopResponse"];
+export type AffiliateResponse = ApiComponents["schemas"]["AffiliateResponse"];
 export type PassOffer = ApiComponents["schemas"]["PassOffer"];
 export type OrderResponse = ApiComponents["schemas"]["OrderResponse"];
 export type Purchase = ApiComponents["schemas"]["Purchase"];
@@ -185,7 +187,7 @@ export const studioApi = {
   startGoogle: (link?: string) =>
     requestJson<{ url: string }>("/api/v1/auth/google", {
       method: "POST",
-      body: JSON.stringify({ link }),
+      body: JSON.stringify({ link, affiliate_code: referral() }),
     }),
 
   confirmGoogle: (password: string) =>
@@ -199,7 +201,7 @@ export const studioApi = {
   signUp: (email: string) =>
     requestJson<void>("/api/v1/auth/signup", {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, affiliate_code: referral() }),
     }),
 
   forgotPassword: (email: string) =>
@@ -266,6 +268,15 @@ export const studioApi = {
   getBilling: () => requestJson<BillingResponse>("/api/v1/billing"),
 
   getPrices: (videoId: string) => requestJson<VideoPrices>(`/api/v1/videos/${videoId}/prices`),
+
+  getAffiliate: () => requestJson<AffiliateResponse>("/api/v1/billing/affiliate"),
+
+  /** Takes out everything that is ready. */
+  requestPayout: (to: ApiComponents["schemas"]["PayoutRequest"]) =>
+    requestJson<AffiliateResponse>("/api/v1/billing/affiliate/payouts", {
+      method: "POST",
+      body: JSON.stringify(to),
+    }),
 
   getShop: () => requestJson<ShopResponse>("/api/v1/billing/shop"),
 

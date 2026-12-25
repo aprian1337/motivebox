@@ -5,17 +5,19 @@ import { numberLocale, t } from "../../lib/i18n.js";
 
 export type Pack = ShopResponse["packs"][number];
 
-/** The four sizes of credit pack, one of them selected. */
+/** The sizes of credit pack, one of them selected. */
 export const PackPicker: React.FC<{
   packs: Pack[];
   currency: Currency;
   value: Pack["pack"];
   compact?: boolean;
+  /** Credits an episode takes, to say how many a pack makes. */
+  perEpisode?: number;
   onChange: (pack: Pack["pack"]) => void;
-}> = ({ packs, currency, value, compact, onChange }) => (
+}> = ({ packs, currency, value, compact, perEpisode, onChange }) => (
   <fieldset>
     <legend className="sr-only">{t("Credit pack")}</legend>
-    <div className={compact ? "grid gap-2" : "grid grid-cols-2 gap-3 xl:grid-cols-4"}>
+    <div className={compact ? "grid gap-2" : "grid grid-cols-2 gap-3 xl:grid-cols-3"}>
       {packs.map((pack) => (
         <label
           key={pack.pack}
@@ -47,10 +49,27 @@ export const PackPicker: React.FC<{
                 ? t("credits, {toLocaleString} of them free", {
                     toLocaleString: pack.bonus.toLocaleString(numberLocale()),
                   })
-                : "credits"}
+                : t("credits")}
             </span>
           )}
-          <span className={compact ? "text-[15px]" : "mt-8 text-[17px] font-bold"}>
+          {perEpisode ? (
+            <span className="mt-6 text-[15px] font-semibold">
+              {pack.credits < perEpisode
+                ? t("Part of one video")
+                : Math.floor(pack.credits / perEpisode) === 1
+                  ? t("About 1 video")
+                  : t("About {count} videos", { count: Math.floor(pack.credits / perEpisode) })}
+            </span>
+          ) : null}
+          <span
+            className={
+              compact
+                ? "text-[15px]"
+                : perEpisode
+                  ? "mt-1.5 text-[17px] font-bold"
+                  : "mt-8 text-[17px] font-bold"
+            }
+          >
             {formatMoney(currency, { idr: pack.price_idr, usdCents: pack.price_usd_cents })}
           </span>
           {compact ? null : (
@@ -59,7 +78,7 @@ export const PackPicker: React.FC<{
                 ? t("{toFixed} cents each", {
                     toFixed: (pack.price_usd_cents / pack.credits).toFixed(1),
                   })
-                : `${formatIdr(pack.price_idr / pack.credits)} each`}
+                : t("{price} each", { price: formatIdr(pack.price_idr / pack.credits) })}
             </span>
           )}
         </label>

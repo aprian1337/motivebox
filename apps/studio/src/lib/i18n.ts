@@ -63,8 +63,13 @@ function lookUp(text: string): string {
 /** What the server says, which may begin with the kind of the problem. */
 export function fromServer(message: string): string {
   if (current === "en") return message;
-  const [, said] = /^(?:[a-z' ]+: )?(.*)$/s.exec(message) ?? [];
-  return words[message] ?? words[said ?? ""] ?? message;
+  const [, said = ""] = /^(?:[A-Za-z' ]+: )?(.*)$/s.exec(message) ?? [];
+  for (const text of [message, said]) {
+    // The server writes the first letter large only when it answers.
+    const found = words[text] ?? words[text.charAt(0).toLowerCase() + text.slice(1)];
+    if (found) return found.charAt(0).toUpperCase() + found.slice(1);
+  }
+  return message;
 }
 
 const VALUE = /\{(\w+)\}/;

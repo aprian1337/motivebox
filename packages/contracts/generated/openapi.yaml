@@ -683,6 +683,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/payouts:
+    get:
+      summary: Bank transfers for affiliates, the open ones first.
+      operationId: list_payouts
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminPayout'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/payouts/{payout_id}/settle:
+    post:
+      operationId: settle_payout
+      parameters:
+      - name: payout_id
+        in: path
+        description: Payout
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlePayoutRequest'
+        required: true
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/services:
     get:
       operationId: services
@@ -1037,7 +1088,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/EmailRequest'
+              $ref: '#/components/schemas/SignUpRequest'
         required: true
       responses:
         '202':
@@ -1094,6 +1145,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BillingResponse'
+  /api/v1/billing/affiliate:
+    get:
+      operationId: get_affiliate
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AffiliateResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/billing/affiliate/payouts:
+    post:
+      summary: Pays out everything that is available.
+      operationId: request_payout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayoutRequest'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AffiliateResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/billing/history:
     get:
       summary: What came in and went out, newest first.
@@ -4115,6 +4217,54 @@ components:
           type:
           - string
           - 'null'
+    AdminPayout:
+      type: object
+      required:
+      - id
+      - organization_id
+      - organization_name
+      - amount_idr
+      - status
+      - created_at
+      properties:
+        account_name:
+          type:
+          - string
+          - 'null'
+        account_number:
+          type:
+          - string
+          - 'null'
+          description: The last four digits once it is settled.
+        amount_idr:
+          type: integer
+          format: int64
+        bank:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        settled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          type: string
     AdminSessionResponse:
       type: object
       required:
@@ -4163,6 +4313,104 @@ components:
         reserved:
           type: integer
           format: int64
+    AffiliatePayout:
+      type: object
+      required:
+      - id
+      - kind
+      - amount_idr
+      - credits
+      - status
+      - created_at
+      properties:
+        amount_idr:
+          type: integer
+          format: int64
+        bank:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        credits:
+          type: integer
+          format: int64
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: '`credits` or `bank`.'
+        note:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          description: '`requested`, `paid` or `refused`.'
+    AffiliateResponse:
+      type: object
+      required:
+      - link
+      - percent
+      - months
+      - hold_days
+      - min_bank_idr
+      - idr_per_credit
+      - signed_up
+      - paying
+      - waiting_idr
+      - available_idr
+      - paid_out_idr
+      - commissions
+      - payouts
+      properties:
+        available_idr:
+          type: integer
+          format: int64
+        commissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Commission'
+          description: The newest 50.
+        hold_days:
+          type: integer
+          format: int64
+        idr_per_credit:
+          type: integer
+          format: int64
+          description: What a credit costs when earnings are taken as credits.
+        link:
+          type: string
+        min_bank_idr:
+          type: integer
+          format: int64
+        months:
+          type: integer
+          format: int32
+          description: How long each customer earns something, from the day they signed up.
+          minimum: 0
+        paid_out_idr:
+          type: integer
+          format: int64
+        paying:
+          type: integer
+          format: int64
+        payouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AffiliatePayout'
+        percent:
+          type: integer
+          format: int64
+        signed_up:
+          type: integer
+          format: int64
+        waiting_idr:
+          type: integer
+          format: int64
+          description: Earned, but the payment can still be taken back.
     Allowance:
       type: object
       description: What is left this month in an active pass.
@@ -4681,6 +4929,29 @@ components:
           $ref: '#/components/schemas/SceneDocumentV1'
         summary_id:
           type: string
+    Commission:
+      type: object
+      required:
+      - amount_idr
+      - created_at
+      - available_at
+      - reversed
+      - paid_out
+      properties:
+        amount_idr:
+          type: integer
+          format: int64
+        available_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        paid_out:
+          type: boolean
+        reversed:
+          type: boolean
+          description: The payment was refunded.
     ConfirmGoogleRequest:
       type: object
       required:
@@ -4954,6 +5225,8 @@ components:
       - creator
       - pro
       - studio
+      - long
+      - channel
     CustomScene:
       type: object
       description: Takes the place of the layout of a scene while it is set.
@@ -5097,6 +5370,20 @@ components:
         secret:
           type: string
           description: For typing into the authenticator app by hand.
+    EpisodeSize:
+      type: object
+      required:
+      - minutes
+      - credits
+      properties:
+        credits:
+          type: integer
+          format: int64
+          description: What an episode of this length usually takes, from topic to export.
+        minutes:
+          type: integer
+          format: int32
+          minimum: 0
     EpisodeSummary:
       allOf:
       - $ref: '#/components/schemas/VideoResponse'
@@ -6151,9 +6438,14 @@ components:
       - payments
       - revenue_idr
       - fees_idr
+      - affiliates_idr
       - ai_cost_usd
       - ai_cost_idr
       properties:
+        affiliates_idr:
+          type: integer
+          format: int64
+          description: Shares of affiliates.
         ai_cost_idr:
           type: integer
           format: int64
@@ -6704,6 +6996,7 @@ components:
       - managed_usd_cost_month
       - revenue_idr_month
       - payments_to_review
+      - payouts_to_send
       - failed_emails
       properties:
         active_organizations:
@@ -6733,6 +7026,9 @@ components:
           type: integer
           format: int64
           description: Payments and emails that wait for a person.
+        payouts_to_send:
+          type: integer
+          format: int64
         previously_active_organizations:
           type: integer
           format: int64
@@ -6925,6 +7221,34 @@ components:
       - bri
       - permata
       - card
+    PayoutRequest:
+      oneOf:
+      - type: object
+        required:
+        - kind
+        properties:
+          kind:
+            type: string
+            enum:
+            - credits
+      - type: object
+        required:
+        - bank
+        - account_number
+        - account_name
+        - kind
+        properties:
+          account_name:
+            type: string
+          account_number:
+            type: string
+          bank:
+            type: string
+            description: A bank or an e-wallet.
+          kind:
+            type: string
+            enum:
+            - bank
     PotentialLevel:
       type: string
       enum:
@@ -7815,6 +8139,18 @@ components:
         identity_version_id:
           type: string
           format: uuid
+    SettlePayoutRequest:
+      type: object
+      required:
+      - paid
+      - note
+      properties:
+        note:
+          type: string
+          description: The reference of the transfer, or why it was refused. The affiliate reads it.
+        paid:
+          type: boolean
+          description: Whether the money was sent. Otherwise it goes back to what the affiliate can take.
     SharedEpisode:
       type: object
       description: What someone with the link sees.
@@ -7853,7 +8189,12 @@ components:
       - usd_open
       - packs
       - passes
+      - episode_sizes
       properties:
+        episode_sizes:
+          type: array
+          items:
+            $ref: '#/components/schemas/EpisodeSize'
         idr_open:
           type: boolean
           description: Whether rupiah can be paid, by QRIS and bank transfer.
@@ -7868,6 +8209,18 @@ components:
         usd_open:
           type: boolean
           description: Whether dollars can be paid, by card.
+    SignUpRequest:
+      type: object
+      required:
+      - email
+      properties:
+        affiliate_code:
+          type:
+          - string
+          - 'null'
+          description: The code in the link that led here, if an affiliate shared it.
+        email:
+          type: string
     SignedInUser:
       type: object
       required:
@@ -7944,6 +8297,11 @@ components:
     StartGoogleRequest:
       type: object
       properties:
+        affiliate_code:
+          type:
+          - string
+          - 'null'
+          description: The code in the link that led here, if an affiliate shared it.
         link:
           type:
           - string

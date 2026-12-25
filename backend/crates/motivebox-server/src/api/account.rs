@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{db_err, google, members};
+use crate::affiliates;
 use crate::auth::{
     Account, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password, hash_token,
     new_token, set_cookie, throttle, verify_password,
@@ -293,11 +294,12 @@ pub(super) struct AccountLink {
     ai_access: String,
     pub organization_id: Option<Uuid>,
     pub role: Option<String>,
+    affiliate_code: Option<String>,
 }
 
 impl AccountLink {
     /// For an address that is confirmed without a link.
-    pub fn sign_up(email: &str) -> Self {
+    pub fn sign_up(email: &str, affiliate_code: Option<String>) -> Self {
         Self {
             kind: "signup".to_string(),
             email: email.to_string(),
@@ -305,6 +307,7 @@ impl AccountLink {
             ai_access: "credits".to_string(),
             organization_id: None,
             role: None,
+            affiliate_code,
         }
     }
 }
@@ -315,7 +318,7 @@ pub(super) async fn use_link(tx: &mut PgConnection, token: &str) -> Result<Accou
         r#"
         UPDATE account_links SET used_at = NOW()
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
-        RETURNING kind, email, user_id, ai_access, organization_id, role
+        RETURNING kind, email, user_id, ai_access, organization_id, role, affiliate_code
         "#,
     )
     .bind(hash_token(token))
@@ -353,7 +356,7 @@ pub(super) async fn get_link(
     throttle(&state.pool, &headers, "link").await?;
     let link: AccountLink = sqlx::query_as(
         r#"
-        SELECT kind, email, user_id, ai_access, organization_id, role FROM account_links
+        SELECT kind, email, user_id, ai_access, organization_id, role, affiliate_code FROM account_links
         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
         "#,
     )
@@ -508,7 +511,11 @@ pub(super) async fn create_account(
     }
     members::add(tx, organization_id, user_id, role).await?;
     if link.kind == "signup" {
-        members::grant_trial(tx, organization_id, &link.email).await?;
+        let new_here = members::grant_trial(tx, organization_id, &link.email).await?;
+        // A second account of one mailbox brings nobody new.
+        if let Some(code) = link.affiliate_code.as_deref().filter(|_| new_here) {
+            affiliates::refer(tx, organization_id, code).await?;
+        }
     }
     Ok((user_id, organization_id))
 }

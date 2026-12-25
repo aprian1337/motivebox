@@ -22,7 +22,9 @@ config/providers.secret.toml
 *.wav
 !assets/audio/**/*.mp3
 !assets/audio/**/*.wav
+!assets/examples/*.mp3
 !apps/studio/public/audio/**/*.mp3
+!apps/studio/public/examples/*.mp3
 !apps/studio/public/showcase/*.mp4
 
 # Python caches

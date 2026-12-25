@@ -83,6 +83,7 @@ export const ACTIONS: Record<string, string> = {
   "credits.adjust": "Adjusted credits",
   "pass.set": "Changed a pass",
   "payment.resolve": "Solved a payment",
+  "payout.settle": "Settled a payout",
   "user.password_reset_link": "Made a password link",
   "invite.create": "Invited a creator",
   "invite.revoke": "Withdrew an invitation",

@@ -19,6 +19,21 @@ pub const CLEANUP_DAYS: i64 = 30;
 pub const RETENTION_DAYS: i64 = 90;
 pub const RETENTION_WARNING_DAY: i64 = 75;
 
+/// What an affiliate earns on each payment of a customer they brought.
+pub const AFFILIATE_PERCENT: i64 = 20;
+/// Payments count for this long after the customer signed up.
+pub const AFFILIATE_MONTHS: u32 = 12;
+/// A payment can be refunded in this time, so its share waits.
+pub const AFFILIATE_HOLD_DAYS: i64 = 14;
+/// Transfers are made by hand, so a small one is not worth it.
+pub const AFFILIATE_MIN_BANK_IDR: i64 = 100_000;
+/// Taken as credits, earnings buy at the price of a large pack.
+pub const AFFILIATE_IDR_PER_CREDIT: i64 = 150;
+
+pub fn commission_idr(paid_idr: i64) -> i64 {
+    paid_idr * AFFILIATE_PERCENT / 100
+}
+
 /// Rupiah for a dollar, for prices and reports. MOTIVEBOX.md says when to review it.
 pub const IDR_PER_USD: i64 = 18_500;
 
@@ -31,10 +46,20 @@ pub enum CreditPack {
     Creator,
     Pro,
     Studio,
+    /// For episodes of many minutes.
+    Long,
+    Channel,
 }
 
 impl CreditPack {
-    pub const ALL: [Self; 4] = [Self::Starter, Self::Creator, Self::Pro, Self::Studio];
+    pub const ALL: [Self; 6] = [
+        Self::Starter,
+        Self::Creator,
+        Self::Pro,
+        Self::Studio,
+        Self::Long,
+        Self::Channel,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -42,6 +67,8 @@ impl CreditPack {
             Self::Creator => "creator",
             Self::Pro => "pro",
             Self::Studio => "studio",
+            Self::Long => "long",
+            Self::Channel => "channel",
         }
     }
 
@@ -51,6 +78,8 @@ impl CreditPack {
             Self::Creator => "Creator Pack",
             Self::Pro => "Pro Pack",
             Self::Studio => "Studio Pack",
+            Self::Long => "Long Pack",
+            Self::Channel => "Channel Pack",
         }
     }
 
@@ -60,6 +89,8 @@ impl CreditPack {
             Self::Creator => 99_000,
             Self::Pro => 249_000,
             Self::Studio => 499_000,
+            Self::Long => 899_000,
+            Self::Channel => 1_749_000,
         }
     }
 
@@ -69,6 +100,8 @@ impl CreditPack {
             Self::Creator => 900,
             Self::Pro => 1_900,
             Self::Studio => 3_900,
+            Self::Long => 6_900,
+            Self::Channel => 12_900,
         }
     }
 
@@ -78,6 +111,8 @@ impl CreditPack {
             Self::Creator => 520,
             Self::Pro => 1_400,
             Self::Studio => 3_000,
+            Self::Long => 6_000,
+            Self::Channel => 12_000,
         }
     }
 }
@@ -343,6 +378,17 @@ mod tests {
             plan,
             started_at: at(0),
             ends_at: at(30),
+        }
+    }
+
+    #[test]
+    fn a_bigger_pack_makes_each_credit_cheaper_in_both_currencies() {
+        for pair in CreditPack::ALL.windows(2) {
+            let (small, big) = (pair[0], pair[1]);
+            assert!(big.price_idr() * small.credits() < small.price_idr() * big.credits());
+            assert!(
+                big.price_usd_cents() * small.credits() < small.price_usd_cents() * big.credits()
+            );
         }
     }
 

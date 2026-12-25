@@ -514,6 +514,7 @@ pub struct OverviewTotals {
     pub revenue_idr_month: i64,
     /// Payments and emails that wait for a person.
     pub payments_to_review: i64,
+    pub payouts_to_send: i64,
     pub failed_emails: i64,
 }
 
@@ -568,6 +569,7 @@ async fn overview(State(state): State<AppState>) -> Result<Json<OverviewResponse
                 WHERE status = 'paid'
                   AND paid_at >= DATE_TRUNC('month', NOW(), 'Asia/Jakarta')) AS revenue_idr_month,
             (SELECT COUNT(*) FROM payment_orders WHERE review_note IS NOT NULL) AS payments_to_review,
+            (SELECT COUNT(*) FROM affiliate_payouts WHERE status = 'requested') AS payouts_to_send,
             (SELECT COUNT(*) FROM email_outbox
                 WHERE status = 'failed' AND created_at > NOW() - INTERVAL '24 hours') AS failed_emails
         "#,

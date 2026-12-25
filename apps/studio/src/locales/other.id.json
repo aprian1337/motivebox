@@ -145,5 +145,11 @@
   "Curious": "Penasaran",
   "YouTube no longer accepts this connection, connect the channel again": "YouTube tidak lagi menerima koneksi ini, hubungkan channelnya lagi",
   "signing in with Google is not set up": "masuk dengan Google belum disiapkan",
-  "this took too long, continue with Google again": "waktunya habis, lanjutkan dengan Google sekali lagi"
+  "this took too long, continue with Google again": "waktunya habis, lanjutkan dengan Google sekali lagi",
+  "a bank transfer starts at Rp 100,000": "transfer bank mulai dari Rp 100.000",
+  "enter the account number in digits": "isi nomor rekening dengan angka",
+  "enter the name on the account": "isi nama pemilik rekening",
+  "name the bank or e-wallet": "isi nama bank atau e-wallet",
+  "there is nothing to pay out yet": "belum ada yang bisa dicairkan",
+  "this workspace does not pay with credits": "ruang kerja ini tidak memakai kredit"
 }

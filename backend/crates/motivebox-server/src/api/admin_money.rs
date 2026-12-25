@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::admin::{PAGE_SIZE, audit, offset, required_reason};
 use super::db_err;
+use crate::affiliates;
 use crate::auth::Operator;
 use crate::billing::{Hold, LedgerEntry, load_pass, post};
 use crate::payments::{refresh, save_pass};
@@ -37,6 +38,8 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_payments))
         .routes(routes!(check_payment))
         .routes(routes!(resolve_payment))
+        .routes(routes!(super::affiliates::list_payouts))
+        .routes(routes!(super::affiliates::settle_payout))
         .routes(routes!(money))
         .routes(routes!(services))
 }
@@ -427,6 +430,7 @@ async fn resolve_payment(
             let key = format!("order:{id}:refund");
             adjust(&mut tx, &operator, org, -taken_back, &note, key).await?;
         }
+        affiliates::take_back(&mut tx, id).await?;
     }
     sqlx::query(
         r#"
@@ -470,6 +474,8 @@ pub struct MoneyMonth {
     pub revenue_idr: i64,
     /// Estimated from the price lists of the payment services.
     pub fees_idr: i64,
+    /// Shares of affiliates.
+    pub affiliates_idr: i64,
     /// What providers billed Motivebox, trials and invited workspaces included.
     pub ai_cost_usd: Decimal,
     #[sqlx(skip)]
@@ -537,7 +543,7 @@ async fn money(
     operator.require(&["finance", "ops"])?;
     let mut months: Vec<MoneyMonth> = sqlx::query_as(&format!(
         r#"
-        SELECT month, p.payments, p.revenue_idr, p.fees_idr, c.ai_cost_usd
+        SELECT month, p.payments, p.revenue_idr, p.fees_idr, a.affiliates_idr, c.ai_cost_usd
         FROM GENERATE_SERIES(
             DATE_TRUNC('month', NOW() AT TIME ZONE 'Asia/Jakarta') - INTERVAL '5 months',
             DATE_TRUNC('month', NOW() AT TIME ZONE 'Asia/Jakarta'),
@@ -553,6 +559,10 @@ async fn money(
             FROM payment_orders
             WHERE status = 'paid' AND paid_at >= month AND paid_at < month_end
         ) AS p
+        CROSS JOIN LATERAL (
+            SELECT COALESCE(SUM(amount_idr), 0)::BIGINT AS affiliates_idr FROM affiliate_commissions
+            WHERE reversed_at IS NULL AND created_at >= month AND created_at < month_end
+        ) AS a
         CROSS JOIN LATERAL (
             SELECT COALESCE(SUM(actual_usd_cost), 0) AS ai_cost_usd FROM usage_cost_events
             WHERE billing_mode = 'managed' AND created_at >= month AND created_at < month_end
