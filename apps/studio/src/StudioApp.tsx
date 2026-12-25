@@ -17,6 +17,7 @@ import {
 } from "@phosphor-icons/react";
 import { BrandMark, Lockup, type ResolvedTheme, type ToggleTheme } from "@motivebox/ui";
 import { AccountMenu } from "./components/AccountMenu.js";
+import { PromoBanner, PromoMark } from "./components/billing/Gifts.js";
 import { Paywall } from "./components/billing/Paywall.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
@@ -81,8 +82,9 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
   const [error, setError] = useState<string | null>(null);
   if (!billing?.pays_with_credits) return null;
   const { pass, wallet, trial } = billing;
-  const gift = billing.offers.find((offer) => offer.is_gift);
-  const offer = billing.offers[0];
+  const ending = wallet.promo.find(
+    (lot) => Date.parse(lot.expires_at) - Date.now() < 5 * 86_400_000
+  );
   const daysLeft = pass ? (Date.parse(pass.ends_at) - Date.now()) / 86_400_000 : 0;
   let text: string | null = null;
   let action = t("See plans");
@@ -96,9 +98,6 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
       setError(null);
       studio.archiveProject(project.id, false).catch((err: Error) => setError(err.message));
     };
-  } else if (studio.canBuy && gift) {
-    text = t("There is a gift for you: {headline}", { headline: gift.headline });
-    action = t("Have a look");
   } else if (pass?.state === "grace") {
     text = pass.own_keys_active
       ? t("Your {name} has ended. Everything keeps working for a few days.", { name: pass.name })
@@ -114,13 +113,14 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
   } else if (wallet.balance < 8 && !pass?.own_keys_active) {
     text = t("You have {balance} left.", { balance: formatCredits(wallet.balance) });
     action = t("Buy credits");
-  } else if (studio.canBuy && offer) {
-    text = t("{headline}, until {day}.", {
-      headline: offer.headline,
-      day: shortDate(offer.ends_at),
+  } else if (ending) {
+    text = t('{credits} from "{name}" end on {day}. They are used first.', {
+      credits: formatCredits(ending.credits),
+      name: ending.name,
+      day: shortDate(ending.expires_at),
     });
-    action = t("See prices");
-  } else if (trial && wallet.expires_at) {
+    action = t("See your credits");
+  } else if (!billing.offers.length && trial && wallet.expires_at) {
     text = t("{balance} to try Motivebox with, until {expiresat}.", {
       balance: formatCredits(wallet.balance),
       expiresat: shortDate(wallet.expires_at),
@@ -530,7 +530,9 @@ const Screens: React.FC<
             >
               {studio.account?.workspaces.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {w.name}
+                  {studio.account?.gifts_in.includes(w.id)
+                    ? t("{name}, a gift waits", { name: w.name })
+                    : w.name}
                 </option>
               ))}
             </select>
@@ -588,6 +590,7 @@ const Screens: React.FC<
                 aria-hidden="true"
               />
               {label}
+              {id === "credits" ? <PromoMark offers={billing?.offers ?? []} /> : null}
               {id === "credits" ? (
                 <span className="mb-mono ml-auto text-sm font-medium max-lg:hidden">
                   {billing?.wallet.balance.toLocaleString(numberLocale())}
@@ -633,6 +636,7 @@ const Screens: React.FC<
               </button>
             </p>
           ) : null}
+          {page === "credits" ? null : <PromoBanner studio={studio} onOpenBilling={openBilling} />}
           {page === "episodes" || page === "ideas" || page === "identity" ? (
             <PlanNotice studio={studio} onOpenBilling={openBilling} />
           ) : null}

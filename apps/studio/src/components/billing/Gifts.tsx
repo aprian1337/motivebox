@@ -1,6 +1,8 @@
 import React, { useState } from "react";
+import { Gift as GiftIcon, Percent, X } from "@phosphor-icons/react";
 import { formatCredits, studioApi, type BillingResponse, type Offer } from "../../lib/api.js";
 import { t, tx } from "../../lib/i18n.js";
+import type { Studio } from "../../lib/useStudio.js";
 import { useSubmit } from "../../lib/useSubmit.js";
 import { FormError } from "../AccountLayout.js";
 import { shortDate } from "../PublishForm.js";
@@ -112,6 +114,224 @@ export const GiftPanel: React.FC<{
         </div>
       </div>
     </section>
+  );
+};
+
+const KEY = "motivebox-closed-offers";
+
+const read = (store: Storage): string[] => {
+  try {
+    return store.getItem(KEY)?.split(" ") ?? [];
+  } catch {
+    return [];
+  }
+};
+
+/** An offer that was closed stays away. A gift comes back with the next visit, it is theirs. */
+function useClosed(): [(offer: Offer) => boolean, (offers: Offer[]) => void] {
+  const [closed, setClosed] = useState(() => [sessionStorage, localStorage].flatMap(read));
+  const close = (offers: Offer[]) => {
+    for (const { id, is_gift } of offers) {
+      const store = is_gift ? sessionStorage : localStorage;
+      // The oldest ones are long over.
+      const ids = [...read(store), id].slice(-50);
+      try {
+        store.setItem(KEY, ids.join(" "));
+      } catch {
+        // Without storage it stays closed until the page loads again.
+      }
+    }
+    setClosed((prev) => [...prev, ...offers.map(({ id }) => id)]);
+  };
+  return [({ id }) => closed.includes(id), close];
+}
+
+const Strip: React.FC<{
+  title: string;
+  text: string;
+  error?: string | null;
+  done?: boolean;
+  /** Not in dialogs, where it would push the text together. */
+  host?: boolean;
+  onClose?: () => void;
+  children?: React.ReactNode;
+}> = ({ title, text, error, done = false, host = false, onClose, children }) => (
+  <section
+    aria-label={t("Gifts and offers")}
+    className={`relative mb-8 flex overflow-hidden rounded-lg text-night transition-colors duration-500 ${
+      done ? "bg-film-green" : "bg-film-yellow"
+    }`}
+  >
+    {host ? (
+      <div className="relative w-[132px] shrink-0 max-md:hidden" aria-hidden="true">
+        <div className="absolute inset-x-0 -top-[44px] h-[190px]">
+          <Raka expression={done ? "explaining" : "surprised"} />
+        </div>
+      </div>
+    ) : null}
+    <div
+      aria-live="polite"
+      className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-3 py-5 pl-5 ${
+        onClose ? "pr-14 md:pr-16" : "pr-5"
+      } ${host ? "md:pl-2" : ""}`}
+    >
+      <div className="min-w-0 flex-[1_1_260px]">
+        <h2 className="text-[19px] leading-snug font-extrabold tracking-[-0.02em]">{title}</h2>
+        <p className="mt-0.5 text-[15px] leading-relaxed">{text}</p>
+        {error ? (
+          <p role="alert" className="mt-1 text-[15px] font-semibold">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      {children}
+    </div>
+    {onClose ? (
+      <button
+        type="button"
+        className="mb-icon-btn !absolute top-2 right-2 !text-night md:top-1/2 md:right-3 md:-translate-y-1/2 hover:!bg-night/10"
+        aria-label={t("Close")}
+        onClick={onClose}
+      >
+        <X size={18} aria-hidden="true" />
+      </button>
+    ) : null}
+  </section>
+);
+
+const STRIP_BUTTON = "mb-btn !bg-white !text-night";
+
+/** Opens a gift where people are. In a dialog it is the way on without paying. */
+export const GiftStrip: React.FC<{
+  gift: Offer;
+  isOpen: boolean;
+  canOpen: boolean;
+  host?: boolean;
+  onOpened: (gift: Offer) => void;
+  onClose?: () => void;
+}> = ({ gift, isOpen, canOpen, host, onOpened, onClose }) => {
+  const form = useSubmit(
+    () => studioApi.openGift(gift.id),
+    () => onOpened(gift)
+  );
+  if (isOpen) {
+    return (
+      <Strip
+        done
+        host={host}
+        title={opened(gift)}
+        text={
+          gift.reward.kind === "credits"
+            ? t("They are used before the credits you bought, so nothing is wasted.")
+            : t("Everything in the pass works right away.")
+        }
+        onClose={onClose}
+      />
+    );
+  }
+  const day = shortDate(gift.ends_at);
+  return (
+    <Strip
+      host={host}
+      title={t("There is a gift for you: {headline}", { headline: gift.headline })}
+      text={`${offerWords(gift)} ${
+        canOpen
+          ? t("It waits until {day}.", { day })
+          : t("An owner or admin can open it until {day}.", { day })
+      }`}
+      error={form.error}
+      onClose={onClose}
+    >
+      {canOpen ? (
+        <form onSubmit={form.onSubmit}>
+          <button type="submit" className={STRIP_BUTTON} disabled={form.busy}>
+            {form.busy ? t("Opening...") : t("Open the gift")}
+          </button>
+        </form>
+      ) : null}
+    </Strip>
+  );
+};
+
+/** The first thing on every page while a gift or an offer waits. */
+export const PromoBanner: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
+  studio,
+  onOpenBilling,
+}) => {
+  const { billing, canBuy, account } = studio;
+  const [openedGift, setOpenedGift] = useState<Offer | null>(null);
+  const [isClosed, close] = useClosed();
+  const offers = (billing?.offers ?? []).filter((offer) => !isClosed(offer));
+  const gift = openedGift ?? offers.find((offer) => offer.is_gift);
+  if (gift) {
+    return (
+      <GiftStrip
+        // Each gift starts closed, without the error of the one before.
+        key={gift.id}
+        host
+        gift={gift}
+        isOpen={gift === openedGift}
+        canOpen={canBuy}
+        onOpened={(it) => {
+          setOpenedGift(it);
+          void studio.reloadBilling().catch(() => undefined);
+        }}
+        onClose={() => {
+          close([gift]);
+          setOpenedGift(null);
+        }}
+      />
+    );
+  }
+  const other = account?.workspaces.find(
+    (w) => account.gifts_in.includes(w.id) && w.id !== account.workspace?.id
+  );
+  if (other) {
+    return (
+      <Strip
+        host
+        title={t("A gift waits in {name}", { name: other.name })}
+        text={t("Go to that workspace to open it.")}
+      >
+        <button
+          type="button"
+          className={STRIP_BUTTON}
+          onClick={() => {
+            // A full load leaves nothing of this workspace in memory.
+            void studioApi.switchWorkspace(other.id).then(() => window.location.assign("/studio"));
+          }}
+        >
+          {t("Go to {name}", { name: other.name })}
+        </button>
+      </Strip>
+    );
+  }
+  const offer = canBuy ? offers[0] : undefined;
+  if (!offer) return null;
+  return (
+    <Strip
+      host
+      title={offer.headline}
+      text={`${offerWords(offer)} ${t("Until {day}", { day: shortDate(offer.ends_at) })}.`}
+      onClose={() => close(offers)}
+    >
+      <button type="button" className={STRIP_BUTTON} onClick={onOpenBilling}>
+        {t("See prices")}
+      </button>
+    </Strip>
+  );
+};
+
+/** Beside "Credits" in the menu, also after the banner was closed. */
+export const PromoMark: React.FC<{ offers: Offer[] }> = ({ offers }) => {
+  if (!offers.length) return null;
+  const isGift = offers.some((offer) => offer.is_gift);
+  const Icon = isGift ? GiftIcon : Percent;
+  return (
+    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-film-yellow text-night">
+      <Icon size={14} weight="bold" aria-hidden="true" />
+      <span className="sr-only">{isGift ? t("A gift waits") : t("An offer is on")}</span>
+    </span>
   );
 };
 

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Modal } from "@motivebox/ui";
-import { studioApi, type ShopResponse } from "../../lib/api.js";
+import { studioApi, type Offer, type ShopResponse } from "../../lib/api.js";
 import { sellingIn, useCurrency } from "../../lib/currency.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { Checkout } from "./Checkout.js";
 import { CurrencyToggle } from "./CurrencyToggle.js";
+import { GiftStrip, LiveOffers } from "./Gifts.js";
 import { PackPicker, packWords, type Pack } from "./PackPicker.js";
 import { t } from "../../lib/i18n.js";
 
@@ -21,8 +22,11 @@ export const Paywall: React.FC<{
   const currency = shop ? sellingIn(preferred, shop) : preferred;
   const full = paywall?.code === "plan_limit";
   const open = paywall !== null;
+  const [openedGift, setOpenedGift] = useState<Offer | null>(null);
+  const gift = openedGift ?? billing?.offers.find((offer) => offer.is_gift);
 
   useEffect(() => {
+    setOpenedGift(null);
     if (!open || full) return;
     setPaying(false);
     studioApi.getShop().then(setShop, () => undefined);
@@ -41,7 +45,26 @@ export const Paywall: React.FC<{
       title={full ? t("Your plan is full") : paying ? t("Buy credits") : t("Add credits to go on")}
       description={paying ? undefined : paywall ? `${paywall.message}.` : undefined}
     >
-      {!canBuy || (!full && shop && !shop.idr_open && !shop.usd_open) ? (
+      {gift && !paying ? (
+        <GiftStrip
+          gift={gift}
+          isOpen={gift === openedGift}
+          canOpen={canBuy}
+          onOpened={(it) => {
+            setOpenedGift(it);
+            void studio.reloadBilling().catch(() => undefined);
+          }}
+        />
+      ) : null}
+      {openedGift ? (
+        <button
+          type="button"
+          className="mb-btn mb-btn-primary mb-btn-lg w-full"
+          onClick={studio.dismissPaywall}
+        >
+          {t("Back to work")}
+        </button>
+      ) : !canBuy || (!full && shop && !shop.idr_open && !shop.usd_open) ? (
         <p className="text-[15px]">
           {canBuy
             ? t("Payments are not open yet. We will write to you when they are.")
@@ -73,6 +96,7 @@ export const Paywall: React.FC<{
               <CurrencyToggle value={currency} onChange={setCurrency} />
             </div>
           ) : null}
+          {gift ? null : <LiveOffers offers={billing?.offers ?? []} />}
           <PackPicker
             compact
             packs={shop.packs}

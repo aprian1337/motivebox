@@ -382,6 +382,18 @@ export function useStudio(enabled: boolean) {
     if (cloud) setBilling(await studioApi.getBilling());
   }, [cloud]);
 
+  // A gift may have come while Studio stood open in another tab.
+  useEffect(() => {
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void reloadBilling().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [reloadBilling]);
+
   // Prices follow the script, the scenes, the levels of the AI, the pass and the keys. Who pays
   // nothing still needs the levels.
   useEffect(() => {
