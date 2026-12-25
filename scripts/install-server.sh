@@ -98,6 +98,11 @@ if [ -n "${MOTIVEBOX_VERSION:-}" ]; then
   # Images that GitHub Actions built and tested.
   save MOTIVEBOX_IMAGES "$MOTIVEBOX_IMAGES"
   save MOTIVEBOX_VERSION "$MOTIVEBOX_VERSION"
+  # One dropped connection to the registry must not stop an update.
+  for wait in 10 30 60; do
+    compose pull --quiet && break
+    sleep "$wait"
+  done
   compose pull --quiet
   compose up -d --no-build --remove-orphans
   docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$MOTIVEBOX_IMAGES/" |
