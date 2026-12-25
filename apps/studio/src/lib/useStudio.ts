@@ -28,6 +28,7 @@ import {
 import { DEFAULT_BGM_ASSET_URLS } from "./audioCatalog.js";
 import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "./sampleProject.js";
+import { exampleOf } from "../examples/index.js";
 import { useOwnMedia } from "./ownMedia.js";
 import { useDocumentHistory } from "./useDocumentHistory.js";
 import { fromServer, t } from "./i18n.js";
@@ -590,6 +591,46 @@ export function useStudio(enabled: boolean) {
     [identity, openVideo, projectId]
   );
 
+  /** Opens a copy of an example, in the look and with the host of the open project. */
+  const makeFromExample = useCallback(
+    async (exampleId: string) => {
+      if (!projectId || !identity) throw new Error(t("Open a channel first."));
+      const project = projects.find((p) => p.id === projectId);
+      const tongue = project?.language === "id" ? "id" : "en";
+      const { title, brief, sources, aspect, durationMs } = exampleOf(exampleId, tongue);
+      const video = await studioApi.createVideo({
+        project_id: projectId,
+        identity_version_id: identity.id,
+        title,
+        topic_brief: `${brief}\n\n${sources.join("\n")}`,
+        aspect_ratio: aspect,
+        target_duration_sec: Math.round(durationMs / 1000),
+      });
+      const host = characters[0];
+      const copy = exampleOf(exampleId, tongue, {
+        videoId: video.id,
+        identityVersionId: identity.id,
+        style: identity.style_bible_json as StyleTokens,
+        host: host
+          ? {
+              characterId: host.id,
+              sprites: host.approved_sprite_ids_json as Record<string, string>,
+            }
+          : null,
+      });
+      try {
+        await studioApi.saveScript(video.id, copy.script);
+        await studioApi.saveSceneDocument(video.id, 0, copy.document);
+      } catch (err) {
+        await studioApi.deleteVideo(video.id).catch(() => undefined);
+        throw err;
+      }
+      setVideos((prev) => [video, ...prev]);
+      await openVideo(video.id);
+    },
+    [characters, identity, openVideo, projects, projectId]
+  );
+
   /** Opens a new episode that starts with what is known about a topic idea. */
   const makeFromIdea = useCallback(
     async (ideaId: string) => {
@@ -835,6 +876,7 @@ export function useStudio(enabled: boolean) {
     closeVideo,
     createEpisode,
     makeFromIdea,
+    makeFromExample,
     translateEpisode,
     makeShort,
     updateEpisode,

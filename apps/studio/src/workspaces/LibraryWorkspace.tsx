@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { Plus } from "@phosphor-icons/react";
-import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
 import { PublishForm } from "../components/PublishForm.js";
 import { Raka, type RakaExpression } from "../components/Raka.js";
-import { MovingCover } from "../components/MovingCover.js";
+import { EpisodeCard } from "../components/EpisodeCard.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
+import { ExampleCovers } from "./ExamplesWorkspace.js";
 import type { EpisodeSummary } from "../lib/api.js";
 import { noteOf, statusOf, type EpisodeStatus } from "../lib/episodes.js";
 import type { Studio } from "../lib/useStudio.js";
@@ -13,48 +13,6 @@ import { t, tx } from "../lib/i18n.js";
 
 /** Covers for episodes without scenes, in the film colors. */
 const BLANK_COLORS = ["#FCC24C", "#B593FF", "#4CC38A", "#FF6DA6"];
-
-const EpisodeCard: React.FC<{
-  title: string;
-  note: string;
-  cover: SceneDocumentV1 | null;
-  color: string;
-  assetUrls: Record<string, string>;
-  menu?: React.ReactNode;
-  onOpen: () => void;
-}> = ({ title, note, cover, color, assetUrls, menu, onOpen }) => {
-  const [playing, setPlaying] = useState(false);
-  return (
-    <li className="relative">
-      <button
-        type="button"
-        className="mb-cover"
-        onClick={onOpen}
-        onPointerEnter={(e) => setPlaying(e.pointerType === "mouse")}
-        onPointerLeave={() => setPlaying(false)}
-      >
-        <span
-          className="mb-cover-art"
-          style={{ background: cover?.style_tokens.surface_color ?? color }}
-        >
-          {cover ? (
-            <MovingCover document={cover} assetUrls={assetUrls} playing={playing} />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="self-start p-5 font-display text-[clamp(20px,2vw,28px)] leading-[1.05] font-extrabold tracking-[-0.03em] text-night"
-            >
-              {title}
-            </span>
-          )}
-        </span>
-        <span className="mt-3 line-clamp-2 pr-9 text-[15px] leading-snug font-bold">{title}</span>
-        <span className="mt-0.5 block text-sm text-ink-secondary">{note}</span>
-      </button>
-      {menu ? <div className="mb-cover-menu">{menu}</div> : null}
-    </li>
-  );
-};
 
 export const Welcome: React.FC<{
   title: string;
@@ -206,8 +164,9 @@ export const LibraryWorkspace: React.FC<{
   onNewProject: () => void;
   onNewEpisode: () => void;
   onFindTopic: () => void;
+  onOpenExample: (id: string) => void;
   onOpenEpisode: (videoId: string | null) => void;
-}> = ({ studio, onNewProject, onNewEpisode, onFindTopic, onOpenEpisode }) => {
+}> = ({ studio, onNewProject, onNewEpisode, onFindTopic, onOpenExample, onOpenEpisode }) => {
   if (studio.online && !studio.project) {
     return (
       <Welcome
@@ -222,17 +181,23 @@ export const LibraryWorkspace: React.FC<{
   }
   if (studio.online && studio.videos.length === 0) {
     return (
-      <Welcome
-        title={t("What is the first episode about?")}
-        body={t(
-          "Bring a question worth explaining. You approve the words before anything is recorded."
-        )}
-        action={t("New episode")}
-        color="#4CC38A"
-        expression="curious"
-        onAction={onNewEpisode}
-        second={{ label: t("Find me a topic"), onAction: onFindTopic }}
-      />
+      <>
+        <Welcome
+          title={t("What is the first episode about?")}
+          body={t(
+            "Bring a question worth explaining. You approve the words before anything is recorded."
+          )}
+          action={t("New episode")}
+          color="#4CC38A"
+          expression="curious"
+          onAction={onNewEpisode}
+          second={{ label: t("Find me a topic"), onAction: onFindTopic }}
+        />
+        <h2 className="mt-14 mb-6 font-display text-[28px] leading-tight font-extrabold tracking-[-0.035em]">
+          {t("Or start from an example")}
+        </h2>
+        <ExampleCovers onOpen={onOpenExample} />
+      </>
     );
   }
   const thisWeek = studio.videos.filter(

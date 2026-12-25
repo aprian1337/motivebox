@@ -502,6 +502,21 @@ assert.deepEqual((await ready()).shorts.map((s) => [s.id, s.status]), [[short.id
 await call("POST", `${onShort}/shorts`, order, 400);
 step("a part of the long episode became an upright Short with its own piece of the voice");
 
+// Studio copies an example with these calls. Its voice comes with Motivebox and belongs to nobody.
+const { voices } = JSON.parse(await readFile(new URL("../../assets/examples/catalog.json", import.meta.url), "utf8"));
+const copy = await call("POST", "/api/v1/videos", {
+  project_id: project.id, identity_version_id: long.identity_version_id, title: "A copy", topic_brief: "From an example",
+});
+for (const [revision, voice] of voices.entries()) {
+  const document = { ...upright.scene_document, video_id: copy.id, audio: { ...upright.scene_document.audio, narration_asset_id: voice.asset_id } };
+  await call("PUT", `/api/v1/videos/${copy.id}/scene-document`, { base_revision: revision, scene_document: document });
+  const { asset_urls, narration } = await call("GET", `/api/v1/videos/${copy.id}/production`);
+  assert.equal(narration, null, "the copy still needs a voice of its own");
+  const heardVoice = await send("GET", asset_urls[voice.asset_id]);
+  assert.ok((await heardVoice.arrayBuffer()).byteLength > 1000);
+}
+step(`${voices.length} voices of the examples can be heard in a copy`);
+
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);
 await call("DELETE", on, undefined, 204);

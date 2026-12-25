@@ -1,0 +1,76 @@
+{
+  "voices": [
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000110",
+      "title": "Pohon atau bintang, mana yang lebih banyak?",
+      "file": "trees-id.mp3",
+      "duration_ms": 23370
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000111",
+      "title": "Trees or stars: which are there more of?",
+      "file": "trees-en.mp3",
+      "duration_ms": 19708
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000120",
+      "title": "Sedalam apa manusia pernah mengebor Bumi?",
+      "file": "ground-id.mp3",
+      "duration_ms": 25460
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000121",
+      "title": "How deep have people drilled into the Earth?",
+      "file": "ground-en.mp3",
+      "duration_ms": 22447
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000130",
+      "title": "Sebesar apa Jupiter sebenarnya?",
+      "file": "jupiter-id.mp3",
+      "duration_ms": 15961
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000131",
+      "title": "How big is Jupiter, really?",
+      "file": "jupiter-en.mp3",
+      "duration_ms": 13805
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000140",
+      "title": "Apa yang terjadi setelah 17 jam melek?",
+      "file": "awake-id.mp3",
+      "duration_ms": 20788
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000141",
+      "title": "What do 17 hours awake do to you?",
+      "file": "awake-en.mp3",
+      "duration_ms": 18418
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000150",
+      "title": "Sejuta sebulan selama 20 tahun jadi berapa?",
+      "file": "saving-id.mp3",
+      "duration_ms": 28548
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000151",
+      "title": "What does $100 a month become in 20 years?",
+      "file": "saving-en.mp3",
+      "duration_ms": 23623
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000160",
+      "title": "Burung 100 gram dengan perjalanan terjauh di dunia",
+      "file": "tern-id.mp3",
+      "duration_ms": 29115
+    },
+    {
+      "asset_id": "01950100-0000-7000-8000-000000000161",
+      "title": "The 100 gram bird with the longest trip on Earth",
+      "file": "tern-en.mp3",
+      "duration_ms": 23970
+    }
+  ]
+}

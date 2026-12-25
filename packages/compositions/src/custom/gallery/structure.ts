@@ -105,7 +105,7 @@ function draw(t) {
     circle(px, py, U * 0.017, { fill: "#FFFFFF", glow: { color: C, size: 46 }, name: "traveler" }),
     place(A, scene.set.from, 1, "from", -1),
     place(B, scene.set.to, clamp(arrived), "to", 1),
-    text(Math.round(scene.set.distance * k) + " " + scene.set.unit, cx, S.y + U * 0.075, { size: U * 0.13, weight: 700, align: "center", max: S.w, lines: 1, name: "distance" }),
+    text(String(Math.round(scene.set.distance * k)).replace(/\B(?=(\d{3})+$)/g, " ") + " " + scene.set.unit, cx, S.y + U * 0.075, { size: U * 0.13, weight: 700, align: "center", max: S.w, lines: 1, name: "distance" }),
   ];
 }`,
   },

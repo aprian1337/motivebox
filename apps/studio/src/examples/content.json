@@ -1,0 +1,1463 @@
+[
+  {
+    "id": "trees",
+    "aspect": "9:16",
+    "look": 0,
+    "direction": "numbers",
+    "bgm": "01950100-0000-7000-8000-000000000012",
+    "voice": 5,
+    "sources": ["T. W. Crowther et al., Nature 525, 201-205 (2015)", "NASA, The Milky Way Galaxy"],
+    "scenes": [
+      {
+        "kind": "hook",
+        "id": {
+          "say": "Mana yang lebih banyak, pohon di Bumi atau bintang di galaksi kita?",
+          "headline": "Pohon atau bintang?"
+        },
+        "en": {
+          "say": "Which are there more of, trees on Earth or stars in our galaxy?",
+          "headline": "Trees or stars?"
+        },
+        "art": [
+          {
+            "id": "s0",
+            "kind": "circle",
+            "x": 120,
+            "y": 140,
+            "radius": 12,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 900,
+            "duration_ms": 350
+          },
+          {
+            "id": "s1",
+            "kind": "circle",
+            "x": 300,
+            "y": 60,
+            "radius": 16,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 990,
+            "duration_ms": 350
+          },
+          {
+            "id": "s2",
+            "kind": "circle",
+            "x": 470,
+            "y": 190,
+            "radius": 10,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1080,
+            "duration_ms": 350
+          },
+          {
+            "id": "s3",
+            "kind": "circle",
+            "x": 640,
+            "y": 80,
+            "radius": 14,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1170,
+            "duration_ms": 350
+          },
+          {
+            "id": "s4",
+            "kind": "circle",
+            "x": 820,
+            "y": 170,
+            "radius": 18,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1260,
+            "duration_ms": 350
+          },
+          {
+            "id": "s5",
+            "kind": "circle",
+            "x": 900,
+            "y": 40,
+            "radius": 10,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1350,
+            "duration_ms": 350
+          },
+          {
+            "id": "t0",
+            "kind": "path",
+            "path_d": "M 120 540 L 162 684 L 143 684 L 181 791 L 154 791 L 196 890 L 131 890 L 131 920 L 109 920 L 109 890 L 44 890 L 86 791 L 59 791 L 97 684 L 78 684 Z",
+            "fill": "highlight_accent",
+            "stroke": "none",
+            "enter": "slide_up",
+            "delay_ms": 0,
+            "duration_ms": 500
+          },
+          {
+            "id": "t1",
+            "kind": "path",
+            "path_d": "M 305 380 L 364 585 L 337 585 L 391 736 L 354 736 L 413 877 L 320 877 L 320 920 L 290 920 L 290 877 L 197 877 L 256 736 L 219 736 L 273 585 L 246 585 Z",
+            "fill": "brand_accent",
+            "stroke": "none",
+            "enter": "slide_up",
+            "delay_ms": 110,
+            "duration_ms": 500
+          },
+          {
+            "id": "t2",
+            "kind": "path",
+            "path_d": "M 500 480 L 548 647 L 526 647 L 570 770 L 540 770 L 588 885 L 512 885 L 512 920 L 488 920 L 488 885 L 412 885 L 460 770 L 430 770 L 474 647 L 452 647 Z",
+            "fill": "highlight_accent",
+            "stroke": "none",
+            "enter": "slide_up",
+            "delay_ms": 220,
+            "duration_ms": 500
+          },
+          {
+            "id": "t3",
+            "kind": "path",
+            "path_d": "M 695 320 L 761 548 L 731 548 L 791 716 L 749 716 L 815 872 L 712 872 L 712 920 L 678 920 L 678 872 L 575 872 L 641 716 L 599 716 L 659 548 L 629 548 Z",
+            "fill": "brand_accent",
+            "stroke": "none",
+            "enter": "slide_up",
+            "delay_ms": 330,
+            "duration_ms": 500
+          },
+          {
+            "id": "t4",
+            "kind": "path",
+            "path_d": "M 880 510 L 925 666 L 905 666 L 946 781 L 917 781 L 962 887 L 891 887 L 891 920 L 869 920 L 869 887 L 798 887 L 843 781 L 814 781 L 855 666 L 835 666 Z",
+            "fill": "highlight_accent",
+            "stroke": "none",
+            "enter": "slide_up",
+            "delay_ms": 440,
+            "duration_ms": 500
+          }
+        ]
+      },
+      {
+        "kind": "stat",
+        "id": {
+          "say": "Galaksi kita punya paling banyak sekitar 400 miliar bintang.",
+          "spoken": "Galaksi kita punya paling banyak sekitar empat ratus miliar bintang.",
+          "stat": "400 miliar",
+          "headline": "bintang di Bima Sakti"
+        },
+        "en": {
+          "say": "Our galaxy has about 400 billion stars at most.",
+          "spoken": "Our galaxy has about four hundred billion stars at most.",
+          "stat": "400 billion",
+          "headline": "stars in the Milky Way"
+        }
+      },
+      {
+        "kind": "forest_to_stars",
+        "id": {
+          "say": "Tapi di Bumi ada sekitar tiga triliun pohon.",
+          "set": {
+            "first": "3 triliun pohon",
+            "second": "lawan 400 miliar bintang"
+          }
+        },
+        "en": {
+          "say": "But the Earth has about three trillion trees.",
+          "set": {
+            "first": "3 trillion trees",
+            "second": "against 400 billion stars"
+          }
+        }
+      },
+      {
+        "kind": "stat",
+        "id": {
+          "say": "Jadi untuk setiap bintang, ada paling sedikit tujuh pohon.",
+          "stat": "7 pohon",
+          "headline": "untuk setiap bintang"
+        },
+        "en": {
+          "say": "So for every star, there are at least seven trees.",
+          "stat": "7 trees",
+          "headline": "for every star"
+        }
+      },
+      {
+        "kind": "fills_up",
+        "id": {
+          "say": "Sayangnya, sejak manusia bertani, hampir setengah pohon di Bumi sudah hilang.",
+          "set": {
+            "percent": "46",
+            "label": "pohon hilang sejak manusia bertani",
+            "color": "highlight"
+          }
+        },
+        "en": {
+          "say": "Sadly, since people began to farm, almost half of all trees have gone.",
+          "set": {
+            "percent": "46",
+            "label": "of all trees gone since farming began",
+            "color": "highlight"
+          }
+        }
+      },
+      {
+        "kind": "outro",
+        "id": {
+          "say": "Kamu tadi menebak yang mana?",
+          "headline": "Tebakanmu tadi yang mana?"
+        },
+        "en": {
+          "say": "Which one did you guess?",
+          "headline": "Which one did you guess?"
+        }
+      }
+    ],
+    "texts": {
+      "id": {
+        "title": "Pohon atau bintang, mana yang lebih banyak?",
+        "brief": "Membandingkan jumlah pohon di Bumi dengan jumlah bintang di galaksi kita."
+      },
+      "en": {
+        "title": "Trees or stars: which are there more of?",
+        "brief": "Compares the number of trees on Earth with the number of stars in our galaxy."
+      }
+    }
+  },
+  {
+    "id": "ground",
+    "aspect": "9:16",
+    "look": 1,
+    "direction": "explainer",
+    "bgm": "01950100-0000-7000-8000-000000000011",
+    "voice": 5,
+    "sources": [
+      "Kola Superdeep Borehole SG-3, 12,262 m (1989)",
+      "S. Anzellini et al., Science 340, 464-466 (2013)"
+    ],
+    "scenes": [
+      {
+        "kind": "hook",
+        "id": {
+          "say": "Sedalam apa manusia pernah mengebor Bumi?",
+          "headline": "Lubang terdalam di Bumi"
+        },
+        "en": {
+          "say": "How deep have people ever drilled into the Earth?",
+          "headline": "The deepest hole on Earth"
+        },
+        "art": [
+          {
+            "id": "soil0",
+            "kind": "rect",
+            "x": 60,
+            "y": 330,
+            "width": 880,
+            "height": 200,
+            "radius": 30,
+            "fill": "highlight_accent",
+            "enter": "slide_up",
+            "delay_ms": 0,
+            "duration_ms": 500
+          },
+          {
+            "id": "soil1",
+            "kind": "rect",
+            "x": 60,
+            "y": 546,
+            "width": 880,
+            "height": 200,
+            "radius": 30,
+            "fill": "brand_accent",
+            "enter": "slide_up",
+            "delay_ms": 120,
+            "duration_ms": 500
+          },
+          {
+            "id": "soil2",
+            "kind": "rect",
+            "x": 60,
+            "y": 762,
+            "width": 880,
+            "height": 200,
+            "radius": 30,
+            "fill": "muted",
+            "enter": "slide_up",
+            "delay_ms": 240,
+            "duration_ms": 500
+          },
+          {
+            "id": "rig",
+            "kind": "path",
+            "path_d": "M 420 330 L 500 60 L 580 330 M 450 230 L 550 230 M 470 160 L 530 160",
+            "stroke": "text_primary",
+            "fill": "none",
+            "stroke_width": 18,
+            "enter": "draw_stroke",
+            "delay_ms": 400,
+            "duration_ms": 800
+          },
+          {
+            "id": "drill",
+            "kind": "line",
+            "x": 500,
+            "y": 330,
+            "x2": 500,
+            "y2": 800,
+            "stroke": "text_primary",
+            "stroke_width": 16,
+            "enter": "draw_stroke",
+            "delay_ms": 1100,
+            "duration_ms": 1400
+          },
+          {
+            "id": "bit",
+            "kind": "circle",
+            "x": 500,
+            "y": 810,
+            "radius": 26,
+            "fill": "highlight_accent",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 2300,
+            "duration_ms": 300
+          }
+        ]
+      },
+      {
+        "kind": "stat",
+        "id": {
+          "say": "Dua belas kilometer, di Rusia. Butuh hampir dua puluh tahun.",
+          "stat": "12 km",
+          "headline": "lubang terdalam buatan manusia"
+        },
+        "en": {
+          "say": "Twelve kilometres, in Russia. It took almost twenty years.",
+          "stat": "12 km",
+          "headline": "the deepest hole people made"
+        },
+        "art": [
+          {
+            "id": "deep",
+            "kind": "path",
+            "path_d": "M 500 80 L 500 860",
+            "stroke": "brand_accent",
+            "fill": "none",
+            "stroke_width": 22,
+            "enter": "draw_stroke",
+            "duration_ms": 1600
+          },
+          {
+            "id": "km0",
+            "kind": "line",
+            "x": 540,
+            "y": 80,
+            "x2": 720,
+            "y2": 80,
+            "stroke": "text_primary",
+            "stroke_width": 8,
+            "enter": "fade",
+            "delay_ms": 0,
+            "duration_ms": 300
+          },
+          {
+            "id": "km1",
+            "kind": "line",
+            "x": 540,
+            "y": 275,
+            "x2": 640,
+            "y2": 275,
+            "stroke": "text_primary",
+            "stroke_width": 8,
+            "enter": "fade",
+            "delay_ms": 300,
+            "duration_ms": 300
+          },
+          {
+            "id": "km2",
+            "kind": "line",
+            "x": 540,
+            "y": 470,
+            "x2": 720,
+            "y2": 470,
+            "stroke": "text_primary",
+            "stroke_width": 8,
+            "enter": "fade",
+            "delay_ms": 600,
+            "duration_ms": 300
+          },
+          {
+            "id": "km3",
+            "kind": "line",
+            "x": 540,
+            "y": 665,
+            "x2": 640,
+            "y2": 665,
+            "stroke": "text_primary",
+            "stroke_width": 8,
+            "enter": "fade",
+            "delay_ms": 900,
+            "duration_ms": 300
+          },
+          {
+            "id": "km4",
+            "kind": "line",
+            "x": 540,
+            "y": 860,
+            "x2": 720,
+            "y2": 860,
+            "stroke": "text_primary",
+            "stroke_width": 8,
+            "enter": "fade",
+            "delay_ms": 1200,
+            "duration_ms": 300
+          },
+          {
+            "id": "end",
+            "kind": "circle",
+            "x": 500,
+            "y": 870,
+            "radius": 40,
+            "fill": "highlight_accent",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1500,
+            "duration_ms": 300
+          }
+        ]
+      },
+      {
+        "kind": "layers",
+        "id": {
+          "say": "Di bawah kerak ada mantel, lalu inti luar yang cair, dan inti dalam yang padat.",
+          "set": {
+            "a": "Kerak",
+            "b": "Mantel",
+            "c": "Inti luar",
+            "d": "Inti dalam"
+          }
+        },
+        "en": {
+          "say": "Below the crust lies the mantle, then a liquid outer core, and a solid inner core.",
+          "set": {
+            "a": "Crust",
+            "b": "Mantle",
+            "c": "Outer core",
+            "d": "Inner core"
+          }
+        }
+      },
+      {
+        "kind": "stat",
+        "id": {
+          "say": "Jarak ke pusatnya lebih dari enam ribu kilometer. Kita baru sampai nol koma dua persen.",
+          "stat": "0,2%",
+          "headline": "dari perjalanan ke pusat Bumi"
+        },
+        "en": {
+          "say": "The centre is more than six thousand kilometres down. We got zero point two percent of the way.",
+          "stat": "0.2%",
+          "headline": "of the way to the centre"
+        }
+      },
+      {
+        "kind": "host",
+        "id": {
+          "say": "Di sana panasnya kira-kira sama dengan permukaan Matahari.",
+          "headline": "Sepanas permukaan Matahari"
+        },
+        "en": {
+          "say": "Down there it is about as hot as the surface of the Sun.",
+          "headline": "As hot as the face of the Sun"
+        },
+        "expression": "surprised"
+      },
+      {
+        "kind": "outro",
+        "id": {
+          "say": "Dan belum pernah ada yang melihatnya langsung.",
+          "headline": "Belum ada yang pernah melihatnya"
+        },
+        "en": {
+          "say": "And nobody has ever seen it.",
+          "headline": "Nobody has ever seen it"
+        }
+      }
+    ],
+    "texts": {
+      "id": {
+        "title": "Sedalam apa manusia pernah mengebor Bumi?",
+        "brief": "Seberapa jauh lubang terdalam dibanding jarak ke pusat Bumi."
+      },
+      "en": {
+        "title": "How deep have people drilled into the Earth?",
+        "brief": "How far the deepest hole goes, compared with the way to the centre of the Earth."
+      }
+    }
+  },
+  {
+    "id": "jupiter",
+    "aspect": "9:16",
+    "look": 2,
+    "direction": "quick_cuts",
+    "bgm": "01950100-0000-7000-8000-000000000012",
+    "voice": 3,
+    "sources": ["NASA, Jupiter Facts"],
+    "scenes": [
+      {
+        "kind": "hook",
+        "id": {
+          "say": "Di sebelah Jupiter, Bumi kita cuma sebesar kelereng.",
+          "headline": "Bumi cuma sebesar kelereng"
+        },
+        "en": {
+          "say": "Next to Jupiter, our Earth is only a marble.",
+          "headline": "Our Earth is only a marble"
+        },
+        "art": [
+          {
+            "id": "planet",
+            "kind": "circle",
+            "x": 560,
+            "y": 500,
+            "radius": 420,
+            "fill": "brand_accent",
+            "enter": "scale_in",
+            "duration_ms": 700
+          },
+          {
+            "id": "band0",
+            "kind": "path",
+            "path_d": "M 230 300 Q 560 346 890 300",
+            "stroke": "#D98A2B",
+            "fill": "none",
+            "stroke_width": 34,
+            "enter": "draw_stroke",
+            "delay_ms": 300,
+            "duration_ms": 700
+          },
+          {
+            "id": "band1",
+            "kind": "path",
+            "path_d": "M 175 430 Q 560 476 945 430",
+            "stroke": "#D98A2B",
+            "fill": "none",
+            "stroke_width": 22,
+            "enter": "draw_stroke",
+            "delay_ms": 430,
+            "duration_ms": 700
+          },
+          {
+            "id": "band2",
+            "kind": "path",
+            "path_d": "M 180 570 Q 560 616 940 570",
+            "stroke": "#D98A2B",
+            "fill": "none",
+            "stroke_width": 44,
+            "enter": "draw_stroke",
+            "delay_ms": 560,
+            "duration_ms": 700
+          },
+          {
+            "id": "band3",
+            "kind": "path",
+            "path_d": "M 245 710 Q 560 756 875 710",
+            "stroke": "#D98A2B",
+            "fill": "none",
+            "stroke_width": 26,
+            "enter": "draw_stroke",
+            "delay_ms": 690,
+            "duration_ms": 700
+          },
+          {
+            "id": "marble",
+            "kind": "circle",
+            "x": 80,
+            "y": 860,
+            "radius": 38,
+            "fill": "highlight_accent",
+            "enter": "pop",
+            "loop_motion": "float",
+            "delay_ms": 900,
+            "duration_ms": 400
+          }
+        ]
+      },
+      {
+        "kind": "size_against_size",
+        "id": {
+          "say": "Nah, ini Jupiter. Lebarnya sebelas kali lipat Bumi.",
+          "set": {
+            "small": "1",
+            "big": "121",
+            "small_name": "Bumi",
+            "big_name": "Jupiter"
+          }
+        },
+        "en": {
+          "say": "And this is Jupiter. Eleven Earths would fit across it.",
+          "set": {
+            "small": "1",
+            "big": "121",
+            "small_name": "Earth",
+            "big_name": "Jupiter"
+          }
+        }
+      },
+      {
+        "kind": "day_and_night",
+        "id": {
+          "say": "Tapi satu hari di sana cuma sekitar sepuluh jam.",
+          "set": {
+            "from": "6",
+            "hours": "10",
+            "label": "Satu hari di Jupiter"
+          }
+        },
+        "en": {
+          "say": "Yet a day there takes only about ten hours.",
+          "set": {
+            "from": "6",
+            "hours": "10",
+            "label": "One day on Jupiter"
+          }
+        }
+      },
+      {
+        "kind": "storm",
+        "id": {
+          "say": "Dan badai merahnya lebih lebar dari seluruh planet kita.",
+          "headline": "Satu badai, lebih lebar dari Bumi"
+        },
+        "en": {
+          "say": "And its red storm is wider than our whole planet.",
+          "headline": "One storm, wider than the Earth"
+        },
+        "art": [
+          {
+            "id": "ring0",
+            "kind": "ellipse",
+            "x": 500,
+            "y": 500,
+            "fill": "#D9622B",
+            "stroke": "none",
+            "enter": "scale_in",
+            "loop_motion": "breathe",
+            "delay_ms": 0,
+            "duration_ms": 600,
+            "width": 960,
+            "height": 600
+          },
+          {
+            "id": "ring1",
+            "kind": "ellipse",
+            "x": 500,
+            "y": 500,
+            "fill": "#E98A4A",
+            "stroke": "none",
+            "enter": "scale_in",
+            "loop_motion": "none",
+            "delay_ms": 140,
+            "duration_ms": 600,
+            "width": 760,
+            "height": 450
+          },
+          {
+            "id": "ring2",
+            "kind": "ellipse",
+            "x": 500,
+            "y": 500,
+            "fill": "#C24A1E",
+            "stroke": "none",
+            "enter": "scale_in",
+            "loop_motion": "none",
+            "delay_ms": 280,
+            "duration_ms": 600,
+            "width": 520,
+            "height": 300
+          },
+          {
+            "id": "ring3",
+            "kind": "ellipse",
+            "x": 500,
+            "y": 500,
+            "fill": "#F2A766",
+            "stroke": "none",
+            "enter": "scale_in",
+            "loop_motion": "none",
+            "delay_ms": 420,
+            "duration_ms": 600,
+            "width": 240,
+            "height": 140
+          },
+          {
+            "id": "earth",
+            "kind": "circle",
+            "x": 500,
+            "y": 500,
+            "radius": 190,
+            "fill": "none",
+            "stroke": "highlight_accent",
+            "stroke_width": 14,
+            "enter": "draw_stroke",
+            "delay_ms": 900,
+            "duration_ms": 900
+          }
+        ]
+      },
+      {
+        "kind": "outro",
+        "id": {
+          "say": "Planet mana yang harus kita bahas berikutnya?",
+          "headline": "Planet mana berikutnya?"
+        },
+        "en": {
+          "say": "Which planet should be next?",
+          "headline": "Which planet is next?"
+        }
+      }
+    ],
+    "texts": {
+      "id": {
+        "title": "Sebesar apa Jupiter sebenarnya?",
+        "brief": "Ukuran Jupiter, lama satu harinya dan badainya, dibanding Bumi."
+      },
+      "en": {
+        "title": "How big is Jupiter, really?",
+        "brief": "The size of Jupiter, the length of its day and its storm, next to the Earth."
+      }
+    }
+  },
+  {
+    "id": "awake",
+    "aspect": "9:16",
+    "look": 3,
+    "direction": "story",
+    "bgm": "01950100-0000-7000-8000-000000000011",
+    "voice": 0,
+    "sources": [
+      "A. M. Williamson and A. M. Feyer, Occupational and Environmental Medicine 57, 649-655 (2000)"
+    ],
+    "scenes": [
+      {
+        "kind": "hook",
+        "id": {
+          "say": "Kamu bangun jam tujuh pagi, dan masih melek di tengah malam.",
+          "headline": "Satu episode lagi, ya?"
+        },
+        "en": {
+          "say": "You get up at seven, and at midnight you are still awake.",
+          "headline": "Just one more episode?"
+        },
+        "art": [
+          {
+            "id": "moon",
+            "kind": "path",
+            "path_d": "M 620 130 A 330 330 0 1 0 850 640 A 270 270 0 0 1 620 130 Z",
+            "fill": "brand_accent",
+            "stroke": "none",
+            "enter": "scale_in",
+            "loop_motion": "float",
+            "duration_ms": 700
+          },
+          {
+            "id": "s0",
+            "kind": "circle",
+            "x": 780,
+            "y": 240,
+            "radius": 16,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 500,
+            "duration_ms": 350
+          },
+          {
+            "id": "s1",
+            "kind": "circle",
+            "x": 900,
+            "y": 380,
+            "radius": 10,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 640,
+            "duration_ms": 350
+          },
+          {
+            "id": "s2",
+            "kind": "circle",
+            "x": 740,
+            "y": 430,
+            "radius": 12,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 780,
+            "duration_ms": 350
+          },
+          {
+            "id": "s3",
+            "kind": "circle",
+            "x": 150,
+            "y": 120,
+            "radius": 12,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 920,
+            "duration_ms": 350
+          },
+          {
+            "id": "s4",
+            "kind": "circle",
+            "x": 90,
+            "y": 760,
+            "radius": 10,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1060,
+            "duration_ms": 350
+          },
+          {
+            "id": "s5",
+            "kind": "circle",
+            "x": 930,
+            "y": 820,
+            "radius": 14,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1200,
+            "duration_ms": 350
+          }
+        ]
+      },
+      {
+        "kind": "day_and_night",
+        "id": {
+          "say": "Itu berarti tujuh belas jam tanpa tidur.",
+          "set": {
+            "from": "7",
+            "hours": "17",
+            "label": "17 jam tanpa tidur"
+          }
+        },
+        "en": {
+          "say": "That makes seventeen hours without sleep.",
+          "set": {
+            "from": "7",
+            "hours": "17",
+            "label": "17 hours awake"
+          }
+        }
+      },
+      {
+        "kind": "stat",
+        "id": {
+          "say": "Di satu penelitian, reaksi orang saat itu selambat orang dengan kadar alkohol nol koma nol lima persen.",
+          "stat": "0,05%",
+          "headline": "kadar alkohol yang setara"
+        },
+        "en": {
+          "say": "In one study, people were then as slow as with zero point zero five percent alcohol in their blood.",
+          "stat": "0.05%",
+          "headline": "the blood alcohol it matched"
+        },
+        "art": [
+          {
+            "id": "glass",
+            "kind": "path",
+            "path_d": "M 300 160 L 370 860 L 630 860 L 700 160 Z",
+            "fill": "none",
+            "stroke": "text_primary",
+            "stroke_width": 20,
+            "enter": "draw_stroke",
+            "duration_ms": 900
+          },
+          {
+            "id": "drink",
+            "kind": "path",
+            "path_d": "M 334 480 L 370 846 L 630 846 L 666 480 Z",
+            "fill": "brand_accent",
+            "stroke": "none",
+            "enter": "slide_up",
+            "delay_ms": 700,
+            "duration_ms": 700
+          },
+          {
+            "id": "s1",
+            "kind": "circle",
+            "x": 440,
+            "y": 600,
+            "radius": 18,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1300,
+            "duration_ms": 350
+          },
+          {
+            "id": "s2",
+            "kind": "circle",
+            "x": 560,
+            "y": 700,
+            "radius": 14,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1500,
+            "duration_ms": 350
+          },
+          {
+            "id": "s3",
+            "kind": "circle",
+            "x": 500,
+            "y": 540,
+            "radius": 12,
+            "fill": "text_primary",
+            "enter": "pop",
+            "loop_motion": "pulse",
+            "delay_ms": 1700,
+            "duration_ms": 350
+          }
+        ]
+      },
+      {
+        "kind": "domino",
+        "id": {
+          "say": "Satu malam begadang, lalu hari berikutnya ikut jatuh.",
+          "set": {
+            "cause": "Satu malam begadang",
+            "result": "Hari yang lambat"
+          }
+        },
+        "en": {
+          "say": "One late night, and the next day falls over with it.",
+          "set": {
+            "cause": "One late night",
+            "result": "A slow day"
+          }
+        }
+      },
+      {
+        "kind": "outro",
+        "id": {
+          "say": "Jadi episode terakhirnya, simpan buat besok.",
+          "headline": "Simpan buat besok"
+        },
+        "en": {
+          "say": "So keep the last episode for tomorrow.",
+          "headline": "Keep it for tomorrow"
+        }
+      }
+    ],
+    "texts": {
+      "id": {
+        "title": "Apa yang terjadi setelah 17 jam melek?",
+        "brief": "Pengaruh bangun terlalu lama pada kecepatan reaksi, dari satu penelitian."
+      },
+      "en": {
+        "title": "What do 17 hours awake do to you?",
+        "brief": "What a long day awake does to how fast people react, from one study."
+      }
+    }
+  },
+  {
+    "id": "saving",
+    "aspect": "16:9",
+    "look": 0,
+    "direction": "numbers",
+    "bgm": "01950100-0000-7000-8000-000000000011",
+    "voice": 3,
+    "sources": [
+      "Own sum: a payment each month, 8% a year added monthly. 8% is an example, not a promise."
+    ],
+    "scenes": [
+      {
+        "kind": "hook",
+        "id": {
+          "say": "Kalau kamu menyisihkan satu juta rupiah tiap bulan, dua puluh tahun lagi jadi berapa?",
+          "headline": "Sejuta sebulan. Dua puluh tahun."
+        },
+        "en": {
+          "say": "If you put away one hundred dollars every month, what is it worth in twenty years?",
+          "headline": "$100 a month. Twenty years."
+        },
+        "art": [
+          {
+            "id": "b0",
+            "kind": "rect",
+            "x": 60,
+            "y": 790,
+            "width": 112,
+            "height": 90,
+            "radius": 18,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 0,
+            "duration_ms": 520
+          },
+          {
+            "id": "b1",
+            "kind": "rect",
+            "x": 210,
+            "y": 730,
+            "width": 112,
+            "height": 150,
+            "radius": 18,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 120,
+            "duration_ms": 520
+          },
+          {
+            "id": "b2",
+            "kind": "rect",
+            "x": 360,
+            "y": 645,
+            "width": 112,
+            "height": 235,
+            "radius": 18,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 240,
+            "duration_ms": 520
+          },
+          {
+            "id": "b3",
+            "kind": "rect",
+            "x": 510,
+            "y": 530,
+            "width": 112,
+            "height": 350,
+            "radius": 18,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 360,
+            "duration_ms": 520
+          },
+          {
+            "id": "b4",
+            "kind": "rect",
+            "x": 660,
+            "y": 370,
+            "width": 112,
+            "height": 510,
+            "radius": 18,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 480,
+            "duration_ms": 520
+          },
+          {
+            "id": "b5",
+            "kind": "rect",
+            "x": 810,
+            "y": 160,
+            "width": 112,
+            "height": 720,
+            "radius": 18,
+            "fill": "brand_accent",
+            "enter": "slide_up",
+            "delay_ms": 600,
+            "duration_ms": 520
+          }
+        ]
+      },
+      {
+        "kind": "stat",
+        "id": {
+          "say": "Disimpan di bawah kasur, jadinya dua ratus empat puluh juta.",
+          "stat": "240 juta",
+          "headline": "rupiah, semuanya setoranmu"
+        },
+        "en": {
+          "say": "Under a mattress, it becomes twenty-four thousand.",
+          "stat": "$24,000",
+          "headline": "and you paid all of it"
+        },
+        "art": [
+          {
+            "id": "n0",
+            "kind": "rect",
+            "x": 180,
+            "y": 770,
+            "width": 640,
+            "height": 70,
+            "radius": 16,
+            "fill": "brand_accent",
+            "enter": "slide_up",
+            "delay_ms": 0,
+            "duration_ms": 380
+          },
+          {
+            "id": "n1",
+            "kind": "rect",
+            "x": 194,
+            "y": 678,
+            "width": 640,
+            "height": 70,
+            "radius": 16,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 130,
+            "duration_ms": 380
+          },
+          {
+            "id": "n2",
+            "kind": "rect",
+            "x": 180,
+            "y": 586,
+            "width": 640,
+            "height": 70,
+            "radius": 16,
+            "fill": "brand_accent",
+            "enter": "slide_up",
+            "delay_ms": 260,
+            "duration_ms": 380
+          },
+          {
+            "id": "n3",
+            "kind": "rect",
+            "x": 194,
+            "y": 494,
+            "width": 640,
+            "height": 70,
+            "radius": 16,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 390,
+            "duration_ms": 380
+          },
+          {
+            "id": "n4",
+            "kind": "rect",
+            "x": 180,
+            "y": 402,
+            "width": 640,
+            "height": 70,
+            "radius": 16,
+            "fill": "brand_accent",
+            "enter": "slide_up",
+            "delay_ms": 520,
+            "duration_ms": 380
+          },
+          {
+            "id": "n5",
+            "kind": "rect",
+            "x": 194,
+            "y": 310,
+            "width": 640,
+            "height": 70,
+            "radius": 16,
+            "fill": "text_primary",
+            "enter": "slide_up",
+            "delay_ms": 650,
+            "duration_ms": 380
+          },
+          {
+            "id": "n6",
+            "kind": "rect",
+            "x": 180,
+            "y": 218,
+            "width": 640,
+            "height": 70,
+            "radius": 16,
+            "fill": "brand_accent",
+            "enter": "slide_up",
+            "delay_ms": 780,
+            "duration_ms": 380
+          }
+        ]
+      },
+      {
+        "kind": "curve_takes_off",
+        "id": {
+          "say": "Kalau tumbuh delapan persen setahun, jadinya lima ratus delapan puluh sembilan juta.",
+          "set": {
+            "start_value": "12",
+            "end_value": "589",
+            "unit": "juta rupiah",
+            "start_year": "1",
+            "end_year": "20"
+          }
+        },
+        "en": {
+          "say": "If it grows by eight percent a year, it becomes almost fifty-nine thousand.",
+          "set": {
+            "start_value": "1",
+            "end_value": "59",
+            "unit": "thousand dollars",
+            "start_year": "1",
+            "end_year": "20"
+          }
+        }
+      },
+      {
+        "kind": "iceberg",
+        "id": {
+          "say": "Yang kamu setor cuma puncaknya. Sisanya bunga yang ikut berbunga.",
+          "set": {
+            "seen": "240 juta setoranmu",
+            "hidden": "349 juta hasilnya"
+          }
+        },
+        "en": {
+          "say": "What you paid is only the tip. The rest is growth that kept growing.",
+          "set": {
+            "seen": "$24,000 you paid",
+            "hidden": "$34,900 it grew"
+          }
+        }
+      },
+      {
+        "kind": "split",
+        "id": {
+          "say": "Mulai sepuluh tahun lebih telat, dan hasilnya cuma seratus delapan puluh tiga juta.",
+          "headline": "20 tahun: 589 juta vs 10 tahun: 183 juta"
+        },
+        "en": {
+          "say": "Start ten years later, and you end with only eighteen thousand.",
+          "headline": "20 years: $58,900 vs 10 years: $18,300"
+        }
+      },
+      {
+        "kind": "outro",
+        "id": {
+          "say": "Hasil investasi tidak pernah pasti, dan harga barang juga naik. Tapi waktu mengerjakan bagian terbesarnya.",
+          "headline": "Waktu yang kerja paling keras"
+        },
+        "en": {
+          "say": "Returns are never certain, and prices rise too. But time does most of the work.",
+          "headline": "Time does most of the work"
+        }
+      }
+    ],
+    "texts": {
+      "id": {
+        "title": "Sejuta sebulan selama 20 tahun jadi berapa?",
+        "brief": "Hitungan bunga berbunga dari setoran satu juta rupiah tiap bulan. Delapan persen setahun hanya contoh.",
+        "sources": [
+          "Hitungan sendiri: setor tiap bulan, bunga 8% setahun ditambahkan tiap bulan. 8% cuma contoh, bukan janji."
+        ]
+      },
+      "en": {
+        "title": "What does $100 a month become in 20 years?",
+        "brief": "The sum of compound growth for $100 a month. Eight percent a year is only an example."
+      }
+    }
+  },
+  {
+    "id": "tern",
+    "aspect": "16:9",
+    "look": 3,
+    "direction": "documentary",
+    "bgm": "01950100-0000-7000-8000-000000000012",
+    "voice": 5,
+    "sources": ["C. Egevang et al., PNAS 107, 2078-2081 (2010)"],
+    "scenes": [
+      {
+        "kind": "hook",
+        "id": {
+          "say": "Burung ini beratnya cuma seratus gram, seperti sebatang sabun.",
+          "headline": "Seratus gram, terbang terjauh"
+        },
+        "en": {
+          "say": "This bird weighs one hundred grams, like a bar of soap.",
+          "headline": "100 grams, the longest trip on Earth"
+        },
+        "art": [
+          {
+            "id": "sun",
+            "kind": "circle",
+            "x": 700,
+            "y": 320,
+            "radius": 210,
+            "fill": "brand_accent",
+            "enter": "scale_in",
+            "duration_ms": 700
+          },
+          {
+            "id": "wing1",
+            "kind": "path",
+            "path_d": "M 500 560 C 400 330 210 300 60 390 C 240 400 350 480 420 620 Z",
+            "fill": "text_primary",
+            "stroke": "none",
+            "enter": "slide_left",
+            "loop_motion": "float",
+            "delay_ms": 300,
+            "duration_ms": 600
+          },
+          {
+            "id": "wing2",
+            "kind": "path",
+            "path_d": "M 480 560 C 610 330 800 330 950 440 C 780 430 650 500 560 640 Z",
+            "fill": "text_primary",
+            "stroke": "none",
+            "enter": "slide_left",
+            "loop_motion": "float",
+            "delay_ms": 300,
+            "duration_ms": 600
+          },
+          {
+            "id": "body",
+            "kind": "path",
+            "path_d": "M 400 590 C 470 520 580 550 640 640 L 780 760 L 590 700 C 500 720 420 680 400 590 Z",
+            "fill": "text_primary",
+            "stroke": "none",
+            "enter": "slide_left",
+            "loop_motion": "float",
+            "delay_ms": 300,
+            "duration_ms": 600
+          },
+          {
+            "id": "beak",
+            "kind": "path",
+            "path_d": "M 412 572 L 320 610 L 404 624 Z",
+            "fill": "highlight_accent",
+            "stroke": "none",
+            "enter": "slide_left",
+            "loop_motion": "float",
+            "delay_ms": 300,
+            "duration_ms": 600
+          }
+        ]
+      },
+      {
+        "kind": "journey",
+        "id": {
+          "say": "Tiap tahun ia terbang dari Greenland ke Antartika, lalu pulang lagi.",
+          "set": {
+            "from": "Greenland",
+            "to": "Antartika",
+            "distance": "70900",
+            "unit": "km"
+          }
+        },
+        "en": {
+          "say": "Every year it flies from Greenland to Antarctica, and back again.",
+          "set": {
+            "from": "Greenland",
+            "to": "Antarctica",
+            "distance": "70900",
+            "unit": "km"
+          }
+        }
+      },
+      {
+        "kind": "stat",
+        "id": {
+          "say": "Rata-rata tujuh puluh satu ribu kilometer setahun, hampir dua kali keliling Bumi.",
+          "stat": "1,8 kali",
+          "headline": "keliling Bumi, setiap tahun"
+        },
+        "en": {
+          "say": "About seventy-one thousand kilometres a year, almost twice around the Earth.",
+          "stat": "1.8 times",
+          "headline": "around the Earth, every year"
+        },
+        "art": [
+          {
+            "id": "globe",
+            "kind": "circle",
+            "x": 500,
+            "y": 500,
+            "radius": 250,
+            "fill": "brand_accent",
+            "enter": "scale_in",
+            "duration_ms": 600
+          },
+          {
+            "id": "round",
+            "kind": "progress_ring",
+            "x": 500,
+            "y": 500,
+            "radius": 350,
+            "stroke": "text_primary",
+            "stroke_width": 30,
+            "enter": "draw_stroke",
+            "delay_ms": 300,
+            "duration_ms": 1300,
+            "progress_pct": 100
+          },
+          {
+            "id": "again",
+            "kind": "progress_ring",
+            "x": 500,
+            "y": 500,
+            "radius": 430,
+            "stroke": "highlight_accent",
+            "stroke_width": 30,
+            "enter": "draw_stroke",
+            "delay_ms": 1400,
+            "duration_ms": 1300,
+            "progress_pct": 80
+          }
+        ]
+      },
+      {
+        "kind": "split",
+        "id": {
+          "say": "Karena mengejar musim panas di dua kutub, ia hampir selalu hidup di bawah Matahari.",
+          "headline": "Juni: Kutub Utara vs Desember: Antartika"
+        },
+        "en": {
+          "say": "It follows summer from pole to pole, so it lives almost always in the sun.",
+          "headline": "June: the Arctic vs December: Antarctica"
+        }
+      },
+      {
+        "kind": "journey",
+        "id": {
+          "say": "Dalam tiga puluh tahun, jaraknya setara tiga kali pulang pergi ke Bulan.",
+          "set": {
+            "from": "Bumi",
+            "to": "Bulan",
+            "distance": "3",
+            "unit": "kali pulang pergi",
+            "color": "highlight"
+          }
+        },
+        "en": {
+          "say": "In thirty years, that adds up to three trips to the Moon and back.",
+          "set": {
+            "from": "Earth",
+            "to": "Moon",
+            "distance": "3",
+            "unit": "trips and back",
+            "color": "highlight"
+          }
+        }
+      },
+      {
+        "kind": "outro",
+        "id": {
+          "say": "Seratus gram, dan tidak pernah berhenti mengejar musim panas.",
+          "headline": "Selalu mengejar musim panas"
+        },
+        "en": {
+          "say": "One hundred grams, always on its way to summer.",
+          "headline": "Always on its way to summer"
+        }
+      }
+    ],
+    "texts": {
+      "id": {
+        "title": "Burung 100 gram dengan perjalanan terjauh di dunia",
+        "brief": "Migrasi tahunan burung dara laut Arktik, dari Greenland ke Antartika dan kembali lagi."
+      },
+      "en": {
+        "title": "The 100 gram bird with the longest trip on Earth",
+        "brief": "The yearly migration of the Arctic tern, from Greenland to Antarctica and back."
+      }
+    }
+  }
+]

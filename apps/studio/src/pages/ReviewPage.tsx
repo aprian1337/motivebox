@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
-import { Pause, Play, SealCheck } from "@phosphor-icons/react";
+import { SealCheck } from "@phosphor-icons/react";
 import { BrandMark } from "@motivebox/ui";
 import { MotiveboxComposition, calculateDurationInFrames } from "@motivebox/compositions";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { AccountLayout, FormError } from "../components/AccountLayout.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
+import { PlayerControls } from "../components/PlayerControls.js";
 import { ReviewNote } from "../components/ReviewNote.js";
 import { studioApi, type ReviewNote as Note, type SharedEpisode } from "../lib/api.js";
 import { DEFAULT_BGM_ASSET_URLS } from "../lib/audioCatalog.js";
-import { usePlayerFrame, usePlaying } from "../lib/usePlayer.js";
 import { moment } from "../lib/useReview.js";
 import { useSubmit } from "../lib/useSubmit.js";
 import { t, tx } from "../lib/i18n.js";
@@ -22,52 +22,6 @@ const storedName = () => {
   } catch {
     return "";
   }
-};
-
-/** Play, scrub, and a dot for every note at its moment. */
-const Controls: React.FC<{
-  player: PlayerRef | null;
-  fps: number;
-  frames: number;
-  notes: Note[];
-  onSeek: (ms: number) => void;
-}> = ({ player, fps, frames, notes, onSeek }) => {
-  const frame = usePlayerFrame(player);
-  const playing = usePlaying(player);
-  const total = (frames / fps) * 1000;
-  const ms = (frame / fps) * 1000;
-  return (
-    <div className="flex w-full items-center gap-4">
-      <button
-        type="button"
-        className="tl-play shrink-0"
-        aria-label={playing ? t("Pause") : t("Play")}
-        onClick={() => player?.toggle()}
-      >
-        {playing ? <Pause size={18} weight="fill" /> : <Play size={18} weight="fill" />}
-      </button>
-      <div className="review-line">
-        <input
-          type="range"
-          aria-label={t("Position")}
-          aria-valuetext={moment(ms)}
-          min={0}
-          max={Math.round(total)}
-          step={100}
-          value={Math.min(ms, total)}
-          onChange={(e) => onSeek(Number(e.target.value))}
-        />
-        {notes.map((note) =>
-          note.at_ms !== null && note.at_ms !== undefined && note.at_ms < total ? (
-            <i key={note.id} style={{ left: `${(note.at_ms / total) * 100}%` }} />
-          ) : null
-        )}
-      </div>
-      <span className="mb-mono text-sm whitespace-nowrap text-ink-secondary">
-        <span className="text-ink">{moment(ms)}</span> / {moment(total)}
-      </span>
-    </div>
-  );
 };
 
 const NoteForm: React.FC<{
@@ -241,7 +195,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
             </ErrorBoundary>
           </div>
         </div>
-        <Controls
+        <PlayerControls
           player={player}
           fps={fps}
           frames={frames}

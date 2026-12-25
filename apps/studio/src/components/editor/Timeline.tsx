@@ -191,7 +191,8 @@ export const Timeline: React.FC<TimelineProps> = ({
   const pictured = useDeferredValue(document);
   const { scenes, canvas, captions, style_tokens: style } = document;
   const total = totalMs(document);
-  const drift = narrationDrift(document, narration?.duration_ms);
+  // A copied example keeps its pauses until there is a voice to compare with.
+  const drift = narration ? narrationDrift(document, narration.duration_ms) : 0;
   const selected = scenes[selectedIndex];
   const full = scenes.length >= MAX_SCENES;
   const titled = chaptersOf(document);
