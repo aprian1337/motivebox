@@ -17,6 +17,7 @@ config/providers.secret.toml
 # Local media & backups
 /data/
 /backups/
+/workers/renderer/voice/
 *.mp4
 *.mp3
 *.wav

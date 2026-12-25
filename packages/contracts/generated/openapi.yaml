@@ -6009,11 +6009,15 @@ components:
       - status
       - mode
       - configured_providers
+      - default_voice_provider
       properties:
         configured_providers:
           type: array
           items:
             type: string
+        default_voice_provider:
+          type: string
+          description: Who speaks in a project that chose no voice.
         mode:
           type: string
         status:
@@ -7056,10 +7060,14 @@ components:
       - duration_ms
       - words
       - matches_script
+      - built_in_voice
       properties:
         asset_id:
           type: string
           format: uuid
+        built_in_voice:
+          type: boolean
+          description: Spoken by the built-in voice, whose license asks to say that the speech is generated.
         duration_ms:
           type: integer
           format: int32

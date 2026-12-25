@@ -124,6 +124,12 @@ jobs:
           test "$(status "$file")" = 401
           test "$(status -X PUT "$file")" = 404
           test "$(status -X POST https://studio.localhost/internal/callbacks/render)" = 404
+      - name: The built-in voice speaks
+        run: |
+          say() { docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T motivebox-renderer \
+            node workers/renderer/dist/voice/say.js /tmp/speech.f32; }
+          time say <<< '{"text":"Halo, ini suara gratis.","language":"id","voice":"m1","speed":1}' | tee said.json
+          grep -q '"word":"gratis."' said.json
       - name: The renderer makes a minute of video with little memory
         run: |
           nproc; free -m

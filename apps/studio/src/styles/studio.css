@@ -821,6 +821,59 @@
     color: var(--mb-accent-text);
   }
 
+  .mb-voices {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 8px;
+  }
+
+  .mb-voice {
+    display: flex;
+    min-height: 52px;
+    align-items: center;
+    border-radius: 14px;
+    background: var(--mb-muted);
+    font-size: 15px;
+    font-weight: 600;
+    transition: background-color 120ms;
+  }
+
+  .mb-voice:hover,
+  .mb-voice[data-chosen] {
+    background: var(--mb-accent-soft);
+  }
+
+  .mb-voice[data-chosen] {
+    color: var(--mb-accent-text);
+    box-shadow: inset 0 0 0 2px var(--mb-accent);
+  }
+
+  .mb-voice:has(input:focus-visible) {
+    outline: 2px solid var(--mb-accent);
+    outline-offset: 2px;
+  }
+
+  .mb-voice button {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    place-items: center;
+    margin-left: 8px;
+    border-radius: 999px;
+    background: var(--mb-canvas);
+    color: inherit;
+  }
+
+  .mb-voice label {
+    display: flex;
+    min-height: 52px;
+    flex: 1;
+    align-items: center;
+    padding: 0 12px 0 10px;
+    cursor: pointer;
+  }
+
   .mb-moment-words {
     display: flex;
     flex-wrap: wrap;

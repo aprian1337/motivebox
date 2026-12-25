@@ -49,6 +49,7 @@ const env = {
   R2_ACCESS_KEY_ID: "test",
   R2_SECRET_ACCESS_KEY: "test",
   OPENROUTER_API_KEY: "managed-key",
+  VOICE_PROVIDER: "openrouter_tts",
   OPENROUTER_BASE_URL: `http://127.0.0.1:${mockPort}`,
   MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS: "1",
   MOTIVEBOX_SIGNUP: "open",

@@ -2,9 +2,12 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use motivebox_core::domain::ProviderVoiceRef;
 use motivebox_core::error::{MotiveboxError, Result};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
+
+use crate::providers::built_in;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeploymentMode {
@@ -147,7 +150,10 @@ impl AppConfig {
             env::var("MOTIVEBOX_PROVIDERS_CONFIG")
                 .unwrap_or_else(|_| "config/providers.local.toml".to_string()),
         );
-        let providers = ProvidersConfig::load_or_default(&providers_config_path)?;
+        let mut providers = ProvidersConfig::load_or_default(&providers_config_path)?;
+        if let Some(provider) = non_empty_env("VOICE_PROVIDER") {
+            providers.routing.voice.provider = provider;
+        }
 
         let openai_compat_key_env = providers
             .endpoints
@@ -439,7 +445,7 @@ impl Default for RoutingConfig {
             image: ImageRouting::default(),
             video: VideoRouting::default(),
             voice: VoiceRouting {
-                provider: "openrouter_tts".to_string(),
+                provider: built_in::BUILT_IN_VOICE.to_string(),
                 model: "elevenlabs/eleven-v4".to_string(),
                 voice_id: "george".to_string(),
                 align_provider: Some("openrouter_stt".to_string()),
@@ -485,6 +491,41 @@ pub struct VoiceRouting {
     pub fallback_model: Option<String>,
 }
 
+impl VoiceRouting {
+    /// The voice a project asks for. What it leaves out comes from this server: `provider` when it
+    /// asks for nothing, and `model` and `voice_id` for the voices of an AI provider.
+    pub fn voice(
+        &self,
+        provider: Option<&str>,
+        model: Option<&str>,
+        voice: Option<&str>,
+    ) -> ProviderVoiceRef {
+        let given = |value: Option<&str>| {
+            value
+                .map(str::trim)
+                .filter(|v| !v.is_empty() && *v != "default")
+                .map(str::to_string)
+        };
+        let (model, voice) = (given(model), given(voice));
+        let provider = given(provider).unwrap_or_else(|| {
+            // Whoever named a model or a voice did not mean the built-in one.
+            match &self.fallback_provider {
+                Some(paid) if model.is_some() || voice.is_some() => paid.clone(),
+                _ => self.provider.clone(),
+            }
+        });
+        let built_in = provider == built_in::BUILT_IN_VOICE;
+        let or = |value: Option<String>, own: &str, routed: &str| {
+            value.unwrap_or_else(|| if built_in { own } else { routed }.to_string())
+        };
+        ProviderVoiceRef {
+            model_id: or(model, built_in::MODEL, &self.model),
+            voice_id: or(voice, built_in::DEFAULT_VOICE, &self.voice_id),
+            provider,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct EndpointsConfig {
     pub openai_compat: Option<OpenAiCompatEndpointConfig>,
@@ -510,7 +551,26 @@ mod tests {
         assert_eq!(cfg.routing.co_editor.provider, "openrouter");
         assert_eq!(cfg.routing.co_editor.model, "anthropic/claude-haiku-5.5");
         assert_eq!(cfg.routing.motion.provider, "openrouter");
-        assert_eq!(cfg.routing.voice.provider, "openrouter_tts");
+        let voice = &cfg.routing.voice;
+        let of = |provider, model, voice_id| {
+            let found = voice.voice(provider, model, voice_id);
+            (found.provider, found.model_id, found.voice_id)
+        };
+        let is = |provider: &str, model: &str, voice: &str| {
+            (provider.to_string(), model.to_string(), voice.to_string())
+        };
+        // Nobody pays for a voice they did not choose.
+        let free = is("motivebox_voice", "supertonic-3", "m1");
+        assert_eq!(of(None, None, None), free);
+        assert_eq!(of(Some("default"), Some(" "), None), free);
+        assert_eq!(
+            of(Some("openrouter_tts"), None, None),
+            is("openrouter_tts", "elevenlabs/eleven-v4", "george")
+        );
+        assert_eq!(
+            of(None, None, Some("sarah")),
+            is("openrouter_tts", "elevenlabs/eleven-v4", "sarah")
+        );
         assert_eq!(
             cfg.routing.voice.align_provider.as_deref(),
             Some("openrouter_stt")

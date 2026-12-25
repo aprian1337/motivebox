@@ -14,7 +14,13 @@ COPY workers/renderer/ workers/renderer/
 RUN pnpm install --frozen-lockfile --filter "@motivebox/renderer..." \
   && pnpm --filter "@motivebox/renderer..." run build \
   && rm -rf node_modules packages/*/node_modules workers/*/node_modules \
-  && pnpm install --frozen-lockfile --prod --offline --filter "@motivebox/renderer..."
+  && pnpm install --frozen-lockfile --prod --offline --filter "@motivebox/renderer..." \
+  && cd node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v6 \
+  && rm -rf darwin win32 "linux/$(node -p 'process.arch === "x64" ? "arm64" : "x64"')"
+
+# The license of the built-in voice travels with it.
+ADD https://huggingface.co/Supertone/supertonic-3/raw/main/LICENSE workers/renderer/voice/LICENSE
+RUN chmod 644 workers/renderer/voice/LICENSE && grep -qi "attachment a" workers/renderer/voice/LICENSE
 
 FROM node:22-bookworm-slim
 

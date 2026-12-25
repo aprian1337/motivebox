@@ -1,3 +1,4 @@
+pub mod built_in;
 pub mod elevenlabs;
 pub mod openai_compat;
 pub mod openrouter;
@@ -20,6 +21,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::config::AppConfig;
+use crate::providers::built_in::{BUILT_IN_VOICE, BuiltInVoice};
 use crate::providers::elevenlabs::ElevenLabsDirectAdapter;
 use crate::providers::openai_compat::OpenAiCompatAdapter;
 use crate::providers::openrouter::{KeyBudget, OpenRouterClient, OpenRouterExaSearchAdapter};
@@ -219,6 +221,7 @@ impl ProviderAccess {
             billing: BillingMode::Byok,
             ..Default::default()
         };
+        registry.add_built_in(&self.config)?;
         for (provider, nonce, ciphertext) in rows {
             let Some(provider) = KeyProvider::parse(&provider) else {
                 continue;
@@ -300,6 +303,15 @@ impl ProviderRegistry {
         Ok(())
     }
 
+    fn add_built_in(&mut self, config: &AppConfig) -> Result<()> {
+        let voice = BuiltInVoice::new(
+            &config.renderer_base_url,
+            config.renderer_hmac_secret.clone(),
+        )?;
+        self.tts.insert(BUILT_IN_VOICE.to_string(), Arc::new(voice));
+        Ok(())
+    }
+
     /// Whose money these providers spend.
     pub fn billing(&self) -> BillingMode {
         self.billing
@@ -316,6 +328,7 @@ impl ProviderRegistry {
             ..Default::default()
         };
 
+        reg.add_built_in(config)?;
         if let Some(key) = config.openrouter_api_key.clone() {
             reg.add_openrouter(config, key)?;
         }

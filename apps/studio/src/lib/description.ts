@@ -44,6 +44,12 @@ export function descriptionOf(
   const credits = creditsInOrder(production);
   const needed = credits.filter((c) => c.credit_needed).map(creditLine);
   const kind = credits.filter((c) => !c.credit_needed).map(creditLine);
+  // The license of the built-in voice asks for this line.
+  const voice =
+    production.narration?.built_in_voice &&
+    (video.language === "id"
+      ? "Suara narasi dibuat dengan AI (Supertonic 3)."
+      : "The narration is an AI voice (Supertonic 3).");
   const text = (sources: string, credits: string[]) =>
     plain(
       [
@@ -52,6 +58,7 @@ export function descriptionOf(
         chapters,
         sources && `Sources\n\n${sources}`,
         credits.length > 0 && `Footage\n\n${credits.join("\n")}`,
+        voice,
       ]
         .filter(Boolean)
         .join("\n\n")

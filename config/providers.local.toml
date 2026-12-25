@@ -44,7 +44,9 @@ seconds = [4, 6, 8]
 [routing.voice]
 # Option A (Zero monthly ElevenLabs subscription): OpenRouter TTS + OpenRouter Scribe STT alignment
 # Option B (Single-call character timestamps): provider = "elevenlabs_direct", model = "eleven_v4"
-provider = "openrouter_tts"
+# Option C (free, no key): provider = "motivebox_voice", Supertonic 3 on our own renderer.
+# `provider` speaks in projects that did not choose. `model` and `voice_id` are for A and B.
+provider = "motivebox_voice"
 model = "elevenlabs/eleven-v4"
 # Any ElevenLabs premade voice name (george, sarah, alice, ...) or a voice ID from its library.
 voice_id = "george"

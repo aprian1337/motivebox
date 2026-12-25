@@ -62,6 +62,7 @@ use crate::productions::{
     load_host, recent_directions, remove_files, replace_document, script_hash, set_scene_clip,
     set_scene_custom, set_scene_motion, validate_document,
 };
+use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
@@ -620,7 +621,8 @@ async fn synthesize_voice_with_fallback(
     let primary = ctx.providers.voice_tts(provider)?;
     match primary.synthesize(req.clone()).await {
         Ok(res) => Ok(res),
-        Err(err) if err.is_retryable() => {
+        // The built-in voice was chosen because it is free. A paid one does not stand in for it.
+        Err(err) if err.is_retryable() && provider != BUILT_IN_VOICE => {
             if let (Some(fb_provider), Some(fb_model)) = (
                 voice_cfg.fallback_provider.as_deref(),
                 voice_cfg.fallback_model.as_deref(),

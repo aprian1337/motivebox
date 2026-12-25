@@ -8,7 +8,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use motivebox_core::credits::BillableOperation;
-use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, Language, ProviderVoiceRef};
+use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, Language};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::learning::EPISODE_DEFAULTS;
 use motivebox_core::providers::TtsRequest;
@@ -25,7 +25,6 @@ use super::{db_err, production};
 use crate::billing::{Plan, spend, voice_tier};
 use crate::jobs::{EnqueueJobRequest, JobRecord};
 use crate::productions::{default_style_tokens, delete_videos, remove_files, sprite_map};
-use crate::providers::KeyProvider;
 use crate::storage::MediaStorage;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
@@ -726,32 +725,27 @@ pub(super) async fn preview_voice(
             .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
 
     let routing = &state.config.providers.routing.voice;
-    let or_default = |value: Option<String>, default: &str| {
-        value
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| default.to_string())
-    };
-    let provider = or_default(req.provider, &routing.provider);
-    let model_id = or_default(req.model_id, &routing.model);
-    let org = current_org()?;
-    let quote = Plan::load(&state.config, &state.pool, org).await?.quote(
-        KeyProvider::of_adapter(&provider),
-        BillableOperation::VoicePreview {
-            tier: voice_tier(&model_id),
-        },
+    let voice_ref = routing.voice(
+        req.provider.as_deref(),
+        req.model_id.as_deref(),
+        req.voice_id.as_deref(),
     );
+    let org = current_org()?;
+    let quote = Plan::load(&state.config, &state.pool, org)
+        .await?
+        .quote_voice(
+            &voice_ref.provider,
+            BillableOperation::VoicePreview {
+                tier: voice_tier(&voice_ref.model_id),
+            },
+        );
     quote.check_provider()?;
     let providers = state.providers.registry(org, quote.billing_mode).await?;
-    let voice = providers.voice_tts(&provider)?;
+    let voice = providers.voice_tts(&voice_ref.provider)?;
     let spent = spend(&state.pool, org, "voice_preview", None, quote.charge).await?;
     let spoken = voice
         .synthesize(TtsRequest {
-            voice: ProviderVoiceRef {
-                provider,
-                model_id,
-                voice_id: or_default(req.voice_id, &routing.voice_id),
-            },
+            voice: voice_ref,
             text: text.to_string(),
             language,
             speed: None,

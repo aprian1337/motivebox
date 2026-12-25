@@ -316,6 +316,8 @@ pub struct HealthResponse {
     pub status: String,
     pub mode: String,
     pub configured_providers: Vec<String>,
+    /// Who speaks in a project that chose no voice.
+    pub default_voice_provider: String,
 }
 
 #[utoipa::path(
@@ -332,6 +334,7 @@ async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
             "cloud".to_string()
         },
         configured_providers: state.providers.managed().configured_provider_ids(),
+        default_voice_provider: state.config.providers.routing.voice.provider.clone(),
     })
 }
 

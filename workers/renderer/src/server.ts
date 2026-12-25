@@ -10,6 +10,7 @@ import { convertClip, UnreadableClip, type ClipRequest } from "./clip.js";
 import { cutRecording, spliceRecording, type CutRequest, type SpliceRequest } from "./cut.js";
 import { drawThumbnail, type StillRequest } from "./still.js";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "./audio-master.js";
+import { speakText, Unspeakable, type SpeakRequest } from "./speak.js";
 import { Turns } from "./turns.js";
 import { signWebhookHeader, verifyWebhookHeader } from "./hmac.js";
 import { clearAbandonedWork, tidyParts, WORK_ROOT } from "./parts.js";
@@ -24,7 +25,7 @@ const STUCK_MS = 20 * 60 * 1000;
 /** Ten minutes of scenes with their drawings, every word and a link to every file. */
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
-const ROUTES = ["/render", "/clip", "/cut", "/splice", "/check", "/still"];
+const ROUTES = ["/render", "/clip", "/cut", "/splice", "/check", "/still", "/speak"];
 const RENDER_PRESETS = ["1080p_mp4", "720p_watermark"] as const;
 type RenderPreset = (typeof RENDER_PRESETS)[number];
 
@@ -90,6 +91,16 @@ export function createRendererServer(config: RendererServerConfig) {
           activeRenders += 1;
           try {
             await (req.url === "/clip" ? answerClip : answerCut)(rawBody, res, turns, req.url);
+          } finally {
+            activeRenders = Math.max(0, activeRenders - 1);
+          }
+          return;
+        }
+
+        if (req.url === "/speak") {
+          activeRenders += 1;
+          try {
+            await answerSpeech(rawBody, res, turns);
           } finally {
             activeRenders = Math.max(0, activeRenders - 1);
           }
@@ -192,6 +203,27 @@ async function answerCut(
     await sendFile(res, "audio/mpeg", part);
   } catch (err) {
     if (!gone.signal.aborted) throw err;
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+/** Answers with a spoken text. Stops working when the server hangs up. */
+async function answerSpeech(rawBody: Buffer, res: ServerResponse, turns: Turns): Promise<void> {
+  const gone = new AbortController();
+  res.on("close", () => gone.abort());
+  const workDir = await mkdtemp(path.join(WORK_ROOT, "motivebox-speech-"));
+  try {
+    const request = JSON.parse(rawBody.toString("utf8")) as SpeakRequest;
+    sendJson(
+      res,
+      200,
+      await turns.take(() => speakText(request, workDir, gone.signal), gone.signal)
+    );
+  } catch (err) {
+    if (gone.signal.aborted) return;
+    if (!(err instanceof Unspeakable)) throw err;
+    sendJson(res, 422, { code: "unspeakable", message: err.message });
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }

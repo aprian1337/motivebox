@@ -9,7 +9,7 @@ import { Cast, DemoCast } from "../components/identity/Cast.js";
 import { ProjectSettings } from "../components/identity/ProjectSettings.js";
 import { Suggestions } from "../components/identity/Suggestions.js";
 import { VersionHistory } from "../components/identity/VersionHistory.js";
-import { VoiceTest } from "../components/identity/VoiceTest.js";
+import { VoiceFields } from "../components/identity/VoiceFields.js";
 import type { IdentityVersionResponse } from "../lib/api.js";
 import { CC0_BGM_TRACKS } from "../lib/audioCatalog.js";
 import {
@@ -22,9 +22,6 @@ import {
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { Studio } from "../lib/useStudio.js";
 import { t, tx } from "../lib/i18n.js";
-
-/** Voices every ElevenLabs account can use. Any other voice works by its ID. */
-const VOICES = ["george", "sarah", "alice", "brian", "charlie", "jessica", "laura", "lily", "will"];
 
 interface Draft {
   style: StyleTokens;
@@ -49,17 +46,18 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 const asText = (value: unknown) => (typeof value === "string" ? value : "");
 
-function draftFrom(identity: IdentityVersionResponse | null): Draft {
+function draftFrom(identity: IdentityVersionResponse | null, defaultVoice: string): Draft {
   const voice = asRecord(identity?.voice_bible_json);
   const story = asRecord(identity?.storytelling_bible_json);
   const content = asRecord(identity?.content_rules_json);
   const defaults = episodeDefaults(identity);
+  const named = Boolean(asText(voice.model_id) || asText(voice.voice_id));
   const rules = Array.isArray(voice.pronunciation_rules)
     ? (voice.pronunciation_rules as string[][])
     : [];
   return {
     style: identityStyle(identity),
-    provider: asText(voice.provider),
+    provider: asText(voice.provider) || (named ? "" : defaultVoice),
     modelId: asText(voice.model_id),
     voiceId: asText(voice.voice_id),
     pronunciation: rules.map(([term, spoken]) => `${term} = ${spoken}`).join("\n"),
@@ -123,7 +121,7 @@ const Section: React.FC<{
 
 const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
   const { identity, demo } = studio;
-  const [saved] = useState(() => draftFrom(identity));
+  const [saved] = useState(() => draftFrom(identity, studio.health?.default_voice_provider ?? ""));
   const [draft, setDraft] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -263,78 +261,14 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       </Section>
 
       <Section title={t("Voice")} hint={t("Leave a field empty to use the server's default.")}>
-        <div className="grid gap-x-3 sm:grid-cols-2">
-          <div className="mb-field sm:col-span-2">
-            <label className="mb-label" htmlFor="voice-provider">
-              {t("Provider")}
-            </label>
-            <select
-              id="voice-provider"
-              className="mb-select"
-              value={draft.provider}
-              onChange={(e) => patch({ provider: e.target.value, modelId: "", voiceId: "" })}
-            >
-              <option value="">{t("Server default")}</option>
-              <option value="openrouter_tts">{t("OpenRouter")}</option>
-              <option value="elevenlabs_direct">{t("ElevenLabs")}</option>
-            </select>
-          </div>
-          <div className="mb-field">
-            <label className="mb-label" htmlFor="voice-id">
-              {t("Voice name or ID")}
-            </label>
-            <input
-              id="voice-id"
-              className="mb-input"
-              value={draft.voiceId}
-              list="known-voices"
-              placeholder={t("Server default")}
-              spellCheck={false}
-              onChange={(e) => patch({ voiceId: e.target.value })}
-            />
-            <datalist id="known-voices">
-              {VOICES.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          </div>
-          <div className="mb-field">
-            <label className="mb-label" htmlFor="voice-model">
-              {t("Model")}
-            </label>
-            <input
-              id="voice-model"
-              className="mb-input"
-              value={draft.modelId}
-              placeholder={t("Server default")}
-              spellCheck={false}
-              onChange={(e) => patch({ modelId: e.target.value })}
-            />
-          </div>
-        </div>
-        <div className="mb-field">
-          <label className="mb-label" htmlFor="voice-pronunciation">
-            {t("Pronunciation, one per line")}
-          </label>
-          <textarea
-            id="voice-pronunciation"
-            className="mb-textarea mb-mono"
-            placeholder={t("QRIS = kris")}
-            value={draft.pronunciation}
-            onChange={(e) => patch({ pronunciation: e.target.value })}
-          />
-        </div>
-        {studio.project ? (
-          <VoiceTest
-            projectId={studio.project.id}
-            language={studio.project.language}
-            voice={voice}
-            paid={Boolean(
-              studio.billing?.pays_with_credits && !studio.billing.pass?.own_keys_active
-            )}
-            onSpent={() => void studio.reloadBilling().catch(() => undefined)}
-          />
-        ) : null}
+        <VoiceFields
+          draft={draft}
+          voice={voice}
+          project={studio.project}
+          paid={Boolean(studio.billing?.pays_with_credits && !studio.billing.pass?.own_keys_active)}
+          onChange={patch}
+          onSpent={() => void studio.reloadBilling().catch(() => undefined)}
+        />
       </Section>
 
       <Section title={t("Script")} hint={t("Every script is written to these rules.")}>

@@ -25,6 +25,13 @@ the bucket, so the timeline can draw the voice:
 [{ "AllowedOrigins": ["https://studio.example.com"], "AllowedMethods": ["GET"], "AllowedHeaders": ["*"] }]
 ```
 
+## Voice
+
+Narration works without any key: the renderer carries Supertonic 3, a voice for 31 languages. A minute of
+speech takes about 40 seconds on 2 cores and 330 MB of memory, which it gives back afterwards. Creators pick
+it under Identity as "Motivebox, free". Its license allows paid hosting and asks that its use restrictions
+reach your users, see `workers/renderer/VOICE-NOTICE.md`. Put them in your terms of service.
+
 ## 3. Install from GitHub Actions
 
 `.github/workflows/package.yml` builds the images, installs them on a clean machine, makes a video there, and on

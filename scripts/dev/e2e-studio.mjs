@@ -546,6 +546,34 @@ for (const [revision, voice] of voices.entries()) {
 }
 step(`${voices.length} voices of the examples can be heard in a copy`);
 
+// The built-in voice speaks without a key and knows itself when it says each word.
+const listed = await call("GET", `${at}/identity/latest`);
+const free = await call("POST", `${at}/identity`, {
+  ...listed,
+  voice_bible_json: { provider: "motivebox_voice", model_id: null, voice_id: "f2", pronunciation_rules: [["QRIS", "kris"]] },
+}, 201);
+const spokenFree = await call("POST", "/api/v1/videos", {
+  project_id: project.id, identity_version_id: free.id, title: "Bayar pakai QRIS", topic_brief: "QRIS",
+});
+const freeAt = `/api/v1/videos/${spokenFree.id}`;
+const freeLine = "Bayar pakai QRIS, cuma 2 detik. Rp 5.000 juga bisa!";
+await finish(await call("POST", `${freeAt}/stages/script`, {}));
+await call("PUT", `${freeAt}/script`, { script_text: freeLine });
+assert.equal((await call("GET", `${freeAt}/prices`)).voice.credits, 0);
+await finish(await call("POST", `${freeAt}/stages/voice`, {}));
+const freely = (await call("GET", `${freeAt}/production`)).narration;
+assert.equal(freely.built_in_voice, true);
+assert.equal(freely.words.map((w) => w.word).join(" "), freeLine, "the subtitles are spelled like the script");
+assert.ok(freely.words.every((w, i) => w.end_ms > w.start_ms && w.start_ms >= (freely.words[i - 1]?.start_ms ?? 0)));
+assert.ok(freely.words.at(-1).end_ms <= freely.duration_ms && freely.duration_ms > 3000 && freely.duration_ms < 9000, String(freely.duration_ms));
+await finish(await call("POST", `${freeAt}/stages/scene_plan`, {}));
+const [freeOpening] = (await call("GET", `${freeAt}/production`)).scene_document.scenes;
+await finish(await call("POST", `${freeAt}/stages/scene_voice`, { payload_json: { scene_id: freeOpening.scene_id, text: "Bayarnya cukup sekali pindai." } }));
+const freeRetake = await call("GET", `${freeAt}/production`);
+assert.equal(freeRetake.scene_document.scenes[0].narration_segment, "Bayarnya cukup sekali pindai.");
+assert.equal(freeRetake.narration.built_in_voice, true);
+step("the free voice spoke an episode, timed its own words and said one scene again");
+
 const narration = made.narration.url;
 assert.equal((await send("GET", narration)).status, 200);
 await call("DELETE", on, undefined, 204);

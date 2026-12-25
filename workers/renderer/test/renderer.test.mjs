@@ -12,6 +12,9 @@ import { signWebhookHeader, verifyWebhookHeader } from "../dist/hmac.js";
 import { splitIntoParts } from "../dist/parts.js";
 import { Turns } from "../dist/turns.js";
 import { createRendererServer, deliver } from "../dist/server.js";
+import { spellNumbers } from "../dist/voice/indonesian.js";
+import { piecesOf, spell } from "../dist/voice/text.js";
+import { followText, wordSteps } from "../dist/voice/timing.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -603,6 +606,67 @@ test("A drawn scene is played, looked at and photographed", async () => {
     }
     const broken = await check(drawnBy("function draw(t) { return [nothing(t)]; }"));
     assert.match(broken.problems.join(), /nothing/);
+  } finally {
+    server.close();
+  }
+});
+
+test("Numbers are written out in Indonesian without moving a word", () => {
+  const said = (text) => {
+    const words = spellNumbers(text.split(" "));
+    assert.equal(words.length, text.split(" ").length);
+    return words.filter(Boolean).join(" ");
+  };
+  assert.equal(said("Rp 1.250.000, naik 12,5%"), "satu juta dua ratus lima puluh ribu rupiah, naik dua belas koma lima persen");
+  assert.equal(said("Rp5 juta di 2024."), "lima juta rupiah di dua ribu dua puluh empat.");
+  assert.equal(said("Suhunya -3°C selama 5-10 menit"), "Suhunya minus tiga derajat celsius selama lima sampai sepuluh menit");
+  assert.equal(said("11 dari 1.001, telepon 0812"), "sebelas dari seribu satu, telepon nol delapan satu dua");
+  assert.equal(said("G20 dan 4K"), "G20 dan 4K");
+});
+
+test("A long text is cut into sentences, and a word that cannot be said keeps its place", () => {
+  const words = `${"kata ".repeat(70)}akhir. Lalu selesai.`.split(" ");
+  const pieces = piecesOf(words);
+  assert.deepEqual(pieces.flat(), words);
+  assert.ok(pieces.every((piece) => piece.join(" ").length <= 230));
+  const index = new Int32Array(65536).fill(-1);
+  for (let i = 32; i < 127; i += 1) index[i] = i;
+  const { ids, starts } = spell(["Halo", "😱", "dunia"], "id", index);
+  assert.equal(String.fromCharCode(...[...ids].map(Number)), "<id>Halo dunia.</id>");
+  assert.deepEqual(starts, [4, 8, 9]);
+});
+
+test("Words are found where the voice looks at them", () => {
+  // Five letters, each looked at for two steps, with a glance ahead that has to be ignored.
+  const weights = new Float32Array(10 * 5).fill(0.01);
+  for (let step = 0; step < 10; step += 1) weights[step * 5 + Math.floor(step / 2)] = 0.9;
+  weights[1 * 5 + 4] = 0.95;
+  const path = followText(weights, 10, 5);
+  assert.deepEqual(path, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(wordSteps(path, [0, 2, 4]), [0, 4, 8]);
+});
+
+test("The built-in voice speaks over HTTP and says when each word is spoken", async () => {
+  const secret = "speech-secret-of-at-least-32-characters";
+  const server = createRendererServer({ port: 0, maxConcurrentRenders: 1, hmacSecret: secret, audioAssetsDir: "" });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const say = (request) => {
+    const body = Buffer.from(JSON.stringify(request));
+    return fetch(`http://127.0.0.1:${server.address().port}/speak`, {
+      method: "POST",
+      headers: { "x-motivebox-signature": signWebhookHeader(body, secret) },
+      body,
+    });
+  };
+  try {
+    const resp = await say({ text: "Halo, ini suara gratis.", language: "id", voice: "m1" });
+    assert.equal(resp.status, 200);
+    const { audio_base64, duration_ms, words } = await resp.json();
+    assert.ok(Buffer.from(audio_base64, "base64").length > 10_000);
+    assert.ok(duration_ms > 1000 && duration_ms < 5000, String(duration_ms));
+    assert.deepEqual(words.map((w) => w.word), ["Halo,", "ini", "suara", "gratis."]);
+    assert.ok(words.every((w) => w.end_ms > w.start_ms && w.end_ms <= duration_ms));
+    assert.equal((await say({ text: "... !", language: "id", voice: "m1" })).status, 422);
   } finally {
     server.close();
   }

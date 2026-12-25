@@ -436,8 +436,8 @@ async fn uploaded_ms(
 
 fn voice_quote(state: &AppState, plan: &Plan, video: &VideoContext, script: &str) -> Quote {
     let voice = video.voice(&state.config.providers.routing.voice);
-    plan.quote(
-        KeyProvider::of_adapter(&voice.provider),
+    plan.quote_voice(
+        &voice.provider,
         voice_operation(&voice, spoken(script).chars().count() as u32),
     )
 }
@@ -480,7 +480,9 @@ pub(super) async fn run_credits(
                 &routing.research.search_provider,
                 BillableOperation::TopicResearch,
             ),
-            JobStage::Voice => of(&voice.provider, voice_operation(&voice, spoken_chars)),
+            JobStage::Voice => {
+                plan.quote_voice(&voice.provider, voice_operation(&voice, spoken_chars))
+            }
             JobStage::ScenePlan => of(writer, BillableOperation::ScenePlan { seconds: length }),
             JobStage::Translate => of(writer, BillableOperation::Translation { seconds: length }),
             JobStage::Render => plan.quote_export(seconds * 1000),
@@ -620,10 +622,9 @@ pub(super) async fn get_video_prices(
         voice: script
             .filter(|text| !text.trim().is_empty())
             .map(|text| price(voice_quote(&state, &plan, &video, &text))),
-        scene_voice: price(plan.quote(
-            KeyProvider::of_adapter(&voice.provider),
-            voice_operation(&voice, USUAL_TAKE_CHARS),
-        )),
+        scene_voice: price(
+            plan.quote_voice(&voice.provider, voice_operation(&voice, USUAL_TAKE_CHARS)),
+        ),
         recording_minute: price(listening_quote(&state, &plan, 60)),
         scene_plan: llm(
             &routing.script_and_scene.provider,

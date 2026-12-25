@@ -2883,6 +2883,8 @@ export interface components {
         };
         HealthResponse: {
             configured_providers: string[];
+            /** @description Who speaks in a project that chose no voice. */
+            default_voice_provider: string;
             mode: string;
             status: string;
         };
@@ -3375,6 +3377,8 @@ export interface components {
         NarrationResponse: {
             /** Format: uuid */
             asset_id: string;
+            /** @description Spoken by the built-in voice, whose license asks to say that the speech is generated. */
+            built_in_voice: boolean;
             /** Format: int32 */
             duration_ms: number;
             /** @description False once the script was edited after this narration was recorded. */
