@@ -249,33 +249,36 @@
     color: var(--mb-ink);
   }
 
-  /* The white pill slides to the picked button. Without anchors it moves at once. */
-  @supports (anchor-scope: all) {
-    .mb-segmented {
-      position: relative;
-      isolation: isolate;
-      anchor-scope: --picked;
-    }
+  /* The white pill slides to the picked button. Without anchors it moves at once. With reduced
+     motion as well, where WebKit otherwise drops the background of the whole control. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (anchor-scope: all) {
+      .mb-segmented {
+        position: relative;
+        isolation: isolate;
+        anchor-scope: --picked;
+      }
 
-    .mb-segmented button[aria-pressed="true"] {
-      anchor-name: --picked;
-      background: none;
-    }
+      .mb-segmented button[aria-pressed="true"] {
+        anchor-name: --picked;
+        background: none;
+      }
 
-    .mb-segmented:has(button[aria-pressed="true"])::before {
-      content: "";
-      position: absolute;
-      position-anchor: --picked;
-      top: anchor(top);
-      right: anchor(right);
-      bottom: anchor(bottom);
-      left: anchor(left);
-      z-index: -1;
-      border-radius: 9999px;
-      background: var(--mb-surface);
-      transition:
-        left 240ms var(--mb-ease),
-        right 240ms var(--mb-ease);
+      .mb-segmented:has(button[aria-pressed="true"])::before {
+        content: "";
+        position: absolute;
+        position-anchor: --picked;
+        top: anchor(top);
+        right: anchor(right);
+        bottom: anchor(bottom);
+        left: anchor(left);
+        z-index: -1;
+        border-radius: 9999px;
+        background: var(--mb-surface);
+        transition:
+          left 240ms var(--mb-ease),
+          right 240ms var(--mb-ease);
+      }
     }
   }
 
