@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use super::account::{dead_link, normalize_email, required};
 use super::db_err;
+use super::members::EmailRequest;
 use crate::alerts::{self, Problem};
 use crate::auth::{
     ADMIN_COOKIE, ADMIN_SESSION_HOURS, AdminSession, Operator, clear_throttle, hash_password,
@@ -34,12 +35,14 @@ use crate::{ApiError, AppState};
 pub(super) const PAGE_SIZE: i64 = 50;
 const INVITE_DAYS: i32 = 14;
 const RESET_DAYS: i32 = 2;
+const FORGOT_HOURS: i32 = 2;
 const NONCE_LEN: usize = 12;
 
 pub(super) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(admin_session))
         .routes(routes!(admin_login))
+        .routes(routes!(admin_forgot_password))
         .routes(routes!(admin_setup))
         .routes(routes!(admin_enroll))
         .routes(routes!(admin_verify))
@@ -183,13 +186,103 @@ fn wrong_credentials() -> ApiError {
     MotiveboxError::Unauthorized("the email or password is not right".to_string()).into()
 }
 
+/// Emails an operator a link to choose a new password. The answer is the same for any address.
+///
+/// Only the password is replaced: signing in still takes a code. Without an authenticator the
+/// mailbox alone would open the console, so such an account needs a setup link instead.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/auth/forgot-password",
+    request_body = EmailRequest,
+    responses((status = 202), (status = 400, body = ErrorBody), (status = 429, body = ErrorBody))
+)]
+async fn admin_forgot_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<EmailRequest>,
+) -> Result<StatusCode, ApiError> {
+    let email = normalize_email(&req.email)?;
+    throttle(&state.pool, &headers, &format!("admin-mail:{email}")).await?;
+    let config = state.config();
+    if config.resend_api_key.is_none() {
+        return Err(MotiveboxError::Validation(
+            "email is not set up on this server yet, make a link there with scripts/operator-link.sh"
+                .to_string(),
+        )
+        .into());
+    }
+    let mut tx = state.pool.begin().await.map_err(db_err)?;
+    let admin_id: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        SELECT id FROM platform_admins
+        WHERE email = $1 AND disabled_at IS NULL AND totp_confirmed_at IS NOT NULL
+        "#,
+    )
+    .bind(&email)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    if let Some(admin_id) = admin_id {
+        drop_reset_links(&mut tx, admin_id).await?;
+        let link_id = Uuid::now_v7();
+        let (token, token_hash) = new_token();
+        sqlx::query(
+            r#"
+            INSERT INTO account_links (token_hash, id, kind, email, admin_id, created_by, expires_at)
+            VALUES ($1, $2, 'admin_reset', $3, $4, $3, NOW() + make_interval(hours => $5))
+            "#,
+        )
+        .bind(token_hash)
+        .bind(link_id)
+        .bind(&email)
+        .bind(admin_id)
+        .bind(FORGOT_HOURS)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        let message = Message {
+            organization_id: None,
+            kind: "admin_reset",
+            site: &config.public_base_url,
+            header: Header::Plain,
+            to: &email,
+            subject: "Choose a new password for the console".to_string(),
+            paragraphs: vec![format!(
+                "This link works once, for {FORGOT_HOURS} hours. You still need the code from your authenticator app to sign in. If you did not ask for it, ignore this email."
+            )],
+            details: vec![],
+            button: Some((
+                "Choose a new password",
+                format!("{}/reset/{token}", config.admin_base_url),
+            )),
+            dedupe_key: format!("admin-reset:{link_id}"),
+        };
+        email::queue(&mut tx, message).await?;
+    }
+    tx.commit().await.map_err(db_err)?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Ends the emailed links of an operator that were not used yet.
+async fn drop_reset_links(conn: &mut PgConnection, admin_id: Uuid) -> Result<(), ApiError> {
+    sqlx::query(
+        "DELETE FROM account_links WHERE kind = 'admin_reset' AND admin_id = $1 AND used_at IS NULL",
+    )
+    .bind(admin_id)
+    .execute(conn)
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct AdminSetupRequest {
     pub token: String,
     pub password: String,
 }
 
-/// Chooses the first password from a one-time setup link.
+/// Chooses a password from a one-time link. A setup link also starts over with the authenticator,
+/// an emailed reset link does not.
 #[utoipa::path(
     post,
     path = "/api/v1/admin/auth/setup",
@@ -208,11 +301,12 @@ async fn admin_setup(
     throttle(&state.pool, &headers, "admin-setup").await?;
     let hash = hash_password(&req.password).await?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
-    let admin_id: Uuid = sqlx::query_scalar(
+    let (admin_id, starts_over): (Uuid, bool) = sqlx::query_as(
         r#"
         UPDATE account_links SET used_at = NOW()
-        WHERE token_hash = $1 AND kind = 'admin_setup' AND used_at IS NULL AND expires_at > NOW()
-        RETURNING admin_id
+        WHERE token_hash = $1 AND kind IN ('admin_setup', 'admin_reset')
+          AND used_at IS NULL AND expires_at > NOW()
+        RETURNING admin_id, kind = 'admin_setup'
         "#,
     )
     .bind(hash_token(&req.token))
@@ -223,13 +317,16 @@ async fn admin_setup(
     let (email, role): (String, String) = sqlx::query_as(
         r#"
         UPDATE platform_admins
-        SET password_hash = $1, totp_secret = NULL, totp_confirmed_at = NULL
-        WHERE id = $2 AND disabled_at IS NULL
+        SET password_hash = $1,
+            totp_secret = CASE WHEN $3 THEN NULL ELSE totp_secret END,
+            totp_confirmed_at = CASE WHEN $3 THEN NULL ELSE totp_confirmed_at END
+        WHERE id = $2 AND disabled_at IS NULL AND ($3 OR totp_confirmed_at IS NOT NULL)
         RETURNING email, role
         "#,
     )
     .bind(hash)
     .bind(admin_id)
+    .bind(starts_over)
     .fetch_optional(&mut *tx)
     .await
     .map_err(db_err)?
@@ -239,8 +336,20 @@ async fn admin_setup(
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
+    drop_reset_links(&mut tx, admin_id).await?;
+    let operator = Operator {
+        id: admin_id,
+        email,
+        role,
+    };
+    let action = if starts_over {
+        "admin.setup"
+    } else {
+        "admin.password_reset"
+    };
+    audit(&mut tx, &operator, action, None, None, json!({})).await?;
     tx.commit().await.map_err(db_err)?;
-    start_admin_session(&state, admin_id, email, role).await
+    start_admin_session(&state, admin_id, operator.email, operator.role).await
 }
 
 fn waiting_session(session: Option<Extension<AdminSession>>) -> Result<AdminSession, ApiError> {

@@ -3,7 +3,7 @@ import { Lockup, SecretInput } from "@motivebox/ui";
 import { adminApi, type AdminSession } from "../api.js";
 import { FormError, messageOf, useSubmit } from "../shared.js";
 
-const Frame: React.FC<{ title: string; intro: string; children: React.ReactNode }> = ({
+const Frame: React.FC<{ title: string; intro: React.ReactNode; children: React.ReactNode }> = ({
   title,
   intro,
   children,
@@ -30,27 +30,91 @@ const Submit: React.FC<{ busy: boolean; label: string }> = ({ busy, label }) => 
 
 type Next = (session: AdminSession) => void;
 
+const SIGNED_OUT: AdminSession = { step: "signed_out", email: null, role: null };
+
+const EmailField: React.FC<{ value: string; onChange: (value: string) => void }> = ({
+  value,
+  onChange,
+}) => (
+  <div className="mb-field">
+    <label className="mb-label" htmlFor="email">
+      Email
+    </label>
+    <input
+      id="email"
+      type="email"
+      className="mb-input"
+      autoComplete="username"
+      required
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  </div>
+);
+
+/** Asks for a link by email. The answer never says whether the address is an operator's. */
+const Forgot: React.FC<{
+  email: string;
+  onEmail: (email: string) => void;
+  onBack: () => void;
+}> = ({ email, onEmail, onBack }) => {
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const form = useSubmit(async () => {
+    await adminApi.forgotPassword(email);
+    setSentTo(email);
+  });
+  const back = (
+    <button type="button" className="mb-text-btn min-h-11" onClick={onBack}>
+      Back to sign in
+    </button>
+  );
+  if (sentTo) {
+    return (
+      <Frame
+        title="Check your email"
+        intro={
+          <>
+            If <strong className="break-words text-ink">{sentTo}</strong> belongs to an operator, the
+            link is on its way. It can take a minute, and sometimes it lands in spam.
+          </>
+        }
+      >
+        <div className="flex flex-wrap justify-between gap-x-6 text-[15px]">
+          <button type="button" className="mb-text-btn min-h-11" onClick={() => setSentTo(null)}>
+            Use another address
+          </button>
+          {back}
+        </div>
+      </Frame>
+    );
+  }
+  return (
+    <Frame
+      title="New password"
+      intro="We send a link to your email. You still need your authenticator app to sign in. If you lost that too, get a new setup link from a super admin or from the server."
+    >
+      <form onSubmit={form.onSubmit}>
+        <EmailField value={email} onChange={onEmail} />
+        <FormError error={form.error} />
+        <Submit busy={form.busy} label="Send the link" />
+      </form>
+      <div className="mt-6 text-[15px]">{back}</div>
+    </Frame>
+  );
+};
+
 const Password: React.FC<{ onNext: Next }> = ({ onNext }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [forgot, setForgot] = useState(false);
   const form = useSubmit(async () => onNext(await adminApi.login(email, password)));
+  if (forgot) {
+    return <Forgot email={email} onEmail={setEmail} onBack={() => setForgot(false)} />;
+  }
   return (
     <Frame title="Sign in" intro="For Motivebox operators. Creators sign in to Studio.">
       <form onSubmit={form.onSubmit}>
-        <div className="mb-field">
-          <label className="mb-label" htmlFor="email">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            className="mb-input"
-            autoComplete="username"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
+        <EmailField value={email} onChange={setEmail} />
         <div className="mb-field">
           <label className="mb-label" htmlFor="password">
             Password
@@ -68,16 +132,37 @@ const Password: React.FC<{ onNext: Next }> = ({ onNext }) => {
         <FormError error={form.error} />
         <Submit busy={form.busy} label="Next" />
       </form>
+      <button
+        type="button"
+        className="mb-text-btn mt-6 min-h-11 text-[15px]"
+        onClick={() => {
+          setPassword("");
+          setForgot(true);
+        }}
+      >
+        Forgot your password?
+      </button>
     </Frame>
   );
 };
 
-/** Opened from a setup link: choose a password. */
-export const Setup: React.FC<{ token: string; onNext: Next }> = ({ token, onNext }) => {
+/** Opened from a link: the first password from a setup link, a later one from an emailed link. */
+export const NewPassword: React.FC<{ token: string; first: boolean; onNext: Next }> = ({
+  token,
+  first,
+  onNext,
+}) => {
   const [password, setPassword] = useState("");
   const form = useSubmit(async () => onNext(await adminApi.setup(token, password)));
   return (
-    <Frame title="Choose a password" intro="After this you connect an authenticator app.">
+    <Frame
+      title={first ? "Choose a password" : "New password"}
+      intro={
+        first
+          ? "After this you connect an authenticator app."
+          : "After this you enter the code from your authenticator app, as always."
+      }
+    >
       <form onSubmit={form.onSubmit}>
         <div className="mb-field">
           <label className="mb-label" htmlFor="new-password">
@@ -98,6 +183,15 @@ export const Setup: React.FC<{ token: string; onNext: Next }> = ({ token, onNext
         <FormError error={form.error} />
         <Submit busy={form.busy} label="Next" />
       </form>
+      {first ? null : (
+        <button
+          type="button"
+          className="mb-text-btn mt-6 min-h-11 text-[15px]"
+          onClick={() => onNext(SIGNED_OUT)}
+        >
+          Back to sign in
+        </button>
+      )}
     </Frame>
   );
 };
@@ -182,7 +276,7 @@ export const SignIn: React.FC<{ step: string; onNext: Next }> = ({ step, onNext 
           onClick={() =>
             void adminApi
               .logout()
-              .then(() => onNext({ step: "signed_out", email: null, role: null }))
+              .then(() => onNext(SIGNED_OUT))
           }
         >
           Use another account

@@ -83,6 +83,8 @@ export const STATUSES: Record<string, { label: string; tone: string }> = {
 
 export const ACTIONS: Record<string, string> = {
   "admin.sign_in": "Signed in",
+  "admin.setup": "Set up their sign-in",
+  "admin.password_reset": "Chose a new password",
   "organization.suspend": "Suspended a workspace",
   "organization.reactivate": "Reactivated a workspace",
   "organization.set_ai_access": "Changed AI access",

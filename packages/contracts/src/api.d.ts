@@ -54,6 +54,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emails an operator a link to choose a new password. The answer is the same for any address.
+         * @description Only the password is replaced: signing in still takes a code. Without an authenticator the
+         *     mailbox alone would open the console, so such an account needs a setup link instead.
+         */
+        post: operations["admin_forgot_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/auth/login": {
         parameters: {
             query?: never;
@@ -111,7 +132,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Chooses the first password from a one-time setup link. */
+        /**
+         * Chooses a password from a one-time link. A setup link also starts over with the authenticator,
+         *     an emailed reset link does not.
+         */
         post: operations["admin_setup"];
         delete?: never;
         options?: never;
@@ -5340,6 +5364,43 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_forgot_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

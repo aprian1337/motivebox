@@ -44,7 +44,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     const problem = (await resp.json().catch(() => null)) as { message?: string } | null;
     throw new Error(problem?.message ?? `The server answered ${resp.status}`);
   }
-  return (resp.status === 204 ? undefined : await resp.json()) as T;
+  return (resp.status === 202 || resp.status === 204 ? undefined : await resp.json()) as T;
 }
 
 const query = (values: Record<string, string | number>) =>
@@ -54,6 +54,7 @@ export const adminApi = {
   session: () => send<AdminSession>("GET", "/auth/session"),
   login: (email: string, password: string) =>
     send<AdminSession>("POST", "/auth/login", { email, password }),
+  forgotPassword: (email: string) => send<void>("POST", "/auth/forgot-password", { email }),
   setup: (token: string, password: string) =>
     send<AdminSession>("POST", "/auth/setup", { token, password }),
   enroll: () => send<Schemas["EnrollResponse"]>("POST", "/auth/enroll"),

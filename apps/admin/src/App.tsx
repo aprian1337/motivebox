@@ -32,7 +32,7 @@ import { InvitesPage } from "./pages/InvitesPage.js";
 import { JobsPage } from "./pages/JobsPage.js";
 import { OperatorsPage } from "./pages/OperatorsPage.js";
 import { OverviewPage } from "./pages/OverviewPage.js";
-import { Setup, SignIn } from "./pages/SignIn.js";
+import { NewPassword, SignIn } from "./pages/SignIn.js";
 import { ModelsPage } from "./pages/ModelsPage.js";
 import { SettingsPage, isService } from "./pages/SettingsPage.js";
 import { TelegramPage } from "./pages/TelegramPage.js";
@@ -87,10 +87,11 @@ export const App: React.FC = () => {
     onSignedOut(() => setSession(SIGNED_OUT));
   }, [load]);
 
-  if (page === "setup" && detail) {
+  if ((page === "setup" || page === "reset") && detail) {
     return (
-      <Setup
+      <NewPassword
         token={detail}
+        first={page === "setup"}
         onNext={(next) => {
           window.history.replaceState(null, "", "/");
           go("/overview");

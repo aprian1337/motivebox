@@ -6,7 +6,7 @@
 //
 // It makes and drops a database and a database user of its own.
 import assert from "node:assert/strict";
-import { APP, Browser, calls, join, keepNoLogs, newEpisode, ownerDb, runStage, services, setUpOperator, sql, startCloud, startServer, step, stopCloud, until } from "./lib/cloud.mjs";
+import { ADMIN, APP, Browser, calls, join, keepNoLogs, newEpisode, ownerDb, runStage, services, setUpOperator, sql, totp, startCloud, startServer, step, stopCloud, until } from "./lib/cloud.mjs";
 
 // Put together here, so that the check for leaked keys does not take them for real ones.
 const madeUp = (start) => `${start}0123456789`;
@@ -20,7 +20,7 @@ try {
   // A server that knows nothing but where its database and its bucket are.
   const firstLink = await startCloud(OFF);
   const second = await startServer("second", 4929, OFF);
-  const { browser: ops } = await setUpOperator(firstLink, "10.2.0.1");
+  const { browser: ops, secret: bossSecret } = await setUpOperator(firstLink, "10.2.0.1");
   const all = async (browser = ops) => Object.fromEntries((await browser.call("GET", "/admin/settings")).map((s) => [s.service, s]));
   const field = (settings, name) => settings.fields.find((f) => f.name === name);
   const save = (service, values, expected) => ops.call("PUT", `/admin/settings/${service}`, { values }, expected);
@@ -103,6 +103,9 @@ try {
   await refuse("resend", { api_key: madeUp("re_wrong_"), from: "Motivebox <hi@example.com>" }, /does not accept/);
   await refuse("resend", { api_key: madeUp("re_right_"), from: "Motivebox <hi@new.example.com>" }, /not verified/);
   await ops.call("POST", "/admin/test-email", undefined, 400);
+  const locked = new Browser(ADMIN, "10.2.0.3");
+  const forgot = (email, expected = 202) => locked.call("POST", "/admin/auth/forgot-password", { email }, expected);
+  assert.match((await forgot("boss@example.com", 400)).message, /not set up/);
   const byEmail = { ai_access: "byok", send_email: true };
   assert.match((await ops.call("POST", "/admin/invites", { email: "dewi@example.com", ...byEmail }, 400)).message, /not set up/);
   assert.deepEqual(await ops.call("GET", "/admin/invites").then((all) => all.filter((i) => i.email === "dewi@example.com")), [], "nobody is invited by an email that cannot go out");
@@ -128,6 +131,47 @@ try {
   await ops.call("DELETE", `/admin/invites/${(await invitation("eka@example.com")).id}`, undefined, 204);
   assert.equal(await waiting(), 0, "a withdrawn invitation is not emailed");
   step("invitations go out by email, and a withdrawn one does not");
+
+  // An operator who forgot the password.
+  const resets = async (email) => (await services("/_emails")).filter((m) => m.to === email.toLowerCase() && /new password/.test(m.subject));
+  const reset = async (email, count) => {
+    await forgot(email);
+    const mails = await until("the reset email", async () => { const all = await resets(email); return all.length >= count && all; }, 30_000);
+    assert.equal(mails.length, count);
+    return mails.map((m) => m.text.match(/\/reset\/([\w-]+)/)[1]);
+  };
+  const choose = (token, expected) => locked.call("POST", "/admin/auth/setup", { token, password: "a newer operator password" }, expected);
+  await ops.call("POST", "/admin/operators", { email: "new@example.com", name: "New", role: "ops" });
+  await forgot("nobody@example.com");
+  await forgot("new@example.com");
+  const [first] = await reset("Boss@example.com", 1);
+  const tokens = await reset("boss@example.com", 2);
+  assert.deepEqual([(await resets("nobody@example.com")).length, (await resets("new@example.com")).length], [0, 0], "no link for a stranger, or without an authenticator");
+  await choose(first, 404);
+  const token = tokens.find((one) => one !== first);
+  await locked.call("POST", "/admin/auth/setup", { token, password: "short" }, 400);
+  assert.equal((await choose(token)).step, "code", "the authenticator stays");
+  await choose(token, 404);
+  await locked.call("GET", "/admin/overview", undefined, 401);
+  await locked.call("POST", "/admin/auth/enroll", undefined, 409);
+  await ops.call("GET", "/admin/overview", undefined, 401);
+  await locked.call("POST", "/admin/auth/login", { email: "boss@example.com", password: "operator password" }, 401);
+  // A code works once, and the first sign-ins may have used the current one.
+  sql(ownerDb, "UPDATE platform_admins SET totp_last_step = 0");
+  await locked.call("POST", "/admin/auth/verify", { code: totp(bossSecret) });
+  ops.cookies = locked.cookies;
+  assert.ok((await ops.call("GET", "/admin/audit-logs?page=0")).some((row) => row.action === "admin.password_reset" && row.actor === "boss@example.com"));
+  // A setup link ends what was emailed before it, and a disabled operator gets nothing.
+  const helpToken = (await reset("help@example.com", 1))[0];
+  const { url: again } = await ops.call("POST", "/admin/operators", { email: "help@example.com", name: "Help", role: "ops" });
+  const { browser: helpAgain } = await setUpOperator(again, "10.2.0.4");
+  await choose(helpToken, 404);
+  await helpAgain.call("GET", "/admin/overview");
+  const { id: helpId } = (await ops.call("GET", "/admin/operators")).find((o) => o.email === "help@example.com");
+  await ops.call("PATCH", `/admin/operators/${helpId}`, { disabled: true }, 204);
+  await forgot("help@example.com");
+  assert.equal(sql(ownerDb, "SELECT COUNT(*) FROM account_links WHERE kind = 'admin_reset' AND used_at IS NULL"), "0");
+  step("a forgotten password is replaced by email, and the authenticator still counts");
 
   const visitor = new Browser(APP, "10.2.1.2");
   const signUp = (email, expected) => visitor.call("POST", "/auth/signup", { email }, expected);

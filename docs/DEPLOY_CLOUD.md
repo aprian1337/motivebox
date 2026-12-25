@@ -74,6 +74,10 @@ Open the link, choose a password, and scan the code with an authenticator app. T
 creators from the Invitations page. Once Resend is set up (section 5) the console can email them the link;
 until then, pass on each link yourself.
 
+A forgotten password is replaced from the sign-in page of the console, by email. That needs Resend and an
+authenticator that still works. If either is missing, run the command above again with the same address: that link
+replaces the password and the authenticator.
+
 ## 5. AI, email, payments and sign-up
 
 A super admin sets these up in the console, under Services. Each page lists the steps, checks what you enter with

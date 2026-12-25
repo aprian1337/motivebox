@@ -72,6 +72,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/auth/forgot-password:
+    post:
+      summary: Emails an operator a link to choose a new password. The answer is the same for any address.
+      description: |-
+        Only the password is replaced: signing in still takes a code. Without an authenticator the
+        mailbox alone would open the console, so such an account needs a setup link instead.
+      operationId: admin_forgot_password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/auth/login:
     post:
       operationId: admin_login
@@ -118,7 +146,9 @@ paths:
                 $ref: '#/components/schemas/AdminSessionResponse'
   /api/v1/admin/auth/setup:
     post:
-      summary: Chooses the first password from a one-time setup link.
+      summary: |-
+        Chooses a password from a one-time link. A setup link also starts over with the authenticator,
+        an emailed reset link does not.
       operationId: admin_setup
       requestBody:
         content:
