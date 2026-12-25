@@ -24,6 +24,7 @@ config/providers.secret.toml
 !assets/audio/**/*.wav
 !assets/examples/*.mp3
 !apps/studio/public/audio/**/*.mp3
+!apps/studio/public/audio/**/*.wav
 !apps/studio/public/examples/*.mp3
 !apps/studio/public/showcase/*.mp4
 
