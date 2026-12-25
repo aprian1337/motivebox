@@ -127,7 +127,7 @@ NASA. Creators are never asked for a key. Only files that may be used to earn mo
 shown (public domain, CC0, CC BY and NASA's own pictures).
 
 Wikimedia asks programs to say who runs them, and slows down or blocks those that don't. Put an email address
-or a page of yours into `FOOTAGE_CONTACT` (with GitHub Actions a variable, not a secret). It is sent with
+or a page of yours into `FOOTAGE_CONTACT` (with GitHub Actions it stands in `package.yml`). It is sent with
 each request to Wikimedia, and to nobody else.
 
 Two stock libraries find more, each with a free key for the whole server:

@@ -165,7 +165,7 @@ jobs:
       # Optional. Camera footage works without them, and finds more with them.
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-      FOOTAGE_CONTACT: ${{ vars.FOOTAGE_CONTACT }}
+      FOOTAGE_CONTACT: https://studio.aprian1337.dev
       REGISTRY_TOKEN: ${{ github.token }}
       REGISTRY_USER: ${{ github.actor }}
     steps:
