@@ -720,6 +720,7 @@ pub(super) async fn preview_voice(
             tier: voice_tier(&model_id),
         },
     );
+    quote.check_provider()?;
     let providers = state.providers.registry(org, quote.billing_mode).await?;
     let voice = providers.voice_tts(&provider)?;
     let spent = spend(&state.pool, org, "voice_preview", None, quote.charge).await?;

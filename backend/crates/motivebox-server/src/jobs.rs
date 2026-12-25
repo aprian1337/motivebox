@@ -112,6 +112,7 @@ impl JobQueue {
     /// Enqueues a job idempotently within an organization and holds what it costs. The price is
     /// taken in the same transaction, so there is never a job without its hold or the reverse.
     pub async fn enqueue(&self, req: EnqueueJobRequest) -> Result<JobRecord> {
+        req.quote.check_provider()?;
         let id = Uuid::now_v7();
         let stage = req.stage.as_str();
         // Only the server's own role may move credits, so every query here names the organization.

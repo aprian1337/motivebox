@@ -25,6 +25,8 @@ pub struct Plan {
     access: Access,
     pass: Option<Pass>,
     own_keys: Vec<KeyProvider>,
+    /// Providers this server has no key for.
+    missing: Vec<KeyProvider>,
     /// Never paid anything: exports are small and watermarked.
     trial: bool,
 }
@@ -57,6 +59,19 @@ pub enum Charge {
 pub struct Quote {
     pub billing_mode: BillingMode,
     pub charge: Charge,
+    /// The step needs an AI provider this server has no key for, so it has a price but cannot run.
+    pub no_provider: bool,
+}
+
+impl Quote {
+    pub fn check_provider(&self) -> Result<()> {
+        if self.no_provider {
+            return Err(MotiveboxError::Validation(
+                "the AI is not switched on yet on this server, try again later".to_string(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -170,6 +185,7 @@ impl Plan {
                 access: Access::Local,
                 pass: None,
                 own_keys: vec![],
+                missing: vec![],
                 trial: false,
             });
         }
@@ -206,6 +222,14 @@ impl Plan {
                 .iter()
                 .filter_map(|id| KeyProvider::parse(id))
                 .collect(),
+            missing: [
+                (KeyProvider::Openrouter, &config.openrouter_api_key),
+                (KeyProvider::Elevenlabs, &config.elevenlabs_api_key),
+            ]
+            .into_iter()
+            .filter(|(_, key)| key.is_none())
+            .map(|(provider, _)| provider)
+            .collect(),
             trial: access == Access::Credits && !paid,
         })
     }
@@ -288,6 +312,7 @@ impl Plan {
         Quote {
             billing_mode: self.mode(own),
             charge,
+            no_provider: !own && self.missing.contains(&provider),
         }
     }
 
@@ -296,6 +321,7 @@ impl Plan {
         Quote {
             billing_mode: self.mode(false),
             charge: Charge::Free,
+            no_provider: false,
         }
     }
 
@@ -309,6 +335,7 @@ impl Plan {
                 },
                 _ => Charge::Free,
             },
+            no_provider: false,
         }
     }
 }
@@ -651,6 +678,7 @@ mod tests {
                 ends_at: Utc::now() + Duration::days(days),
             }),
             own_keys,
+            missing: vec![],
             trial: false,
         }
     }
@@ -661,6 +689,18 @@ mod tests {
             BillableOperation::ScriptAndHooks { seconds: 60 },
         );
         (quote.billing_mode, quote.charge)
+    }
+
+    #[test]
+    fn a_step_without_a_provider_key_is_priced_but_refused() {
+        let step = |own_keys| {
+            let mut plan = plan(Access::Credits, Some(5), own_keys);
+            plan.missing = vec![KeyProvider::Openrouter];
+            plan.quote(KeyProvider::Openrouter, BillableOperation::TopicResearch)
+        };
+        assert_eq!(step(vec![]).charge, Charge::Credits(4));
+        assert!(step(vec![]).check_provider().is_err());
+        assert!(step(vec![KeyProvider::Openrouter]).check_provider().is_ok());
     }
 
     #[test]

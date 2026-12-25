@@ -423,6 +423,7 @@ pub(super) async fn upload_video(
                             false => BillingMode::Managed,
                         },
                         charge: Charge::Free,
+                        no_provider: false,
                     },
                     payload_json: json!(payload),
                     max_attempts: 5,

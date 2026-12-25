@@ -35,8 +35,9 @@ the bucket, so the timeline can draw the voice:
    into some terminals hide private keys.
 2. On GitHub, under Settings, Secrets and variables, Actions, add:
    `SERVER_KNOWN_HOSTS`, `SERVER_SSH_KEY` (both printed by the script), `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY`, `OPENROUTER_API_KEY` and `TUNNEL_TOKEN`. The last one is on the page of your tunnel in
-   the Cloudflare dashboard: the long text after `--token` in the install command.
+   `R2_SECRET_ACCESS_KEY` and `TUNNEL_TOKEN`. The last one is on the page of your tunnel in the Cloudflare
+   dashboard: the long text after `--token` in the install command. `OPENROUTER_API_KEY` can follow later: until
+   then everything works except the AI, which says so and charges nothing.
 3. Set your domains and R2 bucket in the `deploy` job of the workflow. Only port 22 must be open.
 4. Run the workflow "Package and deploy" on `main`. From then on every push does it.
 

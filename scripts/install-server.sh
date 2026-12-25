@@ -46,7 +46,6 @@ ask R2_ENDPOINT "R2 endpoint, https://<account id>.r2.cloudflarestorage.com"
 ask R2_BUCKET "R2 bucket"
 ask R2_ACCESS_KEY_ID "R2 access key id"
 ask R2_SECRET_ACCESS_KEY "R2 secret access key (not shown)" secret
-ask OPENROUTER_API_KEY "OpenRouter API key (not shown)" secret
 make POSTGRES_PASSWORD 32 hex
 make MEDIA_SIGNING_SECRET 32 hex
 make RENDERER_HMAC_SECRET 32 hex
@@ -61,7 +60,8 @@ if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 6000 ] || [ 
   save MOTIVEBOX_WORKER_CONCURRENCY 2
 fi
 
-for name in TUNNEL_TOKEN PEXELS_API_KEY PIXABAY_API_KEY FOOTAGE_CONTACT; do
+# Without the OpenRouter key everything runs except the AI.
+for name in OPENROUTER_API_KEY TUNNEL_TOKEN PEXELS_API_KEY PIXABAY_API_KEY FOOTAGE_CONTACT; do
   [ -z "${!name:-}" ] || save "$name" "${!name}"
 done
 

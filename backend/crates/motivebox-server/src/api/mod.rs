@@ -597,6 +597,7 @@ async fn propose_co_editor_edit(
         KeyProvider::of_adapter(&route.provider),
         BillableOperation::AiCoEditorPatch,
     );
+    quote.check_provider()?;
     let providers = state.providers.registry(org, quote.billing_mode).await?;
     let primary = providers.text_llm(&route.provider)?;
     let fallback_provider = route
