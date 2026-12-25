@@ -34,6 +34,8 @@ export interface StepLink {
   id: string;
   label: string;
   done: boolean;
+  /** Nothing waits for it, so it does not look like open work. */
+  optional?: boolean;
 }
 
 /** The parts beside each other on wide screens: the way through them, then the parts. */
@@ -49,12 +51,19 @@ export const StepPage: React.FC<{ steps: StepLink[]; children: React.ReactNode }
             <a href={`#${step.id}`} className="flex min-h-11 items-center gap-3 font-semibold">
               <span
                 className={`grid h-6 w-6 place-items-center rounded-full ${
-                  step.done ? "bg-ink text-canvas" : "border-2 border-line-strong"
+                  step.done
+                    ? "bg-ink text-canvas"
+                    : `border-2 border-line-strong ${step.optional ? "border-dashed" : ""}`
                 }`}
               >
                 {step.done ? <Check size={13} weight="bold" aria-label={t("Done")} /> : null}
               </span>
-              <span className={step.done ? "" : "text-ink-secondary"}>{step.label}</span>
+              <span className={step.done ? "" : "text-ink-secondary"}>
+                {step.label}
+                {step.optional && !step.done ? (
+                  <span className="block text-sm font-normal">{t("Optional")}</span>
+                ) : null}
+              </span>
             </a>
           </li>
         ))}

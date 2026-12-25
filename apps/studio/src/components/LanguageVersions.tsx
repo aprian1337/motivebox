@@ -24,39 +24,46 @@ export const LanguageVersions: React.FC<{ studio: Studio }> = ({ studio }) => {
 
   return (
     <>
-      {versions.length > 1 ? (
-        <ul className="grid gap-2">
-          {versions.map((version) => {
-            const open = version.id === video.id;
-            return (
-              <li key={version.id}>
+      <ul className="grid gap-2">
+        {versions.map((version) => {
+          const open = version.id === video.id;
+          const about = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">
+                  {languageName(languageOf(version))}
+                  {version.id === originalId ? t(", the original") : ""}
+                </span>
+                <span className="block truncate text-sm font-normal opacity-75">
+                  {version.title}
+                </span>
+              </span>
+              <span className="shrink-0 text-sm font-normal opacity-75">
+                {open ? t("Open now") : progressOf(version)}
+              </span>
+            </>
+          );
+          return (
+            <li key={version.id}>
+              {open ? (
+                <div className="mb-hook" data-selected="true" aria-current="page">
+                  {about}
+                </div>
+              ) : (
                 <button
                   type="button"
                   className="mb-hook w-full text-left"
-                  data-selected={open}
-                  aria-current={open ? "page" : undefined}
                   onClick={() => void studio.openVideo(version.id).then(() => scrollTo({ top: 0 }))}
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">
-                      {languageName(languageOf(version))}
-                      {version.id === originalId ? t(", the original") : ""}
-                    </span>
-                    <span className="block truncate text-sm font-normal opacity-75">
-                      {version.title}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-sm font-normal opacity-75">
-                    {open ? t("Open now") : progressOf(version)}
-                  </span>
+                  {about}
                 </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {!video.translated_from && next ? (
-        <div className={`flex flex-wrap gap-3 ${versions.length > 1 ? "mt-5" : ""}`}>
+        <div className="mt-5 flex flex-wrap gap-3">
           <select
             aria-label={t("Translate into")}
             className="mb-select !w-auto min-w-44"

@@ -4,7 +4,7 @@ import { t } from "./i18n.js";
 export type { Language };
 
 export const LANGUAGES: Record<Language, string> = {
-  id: "Indonesian",
+  id: t("Indonesian"),
   en: t("English"),
   ms: t("Malay"),
   fil: t("Filipino"),

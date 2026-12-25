@@ -8,7 +8,7 @@ import { LengthField } from "../components/LengthField.js";
 import { LanguageVersions } from "../components/LanguageVersions.js";
 import { RecordingUpload } from "../components/RecordingUpload.js";
 import { ScriptEditor } from "../components/ScriptEditor.js";
-import { Step, StepPage } from "../components/Step.js";
+import { Step, StepPage, type StepLink } from "../components/Step.js";
 import { WholeEpisode } from "../components/WholeEpisode.js";
 import { Cost } from "../components/billing/Cost.js";
 import {
@@ -146,7 +146,7 @@ export const WriteWorkspace: React.FC<{
     );
   };
 
-  const steps: Array<{ id: StepId; label: string; done: boolean }> = [
+  const steps: Array<StepLink & { id: StepId }> = [
     ...(translated || short
       ? []
       : [{ id: "brief" as const, label: t("Brief"), done: Boolean(topic.trim()) }]),
@@ -165,7 +165,10 @@ export const WriteWorkspace: React.FC<{
           {
             id: "languages" as const,
             label: t("Languages"),
-            done: studio.videos.some((v) => v.translated_from),
+            done: studio.videos.some(
+              (v) => v.translated_from === (production?.video.translated_from ?? production?.video.id)
+            ),
+            optional: true,
           },
         ]
       : []),
@@ -287,7 +290,7 @@ export const WriteWorkspace: React.FC<{
           demo ? null : (
             <>
               {translated
-                ? stageButton("translate", script.trim() ? t("Translate it again") : "Translate")
+                ? stageButton("translate", script.trim() ? t("Translate it again") : t("Translate"))
                 : stageButton("script", script.trim() ? t("Write it again") : t("Write script"))}
               {script.trim() ? (
                 <span className="text-sm text-ink-secondary">
@@ -457,8 +460,17 @@ export const WriteWorkspace: React.FC<{
           id="languages"
           title={t("Languages")}
           hint={t(
-            "The same scenes and the same voice, in another language. You read the words before they are recorded."
+            "Only if you want this episode in another language too. The scenes and the voice stay the same, and you read the words before they are recorded."
           )}
+          action={
+            <button
+              type="button"
+              className={`mb-btn mb-btn-lg ${next === null ? "mb-btn-primary" : ""}`}
+              onClick={onOpenEditor}
+            >
+              {t("Continue to the editor")}
+            </button>
+          }
         >
           <LanguageVersions studio={studio} />
         </Step>
