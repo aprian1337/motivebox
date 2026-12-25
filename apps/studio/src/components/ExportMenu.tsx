@@ -8,6 +8,7 @@ import type { Studio } from "../lib/useStudio.js";
 import { Cost } from "./billing/Cost.js";
 import { PublishForm } from "./PublishForm.js";
 import { LastUpload, YoutubeUpload } from "./YoutubeUpload.js";
+import { dateLocale, t, tx } from "../lib/i18n.js";
 
 function takeConnectResult(): string | null {
   const url = new URL(window.location.href);
@@ -20,7 +21,7 @@ function takeConnectResult(): string | null {
 }
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /** Export button with everything about exports behind it: what stops one, progress, downloads. */
 export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }> = ({
@@ -81,9 +82,9 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
   const blocker = !open
     ? null
     : demo
-      ? "This is a demo. To export, run Motivebox on your own machine and open Studio there."
+      ? t("This is a demo. To export, run Motivebox on your own machine and open Studio there.")
       : production && !production.narration
-        ? "Record the narration first. Until then you hear the original."
+        ? t("Record the narration first. Until then you hear the original.")
         : exportBlocker(history.document, production?.narration?.duration_ms);
   const scale = studio.prices?.trial_export ? 2 / 3 : 1;
   const width = history.document.canvas.width * scale;
@@ -100,52 +101,73 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
         onClick={() => setOpen((o) => !o)}
       >
         <Export size={16} weight="bold" aria-hidden="true" />
-        {running ? `${running.progressPct}%` : <span className="max-[379px]:sr-only">Export</span>}
+        {running ? (
+          `${running.progressPct}%`
+        ) : (
+          <span className="max-[379px]:sr-only">{t("Export")}</span>
+        )}
       </button>
       {open ? (
-        <div role="dialog" aria-label="Export" className="mb-pop">
+        <div role="dialog" aria-label={t("Export")} className="mb-pop">
           {job ? (
             <>
               <p className="flex justify-between text-[15px] font-bold">
-                Making the MP4 <span className="mb-mono">{job.progressPct}%</span>
+                {tx("Making the MP4 {part}", {
+                  part: <span className="mb-mono">{job.progressPct}%</span>,
+                })}
               </p>
               <div
                 className="mb-meter my-3"
                 role="progressbar"
-                aria-label="Export"
+                aria-label={t("Export")}
                 aria-valuenow={job.progressPct}
               >
                 <i style={{ width: `${job.progressPct}%` }} />
               </div>
               <div className="flex items-center justify-between gap-3 text-sm text-ink-secondary">
-                You can keep working.
+                {t("You can keep working.")}
                 <button
                   type="button"
                   className="mb-text-btn"
                   onClick={() => void studio.cancel(job.id)}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <p className="text-[15px] font-bold">MP4 video</p>
+              <p className="text-[15px] font-bold">{t("MP4 video")}</p>
               <p className="mt-1 text-sm text-ink-secondary">
-                {width} by {height}, 30 frames per second, sound leveled for YouTube, TikTok and
-                Reels.
-                {scale < 1
-                  ? " The free trial includes one export with a small Motivebox mark. Any credit pack gives you 1080p without it."
-                  : ""}
-                {passSeconds > 0
-                  ? ` Uses ${passSeconds} seconds of this month's pass, which has ${Math.floor(
-                      (studio.billing?.allowance?.render_seconds_left ?? 0) / 60
-                    )} minutes left.`
-                  : ""}
+                {tx(
+                  "{width} by {height}, 30 frames per second, sound leveled for YouTube, TikTok and Reels.{v}{v2}",
+                  {
+                    width,
+                    height,
+                    v:
+                      scale < 1
+                        ? t(
+                            " The free trial includes one export with a small Motivebox mark. Any credit pack gives you 1080p without it."
+                          )
+                        : "",
+                    v2:
+                      passSeconds > 0
+                        ? t(
+                            " Uses {passSeconds} seconds of this month's pass, which has {floor} minutes left.",
+                            {
+                              passSeconds,
+                              floor: Math.floor(
+                                (studio.billing?.allowance?.render_seconds_left ?? 0) / 60
+                              ),
+                            }
+                          )
+                        : "",
+                  }
+                )}
               </p>
               {blocker || failure ? (
                 <p role="alert" className="mt-3 text-sm text-warn">
-                  {blocker ?? `The last export failed: ${failure}`}
+                  {blocker ?? t("The last export failed: {failure}", { failure })}
                 </p>
               ) : null}
               <button
@@ -154,7 +176,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                 disabled={blocker !== null || studio.readOnly}
                 onClick={() => void studio.run("render")}
               >
-                {failure ? "Try again" : "Export MP4"}
+                {failure ? t("Try again") : t("Export MP4")}
                 <Cost price={studio.prices?.export} />
               </button>
             </>
@@ -168,7 +190,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                 onOpenPublish();
               }}
             >
-              Check it before it goes out
+              {t("Check it before it goes out")}
             </button>
           ) : null}
           {exports.length > 0 ? (
@@ -177,13 +199,15 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                 <li key={item.asset_id}>
                   <a
                     href={item.download_url}
-                    aria-label={`Download MP4 from ${when(item.created_at)}`}
+                    aria-label={t("Download MP4 from {createdat}", {
+                      createdat: when(item.created_at),
+                    })}
                     className="flex min-h-12 items-center justify-between gap-3 text-sm font-semibold hover:text-accent-text"
                   >
                     <span>
                       {when(item.created_at)}
                       <span className="ml-2 font-normal text-ink-secondary">
-                        {(item.bytes / 1_000_000).toFixed(1)} MB
+                        {tx("{toFixed} MB", { toFixed: (item.bytes / 1_000_000).toFixed(1) })}
                       </span>
                     </span>
                     <DownloadSimple size={18} aria-hidden="true" />
@@ -197,7 +221,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
               {upload ? (
                 <div className="flex items-center justify-between gap-3 text-sm text-ink-secondary">
                   <span role="status">
-                    Uploading to YouTube{" "}
+                    {t("Uploading to YouTube ")}
                     <span className="mb-mono text-ink">{upload.progressPct}%</span>
                   </span>
                   <button
@@ -205,14 +229,14 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                     className="mb-text-btn"
                     onClick={() => void studio.cancel(upload.id)}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </button>
                 </div>
               ) : (
                 <>
                   {uploadFailure ? (
                     <p role="alert" className="text-sm text-warn">
-                      The upload failed: {uploadFailure}
+                      {tx("The upload failed: {uploadFailure}", { uploadFailure })}
                     </p>
                   ) : production?.youtube ? (
                     <LastUpload upload={production.youtube} />
@@ -227,7 +251,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                     }}
                   >
                     <YoutubeLogo size={18} weight="fill" aria-hidden="true" />
-                    {production?.youtube ? "Upload the newest export" : "Upload to YouTube"}
+                    {production?.youtube ? t("Upload the newest export") : t("Upload to YouTube")}
                   </button>
                 </>
               )}
@@ -246,7 +270,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
           setUploading(false);
           setConnected(null);
         }}
-        title="Upload to YouTube"
+        title={t("Upload to YouTube")}
       >
         {production && youtube && publishing ? (
           <YoutubeUpload

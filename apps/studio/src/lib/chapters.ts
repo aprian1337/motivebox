@@ -1,4 +1,5 @@
 import type { SceneDocumentV1 } from "@motivebox/contracts";
+import { t } from "./i18n.js";
 
 /** From this length a script is written in chapters. */
 export const LONG_EPISODE_SEC = 150;
@@ -40,10 +41,10 @@ export const spokenSeconds = (words: number) => Math.round((words / WORDS_PER_MI
 
 /** "45 seconds", "3 minutes" or "3 min 20 s". */
 export function lengthText(seconds: number): string {
-  if (seconds <= 90) return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+  if (seconds <= 90) return `${seconds} ${seconds === 1 ? t("second") : t("seconds")}`;
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
-  return rest === 0 ? `${minutes} minutes` : `${minutes} min ${rest} s`;
+  return rest === 0 ? `${minutes} minutes` : t("{minutes} min {rest} s", { minutes, rest });
 }
 
 /** 1:05, the way YouTube writes it. */

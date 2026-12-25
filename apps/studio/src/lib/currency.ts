@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { t } from "./i18n.js";
 
 export type Currency = "IDR" | "USD";
 
@@ -43,7 +44,8 @@ export function useCurrency(): [Currency, (currency: Currency) => void] {
   return [currency, choose];
 }
 
-export const formatIdr = (amount: number) => `Rp ${Math.round(amount).toLocaleString("id-ID")}`;
+export const formatIdr = (amount: number) =>
+  t("Rp {toLocaleString}", { toLocaleString: Math.round(amount).toLocaleString("id-ID") });
 
 export const formatUsd = (cents: number) =>
   `$${(cents / 100).toLocaleString("en-US", {

@@ -4,6 +4,11 @@ import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
 import { studioApi, type CharacterResponse } from "../../lib/api.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { Cost } from "../billing/Cost.js";
+import { t, tx } from "../../lib/i18n.js";
+
+/** The translations are kept with a capital, as the scene settings show them. */
+const expressionName = (expression: string) =>
+  t(expression.charAt(0).toUpperCase() + expression.slice(1)).toLowerCase();
 
 const EXPRESSIONS = ["neutral", "curious", "explaining", "surprised"];
 /** Film colors behind the cast, one per expression. */
@@ -47,9 +52,11 @@ const Drafts: React.FC<{ studio: Studio; character: CharacterResponse }> = ({
 
   return (
     <div className="mt-4 rounded-lg bg-muted p-4 sm:p-5">
-      <p className="text-[15px] font-bold">New drawings of {character.name}</p>
+      <p className="text-[15px] font-bold">
+        {tx("New drawings of {name}", { name: character.name })}
+      </p>
       <p className="mt-1 text-sm text-ink-secondary">
-        Untick the ones you do not want. Nothing changes until you keep them.
+        {t("Untick the ones you do not want. Nothing changes until you keep them.")}
       </p>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {drawn.map((name) => {
@@ -92,10 +99,10 @@ const Drafts: React.FC<{ studio: Studio; character: CharacterResponse }> = ({
           disabled={busy || kept.length === 0}
           onClick={() => void keep(kept)}
         >
-          {kept.length === drawn.length ? "Keep all" : `Keep ${kept.length}`}
+          {kept.length === drawn.length ? t("Keep all") : t("Keep {kept}", { kept: kept.length })}
         </button>
         <button type="button" className="mb-text-btn" disabled={busy} onClick={() => void keep([])}>
-          Throw all away
+          {t("Throw all away")}
         </button>
       </div>
     </div>
@@ -157,19 +164,19 @@ const CastMember: React.FC<{
             {character.name}
           </h3>
           <p className="mt-1 max-w-[56ch] text-[15px] leading-relaxed text-ink-secondary">
-            {isHost ? "Host. " : ""}
-            {description || "Not described yet."}
+            {isHost ? t("Host. ") : ""}
+            {description || t("Not described yet.")}
           </p>
         </div>
         <Menu
-          label={`More for ${character.name}`}
+          label={t("More for {name}", { name: character.name })}
           items={[
-            { label: "Edit", onSelect: onEdit },
+            { label: t("Edit"), onSelect: onEdit },
             ...(isHost
               ? []
               : [
                   {
-                    label: "Make host",
+                    label: t("Make host"),
                     onSelect: () =>
                       void attempt("host", async () => {
                         await studioApi.updateCharacter(character.project_id, character.id, {
@@ -180,7 +187,7 @@ const CastMember: React.FC<{
                   },
                 ]),
             {
-              label: "Remove",
+              label: t("Remove"),
               danger: true,
               onSelect: () => setRemoving(true),
             },
@@ -209,7 +216,11 @@ const CastMember: React.FC<{
               className="mb-sprite"
               style={backdrop(i, Boolean(url))}
               disabled={busy !== null}
-              aria-label={`${url ? "Replace" : "Upload"} the ${expression} drawing of ${character.name}`}
+              aria-label={t("{v} the {expression} drawing of {name}", {
+                v: url ? t("Replace") : t("Upload"),
+                expression: expressionName(expression),
+                name: character.name,
+              })}
               onClick={() => {
                 target.current = expression;
                 input.current?.click();
@@ -222,7 +233,7 @@ const CastMember: React.FC<{
                   <UploadSimple size={22} aria-hidden="true" />
                 )}
               </span>
-              <span>{busy === expression ? "Uploading..." : expression}</span>
+              <span>{busy === expression ? t("Uploading...") : expressionName(expression)}</span>
             </button>
           );
         })}
@@ -230,7 +241,11 @@ const CastMember: React.FC<{
 
       {isDrawing ? (
         <div role="status" className="mt-4 text-sm text-ink-secondary">
-          <p>Drawing {character.name}. This takes a minute or two, and you can leave the page.</p>
+          <p>
+            {tx("Drawing {name}. This takes a minute or two, and you can leave the page.", {
+              name: character.name,
+            })}
+          </p>
           <div className="mb-meter mt-2">
             <i style={{ width: `${Math.max(4, drawing.progress_pct)}%` }} />
           </div>
@@ -246,24 +261,27 @@ const CastMember: React.FC<{
             onClick={() => void draw()}
           >
             <PencilSimpleLine size={16} aria-hidden="true" />
-            Draw from the description
+            {t("Draw from the description")}
             <Cost price={studio.billing?.character_price} />
           </button>
-          <span className="text-sm text-ink-secondary">Or click a picture to upload your own.</span>
+          <span className="text-sm text-ink-secondary">
+            {t("Or click a picture to upload your own.")}
+          </span>
         </div>
       )}
       {error || (drawing && !isDrawing) ? (
         <p role="alert" className="mt-3 text-sm text-err">
-          {error ?? `The last drawing failed: ${drawing?.last_error ?? "no reason given"}`}
+          {error ??
+            t("The last drawing failed: {v}", { v: drawing?.last_error ?? t("no reason given") })}
         </p>
       ) : null}
 
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
-        title={`Remove ${character.name}?`}
-        body="New episodes will not have them. Episodes you already made keep their drawings."
-        action="Remove"
+        title={t("Remove {name}?", { name: character.name })}
+        body={t("New episodes will not have them. Episodes you already made keep their drawings.")}
+        action={t("Remove")}
         onConfirm={() => studio.removeCharacter(character)}
       />
     </li>
@@ -312,7 +330,7 @@ const CharacterForm: React.FC<{
     <form onSubmit={(e) => void submit(e)}>
       <div className="mb-field">
         <label className="mb-label" htmlFor="character-name">
-          Name
+          {t("Name")}
         </label>
         <input
           id="character-name"
@@ -325,12 +343,12 @@ const CharacterForm: React.FC<{
       </div>
       <div className="mb-field">
         <label className="mb-label" htmlFor="character-traits">
-          What never changes about them
+          {t("What never changes about them")}
         </label>
         <textarea
           id="character-traits"
           className="mb-textarea"
-          placeholder="Mid-20s, short curly hair, yellow raincoat, round glasses"
+          placeholder={t("Mid-20s, short curly hair, yellow raincoat, round glasses")}
           value={traits}
           onChange={(e) => setTraits(e.target.value)}
         />
@@ -344,7 +362,7 @@ const CharacterForm: React.FC<{
           className="mb-btn mb-btn-primary mb-btn-lg"
           disabled={busy || !name.trim() || !traits.trim()}
         >
-          {busy ? "Saving..." : character ? "Save" : "Add character"}
+          {busy ? t("Saving...") : character ? t("Save") : t("Add character")}
         </button>
       </div>
     </form>
@@ -359,7 +377,7 @@ export const DemoCast: React.FC = () => (
         <span>
           <img src={`/cast/raka-${expression}.svg`} alt="" />
         </span>
-        <span>{expression}</span>
+        <span>{expressionName(expression)}</span>
       </div>
     ))}
   </div>
@@ -382,17 +400,17 @@ export const Cast: React.FC<{ studio: Studio }> = ({ studio }) => {
         </ul>
       ) : (
         <p className="mb-4 text-[15px] text-ink-secondary">
-          Nobody yet. Episodes work without a host too.
+          {t("Nobody yet. Episodes work without a host too.")}
         </p>
       )}
       <button type="button" className="mb-btn" onClick={() => setForm("new")}>
         <Plus size={16} aria-hidden="true" />
-        <span>Add character</span>
+        <span>{t("Add character")}</span>
       </button>
       <Modal
         open={form !== null}
         onOpenChange={(open) => setForm(open ? form : null)}
-        title={form === "new" || !form ? "Add character" : `Edit ${form.name}`}
+        title={form === "new" || !form ? t("Add character") : t("Edit {name}", { name: form.name })}
       >
         <CharacterForm
           studio={studio}

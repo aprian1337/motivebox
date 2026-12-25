@@ -4,6 +4,7 @@ import type { Language } from "../../lib/languages.js";
 import { ConfirmDialog } from "@motivebox/ui";
 import type { Studio } from "../../lib/useStudio.js";
 import { AspectField } from "../StudioDialogs.js";
+import { t } from "../../lib/i18n.js";
 
 /** Name, language and format of the project. Each change is saved when it is made. */
 export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
@@ -26,7 +27,7 @@ export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
     <div className="max-w-[520px]">
       <div className="mb-field">
         <label className="mb-label" htmlFor="project-rename">
-          Channel name
+          {t("Channel name")}
         </label>
         <input
           id="project-rename"
@@ -46,7 +47,7 @@ export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
       </div>
       <div className="mb-field">
         <label className="mb-label" htmlFor="project-speech">
-          Spoken language
+          {t("Spoken language")}
         </label>
         <select
           id="project-speech"
@@ -69,7 +70,7 @@ export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
       {studio.billing && !studio.readOnly ? (
         <div className="mt-2 mb-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
           <p className="max-w-[34ch] text-sm text-ink-secondary">
-            Archive it to make room for another project. You can bring it back.
+            {t("Archive it to make room for another project. You can bring it back.")}
           </p>
           <button
             type="button"
@@ -80,7 +81,7 @@ export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
                 .catch((err: Error) => setError(err.message))
             }
           >
-            Archive project
+            {t("Archive project")}
           </button>
         </div>
       ) : null}
@@ -89,14 +90,16 @@ export const ProjectSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
         className="mt-2 min-h-10 text-sm font-semibold text-err hover:underline"
         onClick={() => setDeleting(true)}
       >
-        Delete this project
+        {t("Delete this project")}
       </button>
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={`Delete ${project.name}?`}
-        body={`This also deletes ${count === 1 ? "its episode" : `its ${count} episodes`}, exports and drawings. It cannot be undone.`}
-        action="Delete project"
+        title={t("Delete {name}?", { name: project.name })}
+        body={t("This also deletes {v}, exports and drawings. It cannot be undone.", {
+          v: count === 1 ? t("its episode") : t("its {count} episodes", { count }),
+        })}
+        action={t("Delete project")}
         onConfirm={studio.deleteProject}
       />
     </div>

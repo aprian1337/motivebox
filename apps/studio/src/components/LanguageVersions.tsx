@@ -4,6 +4,7 @@ import { LanguageOptions } from "./LanguageOptions.js";
 import { progressOf } from "../lib/episodes.js";
 import { LANGUAGES, languageName, type Language } from "../lib/languages.js";
 import type { Studio } from "../lib/useStudio.js";
+import { t } from "../lib/i18n.js";
 
 /** The same episode in every language it exists in, and a way to add one. */
 export const LanguageVersions: React.FC<{ studio: Studio }> = ({ studio }) => {
@@ -39,14 +40,14 @@ export const LanguageVersions: React.FC<{ studio: Studio }> = ({ studio }) => {
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">
                       {languageName(languageOf(version))}
-                      {version.id === originalId ? ", the original" : ""}
+                      {version.id === originalId ? t(", the original") : ""}
                     </span>
                     <span className="block truncate text-sm font-normal opacity-75">
                       {version.title}
                     </span>
                   </span>
                   <span className="shrink-0 text-sm font-normal opacity-75">
-                    {open ? "Open now" : progressOf(version)}
+                    {open ? t("Open now") : progressOf(version)}
                   </span>
                 </button>
               </li>
@@ -57,7 +58,7 @@ export const LanguageVersions: React.FC<{ studio: Studio }> = ({ studio }) => {
       {!video.translated_from && next ? (
         <div className={`flex flex-wrap gap-3 ${versions.length > 1 ? "mt-5" : ""}`}>
           <select
-            aria-label="Translate into"
+            aria-label={t("Translate into")}
             className="mb-select !w-auto min-w-44"
             value={next}
             disabled={studio.readOnly || starting}
@@ -74,7 +75,7 @@ export const LanguageVersions: React.FC<{ studio: Studio }> = ({ studio }) => {
               void studio.translateEpisode(next).finally(() => setStarting(false));
             }}
           >
-            {starting ? "Starting..." : "Translate"}
+            {starting ? t("Starting...") : t("Translate")}
             <Cost price={studio.prices?.translate} />
           </button>
         </div>

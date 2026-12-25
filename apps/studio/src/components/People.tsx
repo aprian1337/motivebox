@@ -5,11 +5,12 @@ import { useSubmit } from "../lib/useSubmit.js";
 import type { Studio } from "../lib/useStudio.js";
 import { FormError } from "./AccountLayout.js";
 import { shortDate } from "./PublishForm.js";
+import { t, tx } from "../lib/i18n.js";
 
 const ROLES: Array<{ id: string; label: string; can: string }> = [
-  { id: "editor", label: "Editor", can: "Makes and exports episodes" },
-  { id: "viewer", label: "Viewer", can: "Watches and downloads" },
-  { id: "admin", label: "Admin", can: "Also buys, invites and sets keys" },
+  { id: "editor", label: t("Editor"), can: t("Makes and exports episodes") },
+  { id: "viewer", label: t("Viewer"), can: t("Watches and downloads") },
+  { id: "admin", label: t("Admin"), can: t("Also buys, invites and sets keys") },
 ];
 
 const InviteForm: React.FC<{
@@ -26,7 +27,7 @@ const InviteForm: React.FC<{
       <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_140px_auto]">
         <div>
           <label className="mb-label" htmlFor="invite-email">
-            Invite by email
+            {t("Invite by email")}
           </label>
           <input
             id="invite-email"
@@ -40,7 +41,7 @@ const InviteForm: React.FC<{
         </div>
         <div>
           <label className="mb-label" htmlFor="invite-role">
-            Role
+            {t("Role")}
           </label>
           <select
             id="invite-role"
@@ -56,7 +57,7 @@ const InviteForm: React.FC<{
           </select>
         </div>
         <button type="submit" className="mb-btn" disabled={form.busy}>
-          {form.busy ? "Sending..." : "Send invitation"}
+          {form.busy ? t("Sending...") : t("Send invitation")}
         </button>
       </div>
       <p className="mt-2 mb-3 text-sm text-ink-secondary">
@@ -91,7 +92,7 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
   if (!data) {
     return (
       <p role={error ? "alert" : "status"} className="text-[15px] text-ink-secondary">
-        {error ?? "Loading..."}
+        {error ?? t("Loading...")}
       </p>
     );
   }
@@ -109,7 +110,7 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
               <p className="truncate text-[15px] font-semibold">
                 {member.name}
                 {member.user_id === studio.account?.user?.id ? (
-                  <span className="font-normal text-ink-secondary"> (you)</span>
+                  <span className="font-normal text-ink-secondary">{t(" (you)")}</span>
                 ) : null}
               </p>
               <p className="truncate text-sm text-ink-secondary">{member.email}</p>
@@ -118,14 +119,14 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
               <span className="capitalize">{member.role}</span>
               {canEdit && member.role !== "owner" && member.user_id !== studio.account?.user?.id ? (
                 <Menu
-                  label={`More for ${member.name}`}
+                  label={t("More for {name}", { name: member.name })}
                   items={[
                     ...ROLES.filter(({ id }) => id !== member.role).map(({ id, label }) => ({
-                      label: `Make ${label.toLowerCase()}`,
+                      label: t("Make {toLowerCase}", { toLowerCase: label.toLowerCase() }),
                       onSelect: () => attempt(studioApi.updateMember(member.user_id, id)),
                     })),
                     {
-                      label: "Remove",
+                      label: t("Remove"),
                       danger: true,
                       onSelect: () => setRemoving(member),
                     },
@@ -143,7 +144,10 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
             <div className="min-w-0">
               <p className="truncate text-[15px] font-semibold">{invite.email}</p>
               <p className="text-sm text-ink-secondary">
-                Invited as {invite.role}, until {shortDate(invite.expires_at)}
+                {tx("Invited as {role}, until {expiresat}", {
+                  role: invite.role,
+                  expiresat: shortDate(invite.expires_at),
+                })}
               </p>
             </div>
             {canEdit ? (
@@ -152,7 +156,7 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
                 className="mb-btn"
                 onClick={() => attempt(studioApi.withdrawInvite(invite.id))}
               >
-                Withdraw
+                {t("Withdraw")}
               </button>
             ) : null}
           </li>
@@ -166,8 +170,10 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
       {link ? (
         <div role="status" className="mt-6 rounded-md bg-accent-soft px-5 py-4 text-[15px]">
           <p>
-            The invitation for <strong>{link.email}</strong> is on its way. You can also send this
-            link yourself, it is shown only now.
+            {tx(
+              "The invitation for {bold} is on its way. You can also send this link yourself, it is shown only now.",
+              { bold: <strong>{link.email}</strong> }
+            )}
           </p>
           <p className="mb-mono mt-2 text-sm break-all">{link.url}</p>
         </div>
@@ -182,16 +188,16 @@ export const People: React.FC<{ studio: Studio; canEdit: boolean }> = ({ studio,
       ) : canEdit ? (
         <p className="mt-6 text-sm text-ink-secondary">
           {seats === 1
-            ? "Your plan is for one person. The Studio Pass has room for five."
-            : `All ${seats} places are taken.`}
+            ? t("Your plan is for one person. The Studio Pass has room for five.")
+            : t("All {seats} places are taken.", { seats })}
         </p>
       ) : null}
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={() => setRemoving(null)}
-        title={`Remove ${removing?.name ?? ""}?`}
-        body="They are signed out of this workspace right away. What they made stays."
-        action="Remove"
+        title={t("Remove {v}?", { v: removing?.name ?? "" })}
+        body={t("They are signed out of this workspace right away. What they made stays.")}
+        action={t("Remove")}
         onConfirm={async () => {
           if (!removing) return;
           await studioApi.removeMember(removing.user_id);

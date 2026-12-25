@@ -1,5 +1,6 @@
 import { shotsOf } from "@motivebox/compositions";
 import type { FootageCredit, FootageSource, ProductionResponse } from "./api.js";
+import { t } from "./i18n.js";
 
 export const LIBRARIES: Record<FootageSource, { name: string; url: string }> = {
   pexels: { name: "Pexels", url: "https://www.pexels.com" },
@@ -31,7 +32,12 @@ export const licenceName = (credit: FootageCredit) =>
 export const creditLine = (credit: FootageCredit) => {
   const from = `${credit.author}, ${LIBRARIES[credit.source].name}`;
   return credit.credit_needed
-    ? `${from}, ${licenceName(credit)}, edited: ${credit.page_url} ${credit.licence_url}`
+    ? t("{from}, {credit}, edited: {pageurl} {licenceurl}", {
+        from,
+        credit: licenceName(credit),
+        pageurl: credit.page_url,
+        licenceurl: credit.licence_url,
+      })
     : `${from}: ${credit.page_url}`;
 };
 

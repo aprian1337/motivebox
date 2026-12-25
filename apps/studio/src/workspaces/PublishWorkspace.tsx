@@ -8,6 +8,7 @@ import { StepPage, type StepLink } from "../components/Step.js";
 import { usePublishing } from "../lib/usePublishing.js";
 import type { Studio } from "../lib/useStudio.js";
 import type { EditorStart } from "./EditorWorkspace.js";
+import { t, tx } from "../lib/i18n.js";
 
 /** The last page of an episode: what to look at, its words, its picture, its Shorts, its proof. */
 export const PublishWorkspace: React.FC<{
@@ -20,7 +21,7 @@ export const PublishWorkspace: React.FC<{
     return (
       <div className="grid flex-1 place-content-center gap-4 px-5 text-center">
         <p role={error ? "alert" : "status"} className="text-ink-secondary">
-          {error ?? "Checking the episode..."}
+          {error ?? t("Checking the episode...")}
         </p>
         {error ? (
           <button
@@ -28,7 +29,7 @@ export const PublishWorkspace: React.FC<{
             className="mb-btn justify-self-center"
             onClick={() => void reload()}
           >
-            Try again
+            {t("Try again")}
           </button>
         ) : null}
       </div>
@@ -38,15 +39,15 @@ export const PublishWorkspace: React.FC<{
   const { readiness, short_of: full } = publishing;
   const production = studio.production;
   const steps: StepLink[] = [
-    { id: "check", label: "Check", done: readiness.findings.every((f) => f.accepted) },
-    { id: "words", label: "Title and words", done: Boolean(publishing.kit?.intro) },
-    { id: "thumbnail", label: "Thumbnail", done: Boolean(publishing.thumbnail) },
+    { id: "check", label: t("Check"), done: readiness.findings.every((f) => f.accepted) },
+    { id: "words", label: t("Title and words"), done: Boolean(publishing.kit?.intro) },
+    { id: "thumbnail", label: t("Thumbnail"), done: Boolean(publishing.thumbnail) },
     ...(publishing.can_make_shorts
-      ? [{ id: "shorts", label: "Shorts", done: publishing.shorts.length > 0 }]
+      ? [{ id: "shorts", label: t("Shorts"), done: publishing.shorts.length > 0 }]
       : []),
     {
       id: "origins",
-      label: "Origins",
+      label: t("Origins"),
       done: publishing.origins.every((o) => o.origin !== "unknown"),
     },
   ];
@@ -60,13 +61,13 @@ export const PublishWorkspace: React.FC<{
       ) : null}
       {full ? (
         <p className="mt-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
-          <span className="min-w-0">A Short from “{full.title}”</span>
+          <span className="min-w-0">{tx("A Short from “{title}”", { title: full.title })}</span>
           <button
             type="button"
             className="mb-text-btn"
             onClick={() => void studio.openVideo(full.id)}
           >
-            Open the full episode
+            {t("Open the full episode")}
           </button>
         </p>
       ) : null}

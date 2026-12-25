@@ -10,19 +10,20 @@ import type { Studio } from "../../lib/useStudio.js";
 import { CAPTION_STYLES } from "../editor/CaptionLook.js";
 import { SceneStill } from "../SceneStill.js";
 import { shortDate } from "../PublishForm.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const FIELD_NAMES: Record<string, string> = {
-  preset: "Drawing style",
-  surface_color: "Background",
-  brand_accent: "Accent",
-  highlight_accent: "Highlight",
-  text_primary: "Text",
+  preset: t("Drawing style"),
+  surface_color: t("Background"),
+  brand_accent: t("Accent"),
+  highlight_accent: t("Highlight"),
+  text_primary: t("Text"),
   font_display: "Headline font",
   font_body: "Text font",
   style: "Caption style",
-  position: "Caption position",
+  position: t("Caption position"),
   font_scale_pct: "Caption size",
-  max_words_per_chunk: "Words at a time",
+  max_words_per_chunk: t("Words at a time"),
   bgm_asset_id: "Music",
 };
 
@@ -30,7 +31,7 @@ function valueName(field: string, value: unknown): string {
   if (field === "bgm_asset_id") {
     return value === null
       ? "none"
-      : (CC0_BGM_TRACKS.find((t) => t.assetId === value)?.title ?? "another track");
+      : (CC0_BGM_TRACKS.find((one) => one.assetId === value)?.title ?? t("another track"));
   }
   if (field === "font_display" || field === "font_body") {
     const font = String(value).split(",")[0] ?? "";
@@ -66,7 +67,7 @@ const Evidence: React.FC<{ suggestions: IdentitySuggestion[] }> = ({ suggestions
   return (
     <details className="mt-3 text-sm text-ink-secondary">
       <summary className="mb-text-btn inline-flex cursor-pointer !min-h-9">
-        Seen in {episodes.size} episodes
+        {tx("Seen in {size} episodes", { size: episodes.size })}
       </summary>
       <ul className="mt-1 grid gap-1.5">
         {[...episodes.values()].map((line) => (
@@ -75,7 +76,7 @@ const Evidence: React.FC<{ suggestions: IdentitySuggestion[] }> = ({ suggestions
             {single && ["script_rule", "scene_rule", "sign_off"].includes(single.kind) ? (
               <span className="block">
                 {line.before || "nothing"} <span aria-label="became">→</span>{" "}
-                {line.after || "left out"}
+                {line.after || t("left out")}
               </span>
             ) : null}
           </li>
@@ -96,7 +97,7 @@ const Buttons: React.FC<{
 }> = ({ busy, disabled, label, onAccept, onDismiss }) => (
   <div className="mt-5 flex flex-wrap gap-2">
     <button type="button" className="mb-btn" disabled={disabled || busy} onClick={onAccept}>
-      {busy ? "Saving..." : label}
+      {busy ? t("Saving...") : label}
     </button>
     <button
       type="button"
@@ -104,7 +105,7 @@ const Buttons: React.FC<{
       disabled={disabled || busy}
       onClick={onDismiss}
     >
-      Not for this project
+      {t("Not for this project")}
     </button>
   </div>
 );
@@ -149,7 +150,7 @@ const SettingsCard: React.FC<CardProps> = ({ studio, suggestions, busy, disabled
     <li className="grid gap-6 border-t border-line py-7 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <h3 className="font-display text-xl font-extrabold tracking-[-0.03em]">
-          You keep changing how episodes start
+          {t("You keep changing how episodes start")}
         </h3>
         <ul className="mt-3">
           {suggestions.map((s) => (
@@ -178,7 +179,7 @@ const SettingsCard: React.FC<CardProps> = ({ studio, suggestions, busy, disabled
         <Buttons
           busy={busy}
           disabled={disabled}
-          label="Start new episodes this way"
+          label={t("Start new episodes this way")}
           onAccept={() =>
             void onAnswer(
               picked.map((s) => ({ key: s.key })),
@@ -201,7 +202,7 @@ const SettingsCard: React.FC<CardProps> = ({ studio, suggestions, busy, disabled
                 <SceneStill document={frames[name]} assetUrls={STARTER_ASSET_URLS} atMs={7800} />
               </div>
               <figcaption className="mt-2 text-sm text-ink-secondary">
-                {name === "now" ? "Now" : "Your way"}
+                {name === "now" ? t("Now") : t("Your way")}
               </figcaption>
             </figure>
           ))}
@@ -212,9 +213,9 @@ const SettingsCard: React.FC<CardProps> = ({ studio, suggestions, busy, disabled
 };
 
 const RULE_TITLES: Partial<Record<IdentitySuggestion["kind"], string>> = {
-  script_rule: "Add this to how scripts are written",
-  scene_rule: "Add this to how scenes go",
-  sign_off: "End every episode with this line",
+  script_rule: t("Add this to how scripts are written"),
+  scene_rule: t("Add this to how scenes go"),
+  sign_off: t("End every episode with this line"),
 };
 
 /** The creator has the last word on the wording. */
@@ -241,7 +242,7 @@ const RuleCard: React.FC<CardProps> = ({ suggestions, busy, disabled, onAnswer }
       <Buttons
         busy={busy}
         disabled={disabled}
-        label={suggestion.kind === "sign_off" ? "Use this line" : "Add the rule"}
+        label={suggestion.kind === "sign_off" ? t("Use this line") : t("Add the rule")}
         onAccept={() => void onAnswer([{ key: suggestion.key, text }], [])}
         onDismiss={() => void onAnswer([], [suggestion.key])}
       />
@@ -285,14 +286,16 @@ export const Suggestions: React.FC<{ studio: Studio; blocked: boolean }> = ({
   });
 
   return (
-    <section aria-label="Suggestions" className="mb-step">
+    <section aria-label={t("Suggestions")} className="mb-step">
       {inbox.open.length > 0 ? (
         <>
-          <h2>Learned from your edits</h2>
+          <h2>{t("Learned from your edits")}</h2>
           <p className="mt-2 mb-6 max-w-[60ch] text-[15px] text-ink-secondary">
             {blocked
-              ? "Save or discard your changes below, then answer these."
-              : "You made the same change in several episodes. Take it over here and new episodes start with it."}
+              ? t("Save or discard your changes below, then answer these.")
+              : t(
+                  "You made the same change in several episodes. Take it over here and new episodes start with it."
+                )}
           </p>
           {error ? (
             <p role="alert" className="mb-4 text-[15px] text-err">
@@ -314,7 +317,9 @@ export const Suggestions: React.FC<{ studio: Studio; blocked: boolean }> = ({
       ) : null}
       {inbox.answered.length > 0 ? (
         <details className="mt-4 text-[15px]">
-          <summary className="mb-text-btn inline-flex cursor-pointer">Earlier answers</summary>
+          <summary className="mb-text-btn inline-flex cursor-pointer">
+            {t("Earlier answers")}
+          </summary>
           <ul className="mt-2 divide-y divide-line">
             {inbox.answered.map((a) => (
               <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-6 py-3">
@@ -325,8 +330,8 @@ export const Suggestions: React.FC<{ studio: Studio; blocked: boolean }> = ({
                 </span>
                 <span className="text-sm text-ink-secondary">
                   {a.accepted
-                    ? `Taken over in version ${a.version_num ?? ""}`
-                    : "Not for this project"}
+                    ? t("Taken over in version {v}", { v: a.version_num ?? "" })
+                    : t("Not for this project")}
                   {a.answered_by_name ? `, ${a.answered_by_name}` : ""}, {shortDate(a.created_at)}
                 </span>
               </li>

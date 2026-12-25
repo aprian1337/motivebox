@@ -15,37 +15,38 @@ import type {
   SceneTemplate,
   TransitionKind,
 } from "@motivebox/contracts";
+import { t, tx } from "../../lib/i18n.js";
 
 const TEMPLATES: Record<SceneTemplate, string> = {
-  hook_title_card: "Opening title",
-  character_explain: "Host explains",
-  split_compare: "Compare two",
-  kinetic_stat_callout: "Big number",
-  illustrated_pan: "Illustration",
-  outro_cta: "Closing card",
-  motion_canvas: "Full animation",
+  hook_title_card: t("Opening title"),
+  character_explain: t("Host explains"),
+  split_compare: t("Compare two"),
+  kinetic_stat_callout: t("Big number"),
+  illustrated_pan: t("Illustration"),
+  outro_cta: t("Closing card"),
+  motion_canvas: t("Full animation"),
 };
 
 const CAMERAS: Record<CameraMotion, string> = {
-  static: "Static",
-  slow_push_in: "Slow push in",
-  slow_pull_out: "Slow pull out",
-  pan_left: "Pan left",
-  pan_right: "Pan right",
+  static: t("Static"),
+  slow_push_in: t("Slow push in"),
+  slow_pull_out: t("Slow pull out"),
+  pan_left: t("Pan left"),
+  pan_right: t("Pan right"),
 };
 
 const TRANSITIONS: Record<TransitionKind, string> = {
-  cut: "Cut",
-  crossfade: "Crossfade",
-  soft_wipe_left: "Wipe left",
-  soft_wipe_up: "Wipe up",
+  cut: t("Cut"),
+  crossfade: t("Crossfade"),
+  soft_wipe_left: t("Wipe left"),
+  soft_wipe_up: t("Wipe up"),
 };
 
 const POSITIONS: Record<CharacterPosition, string> = {
-  bottom_center: "Bottom center",
-  bottom_left: "Bottom left",
-  bottom_right: "Bottom right",
-  center_stage: "Center stage",
+  bottom_center: t("Bottom center"),
+  bottom_left: t("Bottom left"),
+  bottom_right: t("Bottom right"),
+  center_stage: t("Center stage"),
 };
 
 export interface Host {
@@ -200,16 +201,18 @@ export const SceneSettings: React.FC<{
 
   return (
     <div>
-      <h2 className="ed-title">Scene {number}</h2>
+      <h2 className="ed-title">{tx("Scene {number}", { number })}</h2>
 
       {scene.custom ? (
         <div className="mb-field">
           <p className="mb-3 text-sm leading-relaxed text-ink-secondary">
-            This scene has a drawing of its own. Its layout, headline and footage wait behind it.
+            {t(
+              "This scene has a drawing of its own. Its layout, headline and footage wait behind it."
+            )}
           </p>
           <button type="button" className="mb-btn w-full" onClick={onOpenDrawing}>
             <MagicWand size={16} aria-hidden="true" />
-            Change the drawing
+            {t("Change the drawing")}
           </button>
           <button
             type="button"
@@ -217,25 +220,25 @@ export const SceneSettings: React.FC<{
             disabled={readOnly}
             onClick={() => onChange({ custom: undefined })}
           >
-            Back to the layout
+            {t("Back to the layout")}
           </button>
         </div>
       ) : (
         <>
           <Pick
             id="scene-template"
-            label="Layout"
+            label={t("Layout")}
             value={scene.template}
             options={TEMPLATES}
             onChange={(template) => onChange({ template })}
           />
           <button type="button" className="mb-btn mb-field w-full" onClick={onOpenDrawing}>
             <MagicWand size={16} aria-hidden="true" />
-            Draw a scene of its own
+            {t("Draw a scene of its own")}
           </button>
           <div className="mb-field">
             <label className="mb-label" htmlFor="scene-headline">
-              Headline
+              {t("Headline")}
             </label>
             <textarea
               id="scene-headline"
@@ -248,12 +251,12 @@ export const SceneSettings: React.FC<{
           {scene.template === "kinetic_stat_callout" || scene.overlay?.stat_value ? (
             <div className="mb-field">
               <label className="mb-label" htmlFor="scene-stat">
-                Number
+                {t("Number")}
               </label>
               <input
                 id="scene-stat"
                 className="mb-input"
-                placeholder="48 hours"
+                placeholder={t("48 hours")}
                 value={scene.overlay?.stat_value ?? ""}
                 onChange={(e) => overlay({ stat_value: e.target.value || null })}
               />
@@ -262,7 +265,7 @@ export const SceneSettings: React.FC<{
 
           <div className="mb-field">
             <div className="mb-label">
-              <span>Footage</span>
+              <span>{t("Footage")}</span>
               {credit ? (
                 <a
                   href={credit.page_url}
@@ -291,15 +294,15 @@ export const SceneSettings: React.FC<{
             <button type="button" className="mb-btn w-full" onClick={onFindFootage}>
               <VideoCamera size={16} aria-hidden="true" />
               {!clip?.filmed
-                ? "Use a clip or photo"
+                ? t("Use a clip or photo")
                 : open
-                  ? "Replace this shot"
-                  : "Choose the new shot"}
+                  ? t("Replace this shot")
+                  : t("Choose the new shot")}
             </button>
             {open?.filmed && lastStart > 0 ? (
               <div className="mt-3">
                 <label className="mb-label" htmlFor="clip-start">
-                  <span>Starts at</span>
+                  <span>{t("Starts at")}</span>
                   <span className="mb-mono">{((open.start_ms ?? 0) / 1000).toFixed(1)} s</span>
                 </label>
                 <input
@@ -325,8 +328,8 @@ export const SceneSettings: React.FC<{
                 }}
               >
                 {shots.length === 1 && scene.motion_elements?.length
-                  ? "Use the drawing instead"
-                  : `Remove this ${open.still ? "photo" : "clip"}`}
+                  ? t("Use the drawing instead")
+                  : t("Remove this {v}", { v: open.still ? t("photo") : t("clip") })}
               </button>
             ) : null}
           </div>
@@ -338,14 +341,14 @@ export const SceneSettings: React.FC<{
                 checked={Boolean(scene.framed)}
                 onChange={(e) => onChange({ framed: e.target.checked || undefined })}
               />
-              Show the whole picture
+              {t("Show the whole picture")}
             </label>
           ) : null}
 
           {usesArt && !clip?.filmed ? (
             <div className="mb-field">
               <label className="mb-label" htmlFor="scene-prompt">
-                What to show
+                {t("What to show")}
               </label>
               <textarea
                 id="scene-prompt"
@@ -364,7 +367,11 @@ export const SceneSettings: React.FC<{
                   className={drawing ? "animate-spin" : ""}
                   aria-hidden="true"
                 />
-                {drawing ? "Drawing..." : scene.motion_elements?.length ? "Draw again" : "Draw it"}
+                {drawing
+                  ? t("Drawing...")
+                  : scene.motion_elements?.length
+                    ? t("Draw again")
+                    : t("Draw it")}
                 {drawing ? null : <Cost price={price} />}
               </button>
               <button
@@ -375,15 +382,15 @@ export const SceneSettings: React.FC<{
               >
                 <FilmStrip size={16} aria-hidden="true" />
                 {filming
-                  ? "Making the clip..."
+                  ? t("Making the clip...")
                   : scene.background_clip
-                    ? "New AI clip"
-                    : "Make a clip with AI"}
+                    ? t("New AI clip")
+                    : t("Make a clip with AI")}
                 {filming ? null : <Cost price={clipPrice} />}
               </button>
               {filming ? (
                 <p role="status" className="mt-2 text-sm text-ink-secondary">
-                  This takes a few minutes. You can keep working.
+                  {t("This takes a few minutes. You can keep working.")}
                 </p>
               ) : scene.background_clip ? (
                 <button
@@ -391,7 +398,9 @@ export const SceneSettings: React.FC<{
                   className="mb-text-btn mt-1"
                   onClick={() => onChange({ background_clip: undefined })}
                 >
-                  {scene.motion_elements?.length ? "Use the drawing instead" : "Remove the clip"}
+                  {scene.motion_elements?.length
+                    ? t("Use the drawing instead")
+                    : t("Remove the clip")}
                 </button>
               ) : null}
               {(drawError ?? clipError) ? (
@@ -410,18 +419,18 @@ export const SceneSettings: React.FC<{
                   checked={Boolean(layer)}
                   onChange={(e) => showHost(e.target.checked)}
                 />
-                Show {host?.name ?? "the host"}
+                {tx("Show {v}", { v: host?.name ?? t("the host") })}
               </label>
               {layer && host ? (
                 <div className="mt-2 grid grid-cols-2 gap-3 [&>*]:!mb-0">
                   <Pick
                     id="host-expression"
-                    label="Expression"
+                    label={t("Expression")}
                     value={layer.expression}
                     options={Object.fromEntries(
                       Object.keys(host.sprites).map((name) => [
                         name,
-                        name.charAt(0).toUpperCase() + name.slice(1),
+                        t(name.charAt(0).toUpperCase() + name.slice(1)),
                       ])
                     )}
                     onChange={(expression) =>
@@ -436,7 +445,7 @@ export const SceneSettings: React.FC<{
                   />
                   <Pick
                     id="host-position"
-                    label="Position"
+                    label={t("Position")}
                     value={layer.position}
                     options={POSITIONS}
                     onChange={(position) => onChange({ character_layer: { ...layer, position } })}
@@ -452,7 +461,7 @@ export const SceneSettings: React.FC<{
         {scene.custom ? null : (
           <Pick
             id="scene-camera"
-            label="Camera"
+            label={t("Camera")}
             value={scene.camera_motion}
             options={CAMERAS}
             onChange={(camera_motion) => onChange({ camera_motion })}
@@ -460,14 +469,14 @@ export const SceneSettings: React.FC<{
         )}
         <Pick
           id="scene-transition"
-          label="Goes out with"
+          label={t("Goes out with")}
           value={scene.transition_out}
           options={TRANSITIONS}
           onChange={(transition_out) => onChange({ transition_out })}
         />
         <div className="mb-field">
           <label className="mb-label" htmlFor="scene-length">
-            Length in seconds
+            {t("Length in seconds")}
           </label>
           <LengthInput
             key={scene.scene_id}
@@ -478,7 +487,7 @@ export const SceneSettings: React.FC<{
         {scene.custom ? null : (
           <div className="mb-field">
             <label className="mb-label" htmlFor="scene-badge">
-              Small label
+              {t("Small label")}
             </label>
             <input
               id="scene-badge"
@@ -492,14 +501,14 @@ export const SceneSettings: React.FC<{
       {chapters ? (
         <div className="mb-field">
           <label className="mb-label" htmlFor="scene-chapter">
-            Chapter that starts here
+            {t("Chapter that starts here")}
           </label>
           <input
             id="scene-chapter"
             className="mb-input"
             value={scene.chapter ?? ""}
             maxLength={MAX_CHAPTER_TITLE}
-            placeholder="No new chapter"
+            placeholder={t("No new chapter")}
             onChange={(e) => onChange({ chapter: e.target.value.trimStart() || undefined })}
           />
         </div>
@@ -510,7 +519,7 @@ export const SceneSettings: React.FC<{
           checked={Boolean(scene.hide_captions)}
           onChange={(e) => onChange({ hide_captions: e.target.checked })}
         />
-        Hide captions here
+        {t("Hide captions here")}
       </label>
     </div>
   );

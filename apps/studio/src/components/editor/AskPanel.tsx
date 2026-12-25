@@ -1,13 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import type { CoEditorProposeResponse, Price } from "../../lib/api.js";
 import { Cost } from "../billing/Cost.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const EXAMPLES = [
-  "Highlight key words in the captions",
-  "Limit captions to 3 words per line",
-  "Switch video theme to bright editorial daylight",
-  "Change active scene template to split compare",
-  "Hide captions on the opening hook scene",
+  t("Highlight key words in the captions"),
+  t("Limit captions to 3 words per line"),
+  t("Switch video theme to bright editorial daylight"),
+  t("Change active scene template to split compare"),
+  t("Hide captions on the opening hook scene"),
 ];
 
 export interface AskPanelProps {
@@ -44,8 +45,10 @@ export const AskPanel: React.FC<AskPanelProps> = ({
       <div className="grid gap-4">
         <p className="text-[15px] leading-relaxed font-semibold">{proposal.summary_id}</p>
         <p className="text-sm text-ink-secondary">
-          {count} {count === 1 ? "change" : "changes"}, shown in the preview. Apply or discard them
-          there.
+          {tx("{count} {v}, shown in the preview. Apply or discard them there.", {
+            count,
+            v: count === 1 ? t("change") : t("changes"),
+          })}
         </p>
         {proposal.identity_warnings.length > 0 ? (
           <p className="text-sm text-warn">{proposal.identity_warnings.join(" ")}</p>
@@ -58,8 +61,8 @@ export const AskPanel: React.FC<AskPanelProps> = ({
               onChange={() => onToggleAccepted(index)}
             />
             {job.kind === "scene_regen"
-              ? "Also redraw this scene"
-              : "Also record the narration again"}
+              ? t("Also redraw this scene")
+              : t("Also record the narration again")}
           </label>
         ))}
       </div>
@@ -76,9 +79,9 @@ export const AskPanel: React.FC<AskPanelProps> = ({
       >
         <textarea
           ref={input}
-          aria-label="What should change?"
+          aria-label={t("What should change?")}
           className="mb-textarea"
-          placeholder="Make the captions bigger and highlight the numbers"
+          placeholder={t("Make the captions bigger and highlight the numbers")}
           value={instruction}
           disabled={loading}
           onChange={(e) => onInstructionChange(e.target.value)}
@@ -93,7 +96,7 @@ export const AskPanel: React.FC<AskPanelProps> = ({
           className="mb-btn mt-2 w-full"
           disabled={loading || !instruction.trim()}
         >
-          {loading ? "Working on it..." : "Preview the edit"}
+          {loading ? t("Working on it...") : t("Preview the edit")}
           {loading ? null : <Cost price={price} />}
         </button>
       </form>

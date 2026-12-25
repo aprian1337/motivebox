@@ -5,6 +5,7 @@ import { People } from "../components/People.js";
 import { studioApi } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
 import { useSubmit } from "../lib/useSubmit.js";
+import { t } from "../lib/i18n.js";
 
 const PasswordForm: React.FC = () => {
   const [current, setCurrent] = useState("");
@@ -25,15 +26,15 @@ const PasswordForm: React.FC = () => {
     <form className="max-w-[400px]" onSubmit={form.onSubmit}>
       <PasswordField
         id="current-password"
-        label="Current password"
+        label={t("Current password")}
         autoComplete="current-password"
         value={current}
         onChange={setCurrent}
       />
       <PasswordField
         id="next-password"
-        label="New password"
-        hint="At least 10 characters"
+        label={t("New password")}
+        hint={t("At least 10 characters")}
         autoComplete="new-password"
         value={next}
         onChange={setNext}
@@ -41,10 +42,10 @@ const PasswordForm: React.FC = () => {
       <FormError error={form.error} />
       <div className="flex items-center gap-4">
         <button type="submit" className="mb-btn" disabled={form.busy || !current || !next}>
-          {form.busy ? "Changing..." : "Change password"}
+          {form.busy ? t("Changing...") : t("Change password")}
         </button>
         <p role="status" className="text-sm text-ok">
-          {done ? "Changed. Other devices are signed out." : null}
+          {done ? t("Changed. Other devices are signed out.") : null}
         </p>
       </div>
     </form>
@@ -91,11 +92,11 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
   return (
     <div>
       <h1 className="mb-10 font-display text-[40px] leading-none font-extrabold tracking-[-0.04em]">
-        Workspace
+        {t("Workspace")}
       </h1>
-      <Section title="Name">
+      <Section title={t("Name")}>
         <label className="mb-label" htmlFor="workspace-name">
-          Workspace name
+          {t("Workspace name")}
         </label>
         <input
           id="workspace-name"
@@ -115,17 +116,17 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
           </p>
         ) : null}
       </Section>
-      <Section title="People" note="They see every project in this workspace.">
+      <Section title={t("People")} note={t("They see every project in this workspace.")}>
         <People studio={studio} canEdit={canEdit} />
       </Section>
       {canEdit ? (
         <Section
-          title="Developers"
+          title={t("Developers")}
           note={
             <>
-              Make episodes from your own programs.{" "}
+              {t("Make episodes from your own programs. ")}
               <a href="/developers" className="font-semibold text-accent-text hover:underline">
-                Read the guide
+                {t("Read the guide")}
               </a>
             </>
           }
@@ -134,10 +135,10 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
           <Webhooks />
         </Section>
       ) : null}
-      <Section title="Your account" note={account.user.email}>
+      <Section title={t("Your account")} note={account.user.email}>
         <PasswordForm />
         <button type="button" className="mb-btn mt-10" onClick={() => void studio.signOut()}>
-          Sign out
+          {t("Sign out")}
         </button>
       </Section>
     </div>

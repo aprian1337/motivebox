@@ -7,16 +7,25 @@ import "@motivebox/compositions/fonts";
 import "@motivebox/ui/tokens.css";
 import "@motivebox/ui/controls.css";
 import "./styles/studio.css";
-import { App } from "./App.js";
-import { ErrorBoundary } from "./components/ErrorBoundary.js";
+import { loadLanguage, t } from "./lib/i18n.js";
 import { reloadWhenBuildIsStale } from "./lib/staleBuild.js";
 
 reloadWhenBuildIsStale();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ErrorBoundary title="Motivebox stopped working.">
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+async function start() {
+  // English is built in, so a language that cannot be fetched stops nobody.
+  await loadLanguage().catch(() => undefined);
+  const [{ App }, { ErrorBoundary }] = await Promise.all([
+    import("./App.js"),
+    import("./components/ErrorBoundary.js"),
+  ]);
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <ErrorBoundary title={t("Motivebox stopped working.")}>
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
+}
+
+void start();

@@ -1,5 +1,6 @@
 import React from "react";
 import { Check } from "@phosphor-icons/react";
+import { t } from "../lib/i18n.js";
 
 /** One part of a page that is worked through from top to bottom. */
 export const Step: React.FC<{
@@ -41,7 +42,7 @@ export const StepPage: React.FC<{ steps: StepLink[]; children: React.ReactNode }
   children,
 }) => (
   <div className="mx-auto grid w-full max-w-[1080px] flex-1 px-4 md:px-8 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-16">
-    <nav aria-label="Steps" className="hidden pt-12 lg:block">
+    <nav aria-label={t("Steps")} className="hidden pt-12 lg:block">
       <ol className="sticky top-28 grid gap-1">
         {steps.map((step) => (
           <li key={step.id}>
@@ -51,7 +52,7 @@ export const StepPage: React.FC<{ steps: StepLink[]; children: React.ReactNode }
                   step.done ? "bg-ink text-canvas" : "border-2 border-line-strong"
                 }`}
               >
-                {step.done ? <Check size={13} weight="bold" aria-label="Done" /> : null}
+                {step.done ? <Check size={13} weight="bold" aria-label={t("Done")} /> : null}
               </span>
               <span className={step.done ? "" : "text-ink-secondary"}>{step.label}</span>
             </a>

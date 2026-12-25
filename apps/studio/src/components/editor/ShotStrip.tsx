@@ -3,6 +3,7 @@ import { Plus } from "@phosphor-icons/react";
 import { shotsOf } from "@motivebox/compositions";
 import type { BackgroundClip, SceneSpec } from "@motivebox/contracts";
 import { MAX_SHOTS } from "../../lib/sceneEdits.js";
+import { t } from "../../lib/i18n.js";
 
 /** A still of a clip, or the photo. */
 export const ShotStill: React.FC<{ url: string | undefined; still: boolean; startMs?: number }> = ({
@@ -23,7 +24,7 @@ export const ShotStill: React.FC<{ url: string | undefined; still: boolean; star
   );
 
 const nameOf = (shot: BackgroundClip, i: number) =>
-  `Shot ${i + 1}, ${shot.still ? "photo" : "clip"}`;
+  t("Shot {v}, {v2}", { v: i + 1, v2: shot.still ? t("photo") : t("clip") });
 
 /** The shots of a scene in the order they play. The marked one is the one that changes. */
 export const ShotStrip: React.FC<{
@@ -36,7 +37,7 @@ export const ShotStrip: React.FC<{
   const shots = shotsOf(scene);
   if (shots.length === 0) return null;
   return (
-    <div role="group" aria-label="Shots of this scene" className="mb-shots">
+    <div role="group" aria-label={t("Shots of this scene")} className="mb-shots">
       {shots.map((shot, i) => (
         <button
           key={`${shot.asset_id}-${i}`}
@@ -60,8 +61,8 @@ export const ShotStrip: React.FC<{
           className="mb-shot"
           data-new
           aria-pressed={selected === shots.length}
-          aria-label="Add a shot"
-          title="Add a shot"
+          aria-label={t("Add a shot")}
+          title={t("Add a shot")}
           onClick={() => onSelect(shots.length)}
         >
           <Plus size={16} aria-hidden="true" />

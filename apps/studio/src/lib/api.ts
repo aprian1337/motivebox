@@ -1,3 +1,4 @@
+import { fromServer, numberLocale, t } from "./i18n.js";
 import type { ApiComponents, Direction, SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 
 export type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
@@ -115,7 +116,7 @@ function errorOf(status: number, text: string): ApiError {
   } catch {
     // The body was not JSON, so the status has to do.
   }
-  const error = new ApiError(status, message, code);
+  const error = new ApiError(status, fromServer(message), code);
   if (status === 402) paymentNeeded?.(error);
   return error;
 }
@@ -717,7 +718,7 @@ export const studioApi = {
 };
 
 export const formatCredits = (credits: number): string =>
-  `${credits.toLocaleString("en-US")} ${Math.abs(credits) === 1 ? "credit" : "credits"}`;
+  `${credits.toLocaleString(numberLocale())} ${Math.abs(credits) === 1 ? t("credit") : t("credits")}`;
 
 export function formatTimecode(ms: number): string {
   const safe = Math.max(0, Math.round(ms));

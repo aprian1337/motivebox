@@ -23,42 +23,43 @@ import {
   type Money,
 } from "../lib/currency.js";
 import type { Studio } from "../lib/useStudio.js";
+import { numberLocale, t, tx } from "../lib/i18n.js";
 
 const ITEMS: Record<string, string> = {
-  research: "Research",
-  topic_ideas: "Topic ideas",
-  script: "Script",
-  voice: "Narration",
-  transcribe: "Own recording",
-  scene_plan: "Scene plan",
-  translate: "Translation",
-  scene_visuals: "Scene drawings",
-  scene_clip: "Video clips",
-  footage: "Camera footage",
-  scene_footage: "Camera footage",
-  custom_scene: "Own scenes",
-  own_clip: "Own clips",
-  scene_regen: "Scene drawing",
-  character_sheet: "Character drawings",
-  publish_kit: "Titles and description",
-  thumbnail: "Thumbnail",
-  short_moments: "Moments for Shorts",
-  short: "Shorts",
-  render: "Export",
-  ai_edit: "Requested edit",
-  voice_preview: "Voice preview",
-  starter: "Starter Pack",
-  creator: "Creator Pack",
-  pro: "Pro Pack",
-  studio: "Studio Pack",
+  research: t("Research"),
+  topic_ideas: t("Topic ideas"),
+  script: t("Script"),
+  voice: t("Narration"),
+  transcribe: t("Own recording"),
+  scene_plan: t("Scene plan"),
+  translate: t("Translation"),
+  scene_visuals: t("Scene drawings"),
+  scene_clip: t("Video clips"),
+  footage: t("Camera footage"),
+  scene_footage: t("Camera footage"),
+  custom_scene: t("Own scenes"),
+  own_clip: t("Own clips"),
+  scene_regen: t("Scene drawing"),
+  character_sheet: t("Character drawings"),
+  publish_kit: t("Titles and description"),
+  thumbnail: t("Thumbnail"),
+  short_moments: t("Moments for Shorts"),
+  short: t("Shorts"),
+  render: t("Export"),
+  ai_edit: t("Requested edit"),
+  voice_preview: t("Voice preview"),
+  starter: t("Starter Pack"),
+  creator: t("Creator Pack"),
+  pro: t("Pro Pack"),
+  studio: t("Studio Pack"),
 };
 
 const KINDS: Record<string, string> = {
-  trial: "Welcome credits",
-  refund_failure: "Returned, it did not finish",
-  refund: "Returned, it did not finish",
-  expiry: "Expired",
-  adjustment: "Changed by Motivebox",
+  trial: t("Welcome credits"),
+  refund_failure: t("Returned, it did not finish"),
+  refund: t("Returned, it did not finish"),
+  expiry: t("Expired"),
+  adjustment: t("Changed by Motivebox"),
 };
 
 const HISTORY_PAGE = 50;
@@ -74,18 +75,20 @@ const H2: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 function walletNote({ wallet, trial, pass }: BillingResponse): string {
   const parts: string[] = [];
   if (wallet.reserved > 0)
-    parts.push(`${formatCredits(wallet.reserved)} held by work in progress.`);
+    parts.push(
+      t("{reserved} held by work in progress.", { reserved: formatCredits(wallet.reserved) })
+    );
   if (wallet.balance > 0 && wallet.expires_at) {
     parts.push(
-      `${trial ? "Free to try until" : "Good until"} ${shortDate(wallet.expires_at)}${
-        trial ? "." : ", and every purchase makes that a year from then."
+      `${trial ? t("Free to try until") : t("Good until")} ${shortDate(wallet.expires_at)}${
+        trial ? "." : t(", and every purchase makes that a year from then.")
       }`
     );
   } else if (wallet.balance === 0) {
-    parts.push("Each step shows its price before you press it, and a step that fails is free.");
+    parts.push(t("Each step shows its price before you press it, and a step that fails is free."));
   }
   if (pass?.state === "active" && pass.own_keys_active === false) {
-    parts.push("Exports use the minutes of your pass first.");
+    parts.push(t("Exports use the minutes of your pass first."));
   }
   return parts.join(" ");
 }
@@ -130,38 +133,44 @@ const Usage: React.FC<{ billing: BillingResponse }> = ({ billing }) => {
       {allowance ? (
         <>
           <Meter
-            label="Export minutes this month"
+            label={t("Export minutes this month")}
             used={(allowance.render_seconds - allowance.render_seconds_left) / 60}
             of={allowance.render_seconds / 60}
           />
           <Meter
-            label="Requested edits this month"
+            label={t("Requested edits this month")}
             used={allowance.ai_edits - allowance.ai_edits_left}
             of={allowance.ai_edits}
           />
         </>
       ) : null}
-      <Meter label="Active projects" used={usage.projects} of={limits.projects ?? null} />
+      <Meter label={t("Active projects")} used={usage.projects} of={limits.projects ?? null} />
       <Meter
-        label="Storage"
+        label={t("Storage")}
         used={gigabytes(usage.storage_bytes)}
         of={gigabytes(limits.storage_bytes)}
         unit=" GB"
       />
-      <Meter label="Characters" used={usage.characters} of={limits.characters} />
-      {limits.seats > 1 ? <Meter label="People" used={usage.seats} of={limits.seats} /> : null}
+      <Meter label={t("Characters")} used={usage.characters} of={limits.characters} />
+      {limits.seats > 1 ? <Meter label={t("People")} used={usage.seats} of={limits.seats} /> : null}
     </div>
   );
 };
 
 const passPoints = (pass: PassOffer): string[] => [
-  pass.projects ? `${pass.projects} active projects` : "Unlimited active projects",
-  `${pass.render_minutes} minutes of 1080p export a month`,
-  `${pass.ai_edits} requested edits a month`,
-  "Use your own AI keys, billed by the provider",
-  `${gigabytes(pass.storage_bytes)} GB that stays as long as the pass`,
+  pass.projects
+    ? t("{projects} active projects", { projects: pass.projects })
+    : t("Unlimited active projects"),
+  t("{renderminutes} minutes of 1080p export a month", { renderminutes: pass.render_minutes }),
+  t("{aiedits} requested edits a month", { aiedits: pass.ai_edits }),
+  t("Use your own AI keys, billed by the provider"),
+  t("{storagebytes} GB that stays as long as the pass", {
+    storagebytes: gigabytes(pass.storage_bytes),
+  }),
   pass.seats > 1 ? `${pass.seats} people` : `${pass.characters} characters`,
-  `${pass.pack_bonus_percent}% more credits in every pack`,
+  t("{packbonuspercent}% more credits in every pack", {
+    packbonuspercent: pass.pack_bonus_percent,
+  }),
 ];
 
 const Passes: React.FC<{
@@ -175,28 +184,34 @@ const Passes: React.FC<{
   const current = billing.pass?.state === "ended" ? null : billing.pass;
   const rank = (plan: string) => offers.findIndex((offer) => offer.plan === plan);
   return (
-    <section id="passes" aria-label="Studio Pass" className="mt-20 scroll-mt-6">
+    <section id="passes" aria-label={t("Studio Pass")} className="mt-20 scroll-mt-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <H2>{current ? current.name : "Making more than one channel?"}</H2>
+          <H2>{current ? current.name : t("Making more than one channel?")}</H2>
           <p className="mt-2 max-w-[60ch] text-[15px] leading-relaxed text-ink-secondary">
             {current?.state === "active"
-              ? `Runs until ${shortDate(current.ends_at)}. It never renews by itself, so buy more time whenever you like.`
+              ? t(
+                  "Runs until {endsat}. It never renews by itself, so buy more time whenever you like.",
+                  { endsat: shortDate(current.ends_at) }
+                )
               : current
-                ? `Ended ${shortDate(current.ends_at)}. ${
-                    current.own_keys_active
-                      ? "Everything still works for a few days."
-                      : "Your own AI keys are paused, your projects still open."
-                  }`
-                : "A pass adds projects, export minutes and your own AI keys. You pay for a month or a year up front, and it never renews by itself."}
+                ? t("Ended {endsat}. {v}", {
+                    endsat: shortDate(current.ends_at),
+                    v: current.own_keys_active
+                      ? t("Everything still works for a few days.")
+                      : t("Your own AI keys are paused, your projects still open."),
+                  })
+                : t(
+                    "A pass adds projects, export minutes and your own AI keys. You pay for a month or a year up front, and it never renews by itself."
+                  )}
           </p>
         </div>
-        <div role="group" aria-label="Pay for" className="mb-segmented whitespace-nowrap">
+        <div role="group" aria-label={t("Pay for")} className="mb-segmented whitespace-nowrap">
           <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>
-            A month
+            {t("A month")}
           </button>
           <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>
-            A year, 20% less
+            {t("A year, 20% less")}
           </button>
         </div>
       </div>
@@ -206,12 +221,14 @@ const Passes: React.FC<{
           const month = { idr: pass.month_idr, usdCents: pass.month_usd_cents };
           const year = { idr: pass.year_idr, usdCents: pass.year_usd_cents };
           const amount = yearly ? year : month;
-          const verb = mine ? "Add" : current ? "Switch for" : "Buy";
+          const verb = mine ? "Add" : current ? t("Switch for") : "Buy";
           return (
             <li key={pass.plan} className="flex flex-col border-t border-line py-7">
               <h3 className="text-[17px] font-bold">
                 {pass.name}
-                {mine ? <span className="ml-2 font-normal text-ink-secondary">Yours</span> : null}
+                {mine ? (
+                  <span className="ml-2 font-normal text-ink-secondary">{t("Yours")}</span>
+                ) : null}
               </h3>
               <p className="mt-3 font-display text-[34px] leading-none font-extrabold tracking-[-0.04em]">
                 {formatMoney(
@@ -220,7 +237,9 @@ const Passes: React.FC<{
                 )}
               </p>
               <p className="mt-2 text-sm text-ink-secondary">
-                {yearly ? `a month, ${formatMoney(currency, amount)} now` : "for one month"}
+                {yearly
+                  ? t("a month, {currency} now", { currency: formatMoney(currency, amount) })
+                  : t("for one month")}
               </p>
               <ul className="mt-6 mb-7 grid gap-2.5 text-[15px] leading-snug">
                 {passPoints(pass).map((point) => (
@@ -241,16 +260,22 @@ const Passes: React.FC<{
                     pass.name,
                     current && !mine
                       ? rank(pass.plan) > rank(current.plan)
-                        ? `${yearly ? "One year" : "One month"}, plus what is left of ${current.name}`
-                        : `${yearly ? "One year" : "One month"}. ${current.name} is exchanged for more time`
+                        ? t("{v}, plus what is left of {name}", {
+                            v: yearly ? t("One year") : t("One month"),
+                            name: current.name,
+                          })
+                        : t("{v}. {name} is exchanged for more time", {
+                            v: yearly ? t("One year") : t("One month"),
+                            name: current.name,
+                          })
                       : yearly
-                        ? "One year"
-                        : "One month",
+                        ? t("One year")
+                        : t("One month"),
                     amount
                   )
                 }
               >
-                {verb} {yearly ? "a year" : "a month"}
+                {verb} {yearly ? t("a year") : t("a month")}
               </button>
             </li>
           );
@@ -281,21 +306,21 @@ const History: React.FC<{ version: number }> = ({ version }) => {
   useEffect(() => void load(), [load, version]);
 
   return (
-    <section aria-label="Credit history" className="mt-20">
-      <H2>Where credits went</H2>
+    <section aria-label={t("Credit history")} className="mt-20">
+      <H2>{t("Where credits went")}</H2>
       {error ? (
         <p role="alert" className="mt-4 text-[15px] text-err">
           {error}{" "}
           <button type="button" className="mb-text-btn" onClick={() => void load()}>
-            Try again
+            {t("Try again")}
           </button>
         </p>
       ) : entries === null ? (
         <p role="status" className="mt-4 text-[15px] text-ink-secondary">
-          Loading...
+          {t("Loading...")}
         </p>
       ) : entries.length === 0 ? (
-        <p className="mt-4 text-[15px] text-ink-secondary">Nothing yet.</p>
+        <p className="mt-4 text-[15px] text-ink-secondary">{t("Nothing yet.")}</p>
       ) : (
         <ul className="mt-5">
           {entries.map((entry) => (
@@ -324,7 +349,7 @@ const History: React.FC<{ version: number }> = ({ version }) => {
                 }`}
               >
                 {entry.credits > 0 ? "+" : ""}
-                {entry.credits.toLocaleString("en-US")}
+                {entry.credits.toLocaleString(numberLocale())}
               </p>
             </li>
           ))}
@@ -332,7 +357,7 @@ const History: React.FC<{ version: number }> = ({ version }) => {
       )}
       {more && entries ? (
         <button type="button" className="mb-btn mt-4" onClick={() => void load(entries.at(-1)?.id)}>
-          Show older
+          {t("Show older")}
         </button>
       ) : null}
     </section>
@@ -422,25 +447,28 @@ export const CreditsWorkspace: React.FC<{
       {waiting && canBuy ? (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-md bg-accent-soft px-5 py-4 text-[15px]">
           <p>
-            <span className="font-bold">{waiting.name}</span> is waiting for {formatOrder(waiting)}.
+            {tx("{part} is waiting for {waiting}.", {
+              part: <span className="font-bold">{waiting.name}</span>,
+              waiting: formatOrder(waiting),
+            })}
           </p>
           <button type="button" className="mb-text-btn" onClick={() => setResumed(waiting)}>
-            {waiting.method === "card" ? "Check the payment" : "Show how to pay"}
+            {waiting.method === "card" ? t("Check the payment") : t("Show how to pay")}
           </button>
         </div>
       ) : null}
 
-      <section aria-label="Buy credits" className="mt-12">
+      <section aria-label={t("Buy credits")} className="mt-12">
         {error ? (
           <p role="alert" className="text-[15px] text-err">
-            The shop could not be loaded: {error}{" "}
+            {tx("The shop could not be loaded: {error} ", { error })}
             <button type="button" className="mb-text-btn" onClick={() => void load()}>
-              Try again
+              {t("Try again")}
             </button>
           </p>
         ) : !shop || !pack ? (
           <p role="status" className="h-[220px] text-[15px] text-ink-secondary">
-            Loading packs...
+            {t("Loading packs...")}
           </p>
         ) : (
           <>
@@ -469,16 +497,16 @@ export const CreditsWorkspace: React.FC<{
                   })
                 }
               >
-                Buy {formatCredits(pack.credits)}
+                {tx("Buy {credits}", { credits: formatCredits(pack.credits) })}
               </button>
               <p className="text-sm text-ink-secondary">
                 {!canBuy
-                  ? "Only an owner or admin can buy."
+                  ? t("Only an owner or admin can buy.")
                   : open
                     ? currency === "USD"
-                      ? "Pay by card. No subscription."
-                      : "Pay with QRIS or a bank transfer. No subscription."
-                    : "Payments are not open yet."}
+                      ? t("Pay by card. No subscription.")
+                      : t("Pay with QRIS or a bank transfer. No subscription.")
+                    : t("Payments are not open yet.")}
               </p>
             </div>
           </>
@@ -495,13 +523,14 @@ export const CreditsWorkspace: React.FC<{
         />
       ) : null}
 
-      <section aria-label="Usage" className="mt-20">
-        <H2>In use</H2>
+      <section aria-label={t("Usage")} className="mt-20">
+        <H2>{t("In use")}</H2>
         <Usage billing={billing} />
         {billing.pass?.state === "active" ? null : (
           <p className="mt-6 max-w-[60ch] text-sm leading-relaxed text-ink-secondary">
-            Without a pass, episodes you have not touched for 90 days are deleted. We write to you
-            two weeks before.
+            {t(
+              "Without a pass, episodes you have not touched for 90 days are deleted. We write to you two weeks before."
+            )}
           </p>
         )}
       </section>
@@ -509,8 +538,8 @@ export const CreditsWorkspace: React.FC<{
       <History version={balance} />
 
       {paid.length > 0 ? (
-        <section aria-label="Payments" className="mt-20">
-          <H2>Payments</H2>
+        <section aria-label={t("Payments")} className="mt-20">
+          <H2>{t("Payments")}</H2>
           <ul className="mt-5">
             {paid.map((order) => (
               <li
@@ -520,7 +549,7 @@ export const CreditsWorkspace: React.FC<{
                 <span className="font-semibold">
                   {order.name}
                   {order.status === "refunded" ? (
-                    <span className="font-normal text-ink-secondary">, refunded</span>
+                    <span className="font-normal text-ink-secondary">{t(", refunded")}</span>
                   ) : null}
                   <span className="block text-sm font-normal text-ink-secondary">
                     {shortDate(order.paid_at!)}
@@ -537,7 +566,11 @@ export const CreditsWorkspace: React.FC<{
         open={sale !== null || resumed !== null}
         onOpenChange={close}
         title={
-          resumed ? resumed.name : sale?.purchase.kind === "pass" ? "Buy a pass" : "Buy credits"
+          resumed
+            ? resumed.name
+            : sale?.purchase.kind === "pass"
+              ? t("Buy a pass")
+              : t("Buy credits")
         }
       >
         {resumed ? (

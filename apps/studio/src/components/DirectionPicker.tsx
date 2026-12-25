@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { Direction } from "@motivebox/contracts";
 import { DIRECTIONS, DIRECTION_IDS } from "../lib/directions.js";
+import { t } from "../lib/i18n.js";
 
 type Choice = Direction | null;
 
@@ -47,7 +48,7 @@ export const DirectionPicker: React.FC<{
   const shown = open ?? (looking === undefined ? planned : null);
   return (
     <fieldset className="mb-directions" disabled={disabled}>
-      <legend className="mb-label">Direction</legend>
+      <legend className="mb-label">{t("Direction")}</legend>
       <div className="mb-direction-example">
         {shown ? (
           <Example key={shown} direction={shown} />
@@ -78,13 +79,15 @@ export const DirectionPicker: React.FC<{
               }}
             />
             <span>
-              <strong>{choice ? DIRECTIONS[choice].name : "Let Motivebox choose"}</strong>
+              <strong>{choice ? DIRECTIONS[choice].name : t("Let Motivebox choose")}</strong>
               <span>
                 {choice
                   ? DIRECTIONS[choice].line
                   : value === null && planned
-                    ? `The scenes above are directed as ${DIRECTIONS[planned].name}.`
-                    : "Picks what suits the script, and not what your last episodes used."}
+                    ? t("The scenes above are directed as {name}.", {
+                        name: DIRECTIONS[planned].name,
+                      })
+                    : t("Picks what suits the script, and not what your last episodes used.")}
               </span>
             </span>
           </label>

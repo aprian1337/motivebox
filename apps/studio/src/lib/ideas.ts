@@ -1,36 +1,37 @@
 import type { SceneDocumentV1, StyleTokens } from "@motivebox/contracts";
 import type { CharacterResponse, IdeaBoard, TopicIdea } from "./api.js";
 import { STARTER_SCENE_DOCUMENT, STARTER_SPRITES } from "./sampleProject.js";
+import { t } from "./i18n.js";
 
 type Factor = TopicIdea["factors"][number]["kind"];
 
 export const FACTORS: Record<Factor, string> = {
-  curiosity: "Curiosity",
-  feeling: "Feeling",
-  usefulness: "Useful",
-  demand: "Demand",
-  timing: "Timing",
-  room: "Room left",
+  curiosity: t("Curiosity"),
+  feeling: t("Feeling"),
+  usefulness: t("Useful"),
+  demand: t("Demand"),
+  timing: t("Timing"),
+  room: t("Room left"),
 };
 export const MAX_RATING = 4;
 
 export const LEVELS: Record<TopicIdea["level"], string> = {
-  very_strong: "Very strong",
-  strong: "Strong",
-  fair: "Fair",
-  long_shot: "Long shot",
+  very_strong: t("Very strong"),
+  strong: t("Strong"),
+  fair: t("Fair"),
+  long_shot: t("Long shot"),
 };
 
 export const AD_RISKS: Record<TopicIdea["ad_risk"], { label: string; tone: string }> = {
-  low: { label: "Safe for most advertisers", tone: "text-ok" },
-  medium: { label: "Some advertisers may stay away", tone: "text-warn" },
-  high: { label: "Many advertisers stay away", tone: "text-err" },
+  low: { label: t("Safe for most advertisers"), tone: "text-ok" },
+  medium: { label: t("Some advertisers may stay away"), tone: "text-warn" },
+  high: { label: t("Many advertisers stay away"), tone: "text-err" },
 };
 
 export const LOOKS_AT: Record<NonNullable<IdeaBoard["search"]>["looks"][number]["kind"], string> = {
-  asked: "What people ask",
-  new: "What is new",
-  covered: "What others made",
+  asked: t("What people ask"),
+  new: t("What is new"),
+  covered: t("What others made"),
 };
 
 const COVER_MS = 3500;
@@ -41,7 +42,7 @@ export function ideaCover(
   idea: TopicIdea,
   style: StyleTokens,
   host: CharacterResponse | undefined,
-  turn: number,
+  turn: number
 ): SceneDocumentV1 {
   const sprites = (host?.approved_sprite_ids_json ?? STARTER_SPRITES) as Record<string, string>;
   const expression = EXPRESSIONS[turn % EXPRESSIONS.length];

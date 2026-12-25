@@ -9,6 +9,7 @@ import {
   writeChapters,
   type ScriptChapter,
 } from "../lib/chapters.js";
+import { t } from "../lib/i18n.js";
 
 /** The words of an episode. A long one is written chapter by chapter. */
 export const ScriptEditor: React.FC<{
@@ -54,24 +55,26 @@ export const ScriptEditor: React.FC<{
           <div key={i} className={title === null ? "" : "mb-chapter"}>
             {title === null ? null : (
               <div className="mb-chapter-head">
-                <span className="mb-mono" title="About when it starts">
+                <span className="mb-mono" title={t("About when it starts")}>
                   {clockText(startsAt * 1000)}
                 </span>
                 <input
                   data-title={i}
-                  aria-label={`Title of chapter ${i + (chapters[0].title === null ? 0 : 1)}`}
+                  aria-label={t("Title of chapter {v}", {
+                    v: i + (chapters[0].title === null ? 0 : 1),
+                  })}
                   value={title}
                   maxLength={MAX_CHAPTER_TITLE}
                   readOnly={readOnly}
-                  placeholder="Title of this chapter"
+                  placeholder={t("Title of this chapter")}
                   onChange={(e) => patch(i, { title: e.target.value.trimStart() })}
                 />
                 {readOnly ? null : (
                   <button
                     type="button"
                     className="mb-icon-btn"
-                    aria-label="Remove this chapter break"
-                    title="Remove this chapter break"
+                    aria-label={t("Remove this chapter break")}
+                    title={t("Remove this chapter break")}
                     onClick={() => join(i)}
                   >
                     <X size={16} aria-hidden="true" />
@@ -80,17 +83,19 @@ export const ScriptEditor: React.FC<{
               </div>
             )}
             <textarea
-              aria-label={title === null ? "Script" : `Script of ${title || "this chapter"}`}
+              aria-label={
+                title === null ? t("Script") : t("Script of {v}", { v: title || t("this chapter") })
+              }
               className={`mb-textarea mb-script ${text.trim() ? "" : "!min-h-16"}`}
               value={text}
               readOnly={readOnly}
-              placeholder="Write exactly what should be said."
+              placeholder={t("Write exactly what should be said.")}
               onChange={(e) => patch(i, { text: e.target.value })}
             />
             {readOnly || !(chapters.length > 1 || long) || !text.trim() ? null : (
               <button type="button" className="mb-chapter-add" onClick={() => add(i)}>
                 <Plus size={14} weight="bold" aria-hidden="true" />
-                Add a chapter here
+                {t("Add a chapter here")}
               </button>
             )}
           </div>

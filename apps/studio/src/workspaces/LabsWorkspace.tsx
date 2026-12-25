@@ -2,13 +2,18 @@ import React, { useState } from "react";
 import { Raka } from "../components/Raka.js";
 import type { Experiment } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
+import { t } from "../lib/i18n.js";
 
 const EXPERIMENTS: Array<{ id: Experiment; name: string; what: string; know: string }> = [
   {
     id: "hands_off",
-    name: "Whole episode in one go",
-    what: "Adds a button to the Write page. It finds sources, writes the script, records it and plans the scenes, one after the other.",
-    know: "Every step costs what it costs on its own, and nobody checks the script before it is recorded.",
+    name: t("Whole episode in one go"),
+    what: t(
+      "Adds a button to the Write page. It finds sources, writes the script, records it and plans the scenes, one after the other."
+    ),
+    know: t(
+      "Every step costs what it costs on its own, and nobody checks the script before it is recorded."
+    ),
   },
 ];
 
@@ -22,10 +27,10 @@ export const LabsWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       <div className="grid overflow-hidden rounded-xl bg-[#b593ff] text-night md:grid-cols-[minmax(0,1fr)_300px]">
         <div className="p-7 md:p-12">
           <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.75rem)] leading-none font-extrabold tracking-[-0.04em]">
-            Labs
+            {t("Labs")}
           </h1>
           <p className="mt-5 max-w-[40ch] text-lg leading-snug">
-            Tools that work, and may still change or go away. Turn on what you want to try.
+            {t("Tools that work, and may still change or go away. Turn on what you want to try.")}
           </p>
         </div>
         <div className="relative min-h-[220px]">
@@ -72,7 +77,7 @@ export const LabsWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       ) : null}
       {canEdit || studio.demo ? null : (
         <p className="mt-6 text-sm text-ink-secondary">
-          Only an owner or admin can turn these on or off.
+          {t("Only an owner or admin can turn these on or off.")}
         </p>
       )}
     </div>

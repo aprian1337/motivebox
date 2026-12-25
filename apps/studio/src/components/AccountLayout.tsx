@@ -1,3 +1,4 @@
+import { LanguageSwitch } from "./LanguageSwitch.js";
 import React from "react";
 import { Lockup } from "@motivebox/ui";
 import { Raka, type RakaExpression } from "./Raka.js";
@@ -22,6 +23,7 @@ export const AccountLayout: React.FC<{
         <p className="mt-4 mb-8 text-[17px] leading-relaxed text-ink-secondary">{intro}</p>
         {children}
       </main>
+      <LanguageSwitch className="-ml-1" />
     </div>
     <div
       className="m-4 ml-0 hidden items-end justify-center overflow-hidden rounded-xl lg:flex"

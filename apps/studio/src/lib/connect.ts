@@ -1,3 +1,5 @@
+import { t } from "./i18n.js";
+
 /** The way to another service's page and back: OpenRouter (OAuth with PKCE) and YouTube. */
 
 const PENDING = "motivebox.openrouter-connect";
@@ -22,7 +24,7 @@ export async function openOpenrouter(workspaceName: string): Promise<void> {
     code_challenge: base64Url(new Uint8Array(hash)),
     code_challenge_method: "S256",
     state,
-    key_label: `Motivebox, ${workspaceName}`.slice(0, 80),
+    key_label: t("Motivebox, {workspaceName}", { workspaceName }).slice(0, 80),
   }).toString();
   window.location.assign(url);
 }
@@ -62,7 +64,9 @@ export const arrivesAtConnections = () =>
 
 /** What Google's page answered, when it was not a channel. */
 export const YOUTUBE_PROBLEMS: Record<string, string> = {
-  declined: "The channel was not connected, because the permission was not given.",
-  no_channel: "That Google account has no YouTube channel. Create one on YouTube, then try again.",
-  failed: "Google did not confirm the channel. Try again.",
+  declined: t("The channel was not connected, because the permission was not given."),
+  no_channel: t(
+    "That Google account has no YouTube channel. Create one on YouTube, then try again."
+  ),
+  failed: t("Google did not confirm the channel. Try again."),
 };

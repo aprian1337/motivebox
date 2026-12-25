@@ -1,4 +1,5 @@
 import type { Finding, Readiness } from "./api.js";
+import { t } from "./i18n.js";
 
 type Kind = Finding["kind"];
 
@@ -19,7 +20,7 @@ const SUBJECTS: Record<NonNullable<Finding["subject"]>, string> = {
   law: "law",
   politics: "politics",
   violence: "violence",
-  self_harm: "suicide or self-harm",
+  self_harm: t("suicide or self-harm"),
   drugs: "drugs",
   adult: "sex",
 };
@@ -28,116 +29,148 @@ const SUBJECTS: Record<NonNullable<Finding["subject"]>, string> = {
 const FEWER_ADS = new Set(["politics", "violence", "self_harm", "drugs", "adult"]);
 
 const share = (finding: Finding) => `${finding.percent ?? 0}%`;
-const inScenes = (count: number) => `${count} ${count === 1 ? "scene" : "scenes"}`;
+const inScenes = (count: number) => `${count} ${count === 1 ? t("scene") : t("scenes")}`;
 
 export function adviceFor(finding: Finding): Advice {
   const { scene_ids, other, quotes } = finding;
-  const them = other ? `“${other.title}”` : "another episode";
+  const them = other ? `“${other.title}”` : t("another episode");
   switch (finding.kind) {
     case "same_words":
       return {
-        title: `${share(finding)} of the words are also in ${them}`,
-        why: "YouTube does not pay for videos that repeat each other. Tell this one in its own words, or publish only one of the two.",
+        title: t("{finding} of the words are also in {them}", { finding: share(finding), them }),
+        why: t(
+          "YouTube does not pay for videos that repeat each other. Tell this one in its own words, or publish only one of the two."
+        ),
         fix: "script",
-        action: "Change the script",
+        action: t("Change the script"),
       };
     case "same_opening":
       return {
-        title: `It opens like ${them}`,
-        why: "Viewers who saw the other one leave in the first seconds. Another opening line is enough.",
+        title: t("It opens like {them}", { them }),
+        why: t(
+          "Viewers who saw the other one leave in the first seconds. Another opening line is enough."
+        ),
         fix: "script",
-        action: "Change the opening",
+        action: t("Change the opening"),
       };
     case "same_shape":
       return {
-        title: `It is built like ${them}`,
-        why: "The same kinds of scenes come in the same order. A drawn scene or another layout here and there breaks the template.",
+        title: t("It is built like {them}", { them }),
+        why: t(
+          "The same kinds of scenes come in the same order. A drawn scene or another layout here and there breaks the template."
+        ),
         fix: "draw",
-        action: "Draw a scene",
+        action: t("Draw a scene"),
       };
     case "reused_shots":
       return {
-        title: `${share(finding)} of it are shots that ${them} shows too`,
-        why: "The same footage in many videos looks mass-produced. Swap a few of these shots.",
+        title: t("{finding} of it are shots that {them} shows too", {
+          finding: share(finding),
+          them,
+        }),
+        why: t("The same footage in many videos looks mass-produced. Swap a few of these shots."),
         fix: "footage",
-        action: "Swap the shots",
+        action: t("Swap the shots"),
       };
     case "repeated_shot":
       return {
-        title: `One shot comes back ${scene_ids.length} times`,
-        why: "Once more can be a choice. More often looks as if the pictures ran out.",
+        title: t("One shot comes back {sceneids} times", { sceneids: scene_ids.length }),
+        why: t("Once more can be a choice. More often looks as if the pictures ran out."),
         fix: "footage",
-        action: "Swap the shots",
+        action: t("Swap the shots"),
       };
     case "silent_footage":
       return {
-        title: `Footage without a word in ${inScenes(scene_ids.length)}`,
-        why: "Borrowed footage counts as yours when you explain or show something with it. Say something here, put a headline on it, or cut it shorter.",
+        title: t("Footage without a word in {sceneids}", { sceneids: inScenes(scene_ids.length) }),
+        why: t(
+          "Borrowed footage counts as yours when you explain or show something with it. Say something here, put a headline on it, or cut it shorter."
+        ),
         fix: "scene",
-        action: "Open the scene",
+        action: t("Open the scene"),
       };
     case "mostly_footage":
       return {
-        title: `${share(finding)} of it is footage, with nothing drawn`,
-        why: "A reviewer looks for what you added. One or two drawn scenes that explain the point make it clearly yours.",
+        title: t("{finding} of it is footage, with nothing drawn", { finding: share(finding) }),
+        why: t(
+          "A reviewer looks for what you added. One or two drawn scenes that explain the point make it clearly yours."
+        ),
         fix: "draw",
-        action: "Draw a scene",
+        action: t("Draw a scene"),
       };
     case "held_picture":
       return {
-        title: `One picture stays for more than 12 seconds in ${inScenes(scene_ids.length)}`,
-        why: "YouTube names slideshows with little story as a reason to turn a channel down. Split the scene or add a shot.",
+        title: t("One picture stays for more than 12 seconds in {sceneids}", {
+          sceneids: inScenes(scene_ids.length),
+        }),
+        why: t(
+          "YouTube names slideshows with little story as a reason to turn a channel down. Split the scene or add a shot."
+        ),
         fix: "footage",
-        action: "Add a shot",
+        action: t("Add a shot"),
       };
     case "no_licence":
       return {
-        title: `No licence on file for ${inScenes(scene_ids.length)}`,
-        why: "Nobody can prove that you may use this. Take a clip from the free library, which keeps the proof.",
+        title: t("No licence on file for {sceneids}", { sceneids: inScenes(scene_ids.length) }),
+        why: t(
+          "Nobody can prove that you may use this. Take a clip from the free library, which keeps the proof."
+        ),
         fix: "footage",
-        action: "Replace it",
+        action: t("Replace it"),
       };
     case "own_media":
       return {
-        title: `Your own files in ${inScenes(scene_ids.length)}`,
-        why: "Only you know whose they are. They have to be made by you, or bought with the right to earn from them.",
+        title: t("Your own files in {sceneids}", { sceneids: inScenes(scene_ids.length) }),
+        why: t(
+          "Only you know whose they are. They have to be made by you, or bought with the right to earn from them."
+        ),
       };
     case "no_sources":
       return {
-        title: "Nothing says where the facts come from",
-        why: "Sources keep mistakes out, and viewers can check them under the video.",
+        title: t("Nothing says where the facts come from"),
+        why: t("Sources keep mistakes out, and viewers can check them under the video."),
         fix: "research",
-        action: "Find sources",
+        action: t("Find sources"),
       };
     case "unchecked_figures":
       return {
-        title: `${quotes.length === 1 ? "A figure" : "Figures"} the sources do not mention: ${quotes.join(", ")}`,
-        why: "It may still be right. Look it up, or leave it out.",
+        title: t("{v} the sources do not mention: {join}", {
+          v: quotes.length === 1 ? t("A figure") : t("Figures"),
+          join: quotes.join(", "),
+        }),
+        why: t("It may still be right. Look it up, or leave it out."),
         fix: "script",
-        action: "Look at the script",
+        action: t("Look at the script"),
       };
     case "sensitive": {
       const subject = finding.subject ?? "health";
       return {
-        title: `This is about ${SUBJECTS[subject]}`,
+        title: t("This is about {v}", { v: SUBJECTS[subject] }),
         why: FEWER_ADS.has(subject)
-          ? "Many advertisers stay away from this subject, so such videos earn less or nothing. Keep pictures and words calm, and give context."
-          : "YouTube looks closer at this subject. Keep to what the sources say, and say when someone needs real advice.",
+          ? t(
+              "Many advertisers stay away from this subject, so such videos earn less or nothing. Keep pictures and words calm, and give context."
+            )
+          : t(
+              "YouTube looks closer at this subject. Keep to what the sources say, and say when someone needs real advice."
+            ),
       };
     }
     case "expert_claim":
       return {
-        title: `The narrator speaks as an expert${quotes[0] ? `: “${quotes[0]}”` : ""}`,
-        why: "YouTube keeps channels out where an AI voice poses as a doctor, a lawyer or an adviser. Say what experts found instead.",
+        title: t("The narrator speaks as an expert{v}", { v: quotes[0] ? `: “${quotes[0]}”` : "" }),
+        why: t(
+          "YouTube keeps channels out where an AI voice poses as a doctor, a lawyer or an adviser. Say what experts found instead."
+        ),
         fix: "script",
-        action: "Change the script",
+        action: t("Change the script"),
       };
     case "near_ad_breaks":
       return {
-        title: "Just short of 8 minutes",
-        why: "From 8 minutes on you can place ad breaks inside the video. Only worth it if there is more to tell.",
+        title: t("Just short of 8 minutes"),
+        why: t(
+          "From 8 minutes on you can place ad breaks inside the video. Only worth it if there is more to tell."
+        ),
         fix: "script",
-        action: "Open the script",
+        action: t("Open the script"),
       };
   }
 }
@@ -150,9 +183,9 @@ export interface Area {
 }
 
 const KINDS: Array<{ name: string; kinds: Kind[]; needsScenes?: boolean }> = [
-  { name: "Its own story", kinds: ["same_words", "same_opening", "same_shape"] },
+  { name: t("Its own story"), kinds: ["same_words", "same_opening", "same_shape"] },
   {
-    name: "Pictures",
+    name: t("Pictures"),
     kinds: [
       "reused_shots",
       "repeated_shot",
@@ -163,9 +196,9 @@ const KINDS: Array<{ name: string; kinds: Kind[]; needsScenes?: boolean }> = [
     ],
     needsScenes: true,
   },
-  { name: "Rights", kinds: ["no_licence", "own_media"], needsScenes: true },
-  { name: "Facts", kinds: ["no_sources", "unchecked_figures", "expert_claim"] },
-  { name: "Subject", kinds: ["sensitive"] },
+  { name: t("Rights"), kinds: ["no_licence", "own_media"], needsScenes: true },
+  { name: t("Facts"), kinds: ["no_sources", "unchecked_figures", "expert_claim"] },
+  { name: t("Subject"), kinds: ["sensitive"] },
 ];
 
 /** The findings sorted by what they are about. Areas without one say what is fine. */
@@ -174,15 +207,17 @@ export function areasOf(readiness: Readiness): Area[] {
   const clear: Record<string, string> = {
     "Its own story":
       others === 0
-        ? "This is the only episode here, so there is nothing to compare it with yet."
-        : `Different from the ${others === 1 ? "other episode" : `${others} other episodes`} in this project.`,
-    Pictures: "Every shot has something to say, and none is overused.",
-    Rights: "There is a licence or an origin on file for everything on screen.",
+        ? t("This is the only episode here, so there is nothing to compare it with yet.")
+        : t("Different from the {v} in this project.", {
+            v: others === 1 ? t("other episode") : t("{others} other episodes", { others }),
+          }),
+    Pictures: t("Every shot has something to say, and none is overused."),
+    Rights: t("There is a licence or an origin on file for everything on screen."),
     Facts:
       sources === 0
-        ? "There is no script yet to check."
-        : "Every figure in the script is in the sources that were found.",
-    Subject: "Nothing here that YouTube treats with extra care.",
+        ? t("There is no script yet to check.")
+        : t("Every figure in the script is in the sources that were found."),
+    Subject: t("Nothing here that YouTube treats with extra care."),
   };
   return KINDS.filter(({ needsScenes }) => has_scenes || !needsScenes).map(({ name, kinds }) => ({
     name,
@@ -196,8 +231,9 @@ export function summaryOf({ findings }: Readiness): string {
   const open = findings.filter((f) => !f.accepted);
   const fix = open.filter((f) => f.level === "fix").length;
   const look = open.filter((f) => f.level === "look").length;
-  const parts = [fix > 0 ? `${fix} to change` : "", look > 0 ? `${look} to look at` : ""].filter(
-    Boolean
-  );
-  return parts.length > 0 ? parts.join(", ") : "Nothing left to change";
+  const parts = [
+    fix > 0 ? t("{fix} to change", { fix }) : "",
+    look > 0 ? t("{look} to look at", { look }) : "",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : t("Nothing left to change");
 }

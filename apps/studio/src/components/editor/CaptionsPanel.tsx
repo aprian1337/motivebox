@@ -3,6 +3,7 @@ import type { PlayerRef } from "@remotion/player";
 import type { CaptionPosition, CaptionTrack, SceneDocumentV1, WordCue } from "@motivebox/contracts";
 import { CaptionLookFields, Slider } from "./CaptionLook.js";
 import { Words, usePlayingWord } from "./ScriptPanel.js";
+import { t } from "../../lib/i18n.js";
 
 export const CaptionsPanel: React.FC<{
   document: SceneDocumentV1;
@@ -44,7 +45,11 @@ export const CaptionsPanel: React.FC<{
       return { ...w, word };
     });
     if (count > 0) set({ words });
-    setNotice(count === 0 ? "No matches." : `Changed ${count} ${count === 1 ? "word" : "words"}.`);
+    setNotice(
+      count === 0
+        ? t("No matches.")
+        : t("Changed {count} {v}.", { count, v: count === 1 ? t("word") : t("words") })
+    );
   };
 
   return (
@@ -53,7 +58,7 @@ export const CaptionsPanel: React.FC<{
       {position === "bottom" ? (
         <Slider
           id="caption-bottom"
-          label="Distance from the bottom"
+          label={t("Distance from the bottom")}
           unit="px"
           min={140}
           max={440}
@@ -63,7 +68,7 @@ export const CaptionsPanel: React.FC<{
         />
       ) : null}
 
-      <h3 className="mt-7 mb-1 text-[15px] font-bold">Fix a word</h3>
+      <h3 className="mt-7 mb-1 text-[15px] font-bold">{t("Fix a word")}</h3>
       <Words
         words={captions.words.map((w, index) => ({ cue: w, index }))}
         playingIndex={playingWord}
@@ -76,7 +81,7 @@ export const CaptionsPanel: React.FC<{
       {cue ? (
         <div className="mt-3">
           <input
-            aria-label="Selected word"
+            aria-label={t("Selected word")}
             className="mb-input"
             value={cue.word}
             onChange={(e) => updateCue({ word: e.target.value })}
@@ -88,14 +93,14 @@ export const CaptionsPanel: React.FC<{
                 checked={Boolean(cue.emphasis)}
                 onChange={(e) => updateCue({ emphasis: e.target.checked })}
               />
-              Emphasize
+              {t("Emphasize")}
             </label>
             <div className="flex gap-1.5">
               <button type="button" className="mb-btn !px-3" onClick={() => nudge(-50)}>
-                Earlier
+                {t("Earlier")}
               </button>
               <button type="button" className="mb-btn !px-3" onClick={() => nudge(50)}>
-                Later
+                {t("Later")}
               </button>
             </div>
           </div>
@@ -103,25 +108,25 @@ export const CaptionsPanel: React.FC<{
       ) : null}
 
       <form className="mt-7" onSubmit={replaceAll}>
-        <h3 className="mb-2 text-[15px] font-bold">Replace everywhere</h3>
+        <h3 className="mb-2 text-[15px] font-bold">{t("Replace everywhere")}</h3>
         <div className="grid grid-cols-2 gap-2">
           <input
-            aria-label="Find"
+            aria-label={t("Find")}
             className="mb-input"
-            placeholder="Find"
+            placeholder={t("Find")}
             value={find}
             onChange={(e) => setFind(e.target.value)}
           />
           <input
-            aria-label="Replace with"
+            aria-label={t("Replace with")}
             className="mb-input"
-            placeholder="Replace with"
+            placeholder={t("Replace with")}
             value={replacement}
             onChange={(e) => setReplacement(e.target.value)}
           />
         </div>
         <button type="submit" className="mb-btn mt-2 w-full" disabled={!find.trim()}>
-          Replace all
+          {t("Replace all")}
         </button>
         <p role="status" className="mt-2 text-sm text-ink-secondary">
           {notice}

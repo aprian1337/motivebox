@@ -1,6 +1,7 @@
 import React from "react";
 import type { ShopResponse } from "../../lib/api.js";
 import { formatIdr, formatMoney, type Currency } from "../../lib/currency.js";
+import { numberLocale, t } from "../../lib/i18n.js";
 
 export type Pack = ShopResponse["packs"][number];
 
@@ -13,7 +14,7 @@ export const PackPicker: React.FC<{
   onChange: (pack: Pack["pack"]) => void;
 }> = ({ packs, currency, value, compact, onChange }) => (
   <fieldset>
-    <legend className="sr-only">Credit pack</legend>
+    <legend className="sr-only">{t("Credit pack")}</legend>
     <div className={compact ? "grid gap-2" : "grid grid-cols-2 gap-3 xl:grid-cols-4"}>
       {packs.map((pack) => (
         <label
@@ -37,13 +38,15 @@ export const PackPicker: React.FC<{
                 : "font-display text-[34px] sm:text-[40px] leading-none font-extrabold tracking-[-0.04em]"
             }
           >
-            {pack.credits.toLocaleString("en-US")}
-            {compact ? " credits" : <span className="sr-only"> credits</span>}
+            {pack.credits.toLocaleString(numberLocale())}
+            {compact ? t(" credits") : <span className="sr-only">{t(" credits")}</span>}
           </span>
           {compact ? null : (
             <span className="mt-2 text-[15px] font-medium text-ink-secondary">
               {pack.bonus > 0
-                ? `credits, ${pack.bonus.toLocaleString("en-US")} of them free`
+                ? t("credits, {toLocaleString} of them free", {
+                    toLocaleString: pack.bonus.toLocaleString(numberLocale()),
+                  })
                 : "credits"}
             </span>
           )}
@@ -53,7 +56,9 @@ export const PackPicker: React.FC<{
           {compact ? null : (
             <span className="mt-0.5 text-sm font-normal text-ink-secondary">
               {currency === "USD"
-                ? `${(pack.price_usd_cents / pack.credits).toFixed(1)} cents each`
+                ? t("{toFixed} cents each", {
+                    toFixed: (pack.price_usd_cents / pack.credits).toFixed(1),
+                  })
                 : `${formatIdr(pack.price_idr / pack.credits)} each`}
             </span>
           )}

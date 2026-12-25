@@ -7,6 +7,7 @@ import { moment, type Review } from "../../lib/useReview.js";
 import { CopyButton } from "../CopyButton.js";
 import { shortDate } from "../PublishForm.js";
 import { ReviewNote } from "../ReviewNote.js";
+import { t } from "../../lib/i18n.js";
 
 const LinkBox: React.FC<{
   link: { url: string; last_opened_at?: string | null };
@@ -15,7 +16,7 @@ const LinkBox: React.FC<{
   return (
     <div>
       <label className="mb-label" htmlFor="review-link">
-        Anyone with this link can watch
+        {t("Anyone with this link can watch")}
       </label>
       <div className="flex gap-1.5">
         <input
@@ -28,9 +29,11 @@ const LinkBox: React.FC<{
         <CopyButton text={link.url} />
       </div>
       <p className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm text-ink-secondary">
-        {link.last_opened_at ? `Last opened ${shortDate(link.last_opened_at)}` : "Not opened yet"}
+        {link.last_opened_at
+          ? t("Last opened {lastopenedat}", { lastopenedat: shortDate(link.last_opened_at) })
+          : t("Not opened yet")}
         <button type="button" className="mb-text-btn" onClick={onClose}>
-          Close the link
+          {t("Close the link")}
         </button>
       </p>
     </div>
@@ -47,7 +50,7 @@ const Send: React.FC<{ player: PlayerRef | null; fps: number; busy: boolean; off
   const ms = (usePlayerFrame(player) / fps) * 1000;
   return (
     <button type="submit" className="mb-btn mt-2 w-full" disabled={busy || off}>
-      {busy ? "Adding..." : `Add a note at ${moment(ms)}`}
+      {busy ? t("Adding...") : t("Add a note at {ms}", { ms: moment(ms) })}
     </button>
   );
 };
@@ -69,7 +72,7 @@ export const ReviewPanel: React.FC<{
   if (!review) {
     return (
       <p role={error ? "alert" : "status"} className="text-sm text-ink-secondary">
-        {error ?? "Loading..."}
+        {error ?? t("Loading...")}
       </p>
     );
   }
@@ -89,8 +92,9 @@ export const ReviewPanel: React.FC<{
       ) : (
         <div>
           <p className="text-[15px] leading-relaxed text-ink-secondary">
-            Send a link to a client or a colleague. They watch the episode as it is now and leave
-            notes, without an account.
+            {t(
+              "Send a link to a client or a colleague. They watch the episode as it is now and leave notes, without an account."
+            )}
           </p>
           <button
             type="button"
@@ -98,7 +102,7 @@ export const ReviewPanel: React.FC<{
             disabled={busy || readOnly}
             onClick={() => void attempt(studioApi.openReviewLink(videoId))}
           >
-            Make a review link
+            {t("Make a review link")}
           </button>
         </div>
       )}
@@ -119,9 +123,9 @@ export const ReviewPanel: React.FC<{
           }}
         >
           <textarea
-            aria-label="Your note"
+            aria-label={t("Your note")}
             className="mb-textarea"
-            placeholder="Answer, or point something out"
+            placeholder={t("Answer, or point something out")}
             maxLength={2000}
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -131,7 +135,7 @@ export const ReviewPanel: React.FC<{
       ) : null}
 
       {shown.length > 0 ? (
-        <ul aria-label="Notes">
+        <ul aria-label={t("Notes")}>
           {shown.map((note) => (
             <ReviewNote key={note.id} note={note} onSeek={onSeek}>
               <div>
@@ -144,15 +148,15 @@ export const ReviewPanel: React.FC<{
                       void attempt(studioApi.resolveReviewNote(videoId, note.id, !note.resolved_at))
                     }
                   >
-                    {note.resolved_at ? "Open again" : "Mark as done"}
+                    {note.resolved_at ? t("Open again") : t("Mark as done")}
                   </button>
                 ) : null}
                 <div className="absolute top-2 right-0">
                   <Menu
-                    label={`More for the note of ${note.author}`}
+                    label={t("More for the note of {author}", { author: note.author })}
                     items={[
                       {
-                        label: "Delete",
+                        label: t("Delete"),
                         danger: true,
                         onSelect: () => void attempt(studioApi.deleteReviewNote(videoId, note.id)),
                       },
@@ -164,7 +168,9 @@ export const ReviewPanel: React.FC<{
           ))}
         </ul>
       ) : review.link && done.length === 0 ? (
-        <p className="text-sm text-ink-secondary">No notes yet. You get an email when one comes.</p>
+        <p className="text-sm text-ink-secondary">
+          {t("No notes yet. You get an email when one comes.")}
+        </p>
       ) : null}
       {done.length > 0 ? (
         <button
@@ -173,16 +179,16 @@ export const ReviewPanel: React.FC<{
           aria-expanded={showDone}
           onClick={() => setShowDone((s) => !s)}
         >
-          {showDone ? "Hide what is done" : `Show ${done.length} done`}
+          {showDone ? t("Hide what is done") : t("Show {done} done", { done: done.length })}
         </button>
       ) : null}
 
       <ConfirmDialog
         open={closing}
         onOpenChange={() => setClosing(false)}
-        title="Close the review link?"
-        body="It stops working for everyone who has it. The notes stay here."
-        action="Close the link"
+        title={t("Close the review link?")}
+        body={t("It stops working for everyone who has it. The notes stay here.")}
+        action={t("Close the link")}
         onConfirm={async () => {
           await change(studioApi.closeReviewLink(videoId));
         }}

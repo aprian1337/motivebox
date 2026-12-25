@@ -1,13 +1,14 @@
 import React from "react";
 import type { StyleTokens } from "@motivebox/contracts";
 import { LOOKS, isLook } from "../lib/looks.js";
+import { t } from "../lib/i18n.js";
 
 /** The bundled looks, each shown in its own colors and font. */
 export const LookPicker: React.FC<{
   value: StyleTokens;
   onChange: (tokens: StyleTokens) => void;
 }> = ({ value, onChange }) => (
-  <div className="mb-field grid grid-cols-2 gap-3" role="group" aria-label="Looks">
+  <div className="mb-field grid grid-cols-2 gap-3" role="group" aria-label={t("Looks")}>
     {LOOKS.map((look) => {
       const { surface_color, text_primary, font_display, brand_accent, highlight_accent } =
         look.tokens;

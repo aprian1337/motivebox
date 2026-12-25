@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { studioApi, type JobRecord, type OwnMedia } from "./api.js";
+import { t } from "./i18n.js";
 
 const MB = 1024 * 1024;
 const MAX_CLIP_MB = 95;
@@ -29,7 +30,7 @@ export interface MediaTarget {
  */
 async function preparePhoto(file: File): Promise<Blob> {
   const picture = await createImageBitmap(file).catch(() => {
-    throw new Error("This browser cannot open the photo. Save it as JPEG first.");
+    throw new Error(t("This browser cannot open the photo. Save it as JPEG first."));
   });
   const scale = Math.min(1, PHOTO_PX / Math.max(picture.width, picture.height));
   const canvas = document.createElement("canvas");
@@ -40,7 +41,7 @@ async function preparePhoto(file: File): Promise<Blob> {
   // A PNG can be see-through, which JPEG would paint black.
   const type = file.type === "image/jpeg" ? "image/jpeg" : "image/webp";
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.9));
-  if (!blob) throw new Error("The photo is too large for this browser.");
+  if (!blob) throw new Error(t("The photo is too large for this browser."));
   return blob;
 }
 
@@ -50,7 +51,10 @@ async function prepare(file: File): Promise<Blob> {
   }
   if (file.size > MAX_CLIP_MB * MB) {
     throw new Error(
-      `It is ${Math.round(file.size / MB)} MB, the most is ${MAX_CLIP_MB} MB. Cut it shorter or save it in 1080p.`
+      t("It is {round} MB, the most is {MAXCLIPMB} MB. Cut it shorter or save it in 1080p.", {
+        round: Math.round(file.size / MB),
+        MAXCLIPMB: MAX_CLIP_MB,
+      })
     );
   }
   return file;

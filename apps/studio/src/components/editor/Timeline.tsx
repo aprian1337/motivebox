@@ -34,6 +34,7 @@ import { usePlayerFrame, usePlaying } from "../../lib/usePlayer.js";
 import { useWaveform } from "../../lib/useWaveform.js";
 import { ChapterMenu } from "./ChapterMenu.js";
 import { SceneThumb } from "./SceneThumb.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const ZOOM_STEPS = [0, 40, 70, 110, 170];
 const DEFAULT_ZOOM = 3;
@@ -68,7 +69,7 @@ const Ruler: React.FC<{
     <div
       role="slider"
       tabIndex={0}
-      aria-label="Playhead"
+      aria-label={t("Playhead")}
       aria-valuemin={0}
       aria-valuemax={Math.round(total)}
       aria-valuenow={Math.round(ms)}
@@ -196,7 +197,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   const titled = chaptersOf(document);
   const chapters =
     titled.length > 0 && titled[0].startMs > 0
-      ? [{ title: "Opening", sceneId: scenes[0].scene_id, startMs: 0 }, ...titled]
+      ? [{ title: t("Opening"), sceneId: scenes[0].scene_id, startMs: 0 }, ...titled]
       : titled;
   const open = (sceneId: string) => {
     const scene = scenes.find((s) => s.scene_id === sceneId);
@@ -221,33 +222,33 @@ export const Timeline: React.FC<TimelineProps> = ({
   const playheadMs = () => ((player?.getCurrentFrame() ?? 0) / canvas.fps) * 1000;
 
   const tools = [
-    { label: "Add scene", icon: Plus, off: full, run: () => onEdit(addScene(document)) },
+    { label: t("Add scene"), icon: Plus, off: full, run: () => onEdit(addScene(document)) },
     {
-      label: "Split scene at the playhead",
+      label: t("Split scene at the playhead"),
       icon: Scissors,
       off: full || selected.duration_ms < 2 * MIN_SCENE_MS,
       run: () => onEdit(splitScene(document, selectedIndex, splitOffset(selected, playheadMs()))),
     },
     {
-      label: "Duplicate scene",
+      label: t("Duplicate scene"),
       icon: Copy,
       off: full,
       run: () => onEdit(duplicateScene(document, selectedIndex)),
     },
     {
-      label: "Move scene earlier",
+      label: t("Move scene earlier"),
       icon: ArrowLeft,
       off: selectedIndex === 0,
       run: () => onEdit(moveScene(document, selectedIndex, -1)),
     },
     {
-      label: "Move scene later",
+      label: t("Move scene later"),
       icon: ArrowRight,
       off: selectedIndex === scenes.length - 1,
       run: () => onEdit(moveScene(document, selectedIndex, 1)),
     },
     {
-      label: "Delete scene",
+      label: t("Delete scene"),
       icon: Trash,
       off: scenes.length === 1,
       run: () => onEdit(deleteScene(document, selectedIndex)),
@@ -255,9 +256,13 @@ export const Timeline: React.FC<TimelineProps> = ({
   ];
 
   return (
-    <section className="tl" aria-label="Timeline">
+    <section className="tl" aria-label={t("Timeline")}>
       <div className="tl-bar">
-        <div role="toolbar" aria-label="Selected scene" className="flex min-w-0 overflow-x-auto">
+        <div
+          role="toolbar"
+          aria-label={t("Selected scene")}
+          className="flex min-w-0 overflow-x-auto"
+        >
           {tools.map(({ label, icon: Icon, off, run }) => (
             <button
               key={label}
@@ -277,7 +282,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           <button
             type="button"
             className="tl-play"
-            aria-label={playing ? "Pause" : "Play"}
+            aria-label={playing ? t("Pause") : t("Play")}
             onClick={() => player?.toggle()}
           >
             {playing ? <Pause size={18} weight="fill" /> : <Play size={18} weight="fill" />}
@@ -300,7 +305,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           <button
             type="button"
             className="mb-icon-btn"
-            aria-label="Zoom out"
+            aria-label={t("Zoom out")}
             disabled={ZOOM_STEPS[zoom] <= fit}
             onClick={() => setZoom((z) => Math.max(0, z - 1))}
           >
@@ -309,7 +314,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           <button
             type="button"
             className="mb-icon-btn"
-            aria-label="Zoom in"
+            aria-label={t("Zoom in")}
             disabled={zoom === ZOOM_STEPS.length - 1}
             onClick={() =>
               setZoom((z) => {
@@ -326,8 +331,10 @@ export const Timeline: React.FC<TimelineProps> = ({
       {drift !== 0 ? (
         <div className="flex flex-wrap items-center gap-x-3 px-5 pb-2 text-sm text-warn">
           <span>
-            The scenes run {(Math.abs(drift) / 1000).toFixed(1)}s {drift > 0 ? "longer" : "shorter"}{" "}
-            than the narration.
+            {tx("The scenes run {toFixed}s {v} than the narration.", {
+              toFixed: (Math.abs(drift) / 1000).toFixed(1),
+              v: drift > 0 ? t("longer") : t("shorter"),
+            })}
           </span>
           <button
             type="button"
@@ -335,7 +342,7 @@ export const Timeline: React.FC<TimelineProps> = ({
             disabled={locked}
             onClick={() => onChange(fitToNarration(document, drift))}
           >
-            Match them
+            {t("Match them")}
           </button>
         </div>
       ) : null}
@@ -392,7 +399,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                   />
                 </span>
                 <span className="line-clamp-2 min-w-0 pr-3">
-                  <span className="sr-only">Scene {i + 1}: </span>
+                  <span className="sr-only">{tx("Scene {v}: ", { v: i + 1 })}</span>
                   {scene.overlay?.headline || scene.narration_segment}
                 </span>
               </button>
@@ -404,12 +411,12 @@ export const Timeline: React.FC<TimelineProps> = ({
                     key={scene.scene_id}
                     role="slider"
                     tabIndex={0}
-                    aria-label={`Cut between scenes ${i + 1} and ${i + 2}`}
+                    aria-label={t("Cut between scenes {v} and {v2}", { v: i + 1, v2: i + 2 })}
                     aria-valuemin={0}
                     aria-valuemax={Math.round(total)}
                     aria-valuenow={Math.round(scene.start_ms)}
                     aria-valuetext={formatTimecode(scene.start_ms)}
-                    title="Drag to move the cut"
+                    title={t("Drag to move the cut")}
                     className="tl-handle"
                     data-dragging={drag?.index === i}
                     style={{ left: px(scene.start_ms) }}

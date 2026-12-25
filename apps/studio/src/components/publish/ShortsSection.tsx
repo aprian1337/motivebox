@@ -7,6 +7,7 @@ import type { Studio } from "../../lib/useStudio.js";
 import { Cost } from "../billing/Cost.js";
 import { SceneThumb } from "../editor/SceneThumb.js";
 import { Step } from "../Step.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const MAX_HOOK = 70;
 const MAX_TITLE = 100;
@@ -78,13 +79,16 @@ const MomentCard: React.FC<{
       </div>
       <div className="min-w-0">
         <p className="mb-mono text-sm text-ink-secondary">
-          {clockText(moment.start_ms)} to {clockText(moment.end_ms)},{" "}
-          {Math.round((moment.end_ms - moment.start_ms) / 1000)} s
+          {tx("{startms} to {endms}, {round} s", {
+            startms: clockText(moment.start_ms),
+            endms: clockText(moment.end_ms),
+            round: Math.round((moment.end_ms - moment.start_ms) / 1000),
+          })}
         </p>
         <p className="mt-1 mb-4 text-[15px]">{moment.why}</p>
         <div className="mb-field">
           <label className="mb-label" htmlFor={`short-title-${id}`}>
-            Title
+            {t("Title")}
           </label>
           <input
             id={`short-title-${id}`}
@@ -97,7 +101,7 @@ const MomentCard: React.FC<{
         </div>
         <div className="mb-field">
           <label className="mb-label" htmlFor={`short-hook-${id}`}>
-            On screen in the first seconds
+            {t("On screen in the first seconds")}
           </label>
           <input
             id={`short-hook-${id}`}
@@ -120,14 +124,14 @@ const MomentCard: React.FC<{
             disabled={studio.readOnly || busy || !title.trim()}
             onClick={() => void make()}
           >
-            {busy ? "Starting..." : made ? "Make another" : "Make this Short"}
+            {busy ? t("Starting...") : made ? t("Make another") : t("Make this Short")}
           </button>
           <button
             type="button"
             className="mb-btn !bg-transparent"
             onClick={() => onOpenScene(moment.first_scene_id)}
           >
-            Watch this part
+            {t("Watch this part")}
           </button>
         </div>
       </div>
@@ -147,8 +151,10 @@ export const ShortsSection: React.FC<{
   return (
     <Step
       id="shorts"
-      title="Shorts"
-      hint="Parts that make sense without the rest. The scenes are laid out again for an upright screen, with the same voice, so nothing is cut off."
+      title={t("Shorts")}
+      hint={t(
+        "Parts that make sense without the rest. The scenes are laid out again for an upright screen, with the same voice, so nothing is cut off."
+      )}
       progress={job?.progressPct}
       error={studio.failureOf("short_moments")}
       action={
@@ -159,10 +165,10 @@ export const ShortsSection: React.FC<{
           onClick={() => void studio.run("short_moments")}
         >
           {job ? (
-            "Looking through the episode..."
+            t("Looking through the episode...")
           ) : (
             <>
-              {moments.length > 0 ? "Look for others" : "Find the best parts"}
+              {moments.length > 0 ? t("Look for others") : t("Find the best parts")}
               <Cost price={studio.prices?.short_moments} />
             </>
           )}
@@ -170,8 +176,8 @@ export const ShortsSection: React.FC<{
       }
     >
       {shorts.length > 0 ? (
-        <section aria-label="Your Shorts" className="mb-8">
-          <h3 className="mb-3 text-[15px] font-bold">Your Shorts</h3>
+        <section aria-label={t("Your Shorts")} className="mb-8">
+          <h3 className="mb-3 text-[15px] font-bold">{t("Your Shorts")}</h3>
           <ul className="grid gap-2">
             {shorts.map((short) => (
               <li key={short.id}>
@@ -187,14 +193,14 @@ export const ShortsSection: React.FC<{
                     className="shrink-0 font-sans text-sm font-normal tracking-normal text-ink-secondary"
                   >
                     {isMaking(short)
-                      ? "Laying it out..."
+                      ? t("Laying it out...")
                       : hasFailed(short)
-                        ? "It failed. Make it again"
+                        ? t("It failed. Make it again")
                         : short.published_url
-                          ? "Published"
+                          ? t("Published")
                           : short.current_stage === "exported"
-                            ? "Exported"
-                            : "Open"}
+                            ? t("Exported")
+                            : t("Open")}
                   </span>
                 </button>
               </li>

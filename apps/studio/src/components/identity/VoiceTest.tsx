@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { SpeakerHigh, Stop } from "@phosphor-icons/react";
 import { studioApi } from "../../lib/api.js";
+import { t } from "../../lib/i18n.js";
 
 const LINES: Record<string, string> = {
   id: "Halo! Hari ini kita bahas kenapa otot justru paling sakit di hari kedua.",
-  en: "Hello! Today we look at why muscles hurt most on the second day.",
+  en: t("Hello! Today we look at why muscles hurt most on the second day."),
 };
 
 /** Speaks a line with the voice as it is typed, before anything is saved. */
@@ -60,8 +61,8 @@ export const VoiceTest: React.FC<{
   return (
     <div className="mb-field">
       <label className="mb-label" htmlFor="voice-test">
-        Hear it say
-        {paid ? <span>A new line or voice takes 2 to 4 credits</span> : null}
+        {t("Hear it say")}
+        {paid ? <span>{t("A new line or voice takes 2 to 4 credits")}</span> : null}
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
@@ -82,7 +83,7 @@ export const VoiceTest: React.FC<{
           ) : (
             <SpeakerHigh size={16} weight="fill" aria-hidden="true" />
           )}
-          {state === "loading" ? "Speaking..." : state === "playing" ? "Stop" : "Listen"}
+          {state === "loading" ? t("Speaking...") : state === "playing" ? t("Stop") : t("Listen")}
         </button>
       </div>
       {error ? (

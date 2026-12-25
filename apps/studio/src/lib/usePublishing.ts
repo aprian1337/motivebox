@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { studioApi, type MakeShortRequest, type PublishingResponse } from "./api.js";
 import { SAMPLE_PUBLISHING } from "./samplePublishing.js";
 import type { Studio } from "./useStudio.js";
+import { t } from "./i18n.js";
 
 const SHORTS_POLL_MS = 1500;
 const making = (status: string) => status === "queued" || status === "running";
@@ -68,7 +69,7 @@ export function usePublishing(studio: Studio) {
       setPublishing((prev) => prev && { ...prev, kit });
       setError(null);
     } catch (err) {
-      setError(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
+      setError(t("Could not save: {v}", { v: err instanceof Error ? err.message : String(err) }));
     }
   };
 

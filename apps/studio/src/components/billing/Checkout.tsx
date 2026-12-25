@@ -25,12 +25,13 @@ import {
 import { useSubmit } from "../../lib/useSubmit.js";
 import { FormError } from "../AccountLayout.js";
 import { Raka } from "../Raka.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const BANKS: Partial<Record<PaymentMethod, string>> = {
-  bca: "BCA",
-  bni: "BNI",
-  bri: "BRI",
-  permata: "Permata",
+  bca: t("BCA"),
+  bni: t("BNI"),
+  bri: t("BRI"),
+  permata: t("Permata"),
 };
 
 const CHECK_EVERY_MS = 3000;
@@ -65,7 +66,7 @@ const CopyRow: React.FC<{ label: string; shown: string; value: string }> = ({
       <button
         type="button"
         className="mb-btn"
-        aria-label={`Copy ${label.toLowerCase()}`}
+        aria-label={t("Copy {toLowerCase}", { toLowerCase: label.toLowerCase() })}
         onClick={() => {
           void navigator.clipboard.writeText(value).then(() => {
             setCopied(true);
@@ -74,7 +75,7 @@ const CopyRow: React.FC<{ label: string; shown: string; value: string }> = ({
         }}
       >
         {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-        {copied ? "Copied" : "Copy"}
+        {copied ? t("Copied") : t("Copy")}
       </button>
     </div>
   );
@@ -119,17 +120,21 @@ export const Payment: React.FC<{
           <Raka expression="explaining" />
         </div>
         <p className="font-display text-2xl font-extrabold tracking-[-0.03em]">
-          {order.kind === "pack" ? `${formatCredits(order.credits)} added` : `${order.name} is on`}
+          {order.kind === "pack"
+            ? `${formatCredits(order.credits)} added`
+            : t("{name} is on", { name: order.name })}
         </p>
         <p className="mt-2 text-[15px] text-ink-secondary">
-          {formatOrder(order)} received. The receipt is on its way to your email.
+          {tx("{order} received. The receipt is on its way to your email.", {
+            order: formatOrder(order),
+          })}
         </p>
         <button
           type="button"
           className="mb-btn mb-btn-primary mb-btn-lg mt-6 w-full"
           onClick={onDone}
         >
-          Continue
+          {t("Continue")}
         </button>
       </div>
     );
@@ -139,14 +144,15 @@ export const Payment: React.FC<{
     return (
       <div role="status">
         <p className="text-[17px] font-bold">
-          {waiting ? "The time to pay is over" : "This payment did not go through"}
+          {waiting ? t("The time to pay is over") : t("This payment did not go through")}
         </p>
         <p className="mt-2 mb-6 text-[15px] text-ink-secondary">
-          If money left your account anyway, it still counts: what you bought appears here by
-          itself.
+          {t(
+            "If money left your account anyway, it still counts: what you bought appears here by itself."
+          )}
         </p>
         <button type="button" className="mb-btn mb-btn-primary mb-btn-lg w-full" onClick={onRetry}>
-          Pay again
+          {t("Pay again")}
         </button>
       </div>
     );
@@ -157,14 +163,15 @@ export const Payment: React.FC<{
       <div>
         <p role="status" className="flex items-center gap-3 text-[17px] font-bold">
           <span className="mb-waiting" aria-hidden="true" />
-          Waiting for your card payment of {formatOrder(order)}
+          {tx("Waiting for your card payment of {order}", { order: formatOrder(order) })}
         </p>
         <p className="mt-2 text-[15px] leading-relaxed text-ink-secondary">
-          Paid already? It can take a minute to arrive, and this page notices by itself. If you left
-          before paying, start again. Nothing is charged twice.
+          {t(
+            "Paid already? It can take a minute to arrive, and this page notices by itself. If you left before paying, start again. Nothing is charged twice."
+          )}
         </p>
         <button type="button" className="mb-btn mb-btn-lg mt-6 w-full" onClick={onRetry}>
-          Start again
+          {t("Start again")}
         </button>
       </div>
     );
@@ -177,7 +184,9 @@ export const Payment: React.FC<{
           {formatOrder(order)}
         </p>
         <p className="text-sm text-ink-secondary">
-          Pay within <span className="mb-mono font-semibold text-ink">{left}</span>
+          {tx("Pay within {part}", {
+            part: <span className="mb-mono font-semibold text-ink">{left}</span>,
+          })}
         </p>
       </div>
       {order.qr_url ? (
@@ -185,17 +194,19 @@ export const Payment: React.FC<{
           <div className="grid place-items-center rounded-lg bg-white p-5 outline outline-line">
             <img
               src={order.qr_url}
-              alt="QRIS code for this payment"
+              alt={t("QRIS code for this payment")}
               width={248}
               height={248}
               className="h-62 w-62"
             />
           </div>
           <ol className="mt-5 grid list-decimal gap-1.5 pl-5 text-[15px] marker:text-ink-secondary">
-            <li>Open any bank or e-wallet app that has QRIS.</li>
-            <li className="sm:hidden">Save the code, then pick it from your gallery there.</li>
-            <li className="max-sm:hidden">Scan the code and check the amount.</li>
-            <li>Confirm. This page notices by itself.</li>
+            <li>{t("Open any bank or e-wallet app that has QRIS.")}</li>
+            <li className="sm:hidden">
+              {t("Save the code, then pick it from your gallery there.")}
+            </li>
+            <li className="max-sm:hidden">{t("Scan the code and check the amount.")}</li>
+            <li>{t("Confirm. This page notices by itself.")}</li>
           </ol>
           <a
             href={order.qr_url}
@@ -203,29 +214,29 @@ export const Payment: React.FC<{
             className="mb-btn mb-btn-lg mt-5 w-full sm:hidden"
           >
             <DownloadSimple size={18} aria-hidden="true" />
-            Save the code
+            {t("Save the code")}
           </a>
         </>
       ) : (
         <>
           <CopyRow
-            label={`${BANKS[order.method as PaymentMethod] ?? ""} virtual account`}
+            label={t("{v} virtual account", { v: BANKS[order.method as PaymentMethod] ?? "" })}
             shown={(order.va_number ?? "").replace(/(.{4})(?=.)/g, "$1 ")}
             value={order.va_number ?? ""}
           />
           <CopyRow
-            label="Amount"
+            label={t("Amount")}
             shown={formatIdr(order.amount_idr)}
             value={String(order.amount_idr)}
           />
           <p className="border-t border-line pt-4 text-[15px] text-ink-secondary">
-            Transfer the exact amount from any app or ATM. This page notices by itself.
+            {t("Transfer the exact amount from any app or ATM. This page notices by itself.")}
           </p>
         </>
       )}
       <p role="status" className="mt-6 flex items-center gap-3 text-[15px] font-semibold">
         <span className="mb-waiting" aria-hidden="true" />
-        Waiting for your payment
+        {t("Waiting for your payment")}
       </p>
     </div>
   );
@@ -287,17 +298,18 @@ export const Checkout: React.FC<{
       {card ? (
         <p className="flex gap-3 text-[15px] leading-relaxed text-ink-secondary">
           <CreditCard size={24} className="shrink-0 text-ink" aria-hidden="true" />
-          You pay by card on the page of Dodo Payments, who sell Motivebox abroad. They add the
-          sales tax of your country, if there is one, and send the invoice.
+          {t(
+            "You pay by card on the page of Dodo Payments, who sell Motivebox abroad. They add the sales tax of your country, if there is one, and send the invoice."
+          )}
         </p>
       ) : (
         <fieldset>
-          <legend className="mb-3 text-[15px] font-bold">Pay with</legend>
+          <legend className="mb-3 text-[15px] font-bold">{t("Pay with")}</legend>
           {option(
             "qris",
             "QRIS",
             <QrCode size={24} />,
-            "Every bank and e-wallet app, no extra fee"
+            t("Every bank and e-wallet app, no extra fee")
           )}
           <div className="mt-2 grid grid-cols-2 gap-2">
             {(Object.keys(BANKS) as PaymentMethod[]).map((bank) =>
@@ -313,7 +325,11 @@ export const Checkout: React.FC<{
           className="mb-btn mb-btn-primary mb-btn-lg w-full"
           disabled={form.busy}
         >
-          {form.busy ? "Opening the payment..." : card ? `Pay ${shown} by card` : `Pay ${shown}`}
+          {form.busy
+            ? t("Opening the payment...")
+            : card
+              ? t("Pay {shown} by card", { shown })
+              : t("Pay {shown}", { shown })}
           {card && !form.busy ? <ArrowSquareOut size={18} aria-hidden="true" /> : null}
         </button>
       </div>

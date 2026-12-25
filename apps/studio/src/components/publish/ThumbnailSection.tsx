@@ -14,6 +14,7 @@ import type { Studio } from "../../lib/useStudio.js";
 import { SceneThumb, sceneAlone } from "../editor/SceneThumb.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
 import { Step } from "../Step.js";
+import { t } from "../../lib/i18n.js";
 
 const MAX_SCENES = 24;
 const MAX_TEXT = 60;
@@ -83,15 +84,15 @@ const Preview: React.FC<{
 
 const LAYOUTS: Record<"wide" | "upright", Array<[ThumbnailDesign["layout"], string]>> = {
   wide: [
-    ["left", "Left"],
-    ["right", "Right"],
-    ["bottom", "Bottom"],
-    ["bare", "No words"],
+    ["left", t("Left")],
+    ["right", t("Right")],
+    ["bottom", t("Bottom")],
+    ["bare", t("No words")],
   ],
   upright: [
-    ["left", "Top"],
-    ["bottom", "Middle"],
-    ["bare", "No words"],
+    ["left", t("Top")],
+    ["bottom", t("Middle")],
+    ["bare", t("No words")],
   ],
 };
 
@@ -148,11 +149,15 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
   return (
     <Step
       id="thumbnail"
-      title="Thumbnail"
+      title={t("Thumbnail")}
       hint={
         upright
-          ? "A cover from any moment of the episode. Motivebox does not send it along with a Short, so add it in the app where you publish."
-          : "A frame of the episode with a few large words. It goes along when you upload to YouTube."
+          ? t(
+              "A cover from any moment of the episode. Motivebox does not send it along with a Short, so add it in the app where you publish."
+            )
+          : t(
+              "A frame of the episode with a few large words. It goes along when you upload to YouTube."
+            )
       }
       error={studio.failureOf("thumbnail")}
       action={
@@ -164,12 +169,18 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
               disabled={readOnly || Boolean(job) || same}
               onClick={() => void studio.run("thumbnail", { design })}
             >
-              {job ? "Making it..." : same ? "Made" : made ? "Make it again" : "Make thumbnail"}
+              {job
+                ? t("Making it...")
+                : same
+                  ? t("Made")
+                  : made
+                    ? t("Make it again")
+                    : t("Make thumbnail")}
             </button>
             {made ? (
               <a href={made.download_url} className="mb-btn mb-btn-lg !bg-transparent">
                 <DownloadSimple size={18} aria-hidden="true" />
-                {same ? "Download" : "Download the last one"}
+                {same ? t("Download") : t("Download the last one")}
               </a>
             ) : null}
           </>
@@ -182,7 +193,7 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
             {preview}
           </div>
           {upright ? null : (
-            <div className="mt-4 flex items-start gap-3" aria-label="How it looks in a list">
+            <div className="mt-4 flex items-start gap-3" aria-label={t("How it looks in a list")}>
               <div className="relative w-[168px] shrink-0 overflow-hidden rounded-sm">
                 {preview}
                 <span className="mb-mono absolute right-1 bottom-1 rounded bg-night px-1 text-xs font-medium text-white">
@@ -192,7 +203,7 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
               <div className="min-w-0 pt-0.5 text-[15px] leading-snug">
                 <p className="line-clamp-2 font-semibold">{title}</p>
                 <p className="mt-0.5 truncate text-ink-secondary">
-                  {studio.project?.name ?? "Your channel"}
+                  {studio.project?.name ?? t("Your channel")}
                 </p>
               </div>
             </div>
@@ -202,7 +213,7 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
         <div className={upright ? "" : "mt-7"}>
           <div className="mb-field">
             <label className="mb-label" htmlFor="thumbnail-text">
-              Words
+              {t("Words")}
               <span className="mb-mono">
                 {design.text.length}/{MAX_TEXT}
               </span>
@@ -240,8 +251,8 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
             ) : null}
           </div>
           {words.length > 0 && design.layout !== "bare" ? (
-            <div className="mb-field" role="group" aria-label="Words in the accent color">
-              <p className="mb-label">In color</p>
+            <div className="mb-field" role="group" aria-label={t("Words in the accent color")}>
+              <p className="mb-label">{t("In color")}</p>
               <div className="flex flex-wrap gap-2">
                 {[...new Set(words)].map((word) => (
                   <button
@@ -259,10 +270,10 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
             </div>
           ) : null}
           <div className="mb-field">
-            <p className="mb-label">Place</p>
+            <p className="mb-label">{t("Place")}</p>
             <div
               role="group"
-              aria-label="Place of the words"
+              aria-label={t("Place of the words")}
               className="mb-segmented max-w-[440px]"
             >
               {LAYOUTS[upright ? "upright" : "wide"].map(([layout, label]) => (
@@ -282,14 +293,14 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
         </div>
       </div>
 
-      <p className="mb-label mt-2">Picture</p>
+      <p className="mb-label mt-2">{t("Picture")}</p>
       <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 pb-3">
         {offered.map((option) => (
           <li key={option.scene_id} className={`shrink-0 ${upright ? "w-[76px]" : "w-[132px]"}`}>
             <button
               type="button"
               className="mb-where w-full"
-              aria-label={`Scene at ${clockText(option.start_ms)}`}
+              aria-label={t("Scene at {startms}", { startms: clockText(option.start_ms) })}
               aria-pressed={option.scene_id === design.scene_id}
               disabled={readOnly}
               onClick={() => change({ scene_id: option.scene_id, at_ms: momentIn(option) })}
@@ -301,7 +312,7 @@ export const ThumbnailSection: React.FC<{ studio: Studio; publishing: Publishing
       </ul>
       <div className="mt-2 max-w-[440px]">
         <label className="mb-label" htmlFor="thumbnail-moment">
-          Moment in the scene
+          {t("Moment in the scene")}
           <span className="mb-mono">{(design.at_ms / 1000).toFixed(1)} s</span>
         </label>
         <input

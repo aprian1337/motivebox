@@ -1,3 +1,4 @@
+import { LanguageSwitch } from "./components/LanguageSwitch.js";
 import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -36,22 +37,23 @@ import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
 import { PublishWorkspace } from "./workspaces/PublishWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
+import { numberLocale, t } from "./lib/i18n.js";
 
 type Page =
   "episodes" | "ideas" | "identity" | "costs" | "credits" | "labs" | "connections" | "workspace";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
-  { id: "episodes", label: "Episodes", icon: FilmStrip },
-  { id: "ideas", label: "Ideas", icon: Lightbulb },
-  { id: "identity", label: "Identity", icon: Palette },
+  { id: "episodes", label: t("Episodes"), icon: FilmStrip },
+  { id: "ideas", label: t("Ideas"), icon: Lightbulb },
+  { id: "identity", label: t("Identity"), icon: Palette },
 ];
-const COSTS_PAGE = { id: "costs", label: "Costs", icon: Receipt } as const;
-const CREDITS_PAGE = { id: "credits", label: "Credits", icon: CoinVertical } as const;
-const LABS_PAGE = { id: "labs", label: "Labs", icon: Flask } as const;
-const CONNECTIONS_PAGE = { id: "connections", label: "Connections", icon: Plugs } as const;
+const COSTS_PAGE = { id: "costs", label: t("Costs"), icon: Receipt } as const;
+const CREDITS_PAGE = { id: "credits", label: t("Credits"), icon: CoinVertical } as const;
+const LABS_PAGE = { id: "labs", label: t("Labs"), icon: Flask } as const;
+const CONNECTIONS_PAGE = { id: "connections", label: t("Connections"), icon: Plugs } as const;
 const WORKSPACE_PAGE = {
   id: "workspace",
-  label: "Workspace",
+  label: t("Workspace"),
   icon: SlidersHorizontal,
 } as const;
 
@@ -66,28 +68,38 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
   const { pass, wallet, trial } = billing;
   const daysLeft = pass ? (Date.parse(pass.ends_at) - Date.now()) / 86_400_000 : 0;
   let text: string | null = null;
-  let action = "See plans";
+  let action = t("See plans");
   let onAction = onOpenBilling;
   if (project?.archived_at) {
-    text = `${project.name} is archived. You can look and download, but not change it.`;
-    action = "Make it active";
+    text = t("{name} is archived. You can look and download, but not change it.", {
+      name: project.name,
+    });
+    action = t("Make it active");
     onAction = () => {
       setError(null);
       studio.archiveProject(project.id, false).catch((err: Error) => setError(err.message));
     };
   } else if (pass?.state === "grace") {
     text = pass.own_keys_active
-      ? `Your ${pass.name} has ended. Everything keeps working for a few days.`
-      : `Your ${pass.name} has ended and your own AI keys are paused. New work uses credits.`;
+      ? t("Your {name} has ended. Everything keeps working for a few days.", { name: pass.name })
+      : t("Your {name} has ended and your own AI keys are paused. New work uses credits.", {
+          name: pass.name,
+        });
   } else if (pass?.state === "active" && daysLeft < 5) {
-    text = `Your ${pass.name} ends ${daysLeft < 1 ? "today" : `in ${Math.ceil(daysLeft)} days`}.`;
-    action = "Add time";
+    text = t("Your {name} ends {v}.", {
+      name: pass.name,
+      v: daysLeft < 1 ? t("today") : t("in {daysLeft} days", { daysLeft: Math.ceil(daysLeft) }),
+    });
+    action = t("Add time");
   } else if (wallet.balance < 8 && !pass?.own_keys_active) {
-    text = `You have ${formatCredits(wallet.balance)} left.`;
-    action = "Buy credits";
+    text = t("You have {balance} left.", { balance: formatCredits(wallet.balance) });
+    action = t("Buy credits");
   } else if (trial && wallet.expires_at) {
-    text = `${formatCredits(wallet.balance)} to try Motivebox with, until ${shortDate(wallet.expires_at)}.`;
-    action = "See prices";
+    text = t("{balance} to try Motivebox with, until {expiresat}.", {
+      balance: formatCredits(wallet.balance),
+      expiresat: shortDate(wallet.expires_at),
+    });
+    action = t("See prices");
   }
   return text ? (
     <div className="mb-8 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
@@ -115,18 +127,18 @@ const Activity: React.FC<{ studio: Studio }> = ({ studio }) => {
   let content: React.ReactNode = null;
   if (jobs[0]) {
     content = `${STAGE_LABELS[jobs[0].stage]?.running ?? "Working"}${
-      jobs.length > 1 ? ` and ${jobs.length - 1} more` : ""
+      jobs.length > 1 ? t(" and {v} more", { v: jobs.length - 1 }) : ""
     }`;
   } else if (studio.saveState === "error") {
     content = (
       <button type="button" className="mb-text-btn" onClick={studio.retrySave}>
-        Not saved, try again
+        {t("Not saved, try again")}
       </button>
     );
   } else if (studio.readOnly) {
-    content = "Archived, view only";
+    content = t("Archived, view only");
   } else if (studio.videoId) {
-    content = studio.saveState === "saving" ? "Saving..." : "Saved";
+    content = studio.saveState === "saving" ? t("Saving...") : t("Saved");
   } else if (studio.demo) {
     content = "Demo";
   }
@@ -144,13 +156,13 @@ const EpisodeTitle: React.FC<{ studio: Studio }> = ({ studio }) => {
   if (!studio.video) {
     return (
       <h1 className="truncate text-[15px] font-bold">
-        {studio.demo ? "Why are you sore two days later?" : ""}
+        {studio.demo ? t("Why are you sore two days later?") : ""}
       </h1>
     );
   }
   return (
     <input
-      aria-label="Episode title"
+      aria-label={t("Episode title")}
       className="h-9 w-full min-w-0 truncate rounded-sm px-2 text-[15px] font-bold hover:bg-muted focus:bg-muted lg:w-[300px]"
       value={draft}
       maxLength={160}
@@ -170,9 +182,9 @@ const EpisodeTitle: React.FC<{ studio: Studio }> = ({ studio }) => {
 type Mode = "write" | "edit" | "publish";
 
 const MODES: Array<{ id: Mode; label: string }> = [
-  { id: "write", label: "Write" },
-  { id: "edit", label: "Edit" },
-  { id: "publish", label: "Publish" },
+  { id: "write", label: t("Write") },
+  { id: "edit", label: t("Edit") },
+  { id: "publish", label: t("Publish") },
 ];
 
 /** One episode, full screen: write it, edit it, then get it ready to publish. */
@@ -222,7 +234,7 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
             <button
               type="button"
               className="mb-icon-btn"
-              aria-label="Back to episodes"
+              aria-label={t("Back to episodes")}
               onClick={onClose}
             >
               <ArrowLeft size={20} aria-hidden="true" />
@@ -237,7 +249,7 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
 
           <div
             role="group"
-            aria-label="Mode"
+            aria-label={t("Mode")}
             className={`mb-segmented ${
               editing
                 ? "max-md:w-fit max-md:[&_button]:!px-2.5"
@@ -250,7 +262,7 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
                 type="button"
                 aria-pressed={shown === id}
                 disabled={id !== "write" && !hasScenes}
-                title={id === "write" || hasScenes ? undefined : "Plan the scenes first"}
+                title={id === "write" || hasScenes ? undefined : t("Plan the scenes first")}
                 className="disabled:opacity-45"
                 onClick={() => open(id)}
               >
@@ -281,7 +293,7 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
           >
             <p>{studio.error}</p>
             <button type="button" className="mb-text-btn" onClick={studio.dismissError}>
-              Dismiss
+              {t("Dismiss")}
             </button>
           </div>
         ) : null}
@@ -348,7 +360,7 @@ const Screens: React.FC<
       <div role="status" className="grid min-h-dvh place-items-center text-ink-secondary">
         <span>
           <BrandMark size={48} motion="loop" />
-          <span className="sr-only">Opening Studio...</span>
+          <span className="sr-only">{t("Opening Studio...")}</span>
         </span>
       </div>
     );
@@ -392,19 +404,19 @@ const Screens: React.FC<
     return (
       <div className="grid min-h-dvh place-content-center gap-4 px-5 text-center">
         <p role={studio.error ? "alert" : "status"} className="max-w-[44ch] text-ink-secondary">
-          {studio.error ?? "Opening episode..."}
+          {studio.error ?? t("Opening episode...")}
         </p>
         {studio.error ? (
           <div className="flex justify-center gap-2">
             <button type="button" className="mb-btn" onClick={close}>
-              Back to episodes
+              {t("Back to episodes")}
             </button>
             <button
               type="button"
               className="mb-btn mb-btn-primary"
               onClick={() => void studio.openVideo(studio.videoId)}
             >
-              Try again
+              {t("Try again")}
             </button>
           </div>
         ) : null}
@@ -416,7 +428,7 @@ const Screens: React.FC<
     <button
       type="button"
       className="mb-icon-btn"
-      aria-label={theme.resolved === "dark" ? "Use light theme" : "Use dark theme"}
+      aria-label={theme.resolved === "dark" ? t("Use light theme") : t("Use dark theme")}
       onClick={theme.toggle}
     >
       {theme.resolved === "dark" ? <Sun size={18} /> : <Moon size={18} />}
@@ -442,7 +454,7 @@ const Screens: React.FC<
         {studio.projects.length > 0 ? (
           <div className="flex items-center gap-1.5">
             <select
-              aria-label="Project"
+              aria-label={t("Project")}
               className="mb-select min-w-0 flex-1 font-semibold"
               value={studio.project?.id ?? ""}
               onChange={(e) => void studio.openProject(e.target.value)}
@@ -457,8 +469,8 @@ const Screens: React.FC<
             <button
               type="button"
               className="mb-icon-btn"
-              aria-label="New project"
-              title="New project"
+              aria-label={t("New project")}
+              title={t("New project")}
               onClick={() => setDialog("project")}
             >
               <Plus size={18} aria-hidden="true" />
@@ -467,7 +479,7 @@ const Screens: React.FC<
         ) : null}
 
         <nav
-          aria-label="Studio"
+          aria-label={t("Studio")}
           className="flex gap-1 [scrollbar-width:none] max-lg:-mx-2 max-lg:overflow-x-auto max-lg:pb-2 lg:flex-col"
         >
           {pages.map(({ id, label, icon: Icon }) => (
@@ -490,13 +502,13 @@ const Screens: React.FC<
               {label}
               {id === "credits" ? (
                 <span className="mb-mono ml-auto text-sm font-medium max-lg:hidden">
-                  {billing?.wallet.balance.toLocaleString("en-US")}
+                  {billing?.wallet.balance.toLocaleString(numberLocale())}
                 </span>
               ) : null}
               {id === "identity" && studio.inbox?.open.length ? (
                 <span className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-accent-soft px-2 text-[13px] font-semibold text-accent-text max-lg:ml-1">
                   {studio.inbox.open.length}
-                  <span className="sr-only"> suggestions</span>
+                  <span className="sr-only">{t(" suggestions")}</span>
                 </span>
               ) : null}
             </button>
@@ -506,7 +518,7 @@ const Screens: React.FC<
         {(studio.account?.workspaces.length ?? 0) > 1 ? (
           <div className="max-lg:order-first lg:mt-auto">
             <label className="mb-label max-lg:sr-only" htmlFor="workspace-switch">
-              Workspace
+              {t("Workspace")}
             </label>
             <select
               id="workspace-switch"
@@ -533,17 +545,19 @@ const Screens: React.FC<
         <div className="mx-auto max-w-[1280px]">
           {studio.demo ? (
             <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
-              This is a demo, nothing is saved. Run Motivebox on your own machine to make episodes.
+              {t(
+                "This is a demo, nothing is saved. Run Motivebox on your own machine to make episodes."
+              )}
               <button type="button" className="mb-text-btn" onClick={() => void studio.connect()}>
-                Connect again
+                {t("Connect again")}
               </button>
             </p>
           ) : null}
           {needsKey && page !== "connections" ? (
             <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
-              Connect OpenRouter to start making episodes.
+              {t("Connect OpenRouter to start making episodes.")}
               <button type="button" className="mb-text-btn" onClick={() => setPage("connections")}>
-                Connect
+                {t("Connect")}
               </button>
             </p>
           ) : null}
@@ -580,6 +594,7 @@ const Screens: React.FC<
               />
             )}
           </ErrorBoundary>
+          <LanguageSwitch className="mt-16 border-t border-line pt-4" />
         </div>
       </main>
 

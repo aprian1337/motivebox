@@ -7,6 +7,7 @@ import { studioApi, type KeyProvider, type YoutubeStatus } from "../lib/api.js";
 import { YOUTUBE_PROBLEMS, openOpenrouter, takeArrival, type Arrival } from "../lib/connect.js";
 import type { Studio } from "../lib/useStudio.js";
 import { useSubmit } from "../lib/useSubmit.js";
+import { t, tx } from "../lib/i18n.js";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -69,7 +70,10 @@ const KEY_PAGES: Record<KeyProvider, string> = {
   openrouter: "https://openrouter.ai/settings/keys",
   elevenlabs: "https://elevenlabs.io/app/settings/api-keys",
 };
-const NAMES: Record<KeyProvider, string> = { openrouter: "OpenRouter", elevenlabs: "ElevenLabs" };
+const NAMES: Record<KeyProvider, string> = {
+  openrouter: t("OpenRouter"),
+  elevenlabs: t("ElevenLabs"),
+};
 
 const KeyForm: React.FC<{
   provider: KeyProvider;
@@ -81,14 +85,14 @@ const KeyForm: React.FC<{
   return (
     <form className="max-w-[520px]" onSubmit={form.onSubmit}>
       <label className="mb-label" htmlFor={`key-${provider}`}>
-        {NAMES[provider]} API key
+        {tx("{v} API key", { v: NAMES[provider] })}
         <a
           href={KEY_PAGES[provider]}
           target="_blank"
           rel="noreferrer"
           className="font-semibold text-accent-text hover:underline"
         >
-          Create one
+          {t("Create one")}
         </a>
       </label>
       <input
@@ -103,15 +107,15 @@ const KeyForm: React.FC<{
         onChange={(e) => setKey(e.target.value)}
       />
       <p className="mt-2 mb-4 text-sm text-ink-secondary">
-        We check it with {NAMES[provider]}, encrypt it, and never show it again.
+        {tx("We check it with {v}, encrypt it, and never show it again.", { v: NAMES[provider] })}
       </p>
       <FormError error={form.error} />
       <div className="flex gap-2">
         <button type="submit" className="mb-btn mb-btn-primary" disabled={form.busy}>
-          {form.busy ? "Checking..." : "Save key"}
+          {form.busy ? t("Checking...") : t("Save key")}
         </button>
         <button type="button" className="mb-btn" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </form>
@@ -164,10 +168,10 @@ const ProviderRow: React.FC<{
     if (openrouter) {
       void attempt("connect", async () => {
         await keep(await studioApi.connectOpenrouter(openrouter));
-        return { text: "Connected. You can make episodes now.", failed: false };
+        return { text: t("Connected. You can make episodes now."), failed: false };
       });
     } else if (arrival.openrouterFailed) {
-      setNote({ text: "OpenRouter was not connected. Try again.", failed: true });
+      setNote({ text: t("OpenRouter was not connected. Try again."), failed: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrival]);
@@ -182,9 +186,15 @@ const ProviderRow: React.FC<{
       const { limit_usd, left_usd } = await studioApi.testProviderKey(provider);
       const left =
         limit_usd != null && left_usd != null
-          ? ` $${left_usd.toFixed(2)} of its $${limit_usd.toFixed(2)} limit is left.`
+          ? t(" ${toFixed} of its ${toFixed2} limit is left.", {
+              toFixed: left_usd.toFixed(2),
+              toFixed2: limit_usd.toFixed(2),
+            })
           : "";
-      return { text: `${name} accepts the key.${left}`, failed: left_usd != null && left_usd <= 0 };
+      return {
+        text: t("{name} accepts the key.{left}", { name, left }),
+        failed: left_usd != null && left_usd <= 0,
+      };
     });
 
   return (
@@ -198,16 +208,18 @@ const ProviderRow: React.FC<{
       }
       state={
         busy === "connect"
-          ? { tone: "off", text: "Connecting..." }
+          ? { tone: "off", text: t("Connecting...") }
           : !saved
-            ? { tone: "off", text: "Not connected" }
+            ? { tone: "off", text: t("Not connected") }
             : {
                 tone: saved.status === "active" ? "ok" : "warn",
-                text: saved.status === "active" ? "Connected" : "Paused",
+                text: saved.status === "active" ? t("Connected") : t("Paused"),
                 detail: (
                   <>
-                    <span className="mb-mono">••••{saved.last_four}</span>, since{" "}
-                    {shortDate(saved.updated_at)}
+                    {tx("{part}, since {updatedat}", {
+                      part: <span className="mb-mono">••••{saved.last_four}</span>,
+                      updatedat: shortDate(saved.updated_at),
+                    })}
                   </>
                 ),
               }
@@ -217,7 +229,7 @@ const ProviderRow: React.FC<{
         !canEdit || typing ? null : saved ? (
           <>
             <button type="button" className="mb-btn" disabled={busy !== null} onClick={test}>
-              {busy === "test" ? "Testing..." : "Test"}
+              {busy === "test" ? t("Testing...") : t("Test")}
             </button>
             <button
               type="button"
@@ -225,7 +237,7 @@ const ProviderRow: React.FC<{
               disabled={busy !== null}
               onClick={() => setRemoving(true)}
             >
-              Disconnect
+              {t("Disconnect")}
             </button>
           </>
         ) : locked ? null : (
@@ -235,7 +247,7 @@ const ProviderRow: React.FC<{
             disabled={busy !== null}
             onClick={oauth ? connect : () => setTyping(true)}
           >
-            {oauth ? "Connect" : "Add key"}
+            {oauth ? t("Connect") : t("Add key")}
           </button>
         )
       }
@@ -243,13 +255,17 @@ const ProviderRow: React.FC<{
         <ConfirmDialog
           open={removing}
           onOpenChange={setRemoving}
-          title={`Disconnect ${name}?`}
-          body={`${
-            oauth
-              ? "New scripts, voices and drawings stop until you connect it again."
-              : "Voices from ElevenLabs stop."
-          } Motivebox deletes the key. To end it at ${name} too, delete it in your account there.`}
-          action="Disconnect"
+          title={t("Disconnect {name}?", { name })}
+          body={t(
+            "{v} Motivebox deletes the key. To end it at {name} too, delete it in your account there.",
+            {
+              v: oauth
+                ? t("New scripts, voices and drawings stop until you connect it again.")
+                : t("Voices from ElevenLabs stop."),
+              name,
+            }
+          )}
+          action={t("Disconnect")}
           onConfirm={async () => {
             await studioApi.deleteProviderKey(provider);
             setProviderKeys(providerKeys.filter((k) => k.provider !== provider));
@@ -270,9 +286,9 @@ const ProviderRow: React.FC<{
         />
       ) : oauth && !saved && canEdit && !locked ? (
         <p className="text-sm text-ink-secondary">
-          You agree on OpenRouter's page and set a spending limit there.{" "}
+          {t("You agree on OpenRouter's page and set a spending limit there. ")}
           <button type="button" className="mb-text-btn" onClick={() => setTyping(true)}>
-            Paste a key instead
+            {t("Paste a key instead")}
           </button>
         </p>
       ) : null}
@@ -293,8 +309,8 @@ const YoutubeRow: React.FC<{ studio: Studio; canEdit: boolean; result: string | 
   const [note, setNote] = useState<Note | null>(
     result
       ? result === "connected"
-        ? { text: "Connected. Exports can go to this channel.", failed: false }
-        : { text: YOUTUBE_PROBLEMS[result] ?? "Google did not answer. Try again.", failed: true }
+        ? { text: t("Connected. Exports can go to this channel."), failed: false }
+        : { text: YOUTUBE_PROBLEMS[result] ?? t("Google did not answer. Try again."), failed: true }
       : null
   );
   useEffect(() => {
@@ -346,12 +362,15 @@ const YoutubeRow: React.FC<{ studio: Studio; canEdit: boolean; result: string | 
         channel
           ? {
               tone: channel.needs_reconnect ? "warn" : "ok",
-              text: channel.needs_reconnect ? "Needs a new permission" : "Connected",
+              text: channel.needs_reconnect ? t("Needs a new permission") : t("Connected"),
               detail: channel.title,
             }
           : status && !status.available
-            ? { tone: "off", text: "Not available on this server yet" }
-            : { tone: "off", text: project && !status && !note ? "Checking..." : "Not connected" }
+            ? { tone: "off", text: t("Not available on this server yet") }
+            : {
+                tone: "off",
+                text: project && !status && !note ? t("Checking...") : t("Not connected"),
+              }
       }
       note={note}
       actions={
@@ -364,12 +383,12 @@ const YoutubeRow: React.FC<{ studio: Studio; canEdit: boolean; result: string | 
                 disabled={busy || studio.readOnly}
                 onClick={() => void connect()}
               >
-                {busy ? "Opening Google..." : channel ? "Connect again" : "Connect"}
+                {busy ? t("Opening Google...") : channel ? t("Connect again") : t("Connect")}
               </button>
             ) : null}
             {channel ? (
               <button type="button" className="mb-btn" onClick={() => setRemoving(true)}>
-                Disconnect
+                {t("Disconnect")}
               </button>
             ) : null}
           </>
@@ -379,9 +398,9 @@ const YoutubeRow: React.FC<{ studio: Studio; canEdit: boolean; result: string | 
         <ConfirmDialog
           open={removing}
           onOpenChange={setRemoving}
-          title={`Disconnect ${channel?.title ?? "the channel"}?`}
-          body="Motivebox can no longer upload to it. The videos already there stay."
-          action="Disconnect"
+          title={t("Disconnect {v}?", { v: channel?.title ?? t("the channel") })}
+          body={t("Motivebox can no longer upload to it. The videos already there stay.")}
+          action={t("Disconnect")}
           onConfirm={async () => {
             if (!projectId || !status) return;
             await studioApi.disconnectYoutube(projectId);
@@ -407,20 +426,22 @@ export const ConnectionsWorkspace: React.FC<{
   return (
     <div>
       <h1 className="font-display text-[40px] leading-none font-extrabold tracking-[-0.04em]">
-        Connections
+        {t("Connections")}
       </h1>
       <p className="mt-4 mb-10 max-w-[56ch] text-[17px] text-ink-secondary">
         {canEdit
-          ? "The accounts Motivebox works with. Keys are encrypted and never shown again."
-          : "The accounts Motivebox works with. Only an owner or admin can change them."}
+          ? t("The accounts Motivebox works with. Keys are encrypted and never shown again.")
+          : t("The accounts Motivebox works with. Only an owner or admin can change them.")}
       </p>
       <ul className="max-w-[920px] border-b border-line">
         {access === "managed" ? (
           <ServiceRow
             mark="AI"
             name="AI"
-            use="Research, scripts, scenes, drawings and voices run on Motivebox's own accounts."
-            state={{ tone: "ok", text: "Included, nothing to set up" }}
+            use={t(
+              "Research, scripts, scenes, drawings and voices run on Motivebox's own accounts."
+            )}
+            state={{ tone: "ok", text: t("Included, nothing to set up") }}
           />
         ) : (
           <>
@@ -428,11 +449,13 @@ export const ConnectionsWorkspace: React.FC<{
               <ServiceRow
                 mark="AI"
                 name="AI"
-                use="Motivebox runs the AI and each step takes credits. A Studio Pass lets you use your own accounts instead."
-                state={{ tone: "ok", text: "Included, paid with credits" }}
+                use={t(
+                  "Motivebox runs the AI and each step takes credits. A Studio Pass lets you use your own accounts instead."
+                )}
+                state={{ tone: "ok", text: t("Included, paid with credits") }}
                 actions={
                   <button type="button" className="mb-btn" onClick={onOpenBilling}>
-                    Compare passes
+                    {t("Compare passes")}
                   </button>
                 }
               />

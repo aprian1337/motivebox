@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { useTheme } from "@motivebox/ui";
 import { HomePage } from "./pages/HomePage.js";
+import { t } from "./lib/i18n.js";
 
 const StudioApp = lazy(() => import("./StudioApp.js").then((m) => ({ default: m.StudioApp })));
 
@@ -45,11 +46,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.title = {
-      studio: "Studio | MOTIVEBOX",
-      welcome: "Welcome | MOTIVEBOX",
-      review: "Review | MOTIVEBOX",
+      studio: t("Studio | MOTIVEBOX"),
+      welcome: t("Welcome | MOTIVEBOX"),
+      review: t("Review | MOTIVEBOX"),
       developers: "API guide | MOTIVEBOX",
-      home: "MOTIVEBOX: Make ideas move.",
+      home: t("MOTIVEBOX: Make ideas move."),
     }[route];
   }, [route]);
 

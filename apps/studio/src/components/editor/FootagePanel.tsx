@@ -16,6 +16,7 @@ import type { Studio } from "../../lib/useStudio.js";
 import { CopyButton } from "../CopyButton.js";
 import { OwnMediaPanel } from "./OwnMediaPanel.js";
 import { ShotStrip } from "./ShotStrip.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const keyOf = (clip: FootageClip) => clip.page_url;
@@ -49,9 +50,12 @@ const Tile: React.FC<{
       data-wide={wide}
       data-picked={picked}
       disabled={disabled}
-      aria-label={`Use ${clip.title || (clip.still ? "this photo" : "this clip")}, ${
-        clip.still ? "photo" : `${seconds} seconds`
-      }, by ${clip.author}${clip.credit_needed ? ", needs a credit" : ""}`}
+      aria-label={t("Use {v}, {v2}, by {author}{v3}", {
+        v: clip.title || (clip.still ? t("this photo") : t("this clip")),
+        v2: clip.still ? t("photo") : `${seconds} seconds`,
+        author: clip.author,
+        v3: clip.credit_needed ? t(", needs a credit") : "",
+      })}
       title={`${clip.title}\n${clip.author}, ${LIBRARIES[clip.source].name}, ${clip.licence_name}`}
       onClick={onPick}
       onPointerEnter={() => setPlaying(!calm)}
@@ -65,7 +69,7 @@ const Tile: React.FC<{
       ) : null}
       <span className="mb-take-time">
         {picked ? (
-          "Fetching..."
+          t("Fetching...")
         ) : clip.still ? (
           <ImageSquare size={14} aria-hidden="true" />
         ) : (
@@ -74,7 +78,7 @@ const Tile: React.FC<{
       </span>
       {clip.credit_needed ? (
         <span className="mb-take-credit" aria-hidden="true">
-          Credit
+          {t("Credit")}
         </span>
       ) : null}
     </button>
@@ -163,8 +167,9 @@ const FreeFootage: React.FC<{
   if (!production || !videoId) {
     return (
       <p className="text-[15px] leading-relaxed text-ink-secondary">
-        In your own episodes you search free camera footage here, or let Motivebox find clips for
-        the whole episode. This demo has no connection to the libraries.
+        {t(
+          "In your own episodes you search free camera footage here, or let Motivebox find clips for the whole episode. This demo has no connection to the libraries."
+        )}
       </p>
     );
   }
@@ -179,13 +184,15 @@ const FreeFootage: React.FC<{
         onClick={onMatch}
       >
         <MagicWand size={16} aria-hidden="true" />
-        {matching === null ? "Find footage for every scene" : `Finding footage, ${matching}%`}
+        {matching === null
+          ? t("Find footage for every scene")
+          : t("Finding footage, {matching}%", { matching })}
         {matching === null ? <Cost price={price} /> : null}
       </button>
       <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
         {matching === null
-          ? "Looks at each find and keeps the drawing where no clip fits. Your own clips stay."
-          : "Clips appear in the scenes one by one. You can keep working."}
+          ? t("Looks at each find and keeps the drawing where no clip fits. Your own clips stay.")
+          : t("Clips appear in the scenes one by one. You can keep working.")}
       </p>
       {problem ? (
         <p role="alert" className="mt-2 text-sm text-err">
@@ -202,14 +209,14 @@ const FreeFootage: React.FC<{
         }}
       >
         <label className="mb-label" htmlFor="footage-words">
-          For {place}
+          {tx("For {place}", { place })}
         </label>
         <div className="flex gap-2">
           <input
             id="footage-words"
             type="search"
             className="mb-input min-w-0"
-            placeholder="waves at night"
+            placeholder={t("waves at night")}
             maxLength={100}
             value={words}
             onChange={(e) => setWords(e.target.value)}
@@ -217,13 +224,13 @@ const FreeFootage: React.FC<{
           <button
             type="submit"
             className="mb-icon-btn !h-10 !w-10 !bg-muted"
-            aria-label="Search footage"
+            aria-label={t("Search footage")}
             disabled={busy || !words.trim()}
           >
             <MagnifyingGlass size={18} aria-hidden="true" />
           </button>
         </div>
-        <div role="group" aria-label="Kind" className="mb-segmented mt-2">
+        <div role="group" aria-label={t("Kind")} className="mb-segmented mt-2">
           {[false, true].map((kind) => (
             <button
               key={String(kind)}
@@ -236,7 +243,7 @@ const FreeFootage: React.FC<{
                 if (words.trim()) void search(words, kind, 1);
               }}
             >
-              {kind ? "Photos" : "Clips"}
+              {kind ? t("Photos") : t("Clips")}
             </button>
           ))}
         </div>
@@ -249,7 +256,7 @@ const FreeFootage: React.FC<{
       ) : null}
       <p role="status" className="sr-only">
         {busy
-          ? "Searching"
+          ? t("Searching")
           : clips
             ? `${clips.length} ${photos ? "photos" : "clips"} for ${asked}`
             : ""}
@@ -257,11 +264,13 @@ const FreeFootage: React.FC<{
 
       {clips === null ? (
         <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
-          {busy ? "Searching..." : "Name what the camera sees. English finds the most."}
+          {busy ? t("Searching...") : t("Name what the camera sees. English finds the most.")}
         </p>
       ) : clips.length === 0 ? (
         <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
-          Nothing for "{asked}". Try fewer words, such as one thing and one place.
+          {tx('Nothing for "{asked}". Try fewer words, such as one thing and one place.', {
+            asked,
+          })}
         </p>
       ) : (
         <>
@@ -287,34 +296,36 @@ const FreeFootage: React.FC<{
               disabled={busy}
               onClick={() => void search(asked, photos, page + 1)}
             >
-              {busy ? "Searching..." : "More"}
+              {busy ? t("Searching...") : t("More")}
             </button>
           ) : null}
         </>
       )}
       <p className="mt-3 text-[13px] text-ink-secondary">
-        Free clips and photos from{" "}
-        {sources.map((source, i) => (
-          <React.Fragment key={source}>
-            {i === 0 ? "" : i === sources.length - 1 ? " and " : ", "}
-            <Library source={source} />
-          </React.Fragment>
-        ))}
-        , only with licences that let you earn money.
-        {clips?.some((clip) => clip.credit_needed)
-          ? " Where it says Credit, the author has to be named. Your description does that by itself."
-          : ""}
+        {tx("Free clips and photos from {map}, only with licences that let you earn money.{v}", {
+          map: sources.map((source, i) => (
+            <React.Fragment key={source}>
+              {i === 0 ? "" : i === sources.length - 1 ? t(" and ") : ", "}
+              <Library source={source} />
+            </React.Fragment>
+          )),
+          v: clips?.some((clip) => clip.credit_needed)
+            ? t(
+                " Where it says Credit, the author has to be named. Your description does that by itself."
+              )
+            : "",
+        })}
       </p>
 
       {credits.length > 0 ? (
         <section aria-labelledby="footage-credits" className="mt-6 border-t border-line pt-4">
           <div className="flex items-center justify-between gap-3">
             <h3 id="footage-credits" className="text-[15px] font-bold">
-              In this episode
+              {t("In this episode")}
             </h3>
             <CopyButton
               text={creditLines(production).join("\n")}
-              label="Copy the credits"
+              label={t("Copy the credits")}
               className="mb-btn"
             />
           </div>
@@ -336,7 +347,7 @@ const FreeFootage: React.FC<{
                   rel="noreferrer"
                   className="inline-flex min-h-11 shrink-0 items-center text-sm text-ink-secondary hover:text-ink hover:underline"
                 >
-                  {licenceName(credit)} license
+                  {tx("{credit} license", { credit: licenceName(credit) })}
                 </a>
               </li>
             ))}
@@ -368,7 +379,7 @@ export const FootagePanel: React.FC<
     <div>
       {several ? (
         <div className="mb-field">
-          <p className="mb-label">Scene {number}</p>
+          <p className="mb-label">{tx("Scene {number}", { number })}</p>
           <ShotStrip
             scene={free.scene}
             assetUrls={assetUrls}
@@ -379,7 +390,7 @@ export const FootagePanel: React.FC<
         </div>
       ) : null}
       {production && videoId ? (
-        <div role="group" aria-label="Where from" className="mb-segmented mb-5">
+        <div role="group" aria-label={t("Where from")} className="mb-segmented mb-5">
           {[false, true].map((mine) => (
             <button
               key={String(mine)}
@@ -388,7 +399,7 @@ export const FootagePanel: React.FC<
               aria-pressed={own === mine}
               onClick={() => setOwn(mine)}
             >
-              {mine ? "Your files" : "Free library"}
+              {mine ? t("Your files") : t("Free library")}
             </button>
           ))}
         </div>
@@ -401,7 +412,9 @@ export const FootagePanel: React.FC<
           videoId={videoId}
           production={production}
           readOnly={readOnly}
-          place={several ? `scene ${number}, shot ${shot + 1}` : `scene ${number}`}
+          place={
+            several ? t("scene {number}, shot {v}", { number, v: shot + 1 }) : `scene ${number}`
+          }
         />
       )}
     </div>

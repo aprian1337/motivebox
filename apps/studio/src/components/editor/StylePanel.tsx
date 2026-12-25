@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { FONT_PAIRINGS, calculateWcagContrast } from "@motivebox/compositions";
 import type { StyleTokens } from "@motivebox/contracts";
 import { LookPicker } from "../LookPicker.js";
+import { t, tx } from "../../lib/i18n.js";
 
 export interface StylePanelProps {
   styleTokens: StyleTokens;
@@ -57,10 +58,10 @@ const COLOR_FIELDS: Array<{
   key: "surface_color" | "brand_accent" | "highlight_accent" | "text_primary";
   label: string;
 }> = [
-  { key: "surface_color", label: "Background" },
-  { key: "brand_accent", label: "Accent" },
-  { key: "highlight_accent", label: "Highlight" },
-  { key: "text_primary", label: "Text" },
+  { key: "surface_color", label: t("Background") },
+  { key: "brand_accent", label: t("Accent") },
+  { key: "highlight_accent", label: t("Highlight") },
+  { key: "text_primary", label: t("Text") },
 ];
 
 export const StyleFields: React.FC<{
@@ -80,7 +81,7 @@ export const StyleFields: React.FC<{
           </label>
           <input
             type="color"
-            aria-label={`${label} color picker`}
+            aria-label={t("{label} color picker", { label })}
             className="mb-swatch"
             value={styleTokens[key]}
             onChange={(e) => onChangeStyle({ [key]: e.target.value.toUpperCase() })}
@@ -94,12 +95,14 @@ export const StyleFields: React.FC<{
       ))}
       {contrast < 4.5 ? (
         <p role="alert" className="mt-1 text-sm text-warn">
-          Text is hard to read on this background ({contrast.toFixed(1)}:1, aim for 4.5:1).
+          {tx("Text is hard to read on this background ({toFixed}:1, aim for 4.5:1).", {
+            toFixed: contrast.toFixed(1),
+          })}
         </p>
       ) : null}
       <div className="mb-field mt-5">
         <label className="mb-label" htmlFor="style-font-pairing">
-          Fonts
+          {t("Fonts")}
         </label>
         <select
           id="style-font-pairing"
@@ -110,7 +113,7 @@ export const StyleFields: React.FC<{
             if (found) onChangeStyle({ font_display: found.display, font_body: found.body });
           }}
         >
-          {activePairing ? null : <option value="">Custom</option>}
+          {activePairing ? null : <option value="">{t("Custom")}</option>}
           {FONT_PAIRINGS.map((pairing) => (
             <option key={pairing.id} value={pairing.id}>
               {pairing.label}
@@ -150,20 +153,28 @@ export const StylePanel: React.FC<StylePanelProps> = ({
     <div>
       {newerIdentity ? (
         <div className="mb-5 rounded-md bg-accent-soft p-4 text-sm">
-          <p>Your project moved on to version {newerIdentity.version} since this episode started.</p>
+          <p>
+            {tx("Your project moved on to version {version} since this episode started.", {
+              version: newerIdentity.version,
+            })}
+          </p>
           <button
             type="button"
             className="mb-text-btn mt-1"
             disabled={saving}
             onClick={() => void run(newerIdentity.onUse)}
           >
-            {saving ? "Updating..." : `Use version ${newerIdentity.version} here`}
+            {saving
+              ? t("Updating...")
+              : t("Use version {version} here", { version: newerIdentity.version })}
           </button>
         </div>
       ) : null}
       {locked ? (
         <p className="mb-5 text-sm leading-relaxed text-ink-secondary">
-          Every episode of this project has the same look. Change it, or unlock it, in Identity.
+          {t(
+            "Every episode of this project has the same look. Change it, or unlock it, in Identity."
+          )}
         </p>
       ) : (
         <StyleFields styleTokens={styleTokens} onChangeStyle={onChangeStyle} />
@@ -171,15 +182,11 @@ export const StylePanel: React.FC<StylePanelProps> = ({
       {differs && !newerIdentity ? (
         <div className="border-t border-line pt-4">
           <p className="text-sm leading-relaxed text-ink-secondary">
-            This episode looks different from the rest of the project.
+            {t("This episode looks different from the rest of the project.")}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="mb-btn"
-              onClick={() => onChangeStyle(identityStyle)}
-            >
-              Use project look
+            <button type="button" className="mb-btn" onClick={() => onChangeStyle(identityStyle)}>
+              {t("Use project look")}
             </button>
             {onSaveToIdentity && !locked ? (
               <button
@@ -188,7 +195,7 @@ export const StylePanel: React.FC<StylePanelProps> = ({
                 disabled={saving}
                 onClick={() => void run(onSaveToIdentity)}
               >
-                {saving ? "Saving..." : "Make it the project look"}
+                {saving ? t("Saving...") : t("Make it the project look")}
               </button>
             ) : null}
           </div>

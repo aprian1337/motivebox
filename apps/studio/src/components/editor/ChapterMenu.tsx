@@ -4,6 +4,7 @@ import { CaretDown, List } from "@phosphor-icons/react";
 import { useDismiss } from "@motivebox/ui";
 import { clockText, type Chapter } from "../../lib/chapters.js";
 import { usePlayerFrame } from "../../lib/usePlayer.js";
+import { t } from "../../lib/i18n.js";
 
 /** The chapter on screen, and a list to jump to another one. */
 export const ChapterMenu: React.FC<{
@@ -29,7 +30,7 @@ export const ChapterMenu: React.FC<{
         ref={button}
         type="button"
         className="tl-chapter-btn"
-        aria-label={`Chapter: ${chapters[now]?.title ?? ""}`}
+        aria-label={t("Chapter: {v}", { v: chapters[now]?.title ?? "" })}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -39,7 +40,7 @@ export const ChapterMenu: React.FC<{
         <CaretDown size={13} weight="bold" aria-hidden="true" />
       </button>
       {open ? (
-        <div role="menu" aria-label="Chapters" className="mb-menu tl-chapter-menu">
+        <div role="menu" aria-label={t("Chapters")} className="mb-menu tl-chapter-menu">
           {chapters.map((chapter, i) => (
             <button
               key={chapter.sceneId}

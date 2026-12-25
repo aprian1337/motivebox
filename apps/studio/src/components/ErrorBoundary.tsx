@@ -1,4 +1,5 @@
 import React from "react";
+import { t } from "../lib/i18n.js";
 
 interface ErrorBoundaryProps {
   title?: string;
@@ -35,9 +36,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, { failed:
         role="alert"
         className="flex min-h-[200px] flex-col items-center justify-center p-6 text-center text-ink"
       >
-        <p className="text-lg font-bold">{this.props.title ?? "This part could not be shown."}</p>
+        <p className="text-lg font-bold">
+          {this.props.title ?? t("This part could not be shown.")}
+        </p>
         <p className="mt-1.5 max-w-[44ch] text-[15px] text-ink-secondary">
-          Everything you saved is safe.
+          {t("Everything you saved is safe.")}
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <button
@@ -45,10 +48,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, { failed:
             onClick={() => this.setState({ failed: false })}
             className="mb-btn mb-btn-primary"
           >
-            Try again
+            {t("Try again")}
           </button>
           <button type="button" onClick={() => window.location.reload()} className="mb-btn">
-            Reload the page
+            {t("Reload the page")}
           </button>
         </div>
       </div>

@@ -6,6 +6,7 @@ import type { Studio } from "../../lib/useStudio.js";
 import { Checkout } from "./Checkout.js";
 import { CurrencyToggle } from "./CurrencyToggle.js";
 import { PackPicker, type Pack } from "./PackPicker.js";
+import { t } from "../../lib/i18n.js";
 
 /** Opens where the work stopped, so topping up does not lose the place. */
 export const Paywall: React.FC<{
@@ -37,22 +38,22 @@ export const Paywall: React.FC<{
     <Modal
       open={open}
       onOpenChange={studio.dismissPaywall}
-      title={full ? "Your plan is full" : paying ? "Buy credits" : "Add credits to go on"}
+      title={full ? t("Your plan is full") : paying ? t("Buy credits") : t("Add credits to go on")}
       description={paying ? undefined : paywall ? `${paywall.message}.` : undefined}
     >
       {!canBuy || (!full && shop && !shop.idr_open && !shop.usd_open) ? (
         <p className="text-[15px]">
           {canBuy
-            ? "Payments are not open yet. We will write to you when they are."
-            : "Ask an owner or admin of this workspace to take care of it."}
+            ? t("Payments are not open yet. We will write to you when they are.")
+            : t("Ask an owner or admin of this workspace to take care of it.")}
         </p>
       ) : full ? (
         <button type="button" className="mb-btn mb-btn-primary mb-btn-lg w-full" onClick={seePlans}>
-          Compare passes
+          {t("Compare passes")}
         </button>
       ) : !shop || !pack ? (
         <p role="status" className="py-10 text-center text-[15px] text-ink-secondary">
-          Loading packs...
+          {t("Loading packs...")}
         </p>
       ) : paying ? (
         <Checkout
@@ -83,11 +84,11 @@ export const Paywall: React.FC<{
             className="mb-btn mb-btn-primary mb-btn-lg mt-6 w-full"
             onClick={() => setPaying(true)}
           >
-            Continue to payment
+            {t("Continue to payment")}
           </button>
           {billing?.pass?.state === "active" ? null : (
             <button type="button" className="mb-text-btn mt-3 w-full" onClick={seePlans}>
-              Or compare passes
+              {t("Or compare passes")}
             </button>
           )}
         </>

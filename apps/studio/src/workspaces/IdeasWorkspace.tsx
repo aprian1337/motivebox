@@ -10,16 +10,25 @@ import { LEVELS, LOOKS_AT, MAX_RATING, ideaCover } from "../lib/ideas.js";
 import { STARTER_ASSET_URLS } from "../lib/sampleProject.js";
 import { useIdeas } from "../lib/useIdeas.js";
 import type { Studio } from "../lib/useStudio.js";
+import { t, tx } from "../lib/i18n.js";
 
 type Filter = IdeaResponse["status"];
 
 const FILTERS: Array<{ id: Filter; label: string; empty: string }> = [
-  { id: "open", label: "New", empty: "You answered every idea. Look for more above." },
-  { id: "kept", label: "Saved", empty: "Nothing saved yet. Save an idea to come back to it." },
-  { id: "dismissed", label: "Dismissed", empty: "Nothing dismissed." },
+  { id: "open", label: t("New"), empty: t("You answered every idea. Look for more above.") },
+  {
+    id: "kept",
+    label: t("Saved"),
+    empty: t("Nothing saved yet. Save an idea to come back to it."),
+  },
+  { id: "dismissed", label: t("Dismissed"), empty: t("Nothing dismissed.") },
 ];
 
-const STARTS = ["Something people get wrong", "News from this month", "Questions beginners ask"];
+const STARTS = [
+  t("Something people get wrong"),
+  t("News from this month"),
+  t("Questions beginners ask"),
+];
 
 /** What the channel is about, for the ideas to follow. */
 const About: React.FC<{ studio: Studio }> = ({ studio }) => {
@@ -27,15 +36,19 @@ const About: React.FC<{ studio: Studio }> = ({ studio }) => {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (studio.demo) {
-    return <p className="mt-2 text-[15px] text-ink-secondary">Everyday questions about the body</p>;
+    return (
+      <p className="mt-2 text-[15px] text-ink-secondary">
+        {t("Everyday questions about the body")}
+      </p>
+    );
   }
   if (draft === null) {
     return (
       <p className="mt-2 max-w-[70ch] text-[15px] text-ink-secondary">
-        {about || "Say what this channel is about, and the ideas fit better."}{" "}
+        {about || t("Say what this channel is about, and the ideas fit better.")}{" "}
         {studio.readOnly ? null : (
           <button type="button" className="mb-text-btn" onClick={() => setDraft(about)}>
-            {about ? "Change" : "Describe it"}
+            {about ? t("Change") : t("Describe it")}
           </button>
         )}
       </p>
@@ -49,17 +62,17 @@ const About: React.FC<{ studio: Studio }> = ({ studio }) => {
         setError(null);
         studio.updateProject({ about: draft }).then(
           () => setDraft(null),
-          (err: Error) => setError(err.message),
+          (err: Error) => setError(err.message)
         );
       }}
     >
       <textarea
-        aria-label="What this channel is about"
+        aria-label={t("What this channel is about")}
         className="mb-textarea"
         maxLength={400}
         autoFocus
         value={draft}
-        placeholder="Everyday questions about the body, for people who hated biology class"
+        placeholder={t("Everyday questions about the body, for people who hated biology class")}
         onChange={(e) => setDraft(e.target.value)}
       />
       {error ? (
@@ -69,10 +82,10 @@ const About: React.FC<{ studio: Studio }> = ({ studio }) => {
       ) : null}
       <div className="mt-2 flex gap-2">
         <button type="submit" className="mb-btn">
-          Save
+          {t("Save")}
         </button>
         <button type="button" className="mb-btn !bg-transparent" onClick={() => setDraft(null)}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </form>
@@ -83,13 +96,16 @@ const About: React.FC<{ studio: Studio }> = ({ studio }) => {
 const Looking: React.FC<{ search: NonNullable<IdeaBoard["search"]> }> = ({ search }) => {
   const weighing = search.looks.length > 0 && search.looked >= search.looks.length;
   return (
-    <section aria-label="Finding topics" className="mb-10 rounded-lg bg-accent-soft p-6 md:p-7">
+    <section
+      aria-label={t("Finding topics")}
+      className="mb-10 rounded-lg bg-accent-soft p-6 md:p-7"
+    >
       <h2 role="status" className="font-display text-xl font-extrabold tracking-[-0.03em]">
         {search.looks.length === 0
-          ? "Reading your channel"
+          ? t("Reading your channel")
           : weighing
-            ? `Weighing what ${search.sources} sources say`
-            : "Looking around the web"}
+            ? t("Weighing what {sources} sources say", { sources: search.sources })
+            : t("Looking around the web")}
       </h2>
       {search.looks.length > 0 ? (
         <ol className="mt-4 grid gap-3">
@@ -99,7 +115,7 @@ const Looking: React.FC<{ search: NonNullable<IdeaBoard["search"]> }> = ({ searc
               <li key={look.kind} className="flex items-start gap-3 text-[15px]">
                 <span className="mt-0.5 grid size-5 shrink-0 place-items-center">
                   {done ? (
-                    <Check size={16} weight="bold" aria-label="Done" />
+                    <Check size={16} weight="bold" aria-label={t("Done")} />
                   ) : i === search.looked ? (
                     <i className="mb-waiting" />
                   ) : null}
@@ -116,7 +132,9 @@ const Looking: React.FC<{ search: NonNullable<IdeaBoard["search"]> }> = ({ searc
       <div className="mb-meter mt-5">
         <i style={{ width: `${Math.max(4, search.progress_pct)}%` }} />
       </div>
-      <p className="mt-3 text-sm text-ink-secondary">You can leave this page, it keeps going.</p>
+      <p className="mt-3 text-sm text-ink-secondary">
+        {t("You can leave this page, it keeps going.")}
+      </p>
     </section>
   );
 };
@@ -134,11 +152,12 @@ const FirstTime: React.FC = () => (
   <section className="relative grid min-h-[380px] overflow-hidden rounded-xl bg-film-violet text-night md:grid-cols-2">
     <div className="z-10 p-7 md:p-12">
       <h2 className="font-display text-[clamp(2rem,4vw,3.25rem)] leading-none font-extrabold tracking-[-0.04em]">
-        No topic yet? Good.
+        {t("No topic yet? Good.")}
       </h2>
       <p className="mt-5 max-w-[38ch] text-lg leading-snug">
-        We look at what people ask, what is new and what others already made. You get up to five
-        ideas with their sources, and how strong each one looks.
+        {t(
+          "We look at what people ask, what is new and what others already made. You get up to five ideas with their sources, and how strong each one looks."
+        )}
       </p>
     </div>
     <div className="relative min-h-[260px]">
@@ -176,11 +195,11 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
   const host = studio.characters.find((c) => Object.keys(c.sprite_urls).length > 0);
   const covers = useMemo(
     () => new Map(all.map((item, i) => [item.id, ideaCover(item.idea, style, host, i)])),
-    [all, host, style],
+    [all, host, style]
   );
   const assetUrls = useMemo(
     () => ({ ...STARTER_ASSET_URLS, ...studio.assetUrls }),
-    [studio.assetUrls],
+    [studio.assetUrls]
   );
 
   const reply = (item: IdeaResponse, status: Filter) => {
@@ -195,7 +214,7 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     <>
       <div className={opened ? "max-[1199px]:hidden" : ""}>
         <h1 className="font-display text-[clamp(2rem,4vw,3rem)] leading-tight font-extrabold tracking-[-0.04em]">
-          Ideas
+          {t("Ideas")}
         </h1>
         <About key={studio.project?.id} studio={studio} />
 
@@ -209,12 +228,12 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         >
           <div className="flex flex-wrap gap-2">
             <input
-              aria-label="A topic or a mood to start from"
+              aria-label={t("A topic or a mood to start from")}
               className="mb-input !min-h-12 !w-auto min-w-0 flex-[1_1_320px] !text-base"
               value={wish}
               maxLength={300}
               disabled={demo || studio.readOnly}
-              placeholder="Anything in mind? Leave it empty to be surprised"
+              placeholder={t("Anything in mind? Leave it empty to be surprised")}
               onChange={(e) => setWish(e.target.value)}
             />
             <button
@@ -222,7 +241,7 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
               className={`mb-btn mb-btn-lg max-sm:w-full ${current ? "" : "mb-btn-primary"}`}
               disabled={demo || studio.readOnly || busy || !board}
             >
-              {busy ? "Looking..." : all.length > 0 ? "Find more" : "Find topics"}
+              {busy ? t("Looking...") : all.length > 0 ? t("Find more") : t("Find topics")}
               {busy ? null : <Cost price={studio.billing?.topic_ideas_price} />}
             </button>
           </div>
@@ -248,7 +267,7 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
           {error}{" "}
           {board ? null : (
             <button type="button" className="mb-text-btn" onClick={() => void retry()}>
-              Try again
+              {t("Try again")}
             </button>
           )}
         </p>
@@ -256,14 +275,14 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       {search && looking ? <Looking search={search} /> : null}
       {search && !looking && ["failed", "dead_letter"].includes(search.status) ? (
         <p role="alert" className="mb-8 text-[15px] text-err">
-          The last search stopped. {search.last_error}
+          {tx("The last search stopped. {lasterror}", { lasterror: search.last_error })}
         </p>
       ) : null}
 
       {!board ? (
         error ? null : (
           <p role="status" className="py-16 text-[15px] text-ink-secondary">
-            Opening your ideas...
+            {t("Opening your ideas...")}
           </p>
         )
       ) : all.length === 0 ? (
@@ -273,7 +292,7 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       ) : (
         <div className="grid items-start gap-x-12 min-[1200px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
           <div className={opened ? "max-[1199px]:hidden" : ""}>
-            <div role="group" aria-label="Show" className="mb-filters">
+            <div role="group" aria-label={t("Show")} className="mb-filters">
               {FILTERS.map(({ id, label }) => (
                 <button
                   key={id}
@@ -319,12 +338,12 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
                           {item.idea.title}
                         </span>
                         <span className="mt-1 block text-sm text-ink-secondary">
-                          {item.video_id ? "Episode made" : LEVELS[item.idea.level]}
+                          {item.video_id ? t("Episode made") : LEVELS[item.idea.level]}
                         </span>
                       </span>
                       <span className="grid shrink-0 justify-items-end gap-1.5">
                         <span className="mb-mono text-[15px] font-semibold">
-                          <span className="sr-only">Potential </span>
+                          <span className="sr-only">{t("Potential ")}</span>
                           {item.idea.potential}
                         </span>
                         <Shape factors={item.idea.factors} />
@@ -342,7 +361,7 @@ export const IdeasWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
               onClick={() => setOpened(false)}
             >
               <ArrowLeft size={16} weight="bold" aria-hidden="true" />
-              All ideas
+              {t("All ideas")}
             </button>
             {current ? (
               <IdeaDetail

@@ -3,12 +3,13 @@ import type { StyleTokens } from "@motivebox/contracts";
 import { Modal } from "@motivebox/ui";
 import { studioApi, type IdentityVersionResponse } from "../../lib/api.js";
 import type { Studio } from "../../lib/useStudio.js";
+import { dateLocale, numberLocale, t } from "../../lib/i18n.js";
 
 const PARTS: Array<{ key: keyof IdentityVersionResponse; label: string }> = [
   { key: "style_bible_json", label: "look" },
   { key: "voice_bible_json", label: "voice" },
-  { key: "storytelling_bible_json", label: "tone, scenes or captions" },
-  { key: "content_rules_json", label: "script rules" },
+  { key: "storytelling_bible_json", label: t("tone, scenes or captions") },
+  { key: "content_rules_json", label: t("script rules") },
   { key: "locks_json", label: "lock" },
 ];
 
@@ -25,12 +26,14 @@ function changesSince(
   version: IdentityVersionResponse,
   previous: IdentityVersionResponse | undefined
 ): string {
-  if (!previous) return "The first version";
+  if (!previous) return t("The first version");
   const changed = PARTS.filter(({ key }) => contents(version[key]) !== contents(previous[key])).map(
     ({ label }) => label
   );
-  if (changed.length === 0) return "No changes";
-  return `Changed ${new Intl.ListFormat("en", { type: "conjunction" }).format(changed)}`;
+  if (changed.length === 0) return t("No changes");
+  return t("Changed {changed}", {
+    changed: new Intl.ListFormat(numberLocale(), { type: "conjunction" }).format(changed),
+  });
 }
 
 /** Every saved identity. Using an old one again adds it on top, so nothing is ever lost. */
@@ -72,7 +75,7 @@ export const VersionHistory: React.FC<{
   };
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="Versions">
+    <Modal open={open} onOpenChange={onOpenChange} title={t("Versions")}>
       {error ? (
         <p role="alert" className="mb-4 text-sm text-err">
           {error}
@@ -93,7 +96,7 @@ export const VersionHistory: React.FC<{
                 </span>
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="block font-semibold">
-                    {new Date(version.created_at).toLocaleString([], {
+                    {new Date(version.created_at).toLocaleString(dateLocale(), {
                       dateStyle: "medium",
                       timeStyle: "short",
                     })}
@@ -103,16 +106,18 @@ export const VersionHistory: React.FC<{
                   </span>
                 </span>
                 {i === 0 ? (
-                  <span className="text-sm text-ink-secondary">In use</span>
+                  <span className="text-sm text-ink-secondary">{t("In use")}</span>
                 ) : (
                   <button
                     type="button"
                     className="mb-btn"
-                    aria-label={`Use version ${version.version_num} again`}
+                    aria-label={t("Use version {versionnum} again", {
+                      versionnum: version.version_num,
+                    })}
                     disabled={busy !== null}
                     onClick={() => void restore(version)}
                   >
-                    Use again
+                    {t("Use again")}
                   </button>
                 )}
               </li>
@@ -121,7 +126,7 @@ export const VersionHistory: React.FC<{
         </ol>
       ) : error ? null : (
         <p role="status" className="text-sm text-ink-secondary">
-          Loading versions...
+          {t("Loading versions...")}
         </p>
       )}
     </Modal>

@@ -2,6 +2,7 @@ import React from "react";
 import type { Studio } from "../lib/useStudio.js";
 import { STAGE_LABELS } from "../lib/stages.js";
 import { Cost } from "./billing/Cost.js";
+import { t, tx } from "../lib/i18n.js";
 
 /** Makes everything up to planned scenes with one press. An experiment from Labs. */
 export const WholeEpisode: React.FC<{ studio: Studio; onStart: () => Promise<void> }> = ({
@@ -14,21 +15,25 @@ export const WholeEpisode: React.FC<{ studio: Studio; onStart: () => Promise<voi
   const job = studio.activeJobs.find((j) => j.id === wholeRun?.job_id);
   return (
     <section
-      aria-label="Whole episode"
+      aria-label={t("Whole episode")}
       className="mt-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-5 rounded-lg bg-accent-soft p-6"
     >
       <div className="min-w-0 flex-[1_1_300px]">
         <h2 className="font-display text-xl font-extrabold tracking-[-0.03em]">
-          {running ? "Making the whole episode" : "Make it in one go"}
+          {running ? t("Making the whole episode") : t("Make it in one go")}
         </h2>
         <p role="status" className="mt-1 text-[15px] text-ink-secondary">
           {running
-            ? `${STAGE_LABELS[step]?.running ?? "Working"}. ${
-                wholeRun.stages.length > 1
-                  ? `${wholeRun.stages.length - 1} more to go.`
-                  : "This is the last step."
-              } You can close this page.`
-            : "Everything up to the scenes, without stopping. Check the sources and the words afterwards."}
+            ? t("{v}. {v2} You can close this page.", {
+                v: STAGE_LABELS[step]?.running ?? t("Working"),
+                v2:
+                  wholeRun.stages.length > 1
+                    ? t("{v} more to go.", { v: wholeRun.stages.length - 1 })
+                    : t("This is the last step."),
+              })
+            : t(
+                "Everything up to the scenes, without stopping. Check the sources and the words afterwards."
+              )}
         </p>
         {running ? (
           <div className="mb-meter mt-4">
@@ -36,7 +41,7 @@ export const WholeEpisode: React.FC<{ studio: Studio; onStart: () => Promise<voi
           </div>
         ) : wholeRun?.status === "failed" ? (
           <p role="alert" className="mt-3 text-[15px] text-err">
-            It stopped. {wholeRun.error}
+            {tx("It stopped. {error}", { error: wholeRun.error })}
           </p>
         ) : null}
       </div>
@@ -46,7 +51,7 @@ export const WholeEpisode: React.FC<{ studio: Studio; onStart: () => Promise<voi
           className="mb-btn mb-btn-lg !bg-surface"
           onClick={() => void studio.stopWholeEpisode()}
         >
-          Stop
+          {t("Stop")}
         </button>
       ) : (
         <button
@@ -55,7 +60,7 @@ export const WholeEpisode: React.FC<{ studio: Studio; onStart: () => Promise<voi
           disabled={studio.activeJobs.length > 0}
           onClick={() => void onStart()}
         >
-          Make the whole episode
+          {t("Make the whole episode")}
           <Cost price={studio.prices?.whole_episode} />
         </button>
       )}

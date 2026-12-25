@@ -9,6 +9,7 @@ import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject
 import type { EpisodeSummary } from "../lib/api.js";
 import { noteOf, statusOf, type EpisodeStatus } from "../lib/episodes.js";
 import type { Studio } from "../lib/useStudio.js";
+import { t, tx } from "../lib/i18n.js";
 
 /** Covers for episodes without scenes, in the film colors. */
 const BLANK_COLORS = ["#FCC24C", "#B593FF", "#4CC38A", "#FF6DA6"];
@@ -102,10 +103,10 @@ export const Welcome: React.FC<{
 type Filter = "all" | EpisodeStatus;
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "making", label: "In progress" },
-  { id: "exported", label: "Exported" },
-  { id: "published", label: "Published" },
+  { id: "all", label: t("All") },
+  { id: "making", label: t("In progress") },
+  { id: "exported", label: t("Exported") },
+  { id: "published", label: t("Published") },
 ];
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -125,7 +126,7 @@ const Episodes: React.FC<{
 
   return (
     <>
-      <div role="group" aria-label="Show" className="mb-filters">
+      <div role="group" aria-label={t("Show")} className="mb-filters">
         {FILTERS.map(({ id, label }) => (
           <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label} <span className="mb-mono">{count(id)}</span>
@@ -135,10 +136,10 @@ const Episodes: React.FC<{
       {shown.length === 0 ? (
         <p className="py-16 text-[15px] text-ink-secondary">
           {filter === "published"
-            ? "Nothing published yet. After you post an export, mark it here to keep count."
+            ? t("Nothing published yet. After you post an export, mark it here to keep count.")
             : filter === "exported"
-              ? "No finished exports are waiting to be posted."
-              : "Nothing in progress."}
+              ? t("No finished exports are waiting to be posted.")
+              : t("Nothing in progress.")}
         </p>
       ) : (
         <ul className="mb-covers">
@@ -153,18 +154,20 @@ const Episodes: React.FC<{
               onOpen={() => onOpenEpisode(video.id)}
               menu={
                 <Menu
-                  label={`More for ${video.title}`}
+                  label={t("More for {title}", { title: video.title })}
                   items={[
                     ...(statusOf(video) === "making"
                       ? []
                       : [
                           {
-                            label: video.published_at ? "Edit published link" : "Mark as published",
+                            label: video.published_at
+                              ? t("Edit published link")
+                              : t("Mark as published"),
                             onSelect: () => setPublishing(video.id),
                           },
                         ]),
                     {
-                      label: "Delete",
+                      label: t("Delete"),
                       danger: true,
                       onSelect: () => setDeleting(video),
                     },
@@ -185,9 +188,11 @@ const Episodes: React.FC<{
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={() => setDeleting(null)}
-        title={`Delete "${deleting?.title ?? ""}"?`}
-        body="Its script, narration, scenes and exports are deleted for good. Anything you already posted stays online."
-        action="Delete episode"
+        title={t('Delete "{v}"?', { v: deleting?.title ?? "" })}
+        body={t(
+          "Its script, narration, scenes and exports are deleted for good. Anything you already posted stays online."
+        )}
+        action={t("Delete episode")}
         onConfirm={async () => {
           if (deleting) await studio.deleteEpisode(deleting.id);
         }}
@@ -206,9 +211,9 @@ export const LibraryWorkspace: React.FC<{
   if (studio.online && !studio.project) {
     return (
       <Welcome
-        title="Start with a channel"
-        body="A project keeps your look, host and voice the same in every episode."
-        action="Create project"
+        title={t("Start with a channel")}
+        body={t("A project keeps your look, host and voice the same in every episode.")}
+        action={t("Create project")}
         color="#FCC24C"
         expression="explaining"
         onAction={onNewProject}
@@ -218,29 +223,31 @@ export const LibraryWorkspace: React.FC<{
   if (studio.online && studio.videos.length === 0) {
     return (
       <Welcome
-        title="What is the first episode about?"
-        body="Bring a question worth explaining. You approve the words before anything is recorded."
-        action="New episode"
+        title={t("What is the first episode about?")}
+        body={t(
+          "Bring a question worth explaining. You approve the words before anything is recorded."
+        )}
+        action={t("New episode")}
         color="#4CC38A"
         expression="curious"
         onAction={onNewEpisode}
-        second={{ label: "Find me a topic", onAction: onFindTopic }}
+        second={{ label: t("Find me a topic"), onAction: onFindTopic }}
       />
     );
   }
   const thisWeek = studio.videos.filter(
-    (video) => video.published_at && Date.now() - Date.parse(video.published_at) < WEEK_MS,
+    (video) => video.published_at && Date.now() - Date.parse(video.published_at) < WEEK_MS
   ).length;
   return (
     <>
       <div className="mb-8 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="truncate font-display text-[clamp(2rem,4vw,3rem)] leading-tight font-extrabold tracking-[-0.04em]">
-            {studio.demo ? "Demo" : studio.project?.name}
+            {studio.demo ? t("Demo") : studio.project?.name}
           </h1>
           {thisWeek > 0 ? (
             <p className="mt-1 text-[15px] text-ink-secondary">
-              {thisWeek} published in the last 7 days
+              {tx("{thisWeek} published in the last 7 days", { thisWeek })}
             </p>
           ) : null}
         </div>
@@ -252,15 +259,15 @@ export const LibraryWorkspace: React.FC<{
             onClick={onNewEpisode}
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
-            New episode
+            {t("New episode")}
           </button>
         )}
       </div>
       {studio.demo ? (
         <ul className="mb-covers">
           <EpisodeCard
-            title="Why are you sore two days later?"
-            note="15 seconds"
+            title={t("Why are you sore two days later?")}
+            note={t("15 seconds")}
             cover={STARTER_SCENE_DOCUMENT}
             color={BLANK_COLORS[0]}
             assetUrls={STARTER_ASSET_URLS}

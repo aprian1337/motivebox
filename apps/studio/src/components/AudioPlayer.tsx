@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Pause, Play } from "@phosphor-icons/react";
 import { formatTimecode } from "../lib/api.js";
+import { t } from "../lib/i18n.js";
 
 export const AudioPlayer: React.FC<{ src: string; durationMs: number }> = ({ src, durationMs }) => {
   const audio = useRef<HTMLAudioElement>(null);
@@ -28,7 +29,7 @@ export const AudioPlayer: React.FC<{ src: string; durationMs: number }> = ({ src
       <button
         type="button"
         className="tl-play shrink-0"
-        aria-label={playing ? "Pause narration" : "Play narration"}
+        aria-label={playing ? t("Pause narration") : t("Play narration")}
         onClick={toggle}
       >
         {playing ? (
@@ -39,7 +40,7 @@ export const AudioPlayer: React.FC<{ src: string; durationMs: number }> = ({ src
       </button>
       <input
         type="range"
-        aria-label="Narration position"
+        aria-label={t("Narration position")}
         min={0}
         max={durationMs}
         step={100}

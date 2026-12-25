@@ -2,9 +2,14 @@ import React, { useState } from "react";
 import { ArrowSquareOut } from "@phosphor-icons/react";
 import type { VideoResponse } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
+import { dateLocale, t, tx } from "../lib/i18n.js";
 
 export const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  new Date(iso).toLocaleDateString(dateLocale(), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
 /** Keeps track of where an episode went live. An upload to YouTube fills it in by itself. */
 export const PublishForm: React.FC<{ studio: Studio; video: VideoResponse }> = ({
@@ -38,7 +43,9 @@ export const PublishForm: React.FC<{ studio: Studio; video: VideoResponse }> = (
     >
       <div className="mb-label">
         <label htmlFor="published-url">
-          {live ? `Live since ${shortDate(live)}` : "Link to the published video"}
+          {live
+            ? t("Live since {live}", { live: shortDate(live) })
+            : t("Link to the published video")}
         </label>
         {video.published_url ? (
           <a
@@ -47,7 +54,9 @@ export const PublishForm: React.FC<{ studio: Studio; video: VideoResponse }> = (
             rel="noreferrer"
             className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
           >
-            Watch <ArrowSquareOut size={14} aria-hidden="true" />
+            {tx("Watch {arrowsquareout}", {
+              arrowsquareout: <ArrowSquareOut size={14} aria-hidden="true" />,
+            })}
           </a>
         ) : null}
       </div>
@@ -70,7 +79,7 @@ export const PublishForm: React.FC<{ studio: Studio; video: VideoResponse }> = (
           className="mb-btn"
           disabled={busy || (Boolean(live) && url.trim() === (video.published_url ?? ""))}
         >
-          {live ? "Save link" : "Mark as published"}
+          {live ? t("Save link") : t("Mark as published")}
         </button>
         {live ? (
           <button
@@ -79,7 +88,7 @@ export const PublishForm: React.FC<{ studio: Studio; video: VideoResponse }> = (
             disabled={busy}
             onClick={() => void save(false)}
           >
-            Not live anymore
+            {t("Not live anymore")}
           </button>
         ) : null}
       </div>

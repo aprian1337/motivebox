@@ -27,7 +27,7 @@ export function useThings(
       const named = shapesOn(stage.current, sceneId)?.named;
       // The front ones first.
       if (named) {
-        const front = [...new Set(named.map((t) => t.name).reverse())].slice(0, MOST_THINGS);
+        const front = [...new Set(named.map((one) => one.name).reverse())].slice(0, MOST_THINGS);
         setNames(front.join("\n"));
       }
     };
@@ -56,7 +56,7 @@ export const PointLayer: React.FC<{
     const x = ((e.clientX - box.left) / box.width) * width;
     const y = ((e.clientY - box.top) / box.height) * height;
     const hits = (shapesOn(layer.current?.parentElement ?? null, sceneId)?.named ?? []).filter(
-      (t) => x >= t.left && x <= t.right && y >= t.top && y <= t.bottom
+      (one) => x >= one.left && x <= one.right && y >= one.top && y <= one.bottom
     );
     // The smallest one is what somebody aims at. A sky is under everything.
     const area = (t: Thing) => (t.right - t.left) * (t.bottom - t.top);
@@ -67,7 +67,7 @@ export const PointLayer: React.FC<{
     over ??
     (pointed
       ? shapesOn(layer.current?.parentElement ?? null, sceneId)?.named.find(
-          (t) => t.name === pointed
+          (one) => one.name === pointed
         )
       : null);
   const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));

@@ -14,6 +14,7 @@ import { CC0_BGM_TRACKS } from "../lib/audioCatalog.js";
 import { asCaptionLook, episodeDefaults, identityStyle } from "../lib/episodeDefaults.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { Studio } from "../lib/useStudio.js";
+import { t, tx } from "../lib/i18n.js";
 
 /** Voices every ElevenLabs account can use. Any other voice works by its ID. */
 const VOICES = ["george", "sarah", "alice", "brian", "charlie", "jessica", "laura", "lily", "will"];
@@ -150,18 +151,18 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
     <div className="max-w-[860px]">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-[clamp(2.5rem,6vw,4.5rem)] leading-none font-extrabold tracking-[-0.045em]">
-          Identity
+          {t("Identity")}
         </h1>
         {identity && !demo ? (
           <button type="button" className="mb-btn" onClick={() => setHistory(true)}>
             <ClockCounterClockwise size={16} aria-hidden="true" />
-            Version {identity.version_num}
+            {tx("Version {versionnum}", { versionnum: identity.version_num })}
           </button>
         ) : null}
       </div>
       {demo ? null : <Suggestions studio={studio} blocked={dirty} />}
 
-      <Section title="Look" hint="Colors and fonts every new episode starts with.">
+      <Section title={t("Look")} hint={t("Colors and fonts every new episode starts with.")}>
         <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
           <LookPreview style={draft.style} captions={draft.captions} />
           <div>
@@ -175,15 +176,15 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
                 checked={draft.lockLook}
                 onChange={(e) => patch({ lockLook: e.target.checked })}
               />
-              Same look in every episode, no exceptions
+              {t("Same look in every episode, no exceptions")}
             </label>
           </div>
         </div>
       </Section>
 
       <Section
-        title="Captions and music"
-        hint="What a new episode starts with. You can still change both in the editor."
+        title={t("Captions and music")}
+        hint={t("What a new episode starts with. You can still change both in the editor.")}
       >
         <div className="grid gap-x-10 sm:grid-cols-2">
           <div>
@@ -194,7 +195,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
           </div>
           <div className="mb-field">
             <label className="mb-label" htmlFor="identity-music">
-              Music
+              {t("Music")}
             </label>
             <select
               id="identity-music"
@@ -202,7 +203,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
               value={draft.music}
               onChange={(e) => patch({ music: e.target.value })}
             >
-              <option value="">No music</option>
+              <option value="">{t("No music")}</option>
               {CC0_BGM_TRACKS.map((track) => (
                 <option key={track.assetId} value={track.assetId}>
                   {track.title}
@@ -214,17 +215,19 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       </Section>
 
       <Section
-        title="Cast"
-        hint="Transparent PNG or WebP, one drawing per expression. They are reused in every episode, so they cost nothing to show again."
+        title={t("Cast")}
+        hint={t(
+          "Transparent PNG or WebP, one drawing per expression. They are reused in every episode, so they cost nothing to show again."
+        )}
       >
         {demo ? <DemoCast /> : <Cast studio={studio} />}
       </Section>
 
-      <Section title="Voice" hint="Leave a field empty to use the server's default.">
+      <Section title={t("Voice")} hint={t("Leave a field empty to use the server's default.")}>
         <div className="grid gap-x-3 sm:grid-cols-2">
           <div className="mb-field sm:col-span-2">
             <label className="mb-label" htmlFor="voice-provider">
-              Provider
+              {t("Provider")}
             </label>
             <select
               id="voice-provider"
@@ -232,21 +235,21 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
               value={draft.provider}
               onChange={(e) => patch({ provider: e.target.value, modelId: "", voiceId: "" })}
             >
-              <option value="">Server default</option>
-              <option value="openrouter_tts">OpenRouter</option>
-              <option value="elevenlabs_direct">ElevenLabs</option>
+              <option value="">{t("Server default")}</option>
+              <option value="openrouter_tts">{t("OpenRouter")}</option>
+              <option value="elevenlabs_direct">{t("ElevenLabs")}</option>
             </select>
           </div>
           <div className="mb-field">
             <label className="mb-label" htmlFor="voice-id">
-              Voice name or ID
+              {t("Voice name or ID")}
             </label>
             <input
               id="voice-id"
               className="mb-input"
               value={draft.voiceId}
               list="known-voices"
-              placeholder="Server default"
+              placeholder={t("Server default")}
               spellCheck={false}
               onChange={(e) => patch({ voiceId: e.target.value })}
             />
@@ -258,13 +261,13 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
           </div>
           <div className="mb-field">
             <label className="mb-label" htmlFor="voice-model">
-              Model
+              {t("Model")}
             </label>
             <input
               id="voice-model"
               className="mb-input"
               value={draft.modelId}
-              placeholder="Server default"
+              placeholder={t("Server default")}
               spellCheck={false}
               onChange={(e) => patch({ modelId: e.target.value })}
             />
@@ -272,12 +275,12 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         </div>
         <div className="mb-field">
           <label className="mb-label" htmlFor="voice-pronunciation">
-            Pronunciation, one per line
+            {t("Pronunciation, one per line")}
           </label>
           <textarea
             id="voice-pronunciation"
             className="mb-textarea mb-mono"
-            placeholder="QRIS = kris"
+            placeholder={t("QRIS = kris")}
             value={draft.pronunciation}
             onChange={(e) => patch({ pronunciation: e.target.value })}
           />
@@ -295,10 +298,10 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         ) : null}
       </Section>
 
-      <Section title="Script" hint="Every script is written to these rules.">
+      <Section title={t("Script")} hint={t("Every script is written to these rules.")}>
         <div className="mb-field">
           <label className="mb-label" htmlFor="script-tone">
-            Tone
+            {t("Tone")}
           </label>
           <textarea
             id="script-tone"
@@ -309,40 +312,40 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         </div>
         <div className="mb-field">
           <label className="mb-label" htmlFor="script-avoid">
-            Never say
+            {t("Never say")}
           </label>
           <textarea
             id="script-avoid"
             className="mb-textarea"
-            placeholder="Medical advice, miracle results, competitors by name"
+            placeholder={t("Medical advice, miracle results, competitors by name")}
             value={draft.avoid}
             onChange={(e) => patch({ avoid: e.target.value })}
           />
         </div>
         <div className="mb-field">
           <label className="mb-label" htmlFor="script-sign-off">
-            Last line of every episode
+            {t("Last line of every episode")}
           </label>
           <input
             id="script-sign-off"
             className="mb-input"
             maxLength={200}
-            placeholder="Save this for your next workout."
+            placeholder={t("Save this for your next workout.")}
             value={draft.signOff}
             onChange={(e) => patch({ signOff: e.target.value })}
           />
         </div>
       </Section>
 
-      <Section title="Scenes" hint="Every scene plan follows these wishes.">
+      <Section title={t("Scenes")} hint={t("Every scene plan follows these wishes.")}>
         <div className="mb-field">
           <label className="mb-label" htmlFor="scene-rules">
-            How scenes should go
+            {t("How scenes should go")}
           </label>
           <textarea
             id="scene-rules"
             className="mb-textarea"
-            placeholder="Hard cuts only. Show the host in every second scene."
+            placeholder={t("Hard cuts only. Show the host in every second scene.")}
             value={draft.sceneRules}
             onChange={(e) => patch({ sceneRules: e.target.value })}
           />
@@ -350,7 +353,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       </Section>
 
       {studio.project ? (
-        <Section title="Project" hint="These are saved as soon as you change them.">
+        <Section title={t("Project")} hint={t("These are saved as soon as you change them.")}>
           <ProjectSettings studio={studio} />
         </Section>
       ) : null}
@@ -358,7 +361,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       {dirty && !demo ? (
         <div className="mb-save-bar">
           <p role={error ? "alert" : undefined} className="min-w-0 flex-1 basis-60">
-            {error ?? "Finished episodes keep the version they were made with."}
+            {error ?? t("Finished episodes keep the version they were made with.")}
           </p>
           <div className="flex shrink-0 gap-2">
             <button
@@ -366,7 +369,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
               className="mb-btn !bg-transparent !text-white"
               onClick={() => setDraft(saved)}
             >
-              Discard
+              {t("Discard")}
             </button>
             <button
               type="button"
@@ -374,7 +377,9 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
               disabled={busy}
               onClick={() => void save()}
             >
-              {busy ? "Saving..." : `Save as version ${(identity?.version_num ?? 0) + 1}`}
+              {busy
+                ? t("Saving...")
+                : t("Save as version {v}", { v: (identity?.version_num ?? 0) + 1 })}
             </button>
           </div>
         </div>
@@ -390,6 +395,6 @@ export const IdentityWorkspace: React.FC<{ studio: Studio }> = ({ studio }) =>
     <IdentityEditor key={studio.identity?.id ?? "demo"} studio={studio} />
   ) : (
     <div role="status" className="text-ink-secondary">
-      Opening identity...
+      {t("Opening identity...")}
     </div>
   );

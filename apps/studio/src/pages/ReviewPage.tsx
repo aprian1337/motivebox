@@ -12,6 +12,7 @@ import { DEFAULT_BGM_ASSET_URLS } from "../lib/audioCatalog.js";
 import { usePlayerFrame, usePlaying } from "../lib/usePlayer.js";
 import { moment } from "../lib/useReview.js";
 import { useSubmit } from "../lib/useSubmit.js";
+import { t, tx } from "../lib/i18n.js";
 
 const NAME_KEY = "motivebox_reviewer";
 
@@ -40,7 +41,7 @@ const Controls: React.FC<{
       <button
         type="button"
         className="tl-play shrink-0"
-        aria-label={playing ? "Pause" : "Play"}
+        aria-label={playing ? t("Pause") : t("Play")}
         onClick={() => player?.toggle()}
       >
         {playing ? <Pause size={18} weight="fill" /> : <Play size={18} weight="fill" />}
@@ -48,7 +49,7 @@ const Controls: React.FC<{
       <div className="review-line">
         <input
           type="range"
-          aria-label="Position"
+          aria-label={t("Position")}
           aria-valuetext={moment(ms)}
           min={0}
           max={Math.round(total)}
@@ -108,7 +109,7 @@ const NoteForm: React.FC<{
     <form onSubmit={form.onSubmit}>
       <div className="mb-field">
         <label className="mb-label" htmlFor="reviewer">
-          Your name
+          {t("Your name")}
         </label>
         <input
           id="reviewer"
@@ -121,8 +122,8 @@ const NoteForm: React.FC<{
         />
       </div>
       <label className="mb-label" htmlFor="note">
-        Note
-        <span>{atMs === null ? "At the playhead" : `At ${moment(atMs)}`}</span>
+        {t("Note")}
+        <span>{atMs === null ? t("At the playhead") : t("At {atMs}", { atMs: moment(atMs) })}</span>
       </label>
       <textarea
         ref={field}
@@ -149,7 +150,7 @@ const NoteForm: React.FC<{
           disabled={form.busy || !body.trim()}
           onClick={() => (kind.current = "note")}
         >
-          Send note
+          {t("Send note")}
         </button>
         <button
           type="submit"
@@ -158,7 +159,7 @@ const NoteForm: React.FC<{
           onClick={() => (kind.current = "approved")}
         >
           <SealCheck size={18} weight="bold" aria-hidden="true" />
-          Approve
+          {t("Approve")}
         </button>
       </div>
     </form>
@@ -195,13 +196,13 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
   if (problem) {
     return (
       <AccountLayout
-        title="Nothing to watch"
+        title={t("Nothing to watch")}
         intro={`${problem.charAt(0).toUpperCase()}${problem.slice(1)}.`}
         color="var(--color-film-pink)"
         expression="surprised"
       >
         <a href="/" className="mb-btn mb-btn-lg">
-          What is Motivebox?
+          {t("What is Motivebox?")}
         </a>
       </AccountLayout>
     );
@@ -209,7 +210,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
   if (!episode || !document) {
     return (
       <p role="status" className="grid min-h-dvh place-items-center text-ink-secondary">
-        Opening the episode...
+        {t("Opening the episode...")}
       </p>
     );
   }
@@ -223,7 +224,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
       <main className="review-stage">
         <div className="ed-viewport !m-0">
           <div className="ed-frame" data-aspect={width > height ? "16:9" : "9:16"}>
-            <ErrorBoundary title="The video could not be shown.">
+            <ErrorBoundary title={t("The video could not be shown.")}>
               <Player
                 ref={setPlayer}
                 component={MotiveboxComposition}
@@ -248,14 +249,16 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
           onSeek={seek}
         />
       </main>
-      <aside className="review-side" aria-label="Notes">
+      <aside className="review-side" aria-label={t("Notes")}>
         <h1 className="font-display text-[28px] leading-[1.05] font-extrabold tracking-[-0.035em]">
           {episode.title}
         </h1>
         <p className="mt-2 mb-7 text-[15px] text-ink-secondary">
           {approved
-            ? "This version is approved."
-            : `${episode.workspace_name} would like to know what you think.`}
+            ? t("This version is approved.")
+            : t("{workspacename} would like to know what you think.", {
+                workspacename: episode.workspace_name,
+              })}
         </p>
         <NoteForm
           token={token}
@@ -264,11 +267,11 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
           onNotes={(notes) => setEpisode({ ...episode, notes })}
         />
         {episode.notes.length > 0 ? (
-          <ul className="mt-8" aria-label="Notes so far">
+          <ul className="mt-8" aria-label={t("Notes so far")}>
             {[...episode.notes].reverse().map((note) => (
               <ReviewNote key={note.id} note={note} onSeek={seek}>
                 {note.resolved_at ? (
-                  <p className="mt-1 text-sm font-semibold text-ok">Done</p>
+                  <p className="mt-1 text-sm font-semibold text-ok">{t("Done")}</p>
                 ) : null}
               </ReviewNote>
             ))}
@@ -278,7 +281,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
           href="/"
           className="mt-auto inline-flex items-center gap-2 pt-10 text-sm text-ink-secondary"
         >
-          <BrandMark size={14} /> Made with motivebox
+          {tx("{brandmark} Made with motivebox", { brandmark: <BrandMark size={14} /> })}
         </a>
       </aside>
     </div>

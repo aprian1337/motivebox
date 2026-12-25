@@ -7,11 +7,12 @@ import type { Studio } from "../../lib/useStudio.js";
 import type { EditorStart } from "../../workspaces/EditorWorkspace.js";
 import { SceneThumb } from "../editor/SceneThumb.js";
 import { Step } from "../Step.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const LEVELS = {
-  fix: { label: "Change this", icon: Warning },
-  look: { label: "Have a look", icon: Eye },
-  tip: { label: "Tip", icon: Lightbulb },
+  fix: { label: t("Change this"), icon: Warning },
+  look: { label: t("Have a look"), icon: Eye },
+  tip: { label: t("Tip"), icon: Lightbulb },
 } as const;
 const MAX_STILLS = 5;
 const PANELS: Partial<Record<Fix, EditorStart["panel"]>> = { draw: "draw", footage: "footage" };
@@ -41,7 +42,7 @@ const Where: React.FC<{
           <button
             type="button"
             className={`mb-where ${upright ? "w-14" : "w-28"}`}
-            aria-label={`Open the scene at ${clockText(scene.start_ms)}`}
+            aria-label={t("Open the scene at {startms}", { startms: clockText(scene.start_ms) })}
             onClick={() => onOpen(scene.scene_id)}
           >
             <SceneThumb document={document} scene={scene} assetUrls={studio.assetUrls} />
@@ -53,7 +54,7 @@ const Where: React.FC<{
       ))}
       {scenes.length > MAX_STILLS ? (
         <li className="pb-6 pl-1 text-sm text-ink-secondary">
-          and {scenes.length - MAX_STILLS} more
+          {tx("and {v} more", { v: scenes.length - MAX_STILLS })}
         </li>
       ) : null}
     </ul>
@@ -72,14 +73,16 @@ const FindingCard: React.FC<Omit<CheckSectionProps, "readiness"> & { finding: Fi
   if (finding.accepted) {
     return (
       <li className="flex flex-wrap items-center gap-x-4 text-[15px] text-ink-secondary">
-        <span className="min-w-0">You said this is fine: {advice.title}</span>
+        <span className="min-w-0">
+          {tx("You said this is fine: {title}", { title: advice.title })}
+        </span>
         <button
           type="button"
           className="mb-text-btn"
           disabled={studio.readOnly}
           onClick={() => onJudge(finding.key, false)}
         >
-          Undo
+          {t("Undo")}
         </button>
       </li>
     );
@@ -127,7 +130,7 @@ const FindingCard: React.FC<Omit<CheckSectionProps, "readiness"> & { finding: Fi
             className="mb-btn !bg-surface"
             onClick={() => void studio.openVideo(other.id)}
           >
-            Open the other episode
+            {t("Open the other episode")}
           </button>
         ) : null}
         <button
@@ -136,7 +139,7 @@ const FindingCard: React.FC<Omit<CheckSectionProps, "readiness"> & { finding: Fi
           disabled={studio.readOnly}
           onClick={() => onJudge(finding.key, true)}
         >
-          This is fine
+          {t("This is fine")}
         </button>
       </div>
     </li>
@@ -150,7 +153,9 @@ export const CheckSection: React.FC<CheckSectionProps> = ({ readiness, ...props 
     <Step
       id="check"
       title={summaryOf(readiness)}
-      hint="Checked against what YouTube says about channels that earn from ads. YouTube decides who gets in, so this is no promise."
+      hint={t(
+        "Checked against what YouTube says about channels that earn from ads. YouTube decides who gets in, so this is no promise."
+      )}
     >
       <div>
         {areasOf(readiness).map(({ name, clear, findings }) => {
@@ -163,7 +168,7 @@ export const CheckSection: React.FC<CheckSectionProps> = ({ readiness, ...props 
                     fine ? "bg-ink text-canvas" : "border-2 border-line-strong"
                   }`}
                 >
-                  {fine ? <Check size={13} weight="bold" aria-label="Fine" /> : null}
+                  {fine ? <Check size={13} weight="bold" aria-label={t("Fine")} /> : null}
                 </span>
                 <div>
                   <h3 className="text-[17px] font-bold">{name}</h3>
@@ -183,14 +188,20 @@ export const CheckSection: React.FC<CheckSectionProps> = ({ readiness, ...props 
           );
         })}
         {readiness.has_scenes ? (
-          <section aria-label="AI question" className="border-t border-line pt-5">
+          <section aria-label={t("AI question")} className="border-t border-line pt-5">
             <h3 className="text-[17px] font-bold">
-              When YouTube asks about AI, answer {disclosure.needed ? "yes" : "no"}
+              {tx("When YouTube asks about AI, answer {v}", {
+                v: disclosure.needed ? t("yes") : t("no"),
+              })}
             </h3>
             <p className="max-w-[62ch] text-[15px] text-ink-secondary">
               {disclosure.needed
-                ? "AI made moving pictures here that could pass for real. Saying so costs you nothing, leaving it out can cost the channel."
-                : "The question is about realistic pictures made with AI. Drawings, animation and real footage are not that. An AI voice alone is not either."}
+                ? t(
+                    "AI made moving pictures here that could pass for real. Saying so costs you nothing, leaving it out can cost the channel."
+                  )
+                : t(
+                    "The question is about realistic pictures made with AI. Drawings, animation and real footage are not that. An AI voice alone is not either."
+                  )}
             </p>
             {disclosure.needed ? (
               <Where

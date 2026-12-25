@@ -5,23 +5,24 @@ import { sourcesOf } from "../../lib/description.js";
 import { csvText, downloadText, fileName } from "../../lib/download.js";
 import { licenceName, LIBRARIES } from "../../lib/footage.js";
 import { Step } from "../Step.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const FIRST_ROWS = 8;
 
 const WHAT: Record<string, string> = {
-  scene_clip: "Footage",
-  background: "Picture",
-  sprite: "Character",
-  narration: "Narration",
-  bgm: "Music",
+  scene_clip: t("Footage"),
+  background: t("Picture"),
+  sprite: t("Character"),
+  narration: t("Narration"),
+  bgm: t("Music"),
 };
 
 const FROM: Record<AssetOrigin["origin"], string> = {
-  library: "Free library",
-  own: "Your own file",
-  ai: "Made with AI",
-  motivebox: "Made by Motivebox",
-  unknown: "Not known",
+  library: t("Free library"),
+  own: t("Your own file"),
+  ai: t("Made with AI"),
+  motivebox: t("Made by Motivebox"),
+  unknown: t("Not known"),
 };
 
 interface Row {
@@ -45,7 +46,7 @@ function proofText(origins: AssetOrigin[], production: ProductionResponse | null
   ]);
   const sources = production
     ? sourcesOf(production).map((s) => [
-        "Source of facts",
+        t("Source of facts"),
         "Web",
         s.title,
         s.url,
@@ -57,7 +58,17 @@ function proofText(origins: AssetOrigin[], production: ProductionResponse | null
       ])
     : [];
   return csvText([
-    ["What", "From", "Who", "Link", "Licence", "Terms", "Added", "Scenes", "SHA-256 of the file"],
+    [
+      "What",
+      "From",
+      "Who",
+      "Link",
+      "Licence",
+      "Terms",
+      "Added",
+      "Scenes",
+      t("SHA-256 of the file"),
+    ],
     ...files,
     ...sources,
   ]);
@@ -86,8 +97,10 @@ export const OriginsSection: React.FC<{
   return (
     <Step
       id="origins"
-      title="Where it came from"
-      hint="Keep this file. If someone claims a clip or YouTube asks for proof, it says what you used, under which licence and since when."
+      title={t("Where it came from")}
+      hint={t(
+        "Keep this file. If someone claims a clip or YouTube asks for proof, it says what you used, under which licence and since when."
+      )}
       action={
         <button
           type="button"
@@ -101,7 +114,7 @@ export const OriginsSection: React.FC<{
           }
         >
           <DownloadSimple size={18} aria-hidden="true" />
-          Download the proof
+          {t("Download the proof")}
         </button>
       }
     >
@@ -112,7 +125,7 @@ export const OriginsSection: React.FC<{
             className="flex flex-wrap items-baseline justify-between gap-x-6 border-t border-line py-3.5 text-[15px]"
           >
             <span className="min-w-0">
-              <strong className="font-semibold">{WHAT[origin.what] ?? "File"}</strong>
+              <strong className="font-semibold">{WHAT[origin.what] ?? t("File")}</strong>
               <span className="block text-ink-secondary">
                 {origin.credit ? (
                   <a
@@ -130,7 +143,7 @@ export const OriginsSection: React.FC<{
                       : FROM[origin.origin]}
                   </span>
                 )}
-                {scenes.size > 1 ? `, in ${scenes.size} scenes` : ""}
+                {scenes.size > 1 ? t(", in {size} scenes", { size: scenes.size }) : ""}
               </span>
             </span>
             {origin.credit ? (
@@ -141,7 +154,7 @@ export const OriginsSection: React.FC<{
                 className="font-semibold text-accent-text hover:underline"
               >
                 {licenceName(origin.credit)}
-                <span className="sr-only"> licence</span>
+                <span className="sr-only">{t(" licence")}</span>
               </a>
             ) : null}
           </li>
@@ -149,7 +162,7 @@ export const OriginsSection: React.FC<{
       </ul>
       {rows.length > shown.length ? (
         <button type="button" className="mb-text-btn mt-2" onClick={() => setAll(true)}>
-          Show all {rows.length}
+          {tx("Show all {rows}", { rows: rows.length })}
         </button>
       ) : null}
     </Step>

@@ -1,3 +1,4 @@
+import { LanguageSwitch } from "../components/LanguageSwitch.js";
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Moon, Pause, Play, Plus, Sun } from "@phosphor-icons/react";
 import { BrandMark, Modal, type ResolvedTheme } from "@motivebox/ui";
@@ -20,6 +21,7 @@ import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject
 import { useMedia } from "../lib/useMedia.js";
 import { useNearScreen } from "../lib/useNearScreen.js";
 import "../styles/home.css";
+import { t, tx } from "../lib/i18n.js";
 
 // The templates and Remotion are heavy, so the page loads them only on the way to the looks.
 const SceneStill = lazy(() =>
@@ -27,9 +29,9 @@ const SceneStill = lazy(() =>
 );
 
 const NAV = [
-  { label: "How it works", href: "#how" },
-  { label: "Looks", href: "#looks" },
-  { label: "Pricing", href: "#pricing" },
+  { label: t("How it works"), href: "#how" },
+  { label: t("Looks"), href: "#looks" },
+  { label: t("Pricing"), href: "#pricing" },
 ];
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -59,7 +61,7 @@ const HeroStage: React.FC = () => {
     const timer = window.setTimeout(
       () => {
         if (last) {
-          setTopic((t) => (t + 1) % TOPICS.length);
+          setTopic((now) => (now + 1) % TOPICS.length);
           setWord(0);
         } else {
           setWord(word + 1);
@@ -88,7 +90,7 @@ const HeroStage: React.FC = () => {
         </p>
       </div>
       <div className="mt-3 flex items-center justify-between">
-        <div role="group" aria-label="Topics" className="hero-topics">
+        <div role="group" aria-label={t("Topics")} className="hero-topics">
           {TOPICS.map((item, i) => (
             <button
               key={item.name}
@@ -106,7 +108,7 @@ const HeroStage: React.FC = () => {
         <button
           type="button"
           className="grid h-11 w-11 place-items-center"
-          aria-label={auto ? "Pause topics" : "Play topics"}
+          aria-label={auto ? t("Pause topics") : t("Play topics")}
           onClick={() => setAuto((on) => !on)}
         >
           {auto ? <Pause size={20} weight="fill" /> : <Play size={20} weight="fill" />}
@@ -158,7 +160,7 @@ const Clip: React.FC<{ id: string; className?: string; style?: React.CSSProperti
 const Wall: React.FC = () => {
   const [paused, setPaused] = useState(false);
   return (
-    <section aria-label="Clips made with Motivebox" className="wall" data-paused={paused}>
+    <section aria-label={t("Clips made with Motivebox")} className="wall" data-paused={paused}>
       <div className="wall-track" aria-hidden="true">
         {[...CLIPS, ...CLIPS].map((clip, i) => (
           <div
@@ -172,10 +174,10 @@ const Wall: React.FC = () => {
       </div>
       <div className="wall-pause flex flex-wrap items-center justify-center gap-x-5 px-5 text-center">
         <p className="text-base text-ink-secondary">
-          Every clip here came out of Motivebox. No editing after export.
+          {t("Every clip here came out of Motivebox. No editing after export.")}
         </p>
         <button type="button" className="home-link" onClick={() => setPaused((p) => !p)}>
-          {paused ? "Play them" : "Pause them"}
+          {paused ? t("Play them") : t("Pause them")}
         </button>
       </div>
     </section>
@@ -194,7 +196,7 @@ const OpeningPicker: React.FC<{ active: boolean }> = ({ active }) => {
   return (
     <div className="paper">
       <p className="paper-row text-sm font-semibold text-night/65" style={at(0)}>
-        Opening line
+        {t("Opening line")}
       </p>
       {OPENINGS.map((line, i) => (
         <p
@@ -217,7 +219,7 @@ const STEP_VIEWS: Array<(active: boolean) => React.ReactNode> = [
   () => (
     <div className="paper">
       <p className="font-display text-[26px] leading-[1.1] font-extrabold tracking-[-0.03em]">
-        Why do muscles hurt two days later?
+        {t("Why do muscles hurt two days later?")}
       </p>
       <ul className="mt-5">
         {SOURCES.map((source, i) => (
@@ -252,7 +254,7 @@ const STEP_VIEWS: Array<(active: boolean) => React.ReactNode> = [
         className="paper-row rounded-full bg-night px-6 py-3 text-base font-semibold text-white"
         style={at(1)}
       >
-        europe-at-night.mp4
+        {"europe-at-night.mp4"}
       </p>
     </div>
   ),
@@ -279,7 +281,7 @@ const Walkthrough: React.FC = () => {
 
   return (
     <section id="how" className="home-wrap pt-8 pb-24">
-      <h2 className="max-w-[12ch]">A question goes in. A video comes out.</h2>
+      <h2 className="max-w-[12ch]">{t("A question goes in. A video comes out.")}</h2>
       <div className="steps mt-12 lg:mt-0">
         <ol ref={list} className="grid gap-16 lg:gap-0">
           {STEPS.map((step, i) => (
@@ -326,11 +328,13 @@ const Looks: React.FC = () => {
   return (
     <section id="looks" className="home-wrap looks">
       <div>
-        <h2>One look. Every episode.</h2>
+        <h2>{t("One look. Every episode.")}</h2>
         <p className="mt-6 max-w-[42ch] text-lg leading-relaxed text-ink-secondary">
-          Set the colors, type, host and voice once. Try it: these are live frames, not pictures.
+          {t(
+            "Set the colors, type, host and voice once. Try it: these are live frames, not pictures."
+          )}
         </p>
-        <div role="group" aria-label="Look" className="mt-8 -ml-4 grid gap-1">
+        <div role="group" aria-label={t("Look")} className="mt-8 -ml-4 grid gap-1">
           {LOOKS.map((look, i) => (
             <button
               key={look.name}
@@ -387,18 +391,22 @@ export const HomePage: React.FC<HomePageProps> = ({
   return (
     <div className="home">
       <a href="#main" className="home-skip">
-        Skip to content
+        {t("Skip to content")}
       </a>
 
       <header className="home-nav">
         <div className="home-wrap">
-          <a href="#main" className="inline-flex w-fit items-center gap-2.5" aria-label="Motivebox">
+          <a
+            href="#main"
+            className="inline-flex w-fit items-center gap-2.5"
+            aria-label={"Motivebox"}
+          >
             <BrandMark size={19} motion="hover" />
             <span className="font-display text-xl font-extrabold tracking-[-0.03em]">
-              motivebox
+              {"motivebox"}
             </span>
           </a>
-          <nav aria-label="Page">
+          <nav aria-label={t("Page")}>
             {NAV.map((link) => (
               <a key={link.href} href={link.href} className="home-link">
                 {link.label}
@@ -409,13 +417,13 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               className="grid h-11 w-11 place-items-center rounded-full hover:bg-muted"
-              aria-label={resolvedTheme === "dark" ? "Use light theme" : "Use dark theme"}
+              aria-label={resolvedTheme === "dark" ? t("Use light theme") : t("Use dark theme")}
               onClick={onToggleTheme}
             >
               {resolvedTheme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
             </button>
             <button type="button" className="home-cta home-cta-small" onClick={onOpenStudio}>
-              Open Studio
+              {t("Open Studio")}
             </button>
           </div>
         </div>
@@ -424,8 +432,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       <main id="main">
         <section className="home-wrap hero">
           <div>
-            <h1 aria-label="Make ideas move">
-              <Letters text="Make" from={0} />
+            <h1 aria-label={t("Make ideas move")}>
+              <Letters text={t("Make")} from={0} />
               <br />
               <Letters text="ideas" from={4} />
               <br />
@@ -434,11 +442,12 @@ export const HomePage: React.FC<HomePageProps> = ({
               </span>
             </h1>
             <p className="mt-9 max-w-[33ch] text-xl leading-[1.45] text-ink-secondary">
-              Ask a question. Get an animated explainer with your own host, your voice and sources
-              you can check.
+              {t(
+                "Ask a question. Get an animated explainer with your own host, your voice and sources you can check."
+              )}
             </p>
             <button type="button" className="home-cta mt-9" onClick={onOpenStudio}>
-              Try the demo
+              {t("Try the demo")}
               <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
           </div>
@@ -450,10 +459,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <section className="band">
           <div className="home-wrap">
-            <h2 className="max-w-[13ch]">The words are the timeline</h2>
+            <h2 className="max-w-[13ch]">{t("The words are the timeline")}</h2>
             <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-white/75">
-              Click a word to jump there. Change a scene beside the preview. Undo anything, even
-              what the AI did.
+              {t(
+                "Click a word to jump there. Change a scene beside the preview. Undo anything, even what the AI did."
+              )}
             </p>
             <div className="band-shot">
               <img
@@ -462,7 +472,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 height={1680}
                 loading="lazy"
                 className="block h-auto w-full"
-                alt="The editor with the script on the left, the video in the middle, scene settings on the right and a timeline of scene pictures below"
+                alt={t(
+                  "The editor with the script on the left, the video in the middle, scene settings on the right and a timeline of scene pictures below"
+                )}
               />
             </div>
           </div>
@@ -472,11 +484,12 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <section id="pricing" className="home-wrap pb-28">
           <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
-            <h2 className="max-w-[10ch]">Free on your own machine</h2>
+            <h2 className="max-w-[10ch]">{t("Free on your own machine")}</h2>
             <p className="max-w-[48ch] text-lg leading-relaxed text-ink-secondary">
-              Run Motivebox yourself and you only pay your AI providers. A hosted version is coming.
-              These are the monthly prices we plan to open with, and you will also be able to buy
-              credits instead, {currency === "USD" ? "by card" : "with QRIS"}.
+              {tx(
+                "Run Motivebox yourself and you only pay your AI providers. A hosted version is coming. These are the monthly prices we plan to open with, and you will also be able to buy credits instead, {v}.",
+                { v: currency === "USD" ? t("by card") : t("with QRIS") }
+              )}
             </p>
           </div>
           <div className="mt-10 flex">
@@ -501,7 +514,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
 
         <section className="home-wrap faq grid gap-8 pb-28 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
-          <h2>Good questions</h2>
+          <h2>{t("Good questions")}</h2>
           <div>
             {FAQ.map((item) => (
               <details key={item.question}>
@@ -518,13 +531,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         <section className="home-wrap pb-8">
           <div className="closing">
             <div className="relative z-10 p-8 sm:p-14">
-              <h2 className="max-w-[9ch]">Got something to explain?</h2>
+              <h2 className="max-w-[9ch]">{t("Got something to explain?")}</h2>
               <button
                 type="button"
                 className="home-cta mt-9 !bg-night !text-white"
                 onClick={onOpenStudio}
               >
-                Try the demo
+                {t("Try the demo")}
                 <ArrowRight size={20} weight="bold" aria-hidden="true" />
               </button>
             </div>
@@ -535,17 +548,18 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       <footer className="home-wrap flex flex-wrap items-center justify-between gap-4 pt-6 pb-10">
         <span className="inline-flex items-center gap-2.5 font-display text-lg font-extrabold tracking-[-0.03em]">
-          <BrandMark size={17} /> motivebox
+          {tx("{brandmark} motivebox", { brandmark: <BrandMark size={17} /> })}
         </span>
+        <LanguageSwitch />
         <div className="flex gap-8">
           <a href="/developers" className="home-link">
-            Developers
+            {t("Developers")}
           </a>
           <button type="button" className="home-link" onClick={() => setLegal("privacy")}>
-            Privacy
+            {t("Privacy")}
           </button>
           <button type="button" className="home-link" onClick={() => setLegal("terms")}>
-            Terms
+            {t("Terms")}
           </button>
         </div>
       </footer>

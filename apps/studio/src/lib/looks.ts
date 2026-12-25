@@ -1,4 +1,5 @@
 import type { StyleTokens } from "@motivebox/contracts";
+import { t } from "./i18n.js";
 
 export interface Look {
   name: string;
@@ -15,7 +16,7 @@ const MANROPE = "'Manrope Variable', 'Manrope', sans-serif";
 /** Starting points for a channel's look, shown on the home page and in Identity. */
 export const LOOKS: Look[] = [
   {
-    name: "Late night",
+    name: t("Late night"),
     tokens: {
       preset: "editorial_2d",
       surface_color: "#0C0E12",
@@ -27,7 +28,7 @@ export const LOOKS: Look[] = [
     },
   },
   {
-    name: "Paper cut",
+    name: t("Paper cut"),
     tokens: {
       preset: "paper_cutout",
       surface_color: "#F6D7C3",
@@ -39,7 +40,7 @@ export const LOOKS: Look[] = [
     },
   },
   {
-    name: "Blueprint",
+    name: t("Blueprint"),
     tokens: {
       preset: "clean_motion_graphics",
       surface_color: "#2457E6",
@@ -51,7 +52,7 @@ export const LOOKS: Look[] = [
     },
   },
   {
-    name: "Golden hour",
+    name: t("Golden hour"),
     tokens: {
       preset: "cinematic_illustration",
       surface_color: "#2B1233",

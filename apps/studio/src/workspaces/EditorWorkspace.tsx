@@ -41,6 +41,7 @@ import { MAX_SHOTS, patchScene, placeShot, totalMs, type SceneEdit } from "../li
 import { useMedia } from "../lib/useMedia.js";
 import { useReview } from "../lib/useReview.js";
 import type { Studio } from "../lib/useStudio.js";
+import { t, tx } from "../lib/i18n.js";
 
 type Panel =
   "script" | "scene" | "draw" | "footage" | "style" | "captions" | "music" | "ask" | "review";
@@ -51,15 +52,15 @@ const PANELS: Array<{
   title: string;
   icon: typeof ChatText;
 }> = [
-  { id: "script", label: "Script", title: "Script", icon: TextAlignLeft },
-  { id: "scene", label: "Scene", title: "Scene", icon: SlidersHorizontal },
-  { id: "draw", label: "Draw", title: "Draw a scene", icon: MagicWand },
-  { id: "footage", label: "Footage", title: "Footage", icon: FilmStrip },
-  { id: "style", label: "Style", title: "Style", icon: Palette },
-  { id: "captions", label: "Captions", title: "Captions", icon: Subtitles },
-  { id: "music", label: "Music", title: "Music", icon: MusicNote },
-  { id: "ask", label: "Ask", title: "Ask for an edit", icon: ChatText },
-  { id: "review", label: "Review", title: "Review", icon: ChatsCircle },
+  { id: "script", label: t("Script"), title: t("Script"), icon: TextAlignLeft },
+  { id: "scene", label: t("Scene"), title: t("Scene"), icon: SlidersHorizontal },
+  { id: "draw", label: t("Draw"), title: t("Draw a scene"), icon: MagicWand },
+  { id: "footage", label: t("Footage"), title: t("Footage"), icon: FilmStrip },
+  { id: "style", label: t("Style"), title: t("Style"), icon: Palette },
+  { id: "captions", label: t("Captions"), title: t("Captions"), icon: Subtitles },
+  { id: "music", label: t("Music"), title: t("Music"), icon: MusicNote },
+  { id: "ask", label: t("Ask"), title: t("Ask for an edit"), icon: ChatText },
+  { id: "review", label: t("Review"), title: t("Review"), icon: ChatsCircle },
 ];
 
 const DEMO_HOST: Host = {
@@ -270,7 +271,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       setAccepted([]);
       void studio.reloadBilling().catch(() => undefined);
     } catch (err) {
-      setProposalError(err instanceof Error ? err.message : "That did not work. Try again.");
+      setProposalError(err instanceof Error ? err.message : t("That did not work. Try again."));
     } finally {
       setProposing(false);
     }
@@ -283,7 +284,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
     setProposal(null);
     setAccepted([]);
     setInstruction("");
-    setNotice("Applied.");
+    setNotice(t("Applied."));
     for (const index of accepted) {
       const job = proposal.deferred_media_jobs[index];
       const target = next.scenes.find((s) => s.scene_id === job?.scene_id);
@@ -373,7 +374,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
                   })();
                 }}
               >
-                Draw {undrawn.length} missing {undrawn.length === 1 ? "picture" : "pictures"}
+                {tx("Draw {undrawn} missing {v}", {
+                  undrawn: undrawn.length,
+                  v: undrawn.length === 1 ? t("picture") : t("pictures"),
+                })}
                 <Cost price={studio.prices?.scene_visual} times={undrawn.length} />
               </button>
             ) : null}
@@ -464,7 +468,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
                       style: document.style_tokens,
                     });
                     await studio.adoptIdentity(next.id);
-                    setNotice("New episodes will start with this look.");
+                    setNotice(t("New episodes will start with this look."));
                   }
             }
           />
@@ -538,7 +542,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
 
   return (
     <div className="ed">
-      <div role="tablist" aria-label="Editor panels" className="ed-dock">
+      <div role="tablist" aria-label={t("Editor panels")} className="ed-dock">
         {PANELS.filter(({ id }) => (id === "scene" ? !wide : id !== "review" || reviewed)).map(
           ({ id, label, icon: Icon }) => (
             <button
@@ -554,7 +558,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
               {id === "review" && review.openNotes > 0 ? (
                 <b>
                   {review.openNotes}
-                  <span className="sr-only"> open notes</span>
+                  <span className="sr-only">{t(" open notes")}</span>
                 </b>
               ) : null}
             </button>
@@ -574,20 +578,20 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       <div className="ed-stage">
         <div className="flex items-center justify-between gap-3 px-3 py-2">
           <select
-            aria-label="Platform guides"
+            aria-label={t("Platform guides")}
             className="mb-select !w-auto !bg-transparent font-medium"
             value={guides}
             onChange={(e) => setGuides(e.target.value as SafeZonePlatform)}
           >
-            <option value="off">No guides</option>
-            <option value="tiktok">TikTok guide</option>
-            <option value="reels">Reels guide</option>
-            <option value="shorts">Shorts guide</option>
+            <option value="off">{t("No guides")}</option>
+            <option value="tiktok">{t("TikTok guide")}</option>
+            <option value="reels">{t("Reels guide")}</option>
+            <option value="shorts">{t("Shorts guide")}</option>
           </select>
           <span className="ml-auto flex md:hidden">
             <UndoButtons history={studio.history} />
           </span>
-          <div role="group" aria-label="Format" className="flex" inert={Boolean(proposal)}>
+          <div role="group" aria-label={t("Format")} className="flex" inert={Boolean(proposal)}>
             {(["9:16", "16:9"] as const).map((ratio) => {
               const on = horizontal === (ratio === "16:9");
               return (
@@ -609,7 +613,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
 
         <div className="ed-viewport">
           <div ref={stage} className="ed-frame" data-aspect={horizontal ? "16:9" : "9:16"}>
-            <ErrorBoundary title="The preview could not be shown.">
+            <ErrorBoundary title={t("The preview could not be shown.")}>
               <Player
                 ref={setPlayer}
                 component={MotiveboxComposition}
@@ -645,13 +649,13 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
 
         {proposal ? (
           <div role="status" className="ed-notice">
-            <span>Preview of your edit</span>
+            <span>{t("Preview of your edit")}</span>
             <span className="flex">
               <button type="button" onClick={discard}>
-                Discard
+                {t("Discard")}
               </button>
               <button type="button" data-main onClick={() => void apply()}>
-                Apply
+                {t("Apply")}
               </button>
             </span>
           </div>
@@ -663,7 +667,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       </div>
 
       {wide ? (
-        <aside aria-label="Scene settings" className="ed-scene" inert={Boolean(proposal)}>
+        <aside aria-label={t("Scene settings")} className="ed-scene" inert={Boolean(proposal)}>
           <ErrorBoundary resetKey={String(selectedIndex)}>{settings}</ErrorBoundary>
         </aside>
       ) : null}

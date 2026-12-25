@@ -1,5 +1,6 @@
 import React from "react";
 import { LONG_EPISODE_SEC, lengthText } from "../lib/chapters.js";
+import { t } from "../lib/i18n.js";
 
 const LENGTHS = [30, 45, 60, 90, 180, 300, 480, 600];
 
@@ -25,8 +26,8 @@ export const LengthField: React.FC<{
       disabled={disabled}
       onChange={(e) => onChange(Number(e.target.value))}
     >
-      <optgroup label="Short">{options(all.filter((s) => s < LONG_EPISODE_SEC))}</optgroup>
-      <optgroup label="Long, in chapters">
+      <optgroup label={t("Short")}>{options(all.filter((s) => s < LONG_EPISODE_SEC))}</optgroup>
+      <optgroup label={t("Long, in chapters")}>
         {options(all.filter((s) => s >= LONG_EPISODE_SEC))}
       </optgroup>
     </select>

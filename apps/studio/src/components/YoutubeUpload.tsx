@@ -9,6 +9,7 @@ import {
 } from "../lib/api.js";
 import { descriptionOf, plain } from "../lib/description.js";
 import type { Studio } from "../lib/useStudio.js";
+import { dateLocale, t, tx } from "../lib/i18n.js";
 
 type Visibility = YoutubeDetails["privacy"] | "scheduled";
 
@@ -84,8 +85,13 @@ export const YoutubeUpload: React.FC<{
       <div className="grid gap-5">
         <p className="text-[15px] leading-relaxed text-ink-secondary">
           {channel
-            ? `YouTube no longer accepts uploads to ${channel.title} from Motivebox. Connect the channel again to continue.`
-            : "Google asks which channel to use. Motivebox only adds the videos you send and reads the channel name. It never changes or deletes what is already there."}
+            ? t(
+                "YouTube no longer accepts uploads to {title} from Motivebox. Connect the channel again to continue.",
+                { title: channel.title }
+              )
+            : t(
+                "Google asks which channel to use. Motivebox only adds the videos you send and reads the channel name. It never changes or deletes what is already there."
+              )}
         </p>
         {alert}
         <button
@@ -95,7 +101,7 @@ export const YoutubeUpload: React.FC<{
           onClick={() => void connect()}
         >
           <YoutubeLogo size={18} weight="fill" aria-hidden="true" />
-          {channel ? "Connect again" : "Connect a channel"}
+          {channel ? t("Connect again") : t("Connect a channel")}
         </button>
       </div>
     );
@@ -152,13 +158,13 @@ export const YoutubeUpload: React.FC<{
             })
           }
         >
-          Disconnect
+          {t("Disconnect")}
         </button>
       </div>
 
       <div className="mb-field">
         <div className="mb-label">
-          <label htmlFor="yt-title">Title</label>
+          <label htmlFor="yt-title">{t("Title")}</label>
           <span className="mb-mono text-sm text-ink-secondary">
             {title.length}/{MAX_TITLE}
           </span>
@@ -174,7 +180,7 @@ export const YoutubeUpload: React.FC<{
       </div>
       <div className="mb-field">
         <div className="mb-label">
-          <label htmlFor="yt-description">Description</label>
+          <label htmlFor="yt-description">{t("Description")}</label>
         </div>
         <textarea
           id="yt-description"
@@ -186,12 +192,12 @@ export const YoutubeUpload: React.FC<{
       </div>
       <div className="mb-field">
         <div className="mb-label">
-          <label htmlFor="yt-tags">Tags</label>
+          <label htmlFor="yt-tags">{t("Tags")}</label>
         </div>
         <input
           id="yt-tags"
           className="mb-input"
-          placeholder="Separate with commas"
+          placeholder={t("Separate with commas")}
           value={tags}
           onChange={(e) => setTags(e.target.value)}
         />
@@ -199,7 +205,7 @@ export const YoutubeUpload: React.FC<{
       <div className="mb-field grid gap-4 sm:grid-cols-2">
         <div>
           <div className="mb-label">
-            <label htmlFor="yt-visibility">Who can watch</label>
+            <label htmlFor="yt-visibility">{t("Who can watch")}</label>
           </div>
           <select
             id="yt-visibility"
@@ -207,16 +213,16 @@ export const YoutubeUpload: React.FC<{
             value={visibility}
             onChange={(e) => setVisibility(e.target.value as Visibility)}
           >
-            <option value="private">Only you</option>
-            <option value="unlisted">Anyone with the link</option>
-            <option value="public">Everyone, right away</option>
-            <option value="scheduled">Everyone, at a set time</option>
+            <option value="private">{t("Only you")}</option>
+            <option value="unlisted">{t("Anyone with the link")}</option>
+            <option value="public">{t("Everyone, right away")}</option>
+            <option value="scheduled">{t("Everyone, at a set time")}</option>
           </select>
         </div>
         {visibility === "scheduled" ? (
           <div>
             <div className="mb-label">
-              <label htmlFor="yt-when">Goes public</label>
+              <label htmlFor="yt-when">{t("Goes public")}</label>
             </div>
             <input
               id="yt-when"
@@ -238,13 +244,13 @@ export const YoutubeUpload: React.FC<{
             onChange={(e) => setWithThumbnail(e.target.checked)}
           />
           <img src={thumbnail.url} alt="" className="w-32 rounded-sm" />
-          Send this thumbnail along
+          {t("Send this thumbnail along")}
         </label>
       ) : null}
       <div className="mb-field">
         <label className="mb-check">
           <input type="checkbox" checked={forKids} onChange={(e) => setForKids(e.target.checked)} />
-          This video is made for children
+          {t("This video is made for children")}
         </label>
         <label className="mb-check">
           <input
@@ -252,26 +258,31 @@ export const YoutubeUpload: React.FC<{
             checked={synthetic}
             onChange={(e) => setSynthetic(e.target.checked)}
           />
-          It shows realistic people, places or events made with AI
+          {t("It shows realistic people, places or events made with AI")}
         </label>
         <p className="text-sm text-ink-secondary">
           {disclosure.needed
-            ? `Ticked, because AI made the moving pictures in ${disclosure.scene_ids.length} ${
-                disclosure.scene_ids.length === 1 ? "scene" : "scenes"
-              }.`
-            : "Drawings and real footage do not need this. Tick it if you added something that does."}
+            ? t("Ticked, because AI made the moving pictures in {sceneids} {v}.", {
+                sceneids: disclosure.scene_ids.length,
+                v: disclosure.scene_ids.length === 1 ? t("scene") : t("scenes"),
+              })
+            : t(
+                "Drawings and real footage do not need this. Tick it if you added something that does."
+              )}
         </p>
       </div>
       <div className="mt-5 grid gap-3">
         {open > 0 ? (
           <p className="text-sm text-warn">
-            The check on the Publish page still has {open} {open === 1 ? "thing" : "things"} to
-            change.
+            {tx("The check on the Publish page still has {open} {v} to change.", {
+              open,
+              v: open === 1 ? t("thing") : t("things"),
+            })}
           </p>
         ) : null}
         {alert}
         <button type="submit" className="mb-btn mb-btn-primary" disabled={busy || studio.readOnly}>
-          {visibility === "public" ? "Upload and publish" : "Upload"}
+          {visibility === "public" ? t("Upload and publish") : t("Upload")}
         </button>
       </div>
     </form>
@@ -287,13 +298,19 @@ export const LastUpload: React.FC<{
     <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
       <p className="text-ink-secondary">
         {waits
-          ? `On ${upload.channel_title}, public ${new Date(upload.publish_at!).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`
-          : `On ${upload.channel_title}`}
+          ? t("On {channeltitle}, public {toLocaleString}", {
+              channeltitle: upload.channel_title,
+              toLocaleString: new Date(upload.publish_at!).toLocaleString(dateLocale(), {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }),
+            })
+          : t("On {channeltitle}", { channeltitle: upload.channel_title })}
       </p>
       <p className="flex gap-4">
         {[
-          { href: upload.watch_url, text: "Watch" },
-          { href: upload.edit_url, text: "Details" },
+          { href: upload.watch_url, text: t("Watch") },
+          { href: upload.edit_url, text: t("Details") },
         ].map(({ href, text }) => (
           <a
             key={text}
@@ -303,7 +320,7 @@ export const LastUpload: React.FC<{
             className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-text hover:underline"
           >
             {text} <ArrowSquareOut size={14} aria-hidden="true" />
-            <span className="sr-only">on YouTube</span>
+            <span className="sr-only">{t("on YouTube")}</span>
           </a>
         ))}
       </p>

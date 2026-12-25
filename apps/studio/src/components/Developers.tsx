@@ -5,6 +5,7 @@ import { useSubmit } from "../lib/useSubmit.js";
 import { FormError } from "./AccountLayout.js";
 import { CopyButton } from "./CopyButton.js";
 import { shortDate } from "./PublishForm.js";
+import { t, tx } from "../lib/i18n.js";
 
 const REFRESH_MS = 3000;
 
@@ -15,12 +16,12 @@ const Secret: React.FC<{ what: string; value: string; onDone: () => void }> = ({
   onDone,
 }) => (
   <div className="mt-6 rounded-md bg-accent-soft p-5">
-    <p className="text-[15px]">Copy {what} now. It is shown only this once.</p>
+    <p className="text-[15px]">{tx("Copy {what} now. It is shown only this once.", { what })}</p>
     <p className="mb-mono mt-3 text-sm break-all">{value}</p>
     <div className="mt-4 flex gap-2">
       <CopyButton text={value} className="mb-btn mb-btn-primary" />
       <button type="button" className="mb-text-btn px-3" onClick={onDone}>
-        I saved it
+        {t("I saved it")}
       </button>
     </div>
   </div>
@@ -57,7 +58,7 @@ const OneField: React.FC<{
           onChange={(e) => setValue(e.target.value)}
         />
         <button type="submit" className="mb-btn" disabled={form.busy}>
-          {form.busy ? "One moment..." : action}
+          {form.busy ? t("One moment...") : action}
         </button>
       </div>
       <div className="mt-3">
@@ -98,10 +99,11 @@ export const ApiKeys: React.FC = () => {
   const [removing, setRemoving] = useState<ApiKeyResponse | null>(null);
   return (
     <div>
-      <h3 className="text-[17px] font-bold">API keys</h3>
+      <h3 className="text-[17px] font-bold">{t("API keys")}</h3>
       <p className="mt-1 max-w-[56ch] text-[15px] text-ink-secondary">
-        A key can do what an editor can: make, change and export episodes. It cannot buy credits,
-        invite people or see your AI keys.
+        {t(
+          "A key can do what an editor can: make, change and export episodes. It cannot buy credits, invite people or see your AI keys."
+        )}
       </p>
       {items?.length ? (
         <ul className="mt-5">
@@ -114,16 +116,18 @@ export const ApiKeys: React.FC = () => {
                 <p className="truncate text-[15px] font-semibold">{key.name}</p>
                 <p className="text-sm text-ink-secondary">
                   <span className="mb-mono">{key.prefix}…</span>{" "}
-                  {key.last_used_at ? `Last used ${shortDate(key.last_used_at)}` : "Not used yet"}
+                  {key.last_used_at
+                    ? t("Last used {lastusedat}", { lastusedat: shortDate(key.last_used_at) })
+                    : t("Not used yet")}
                 </p>
               </div>
               <button
                 type="button"
                 className="mb-btn"
-                aria-label={`Delete ${key.name}`}
+                aria-label={t("Delete {name}", { name: key.name })}
                 onClick={() => setRemoving(key)}
               >
-                Delete
+                {t("Delete")}
               </button>
             </li>
           ))}
@@ -131,13 +135,13 @@ export const ApiKeys: React.FC = () => {
       ) : null}
       <Problem error={error} />
       {secret ? (
-        <Secret what="the key" value={secret} onDone={() => setSecret(null)} />
+        <Secret what={t("the key")} value={secret} onDone={() => setSecret(null)} />
       ) : (
         <OneField
           id="key-name"
-          label="What will use the key"
-          placeholder="Weekly upload script"
-          action="Create key"
+          label={t("What will use the key")}
+          placeholder={t("Weekly upload script")}
+          action={t("Create key")}
           onSubmit={async (name) => {
             setSecret((await studioApi.createApiKey(name)).secret);
             await reload();
@@ -147,9 +151,9 @@ export const ApiKeys: React.FC = () => {
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={() => setRemoving(null)}
-        title={`Delete the key ${removing?.name ?? ""}?`}
-        body="Every program that uses it stops working right away."
-        action="Delete key"
+        title={t("Delete the key {v}?", { v: removing?.name ?? "" })}
+        body={t("Every program that uses it stops working right away.")}
+        action={t("Delete key")}
         onConfirm={async () => {
           if (removing) await studioApi.deleteApiKey(removing.id);
           await reload();
@@ -160,9 +164,9 @@ export const ApiKeys: React.FC = () => {
 };
 
 const OUTCOMES: Record<string, { label: string; tone: string }> = {
-  delivered: { label: "Arrived", tone: "text-ok" },
-  waiting: { label: "Trying again", tone: "text-warn" },
-  failed: { label: "Gave up", tone: "text-err" },
+  delivered: { label: t("Arrived"), tone: "text-ok" },
+  waiting: { label: t("Trying again"), tone: "text-warn" },
+  failed: { label: t("Gave up"), tone: "text-err" },
 };
 
 export const Webhooks: React.FC = () => {
@@ -178,32 +182,33 @@ export const Webhooks: React.FC = () => {
 
   return (
     <div className="mt-12">
-      <h3 className="text-[17px] font-bold">Webhooks</h3>
+      <h3 className="text-[17px] font-bold">{t("Webhooks")}</h3>
       <p className="mt-1 max-w-[56ch] text-[15px] text-ink-secondary">
-        Motivebox tells these addresses when a step, an export or a whole episode is finished, or
-        when it failed.
+        {t(
+          "Motivebox tells these addresses when a step, an export or a whole episode is finished, or when it failed."
+        )}
       </p>
       {items?.map((endpoint) => (
         <section key={endpoint.id} aria-label={endpoint.url} className="mt-5 border-t border-line">
           <div className="flex items-center justify-between gap-3 py-3">
             <p className="mb-mono min-w-0 text-sm break-all">{endpoint.url}</p>
             <Menu
-              label={`More for ${endpoint.url}`}
+              label={t("More for {url}", { url: endpoint.url })}
               items={[
                 {
-                  label: "Send a test",
+                  label: t("Send a test"),
                   onSelect: () =>
                     void studioApi
                       .testWebhook(endpoint.id)
                       .then(reload)
                       .catch((err: Error) => setError(err.message)),
                 },
-                { label: "Delete", danger: true, onSelect: () => setRemoving(endpoint) },
+                { label: t("Delete"), danger: true, onSelect: () => setRemoving(endpoint) },
               ]}
             />
           </div>
           {endpoint.deliveries.length > 0 ? (
-            <ul aria-label="Latest messages" className="pb-2 text-sm">
+            <ul aria-label={t("Latest messages")} className="pb-2 text-sm">
               {endpoint.deliveries.slice(0, 5).map((delivery) => (
                 <li
                   key={delivery.id}
@@ -212,7 +217,7 @@ export const Webhooks: React.FC = () => {
                   <span className="mb-mono truncate">{delivery.event}</span>
                   <span className={OUTCOMES[delivery.status]?.tone}>
                     {delivery.status === "waiting" && delivery.attempts === 0
-                      ? "On its way"
+                      ? t("On its way")
                       : OUTCOMES[delivery.status]?.label}
                   </span>
                   <span className="truncate text-ink-secondary">{delivery.answer}</span>
@@ -223,20 +228,20 @@ export const Webhooks: React.FC = () => {
               ))}
             </ul>
           ) : (
-            <p className="pb-3 text-sm text-ink-secondary">Nothing sent yet.</p>
+            <p className="pb-3 text-sm text-ink-secondary">{t("Nothing sent yet.")}</p>
           )}
         </section>
       ))}
       <Problem error={error} />
       {secret ? (
-        <Secret what="the signing secret" value={secret} onDone={() => setSecret(null)} />
+        <Secret what={t("the signing secret")} value={secret} onDone={() => setSecret(null)} />
       ) : (
         <OneField
           id="webhook-url"
-          label="Address to call"
+          label={t("Address to call")}
           type="url"
           placeholder="https://example.com/motivebox"
-          action="Add address"
+          action={t("Add address")}
           onSubmit={async (url) => {
             setSecret((await studioApi.createWebhook(url)).secret);
             await reload();
@@ -246,9 +251,11 @@ export const Webhooks: React.FC = () => {
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={() => setRemoving(null)}
-        title="Delete this address?"
-        body={`Motivebox stops calling ${removing?.url ?? ""}. Messages that are still waiting are dropped.`}
-        action="Delete address"
+        title={t("Delete this address?")}
+        body={t("Motivebox stops calling {v}. Messages that are still waiting are dropped.", {
+          v: removing?.url ?? "",
+        })}
+        action={t("Delete address")}
         onConfirm={async () => {
           if (removing) await studioApi.deleteWebhook(removing.id);
           await reload();

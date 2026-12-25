@@ -3,6 +3,7 @@ import type { PlayerRef } from "@remotion/player";
 import type { SceneDocumentV1, SceneSpec, WordCue } from "@motivebox/contracts";
 import { formatTimecode } from "../../lib/api.js";
 import { usePlayerFrame } from "../../lib/usePlayer.js";
+import { t, tx } from "../../lib/i18n.js";
 
 interface WordsProps {
   words: Array<{ cue: WordCue; index: number }>;
@@ -91,7 +92,7 @@ export const ScriptPanel: React.FC<{
               onClick={() => onSelect(scene)}
             >
               <span className="truncate font-semibold">
-                {drawing(scene.scene_id) ? "Drawing..." : `Scene ${i + 1}`}
+                {drawing(scene.scene_id) ? t("Drawing...") : t("Scene {v}", { v: i + 1 })}
               </span>
               <span className="mb-mono text-xs">{(scene.duration_ms / 1000).toFixed(1)}s</span>
             </button>
@@ -107,7 +108,9 @@ export const ScriptPanel: React.FC<{
               />
             ) : (
               <p className="text-sm text-ink-muted">
-                Nothing is said here. It starts at {formatTimecode(scene.start_ms).slice(0, -3)}.
+                {tx("Nothing is said here. It starts at {slice}.", {
+                  slice: formatTimecode(scene.start_ms).slice(0, -3),
+                })}
               </p>
             )}
           </div>

@@ -8,6 +8,7 @@ import type { Studio } from "../../lib/useStudio.js";
 import { Cost } from "../billing/Cost.js";
 import { CopyButton } from "../CopyButton.js";
 import { Step } from "../Step.js";
+import { t } from "../../lib/i18n.js";
 
 const tagsOf = (text: string) =>
   text
@@ -49,8 +50,8 @@ export const WordsSection: React.FC<{
   return (
     <Step
       id="words"
-      title="Title and description"
-      hint="Written from the script, so they promise what the episode delivers."
+      title={t("Title and description")}
+      hint={t("Written from the script, so they promise what the episode delivers.")}
       progress={job?.progressPct}
       error={studio.failureOf("publish_kit")}
       action={
@@ -62,10 +63,10 @@ export const WordsSection: React.FC<{
             onClick={() => void studio.run("publish_kit")}
           >
             {job ? (
-              "Writing..."
+              t("Writing...")
             ) : (
               <>
-                {written ? "Suggest new ones" : "Suggest titles and words"}
+                {written ? t("Suggest new ones") : t("Suggest titles and words")}
                 <Cost price={studio.prices?.publish_kit} />
               </>
             )}
@@ -75,7 +76,7 @@ export const WordsSection: React.FC<{
     >
       {written ? (
         <fieldset className="mb-8">
-          <legend className="mb-3 text-[15px] font-bold">Title</legend>
+          <legend className="mb-3 text-[15px] font-bold">{t("Title")}</legend>
           <div className="grid gap-2">
             {kit?.title_options.map(({ text, why }) => (
               <label key={text} className="mb-hook" data-selected={text === title}>
@@ -96,13 +97,13 @@ export const WordsSection: React.FC<{
             ))}
           </div>
           <p className="mt-3 text-sm text-ink-secondary">
-            Your own title goes at the top of the page.
+            {t("Your own title goes at the top of the page.")}
           </p>
         </fieldset>
       ) : null}
       <div className="mb-field">
         <label className="mb-label" htmlFor="publish-intro">
-          First lines under the video
+          {t("First lines under the video")}
         </label>
         <textarea
           id="publish-intro"
@@ -117,8 +118,8 @@ export const WordsSection: React.FC<{
       </div>
       <div className="mb-field">
         <label className="mb-label" htmlFor="publish-tags">
-          Search words
-          <span>With commas</span>
+          {t("Search words")}
+          <span>{t("With commas")}</span>
         </label>
         <input
           id="publish-tags"
@@ -131,23 +132,23 @@ export const WordsSection: React.FC<{
       </div>
       <div className="rounded-md bg-muted p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[15px] font-bold">The whole description</h3>
+          <h3 className="text-[15px] font-bold">{t("The whole description")}</h3>
           <CopyButton
             text={description}
-            label="Copy the description"
+            label={t("Copy the description")}
             className="mb-btn !bg-surface"
           />
         </div>
         <p
           tabIndex={0}
           role="region"
-          aria-label="The whole description"
+          aria-label={t("The whole description")}
           className="mt-3 max-h-64 overflow-y-auto text-[15px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]"
         >
           {description}
         </p>
         <p className="mt-3 text-sm text-ink-secondary">
-          Chapters, sources and credits follow the scenes, so they are always current.
+          {t("Chapters, sources and credits follow the scenes, so they are always current.")}
         </p>
       </div>
       {document.captions.words.length > 0 ? (
@@ -159,7 +160,7 @@ export const WordsSection: React.FC<{
           }
         >
           <DownloadSimple size={16} aria-hidden="true" />
-          Subtitles for YouTube
+          {t("Subtitles for YouTube")}
         </button>
       ) : null}
     </Step>

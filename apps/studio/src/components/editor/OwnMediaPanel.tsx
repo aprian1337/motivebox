@@ -4,6 +4,7 @@ import type { OwnMedia } from "../../lib/api.js";
 import { MEDIA_TYPES } from "../../lib/ownMedia.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { ShotStill } from "./ShotStrip.js";
+import { t, tx } from "../../lib/i18n.js";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -23,12 +24,15 @@ const Tile: React.FC<{
         className="mb-take"
         data-wide={wide}
         disabled={readOnly}
-        aria-label={`Use ${media.name}, ${media.still ? "photo" : `${seconds} seconds`}`}
+        aria-label={t("Use {name}, {v}", {
+          name: media.name,
+          v: media.still ? t("photo") : `${seconds} seconds`,
+        })}
         onClick={onUse}
       >
         <ShotStill url={media.url} still={media.still} />
         <span className="mb-take-time">
-          {media.still ? <ImageSquare size={14} aria-label="Photo" /> : `${seconds} s`}
+          {media.still ? <ImageSquare size={14} aria-label={t("Photo")} /> : `${seconds} s`}
         </span>
       </button>
       {readOnly ? null : asking ? (
@@ -40,13 +44,13 @@ const Tile: React.FC<{
           onBlur={() => setAsking(false)}
           onClick={() => void onRemove().finally(() => setAsking(false))}
         >
-          Delete file
+          {t("Delete file")}
         </button>
       ) : (
         <button
           type="button"
           className="mb-own-remove"
-          aria-label={`Delete ${media.name}`}
+          aria-label={t("Delete {name}", { name: media.name })}
           onClick={() => setAsking(true)}
         >
           <Trash size={16} aria-hidden="true" />
@@ -89,7 +93,7 @@ export const OwnMediaPanel: React.FC<{
         type="file"
         multiple
         accept={MEDIA_TYPES}
-        aria-label="Your clips and photos"
+        aria-label={t("Your clips and photos")}
         className="hidden"
         onChange={(e) => {
           take(e.target.files);
@@ -114,13 +118,13 @@ export const OwnMediaPanel: React.FC<{
         }}
       >
         <UploadSimple size={22} aria-hidden="true" />
-        <span className="font-semibold text-ink">Add clips or photos</span>
+        <span className="font-semibold text-ink">{t("Add clips or photos")}</span>
         <span className="text-[13px] text-ink-secondary">
-          Clips up to 95 MB. The first minute is kept, without its sound.
+          {t("Clips up to 95 MB. The first minute is kept, without its sound.")}
         </span>
       </button>
 
-      <ul aria-label="Uploads" className="mt-3 empty:hidden">
+      <ul aria-label={t("Uploads")} className="mt-3 empty:hidden">
         {uploads.map((upload) => (
           <li key={upload.id} className="py-2 text-sm">
             <div className="flex items-center justify-between gap-3">
@@ -129,7 +133,7 @@ export const OwnMediaPanel: React.FC<{
                 <button
                   type="button"
                   className="mb-icon-btn"
-                  aria-label={`Dismiss ${upload.name}`}
+                  aria-label={t("Dismiss {name}", { name: upload.name })}
                   onClick={() => dismiss(upload.id)}
                 >
                   <X size={16} aria-hidden="true" />
@@ -152,7 +156,9 @@ export const OwnMediaPanel: React.FC<{
       </ul>
       {preparing > 0 ? (
         <p role="status" className="mt-3 text-sm text-ink-secondary">
-          Preparing {preparing === 1 ? "your clip" : `${preparing} clips`}. This can take a minute.
+          {tx("Preparing {v}. This can take a minute.", {
+            v: preparing === 1 ? t("your clip") : `${preparing} clips`,
+          })}
         </p>
       ) : null}
       {failed ? (
@@ -179,8 +185,9 @@ export const OwnMediaPanel: React.FC<{
         </div>
       ) : media && uploads.length === 0 && preparing === 0 ? (
         <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
-          What you add here stays with the project, so later episodes can use it too. Add only what
-          you made or may use.
+          {t(
+            "What you add here stays with the project, so later episodes can use it too. Add only what you made or may use."
+          )}
         </p>
       ) : null}
     </div>

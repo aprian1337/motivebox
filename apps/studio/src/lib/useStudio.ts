@@ -30,6 +30,7 @@ import { mergeDocuments, sameDocument } from "./mergeDocuments.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "./sampleProject.js";
 import { useOwnMedia } from "./ownMedia.js";
 import { useDocumentHistory } from "./useDocumentHistory.js";
+import { fromServer, t } from "./i18n.js";
 
 export type Connection = "connecting" | "online" | "offline" | "signed_out";
 export type SaveState = "saved" | "saving" | "error";
@@ -224,7 +225,7 @@ export function useStudio(enabled: boolean) {
       if (scriptDirty) setProduction(await studioApi.getProduction(id));
     } catch (err) {
       setSaveState("error");
-      setError(`Could not save: ${messageOf(err)}`);
+      setError(t("Could not save: {err}", { err: messageOf(err) }));
       throw err;
     }
   }, [applyProduction]);
@@ -280,7 +281,7 @@ export function useStudio(enabled: boolean) {
         if (current.current.videoId === id) applyProduction(next, true);
         return next;
       } catch (err) {
-        setError(`Could not open this episode: ${messageOf(err)}`);
+        setError(t("Could not open this episode: {err}", { err: messageOf(err) }));
         return null;
       }
     },
@@ -327,7 +328,7 @@ export function useStudio(enabled: boolean) {
         setIdentity(nextIdentity);
         setCharacters(nextCast);
       } catch (err) {
-        setError(`Could not open this channel: ${messageOf(err)}`);
+        setError(t("Could not open this channel: {err}", { err: messageOf(err) }));
       }
     },
     [loadInbox]
@@ -553,7 +554,7 @@ export function useStudio(enabled: boolean) {
       await studioApi.cancelRun(id);
       await readRun(id);
     } catch (err) {
-      setError(`Could not stop: ${messageOf(err)}`);
+      setError(t("Could not stop: {err}", { err: messageOf(err) }));
     }
   }, [readRun]);
 
@@ -561,7 +562,7 @@ export function useStudio(enabled: boolean) {
     try {
       await studioApi.cancelJob(jobId);
     } catch (err) {
-      setError(`Could not cancel: ${messageOf(err)}`);
+      setError(t("Could not cancel: {err}", { err: messageOf(err) }));
     }
   }, []);
 
@@ -577,7 +578,7 @@ export function useStudio(enabled: boolean) {
 
   const createEpisode = useCallback(
     async (body: NewEpisode) => {
-      if (!projectId || !identity) throw new Error("Open a channel first.");
+      if (!projectId || !identity) throw new Error(t("Open a channel first."));
       const video = await studioApi.createVideo({
         ...body,
         project_id: projectId,
@@ -651,7 +652,7 @@ export function useStudio(enabled: boolean) {
       rules?: Record<string, unknown>;
       locks?: Record<string, unknown>;
     }) => {
-      if (!projectId || !identity) throw new Error("Open a channel first.");
+      if (!projectId || !identity) throw new Error(t("Open a channel first."));
       const next = await studioApi.createIdentityVersion(projectId, {
         style_bible_json: {
           ...(patch.style ?? (identity.style_bible_json as object)),
@@ -773,7 +774,11 @@ export function useStudio(enabled: boolean) {
         .filter((job) => stages.includes(job.stage))
         .reduce<StudioJob | null>((a, b) => (a && a.id > b.id ? a : b), null);
       const failed = latest && (latest.status === "failed" || latest.status === "dead_letter");
-      return failed ? (latest.error ?? "It failed without a reason.") : null;
+      return failed
+        ? latest.error
+          ? fromServer(latest.error)
+          : t("It failed without a reason.")
+        : null;
     },
     [jobList]
   );

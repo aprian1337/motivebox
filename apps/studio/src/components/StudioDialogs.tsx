@@ -9,12 +9,13 @@ import { LONG_EPISODE_SEC } from "../lib/chapters.js";
 import { useSubmit } from "../lib/useSubmit.js";
 import { LengthField } from "./LengthField.js";
 import { LookPicker } from "./LookPicker.js";
+import { t } from "../lib/i18n.js";
 
 type AspectRatio = "9:16" | "16:9";
 
 const ASPECTS: Array<{ value: AspectRatio; label: string }> = [
-  { value: "9:16", label: "Vertical 9:16" },
-  { value: "16:9", label: "Wide 16:9" },
+  { value: "9:16", label: t("Vertical 9:16") },
+  { value: "16:9", label: t("Wide 16:9") },
 ];
 
 export const AspectField: React.FC<{
@@ -22,7 +23,7 @@ export const AspectField: React.FC<{
   onChange: (value: AspectRatio) => void;
 }> = ({ value, onChange }) => (
   <fieldset className="mb-field">
-    <legend className="mb-label">Format</legend>
+    <legend className="mb-label">{t("Format")}</legend>
     <div className="grid grid-cols-2 gap-2">
       {ASPECTS.map((aspect) => (
         <label key={aspect.value} className="mb-choice" data-selected={value === aspect.value}>
@@ -56,7 +57,7 @@ const FormFooter: React.FC<{
       {error}
     </p>
     <button type="submit" className="mb-btn mb-btn-primary mb-btn-lg" disabled={busy || disabled}>
-      {busy ? "Creating..." : label}
+      {busy ? t("Creating...") : label}
     </button>
   </div>
 );
@@ -85,35 +86,35 @@ const NewProjectForm: React.FC<{
     <form onSubmit={form.onSubmit}>
       <div className="mb-field">
         <label className="mb-label" htmlFor="project-name">
-          Channel name
+          {t("Channel name")}
         </label>
         <input
           id="project-name"
           className="mb-input"
           value={name}
           maxLength={80}
-          placeholder="Body Science"
+          placeholder={t("Body Science")}
           autoFocus
           onChange={(e) => setName(e.target.value)}
         />
       </div>
       <div className="mb-field">
         <label className="mb-label" htmlFor="project-about">
-          What is it about?
-          <span>Optional</span>
+          {t("What is it about?")}
+          <span>{t("Optional")}</span>
         </label>
         <input
           id="project-about"
           className="mb-input"
           value={about}
           maxLength={400}
-          placeholder="Everyday questions about the body"
+          placeholder={t("Everyday questions about the body")}
           onChange={(e) => setAbout(e.target.value)}
         />
       </div>
       <div className="mb-field">
         <label className="mb-label" htmlFor="project-language">
-          Spoken language
+          {t("Spoken language")}
         </label>
         <select
           id="project-language"
@@ -125,9 +126,9 @@ const NewProjectForm: React.FC<{
         </select>
       </div>
       <AspectField value={aspect} onChange={setAspect} />
-      <p className="mb-label">Look, which you can change later</p>
+      <p className="mb-label">{t("Look, which you can change later")}</p>
       <LookPicker value={style} onChange={setStyle} />
-      <FormFooter {...form} disabled={!name.trim()} label="Create project" />
+      <FormFooter {...form} disabled={!name.trim()} label={t("Create project")} />
     </form>
   );
 };
@@ -157,33 +158,33 @@ const NewEpisodeForm: React.FC<{
     <form onSubmit={form.onSubmit}>
       <div className="mb-field">
         <label className="mb-label" htmlFor="episode-title">
-          Title
+          {t("Title")}
         </label>
         <input
           id="episode-title"
           className="mb-input"
           value={title}
           maxLength={160}
-          placeholder="Why muscles ache two days later"
+          placeholder={t("Why muscles ache two days later")}
           autoFocus
           onChange={(e) => setTitle(e.target.value)}
         />
       </div>
       <div className="mb-field">
         <label className="mb-label" htmlFor="episode-topic">
-          What should it explain?
+          {t("What should it explain?")}
         </label>
         <textarea
           id="episode-topic"
           className="mb-textarea"
           value={topic}
-          placeholder="The question, who is watching, and anything that must be covered"
+          placeholder={t("The question, who is watching, and anything that must be covered")}
           onChange={(e) => setTopic(e.target.value)}
         />
       </div>
       <div className="mb-field">
         <label className="mb-label" htmlFor="episode-duration">
-          Target length
+          {t("Target length")}
         </label>
         <LengthField
           id="episode-duration"
@@ -196,7 +197,7 @@ const NewEpisodeForm: React.FC<{
         />
         {long ? (
           <p className="mt-2 text-sm text-ink-secondary">
-            Written in chapters, which viewers can jump to on YouTube.
+            {t("Written in chapters, which viewers can jump to on YouTube.")}
           </p>
         ) : null}
       </div>
@@ -207,7 +208,7 @@ const NewEpisodeForm: React.FC<{
           setAspectChosen(true);
         }}
       />
-      <FormFooter {...form} disabled={!title.trim() || !topic.trim()} label="Create episode" />
+      <FormFooter {...form} disabled={!title.trim() || !topic.trim()} label={t("Create episode")} />
     </form>
   );
 };
@@ -220,8 +221,10 @@ export const NewProjectDialog: React.FC<{
   <Modal
     open={open}
     onOpenChange={onOpenChange}
-    title="New project"
-    description="One project per channel. It keeps the look, the host and the voice the same in every episode."
+    title={t("New project")}
+    description={t(
+      "One project per channel. It keeps the look, the host and the voice the same in every episode."
+    )}
   >
     <NewProjectForm onCreate={onCreate} onDone={() => onOpenChange(false)} />
   </Modal>
@@ -234,11 +237,11 @@ export const NewEpisodeDialog: React.FC<{
   onCreate: (episode: NewEpisode) => Promise<void>;
   onFindTopic: () => void;
 }> = ({ open, onOpenChange, defaultAspect, onCreate, onFindTopic }) => (
-  <Modal open={open} onOpenChange={onOpenChange} title="New episode">
+  <Modal open={open} onOpenChange={onOpenChange} title={t("New episode")}>
     <p className="-mt-3 mb-5 flex flex-wrap items-center gap-x-3 text-[15px] text-ink-secondary">
-      No topic yet?
+      {t("No topic yet?")}
       <button type="button" className="mb-text-btn" onClick={onFindTopic}>
-        Find one that fits this channel
+        {t("Find one that fits this channel")}
       </button>
     </p>
     <NewEpisodeForm

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { AccountLayout, FormError, PasswordField } from "../components/AccountLayout.js";
 import { ApiError, studioApi, type AccountLinkResponse } from "../lib/api.js";
 import { useSubmit } from "../lib/useSubmit.js";
+import { t, tx } from "../lib/i18n.js";
 
 /** Where a one-time link leads: a new account, or a new password. */
 export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ token, onDone }) => {
@@ -33,7 +34,7 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
     const waiting = problem instanceof ApiError && problem.status === 429;
     return (
       <AccountLayout
-        title={waiting ? "A short break" : "This link is over"}
+        title={waiting ? t("A short break") : t("This link is over")}
         intro={
           waiting
             ? `${problem.message}. Your link still works.`
@@ -43,7 +44,7 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
         expression="surprised"
       >
         <a href="/studio" className="mb-btn mb-btn-primary mb-btn-lg">
-          Sign in
+          {t("Sign in")}
         </a>
       </AccountLayout>
     );
@@ -51,33 +52,45 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
   if (!link) {
     return (
       <p role="status" className="grid min-h-dvh place-items-center text-ink-secondary">
-        Opening your link...
+        {t("Opening your link...")}
       </p>
     );
   }
 
   return (
     <AccountLayout
-      title={joining ? `Join ${link.workspace_name}` : founding ? "Come on in" : "New password"}
+      title={
+        joining
+          ? t("Join {workspacename}", { workspacename: link.workspace_name })
+          : founding
+            ? t("Come on in")
+            : t("New password")
+      }
       intro={
         joining ? (
           <>
-            You were invited as <strong className="text-ink">{link.email}</strong>.
-            {link.has_account ? " Enter your password to join." : ""}
+            {tx("You were invited as {bold}.{v}", {
+              bold: <strong className="text-ink">{link.email}</strong>,
+              v: link.has_account ? " Enter your password to join." : "",
+            })}
           </>
         ) : link.kind === "signup" ? (
           <>
-            <strong className="text-ink">{link.email}</strong> is confirmed. Name your studio and
-            your 75 free credits are ready.
+            {tx("{bold} is confirmed. Name your studio and your 75 free credits are ready.", {
+              bold: <strong className="text-ink">{link.email}</strong>,
+            })}
           </>
         ) : founding ? (
           <>
-            This invitation is for <strong className="text-ink">{link.email}</strong>. You sign in
-            with that address.
+            {tx("This invitation is for {bold}. You sign in with that address.", {
+              bold: <strong className="text-ink">{link.email}</strong>,
+            })}
           </>
         ) : (
           <>
-            For <strong className="text-ink">{link.email}</strong>. Other devices are signed out.
+            {tx("For {bold}. Other devices are signed out.", {
+              bold: <strong className="text-ink">{link.email}</strong>,
+            })}
           </>
         )
       }
@@ -89,7 +102,7 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
         {named ? (
           <div className="mb-field">
             <label className="mb-label" htmlFor="name">
-              Your name
+              {t("Your name")}
             </label>
             <input
               id="name"
@@ -105,8 +118,8 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
         {founding ? (
           <div className="mb-field">
             <label className="mb-label" htmlFor="workspace">
-              Workspace
-              <span>Your studio or brand</span>
+              {t("Workspace")}
+              <span>{t("Your studio or brand")}</span>
             </label>
             <input
               id="workspace"
@@ -121,8 +134,8 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
         ) : null}
         <PasswordField
           id="new-password"
-          label="Password"
-          hint={link.has_account && joining ? undefined : "At least 10 characters"}
+          label={t("Password")}
+          hint={link.has_account && joining ? undefined : t("At least 10 characters")}
           autoComplete={link.has_account && joining ? "current-password" : "new-password"}
           value={password}
           onChange={setPassword}
@@ -134,12 +147,12 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
           disabled={form.busy}
         >
           {form.busy
-            ? "One moment..."
+            ? t("One moment...")
             : joining
-              ? "Join"
+              ? t("Join")
               : founding
-                ? "Create my studio"
-                : "Save and sign in"}
+                ? t("Create my studio")
+                : t("Save and sign in")}
         </button>
       </form>
     </AccountLayout>

@@ -11,6 +11,7 @@ import type {
 import { studioApi, type Price, type SceneDrawing } from "../../lib/api.js";
 import { Cost } from "../billing/Cost.js";
 import { SceneThumb } from "./SceneThumb.js";
+import { dateLocale, t, tx } from "../../lib/i18n.js";
 
 const MAX_REQUEST = 600;
 const same = (a: CustomScene, b: CustomScene) =>
@@ -20,9 +21,9 @@ const same = (a: CustomScene, b: CustomScene) =>
 
 /** What happens to a request, and the progress of the job at which it starts. */
 const STEPS = [
-  { from: 0, label: "Writing the scene" },
-  { from: 40, label: "Looking at the result" },
-  { from: 60, label: "Fixing what it saw" },
+  { from: 0, label: t("Writing the scene") },
+  { from: 40, label: t("Looking at the result") },
+  { from: 60, label: t("Fixing what it saw") },
 ] as const;
 
 const Progress: React.FC<{ pct: number }> = ({ pct }) => {
@@ -36,7 +37,7 @@ const Progress: React.FC<{ pct: number }> = ({ pct }) => {
           </li>
         ))}
       </ol>
-      <p>This takes a few minutes. You can keep working.</p>
+      <p>{t("This takes a few minutes. You can keep working.")}</p>
     </div>
   );
 };
@@ -85,10 +86,10 @@ const Example: React.FC<{
 const NO_ASSETS: Record<string, string> = {};
 
 const EPISODE_COLORS = [
-  { value: "accent", label: "Accent", token: "brand_accent" },
-  { value: "highlight", label: "Highlight", token: "highlight_accent" },
-  { value: "ink", label: "Text", token: "text_primary" },
-  { value: "bg", label: "Background", token: "surface_color" },
+  { value: "accent", label: t("Accent"), token: "brand_accent" },
+  { value: "highlight", label: t("Highlight"), token: "highlight_accent" },
+  { value: "ink", label: t("Text"), token: "text_primary" },
+  { value: "bg", label: t("Background"), token: "surface_color" },
 ] as const;
 
 const ControlField: React.FC<{
@@ -98,7 +99,9 @@ const ControlField: React.FC<{
   onFocus: () => void;
 }> = ({ control, style, onChange, onFocus }) => {
   const id = useId();
-  const { kind, label, value } = control;
+  const { kind, value } = control;
+  // The examples come with labels of ours, and a drawing by AI has its own.
+  const label = t(control.label);
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   if (kind === "color") {
@@ -114,14 +117,14 @@ const ControlField: React.FC<{
               key={c.value}
               type="button"
               aria-pressed={value === c.value}
-              aria-label={`${c.label} color of the episode`}
+              aria-label={t("{label} color of the episode", { label: c.label })}
               title={c.label}
               style={{ background: style[c.token] }}
               onClick={() => onChange(c.value)}
             />
           ))}
-          <label data-on={!named} title="Another color">
-            <span className="sr-only">Another color for {label}</span>
+          <label data-on={!named} title={t("Another color")}>
+            <span className="sr-only">{tx("Another color for {label}", { label })}</span>
             <input
               type="color"
               value={named ? style[named.token] : value}
@@ -260,7 +263,10 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
     e.preventDefault();
     const words = request.trim();
     if (!words || working || !canAsk) return;
-    onAsk(changing && pointed ? `The "${pointed}": ${words}` : words, changing);
+    onAsk(
+      changing && pointed ? t('The "{pointed}": {words}', { pointed, words }) : words,
+      changing
+    );
     setRequest("");
     onPoint(null);
   };
@@ -281,14 +287,14 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
   const form = (
     <form onSubmit={ask}>
       <label className="mb-label" htmlFor={box}>
-        {changing ? "What should change?" : "What should it show?"}
+        {changing ? t("What should change?") : t("What should it show?")}
       </label>
       <div className="mb-ask">
         {changing && pointed ? (
           <button
             type="button"
             className="mb-ask-about"
-            aria-label={`Stop pointing at ${pointed}`}
+            aria-label={t("Stop pointing at {pointed}", { pointed })}
             onClick={() => onPoint(null)}
           >
             {pointed}
@@ -302,9 +308,9 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
           placeholder={
             changing
               ? pointed
-                ? "Make it twice as big and let it glow"
-                : "Make it night and add falling snow"
-              : "A forest at night whose trees turn into stars"
+                ? t("Make it twice as big and let it glow")
+                : t("Make it night and add falling snow")
+              : t("A forest at night whose trees turn into stars")
           }
           value={request}
           disabled={readOnly}
@@ -320,9 +326,9 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
         <div className="mt-2">
           <p className="flex items-center gap-1.5 text-sm text-ink-secondary">
             <CursorClick size={16} aria-hidden="true" />
-            Click a part in the preview, or here
+            {t("Click a part in the preview, or here")}
           </p>
-          <div role="group" aria-label="Parts of the picture" className="mb-parts">
+          <div role="group" aria-label={t("Parts of the picture")} className="mb-parts">
             {things.map((name) => (
               <button
                 key={name}
@@ -345,7 +351,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
           disabled={!canAsk || !request.trim()}
         >
           <MagicWand size={16} aria-hidden="true" />
-          {changing ? "Change it" : "Draw it"}
+          {changing ? t("Change it") : t("Draw it")}
           <Cost price={price} />
         </button>
       )}
@@ -381,25 +387,29 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
             onClick={() => setFresh(false)}
           >
             <ArrowLeft size={16} aria-hidden="true" />
-            Keep the drawing of scene {number}
+            {tx("Keep the drawing of scene {number}", { number })}
           </button>
         ) : (
           <p className="mb-5 text-sm leading-relaxed text-ink-secondary">
-            A picture made only for scene {number}. It moves with your narration, and every word on
-            it stays yours to edit.
+            {tx(
+              "A picture made only for scene {number}. It moves with your narration, and every word on it stays yours to edit.",
+              { number }
+            )}
           </p>
         )}
         {form}
-        <h3 className="mb-draw-title">Start from an example</h3>
-        <p className="mb-3 text-sm text-ink-secondary">Free. Change the words and colors after.</p>
+        <h3 className="mb-draw-title">{t("Start from an example")}</h3>
+        <p className="mb-3 text-sm text-ink-secondary">
+          {t("Free. Change the words and colors after.")}
+        </p>
         <div className="mb-examples" data-wide={document.canvas.width > document.canvas.height}>
           {examples.map((example) => (
             <Example
               key={example.id}
               document={document}
               scene={example.scene}
-              name={example.name}
-              hint={example.good_for}
+              name={t(example.name)}
+              hint={t(example.good_for)}
               disabled={readOnly || working}
               onPick={() => onChange(example.drawn)}
             />
@@ -414,7 +424,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
   return (
     <div>
       {controls.length > 0 ? (
-        <section aria-label="Words and colors" inert={readOnly}>
+        <section aria-label={t("Words and colors")} inert={readOnly}>
           {controls.map((control, i) => (
             <ControlField
               key={`${scene.scene_id}-${control.key}`}
@@ -444,7 +454,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
       <div className="border-t border-line pt-5">{form}</div>
       {older.length > 0 ? (
         <>
-          <h3 className="mb-draw-title">Earlier versions</h3>
+          <h3 className="mb-draw-title">{t("Earlier versions")}</h3>
           <ul className="mb-versions">
             {older.map((drawing) => (
               <li key={drawing.id}>
@@ -461,7 +471,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
                   <span>
                     <strong>{drawing.custom.request}</strong>
                     <small>
-                      {new Date(drawing.made_at).toLocaleString(undefined, {
+                      {new Date(drawing.made_at).toLocaleString(dateLocale(), {
                         dateStyle: "medium",
                         timeStyle: "short",
                       })}
@@ -475,10 +485,10 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
       ) : null}
       <div className="mt-6 flex flex-wrap gap-x-5 border-t border-line pt-4" inert={readOnly}>
         <button type="button" className="mb-text-btn" onClick={() => setFresh(true)}>
-          Draw something new
+          {t("Draw something new")}
         </button>
         <button type="button" className="mb-text-btn" onClick={() => onChange(undefined)}>
-          Back to the layout
+          {t("Back to the layout")}
         </button>
       </div>
     </div>

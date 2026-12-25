@@ -1,16 +1,17 @@
 import React from "react";
 import type { CaptionPosition, CaptionStyle, CaptionTrack } from "@motivebox/contracts";
+import { t } from "../../lib/i18n.js";
 
 export const CAPTION_STYLES: Array<{ value: CaptionStyle; label: string }> = [
-  { value: "word_highlight_pill", label: "Highlighted word" },
-  { value: "clean_subtitle_bar", label: "Subtitle bar" },
-  { value: "kinetic_pop", label: "Word pop" },
+  { value: "word_highlight_pill", label: t("Highlighted word") },
+  { value: "clean_subtitle_bar", label: t("Subtitle bar") },
+  { value: "kinetic_pop", label: t("Word pop") },
 ];
 
 const POSITIONS: Array<{ value: CaptionPosition; label: string }> = [
-  { value: "top", label: "Top" },
-  { value: "center", label: "Center" },
-  { value: "bottom", label: "Bottom" },
+  { value: "top", label: t("Top") },
+  { value: "center", label: t("Center") },
+  { value: "bottom", label: t("Bottom") },
 ];
 
 export const Slider: React.FC<{
@@ -52,7 +53,7 @@ export const CaptionLookFields: React.FC<{
   onChange: (patch: CaptionLook | Partial<CaptionLook>) => void;
 }> = ({ value, onChange }) => (
   <>
-    <div className="mb-field grid gap-1" role="radiogroup" aria-label="Caption style">
+    <div className="mb-field grid gap-1" role="radiogroup" aria-label={t("Caption style")}>
       {CAPTION_STYLES.map((style) => (
         <label key={style.value} className="mb-check">
           <input
@@ -65,7 +66,7 @@ export const CaptionLookFields: React.FC<{
         </label>
       ))}
     </div>
-    <div className="mb-field mb-segmented" role="group" aria-label="Caption position">
+    <div className="mb-field mb-segmented" role="group" aria-label={t("Caption position")}>
       {POSITIONS.map((option) => (
         <button
           key={option.value}
@@ -80,7 +81,7 @@ export const CaptionLookFields: React.FC<{
     </div>
     <Slider
       id="caption-size"
-      label="Size"
+      label={t("Size")}
       unit="%"
       min={80}
       max={130}
@@ -90,7 +91,7 @@ export const CaptionLookFields: React.FC<{
     />
     <Slider
       id="caption-words"
-      label="Words at a time"
+      label={t("Words at a time")}
       unit=""
       min={1}
       max={6}

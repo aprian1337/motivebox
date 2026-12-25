@@ -2,9 +2,10 @@ import React from "react";
 import { SealCheck } from "@phosphor-icons/react";
 import type { ReviewNote as Note } from "../lib/api.js";
 import { moment } from "../lib/useReview.js";
+import { dateLocale, t } from "../lib/i18n.js";
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /** One note, for the person who wrote it and for the people who work on the episode. */
 export const ReviewNote: React.FC<{
@@ -18,7 +19,7 @@ export const ReviewNote: React.FC<{
       {note.kind === "approved" ? (
         <span className="inline-flex items-center gap-1 self-center font-semibold text-ok">
           <SealCheck size={18} weight="fill" aria-hidden="true" />
-          Approved
+          {t("Approved")}
         </span>
       ) : null}
       <time className="text-sm text-ink-muted" dateTime={note.created_at}>
@@ -31,7 +32,7 @@ export const ReviewNote: React.FC<{
           <button
             type="button"
             className="mb-moment"
-            aria-label={`Go to ${moment(note.at_ms)}`}
+            aria-label={t("Go to {atms}", { atms: moment(note.at_ms) })}
             onClick={() => onSeek(note.at_ms ?? 0)}
           >
             {moment(note.at_ms)}
@@ -41,7 +42,7 @@ export const ReviewNote: React.FC<{
       </p>
     ) : null}
     {note.outdated ? (
-      <p className="mt-1 text-sm text-ink-secondary">About an earlier version</p>
+      <p className="mt-1 text-sm text-ink-secondary">{t("About an earlier version")}</p>
     ) : null}
     {children}
   </li>

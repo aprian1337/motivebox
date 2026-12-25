@@ -24,6 +24,7 @@ import { adviceFor } from "../lib/readiness.js";
 import { usePublishing } from "../lib/usePublishing.js";
 import type { JobStage } from "../lib/api.js";
 import type { Studio } from "../lib/useStudio.js";
+import { numberLocale, t, tx } from "../lib/i18n.js";
 
 const DEMO_SCRIPT = STARTER_SCENE_DOCUMENT.scenes.map((s) => s.narration_segment).join(" ");
 
@@ -61,7 +62,7 @@ export const WriteWorkspace: React.FC<{
   const careful = publishing?.readiness.findings.find((f) => f.kind === "sensitive");
   const storedTopic = production?.video.topic_brief ?? "";
   const [topic, setTopic] = useState(
-    demo ? "Why do muscles feel sore two days after training?" : storedTopic
+    demo ? t("Why do muscles feel sore two days after training?") : storedTopic
   );
   useEffect(() => {
     if (!demo) setTopic(storedTopic);
@@ -134,7 +135,7 @@ export const WriteWorkspace: React.FC<{
         onClick={() => void saveTopic().then(() => studio.run(stage))}
       >
         {job ? (
-          "Working on it..."
+          t("Working on it...")
         ) : (
           <>
             {label}
@@ -148,22 +149,22 @@ export const WriteWorkspace: React.FC<{
   const steps: Array<{ id: StepId; label: string; done: boolean }> = [
     ...(translated || short
       ? []
-      : [{ id: "brief" as const, label: "Brief", done: Boolean(topic.trim()) }]),
+      : [{ id: "brief" as const, label: t("Brief"), done: Boolean(topic.trim()) }]),
     ...(demo || translated || short
       ? []
-      : [{ id: "sources" as const, label: "Sources", done: Boolean(research) }]),
-    { id: "script", label: "Script", done: Boolean(script.trim()) },
+      : [{ id: "sources" as const, label: t("Sources"), done: Boolean(research) }]),
+    { id: "script", label: t("Script"), done: Boolean(script.trim()) },
     {
       id: "narration",
-      label: "Narration",
+      label: t("Narration"),
       done: Boolean(narration?.matches_script),
     },
-    { id: "scenes", label: "Scenes", done: studio.hasScenes && !scenesStale },
+    { id: "scenes", label: t("Scenes"), done: studio.hasScenes && !scenesStale },
     ...(hasLanguages
       ? [
           {
             id: "languages" as const,
-            label: "Languages",
+            label: t("Languages"),
             done: studio.videos.some((v) => v.translated_from),
           },
         ]
@@ -178,20 +179,24 @@ export const WriteWorkspace: React.FC<{
       {translated || short ? null : (
         <Step
           id="brief"
-          title="Brief"
+          title={t("Brief")}
           hint={
             production
-              ? `What the episode has to explain, in ${lengthText(targetSec)}.`
-              : "What the episode has to explain."
+              ? t("What the episode has to explain, in {targetSec}.", {
+                  targetSec: lengthText(targetSec),
+                })
+              : t("What the episode has to explain.")
           }
           progress={running("research")?.progressPct}
           error={studio.failureOf("research")}
           action={
-            demo ? null : stageButton("research", research ? "Find sources again" : "Find sources")
+            demo
+              ? null
+              : stageButton("research", research ? t("Find sources again") : t("Find sources"))
           }
         >
           <textarea
-            aria-label="Brief"
+            aria-label={t("Brief")}
             className="mb-textarea mb-script !min-h-16"
             value={topic}
             readOnly={demo || studio.readOnly}
@@ -207,7 +212,7 @@ export const WriteWorkspace: React.FC<{
           {production ? (
             <div className="mt-5 max-w-[240px]">
               <label className="mb-label" htmlFor="episode-length">
-                Length
+                {t("Length")}
               </label>
               <LengthField
                 id="episode-length"
@@ -227,8 +232,8 @@ export const WriteWorkspace: React.FC<{
       {research ? (
         <Step
           id="sources"
-          title="Sources"
-          hint="Check these before you trust a claim. The script is written from them."
+          title={t("Sources")}
+          hint={t("Check these before you trust a claim. The script is written from them.")}
         >
           {research.summary ? (
             <p className="max-w-[66ch] text-[17px] leading-relaxed whitespace-pre-line">
@@ -255,7 +260,9 @@ export const WriteWorkspace: React.FC<{
             </ul>
           ) : (
             <p className="mt-4 text-[15px] text-warn">
-              No sources came back. Check the claims yourself, or make the brief more specific.
+              {t(
+                "No sources came back. Check the claims yourself, or make the brief more specific."
+              )}
             </p>
           )}
         </Step>
@@ -263,13 +270,16 @@ export const WriteWorkspace: React.FC<{
 
       <Step
         id="script"
-        title="Script"
+        title={t("Script")}
         hint={
           script.trim()
-            ? `${words.toLocaleString("en")} words, about ${lengthText(spokenSeconds(words))} spoken.`
+            ? t("{toLocaleString} words, about {words} spoken.", {
+                toLocaleString: words.toLocaleString(numberLocale()),
+                words: lengthText(spokenSeconds(words)),
+              })
             : translated
-              ? "Being translated from the original."
-              : "Written from the brief and its sources, or by you."
+              ? t("Being translated from the original.")
+              : t("Written from the brief and its sources, or by you.")
         }
         progress={running(writing)?.progressPct}
         error={studio.failureOf(writing, "short")}
@@ -277,13 +287,13 @@ export const WriteWorkspace: React.FC<{
           demo ? null : (
             <>
               {translated
-                ? stageButton("translate", script.trim() ? "Translate it again" : "Translate")
-                : stageButton("script", script.trim() ? "Write it again" : "Write script")}
+                ? stageButton("translate", script.trim() ? t("Translate it again") : "Translate")
+                : stageButton("script", script.trim() ? t("Write it again") : t("Write script"))}
               {script.trim() ? (
                 <span className="text-sm text-ink-secondary">
                   {translated
-                    ? "This replaces the words here and in the scenes."
-                    : "This replaces the script above."}
+                    ? t("This replaces the words here and in the scenes.")
+                    : t("This replaces the script above.")}
                 </span>
               ) : null}
             </>
@@ -292,7 +302,7 @@ export const WriteWorkspace: React.FC<{
       >
         {hooks.length > 0 ? (
           <fieldset className="mb-8">
-            <legend className="mb-3 text-[15px] font-bold">Opening line</legend>
+            <legend className="mb-3 text-[15px] font-bold">{t("Opening line")}</legend>
             <div className="grid gap-2">
               {hooks.map((hook) => (
                 <label key={hook} className="mb-hook" data-selected={opening.startsWith(hook)}>
@@ -318,8 +328,8 @@ export const WriteWorkspace: React.FC<{
 
       <Step
         id="narration"
-        title="Narration"
-        hint="Recorded in the project's voice, or by you. Every word gets its caption."
+        title={t("Narration")}
+        hint={t("Recorded in the project's voice, or by you. Every word gets its caption.")}
         progress={(running("voice") ?? running("transcribe"))?.progressPct}
         error={studio.failureOf("voice", "transcribe")}
         action={
@@ -327,7 +337,7 @@ export const WriteWorkspace: React.FC<{
             <>
               {stageButton(
                 "voice",
-                narration ? "Record again" : "Record narration",
+                narration ? t("Record again") : t("Record narration"),
                 Boolean(script.trim()) && !running("transcribe")
               )}
               <RecordingUpload studio={studio} busy={making || Boolean(running("voice"))} />
@@ -344,25 +354,27 @@ export const WriteWorkspace: React.FC<{
             />
             {!narration.matches_script ? (
               <p className="mt-4 text-[15px] text-warn">
-                The script changed after this was recorded. Record it again before exporting.
+                {t("The script changed after this was recorded. Record it again before exporting.")}
               </p>
             ) : null}
           </>
         ) : (
           <p className="text-[15px] text-ink-secondary">
             {demo
-              ? "The demo has captions but no recorded voice."
+              ? t("The demo has captions but no recorded voice.")
               : translated && studio.hasScenes
-                ? "Read the script first. Until you record it, the editor plays the original voice."
-                : "Nothing recorded yet."}
+                ? t(
+                    "Read the script first. Until you record it, the editor plays the original voice."
+                  )
+                : t("Nothing recorded yet.")}
           </p>
         )}
       </Step>
 
       <Step
         id="scenes"
-        title="Scenes"
-        hint="Cut to the narration, in the project's look and with its host."
+        title={t("Scenes")}
+        hint={t("Cut to the narration, in the project's look and with its host.")}
         progress={running("scene_plan")?.progressPct}
         error={studio.failureOf("scene_plan")}
         action={
@@ -373,19 +385,19 @@ export const WriteWorkspace: React.FC<{
                 className={`mb-btn mb-btn-lg ${next === null ? "mb-btn-primary" : ""}`}
                 onClick={onOpenEditor}
               >
-                Open the editor
+                {t("Open the editor")}
               </button>
             ) : null}
             {demo
               ? null
               : stageButton(
                   "scene_plan",
-                  studio.hasScenes ? "Plan scenes again" : "Plan scenes",
+                  studio.hasScenes ? t("Plan scenes again") : t("Plan scenes"),
                   Boolean(narration)
                 )}
             {studio.hasScenes && !demo ? (
               <span className="text-sm text-ink-secondary">
-                Undo in the editor brings these scenes back.
+                {t("Undo in the editor brings these scenes back.")}
               </span>
             ) : null}
           </>
@@ -393,7 +405,9 @@ export const WriteWorkspace: React.FC<{
       >
         {scenesStale ? (
           <p className="mb-5 text-[15px] text-warn">
-            These scenes were cut to an older recording. Plan them again to match the new one.
+            {t(
+              "These scenes were cut to an older recording. Plan them again to match the new one."
+            )}
           </p>
         ) : null}
         {scenes.length > 0 ? (
@@ -415,7 +429,7 @@ export const WriteWorkspace: React.FC<{
           </ol>
         ) : narration ? null : (
           <p className="mb-8 text-[15px] text-ink-secondary">
-            They are planned once the narration is recorded.
+            {t("They are planned once the narration is recorded.")}
           </p>
         )}
         {demo || translated || short ? null : (
@@ -431,8 +445,9 @@ export const WriteWorkspace: React.FC<{
         )}
         {planned && direction && direction !== planned ? (
           <p role="status" className="mt-4 text-[15px] text-ink-secondary">
-            The scenes above were directed as {DIRECTIONS[planned].name}. Plan them again to change
-            that.
+            {tx("The scenes above were directed as {name}. Plan them again to change that.", {
+              name: DIRECTIONS[planned].name,
+            })}
           </p>
         ) : null}
       </Step>
@@ -440,8 +455,10 @@ export const WriteWorkspace: React.FC<{
       {hasLanguages ? (
         <Step
           id="languages"
-          title="Languages"
-          hint="The same scenes and the same voice, in another language. You read the words before they are recorded."
+          title={t("Languages")}
+          hint={t(
+            "The same scenes and the same voice, in another language. You read the words before they are recorded."
+          )}
         >
           <LanguageVersions studio={studio} />
         </Step>
