@@ -185,7 +185,7 @@ pub(super) async fn open_session(
     .execute(&state.pool)
     .await
     .map_err(db_err)?;
-    sqlx::query("UPDATE users SET last_login_at = NOW() WHERE id = $1")
+    sqlx::query("UPDATE users SET last_login_at = NOW(), last_seen_at = NOW() WHERE id = $1")
         .bind(user_id)
         .execute(&state.pool)
         .await

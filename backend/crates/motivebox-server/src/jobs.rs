@@ -159,7 +159,8 @@ impl JobQueue {
                     sqlx::query_as::<_, JobRecord>(
                         r#"
                         UPDATE jobs
-                        SET credits = $2, pass_seconds = $3, pass_month = $4, charge_state = 'held'
+                        SET credits = $2, pass_seconds = $3, pass_month = $4, promo_credits = $5,
+                            charge_state = 'held'
                         WHERE id = $1
                         RETURNING *
                         "#,
@@ -168,6 +169,7 @@ impl JobQueue {
                     .bind(held.credits)
                     .bind(held.pass_seconds)
                     .bind(held.pass_month)
+                    .bind(held.promo_credits)
                     .fetch_one(&mut *tx)
                     .await
                     .map_err(db_err)?

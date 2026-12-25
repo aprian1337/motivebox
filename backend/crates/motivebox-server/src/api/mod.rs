@@ -2,6 +2,7 @@ mod account;
 mod admin;
 mod admin_alerts;
 mod admin_money;
+mod admin_promotions;
 mod admin_settings;
 mod affiliates;
 mod billing;
@@ -18,6 +19,7 @@ mod media;
 mod members;
 mod orders;
 mod production;
+mod promotions;
 mod publishing;
 mod recordings;
 mod reviews;
@@ -181,8 +183,10 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .merge(admin::router())
         .merge(admin_alerts::router())
         .merge(admin_money::router())
+        .merge(admin_promotions::router())
         .merge(admin_settings::router())
         .merge(google::router())
+        .merge(promotions::router())
         .merge(reviews::router())
         .routes(routes!(identity::create_project, identity::list_projects))
         .routes(routes!(identity::update_project, identity::delete_project))

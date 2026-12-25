@@ -177,6 +177,16 @@ pub fn hash_token(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
+/// The mailbox behind an address: `d.wi+x@gmail.com` and `dwi@gmail.com` are the same one.
+pub fn mailbox(email: &str) -> String {
+    let (name, domain) = email.split_once('@').unwrap_or((email, ""));
+    let name = name.split('+').next().unwrap_or(name);
+    if matches!(domain, "gmail.com" | "googlemail.com") {
+        return format!("{}@gmail.com", name.replace('.', ""));
+    }
+    format!("{name}@{domain}")
+}
+
 pub fn set_cookie(name: &str, token: &str, max_age_seconds: i64) -> Result<HeaderValue> {
     HeaderValue::from_str(&format!(
         "{name}={token}; Path=/; Max-Age={max_age_seconds}; HttpOnly; Secure; SameSite=Lax"
@@ -257,6 +267,8 @@ pub async fn gate(State(state): State<AppState>, mut request: Request, next: Nex
     // Signed URLs, renderer callbacks and payment notifications carry their own proof.
     if path.starts_with("/internal/")
         || path.starts_with("/api/v1/webhooks/")
+        // Mail apps end an email subscription by themselves, with the key from the message.
+        || path.starts_with("/api/v1/unsubscribe/")
         || matches!(path, "/health" | "/api/v1/openapi.json")
     {
         return as_system(next.run(request)).await;
@@ -533,11 +545,17 @@ async fn find_account(pool: &PgPool, headers: &HeaderMap) -> Result<Option<Accou
         return Err(suspended());
     }
     if stale {
-        sqlx::query("UPDATE sessions SET last_seen_at = NOW() WHERE token_hash = $1")
-            .bind(&token_hash)
-            .execute(pool)
-            .await
-            .map_err(db_error)?;
+        sqlx::query(
+            r#"
+            WITH seen AS (UPDATE sessions SET last_seen_at = NOW() WHERE token_hash = $1
+                          RETURNING user_id)
+            UPDATE users SET last_seen_at = NOW() WHERE id IN (SELECT user_id FROM seen)
+            "#,
+        )
+        .bind(&token_hash)
+        .execute(pool)
+        .await
+        .map_err(db_error)?;
     }
     let role = OrgRole::parse(&role)
         .ok_or_else(|| MotiveboxError::Internal(format!("unknown role '{role}'")))?;

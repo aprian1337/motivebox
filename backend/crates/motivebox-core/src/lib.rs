@@ -11,6 +11,7 @@ pub mod error;
 pub mod footage;
 pub mod learning;
 pub mod levels;
+pub mod promotions;
 pub mod providers;
 pub mod publishing;
 pub mod readiness;

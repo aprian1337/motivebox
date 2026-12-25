@@ -191,6 +191,7 @@ async fn give_credits(
     let entry = LedgerEntry {
         kind: "affiliate",
         balance_change: credits,
+        promo_change: 0,
         reserved_change: 0,
         source: Hold {
             organization_id: org,

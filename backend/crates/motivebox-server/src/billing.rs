@@ -217,9 +217,11 @@ impl Plan {
         .fetch_one(&mut *conn)
         .await
         .map_err(db_err)?;
+        let pass = load_pass(&mut conn, org).await?;
+        let has_pass = pass.is_some_and(|pass| pass.state(Utc::now()) == PassState::Active);
         Ok(Self {
             access,
-            pass: load_pass(&mut conn, org).await?,
+            pass,
             own_keys: own_keys
                 .iter()
                 .filter_map(|id| KeyProvider::parse(id))
@@ -232,7 +234,8 @@ impl Plan {
             .filter(|(_, key)| key.is_none())
             .map(|(provider, _)| provider)
             .collect(),
-            trial: access == Access::Credits && !paid,
+            // Somebody who was given a pass gets what a pass promises.
+            trial: access == Access::Credits && !paid && !has_pass,
         })
     }
 
@@ -407,6 +410,10 @@ pub struct Held {
     pub credits: i64,
     pub pass_seconds: i64,
     pub pass_month: Option<DateTime<Utc>>,
+    /// The part of `credits` that came from promo credits.
+    pub promo_credits: i64,
+    /// Finds the promo credits that were used, to return them.
+    use_key: Uuid,
     pass_edit: bool,
 }
 
@@ -432,10 +439,12 @@ pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Re
     .await
     .map_err(db_err)?;
     let (balance, expires_at) = wallet.unwrap_or_default();
-    let spendable = match expires_at {
+    let bought = match expires_at {
         Some(at) if at <= Utc::now() => 0,
         _ => balance,
     };
+    let promo: Vec<PromoLot> = open_promo(tx, org).await?;
+    let spendable = bought + promo.iter().map(|lot| lot.credits).sum::<i64>();
     let allowance = allowance_in(tx, org).await?;
     let price = Price::of(charge, allowance.as_ref());
     if price.credits > spendable {
@@ -445,7 +454,10 @@ pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Re
         )));
     }
 
+    let use_key = source.job_id.unwrap_or_else(Uuid::now_v7);
+    let mut promo_credits = 0;
     if price.credits > 0 {
+        promo_credits = use_promo(tx, org, use_key, &promo, price.credits).await?;
         let reserved = if source.job_id.is_some() {
             price.credits
         } else {
@@ -457,14 +469,15 @@ pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Re
             } else {
                 "spend"
             },
-            balance_change: -price.credits,
+            balance_change: promo_credits - price.credits,
+            promo_change: -promo_credits,
             reserved_change: reserved,
             source,
             note: None,
             actor: None,
             idempotency_key: match source.job_id {
                 Some(id) => format!("job:{id}:reserve"),
-                None => format!("call:{}", Uuid::now_v7()),
+                None => format!("call:{use_key}"),
             },
         };
         post(tx, entry).await?;
@@ -483,8 +496,88 @@ pub async fn hold(tx: &mut PgConnection, source: Hold<'_>, charge: Charge) -> Re
         credits: price.credits,
         pass_seconds: price.pass_seconds,
         pass_month: allowance.map(|a| a.month_start),
+        promo_credits,
+        use_key,
         pass_edit: price.pass_edit,
     })
+}
+
+/// Promo credits that can be spent now, the ones that end first in front.
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+pub struct PromoLot {
+    #[serde(skip)]
+    pub id: Uuid,
+    /// What the promotion is called.
+    pub name: String,
+    pub credits: i64,
+    pub expires_at: DateTime<Utc>,
+}
+
+pub async fn open_promo(conn: &mut PgConnection, org: Uuid) -> Result<Vec<PromoLot>> {
+    sqlx::query_as(
+        r#"
+        SELECT g.id, p.headline AS name, g.remaining AS credits, g.expires_at
+        FROM promo_grants g
+        JOIN promotion_gifts s ON s.id = g.gift_id
+        JOIN promotions p ON p.id = s.promotion_id
+        WHERE g.organization_id = $1 AND g.remaining > 0 AND g.expires_at > NOW()
+        ORDER BY g.expires_at, g.id
+        "#,
+    )
+    .bind(org)
+    .fetch_all(conn)
+    .await
+    .map_err(db_err)
+}
+
+/// Takes as much of the price from promo credits as they cover. The wallet is locked already.
+async fn use_promo(
+    tx: &mut PgConnection,
+    org: Uuid,
+    use_key: Uuid,
+    lots: &[PromoLot],
+    price: i64,
+) -> Result<i64> {
+    let mut left = price;
+    for lot in lots {
+        let part = left.min(lot.credits);
+        if part == 0 {
+            break;
+        }
+        left -= part;
+        sqlx::query("UPDATE promo_grants SET remaining = remaining - $2 WHERE id = $1")
+            .bind(lot.id)
+            .bind(part)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        sqlx::query(
+            "INSERT INTO promo_uses (use_key, grant_id, organization_id, credits) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(use_key)
+        .bind(lot.id)
+        .bind(org)
+        .bind(part)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    }
+    Ok(price - left)
+}
+
+/// Locks the wallet, which orders everything that moves credits of a workspace.
+pub async fn lock_wallet(tx: &mut PgConnection, org: Uuid) -> Result<()> {
+    sqlx::query("INSERT INTO credit_wallets (organization_id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(org)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    sqlx::query("SELECT 1 FROM credit_wallets WHERE organization_id = $1 FOR UPDATE")
+        .bind(org)
+        .execute(tx)
+        .await
+        .map_err(db_err)?;
+    Ok(())
 }
 
 /// Whether the wallet has this much, without taking it.
@@ -493,7 +586,14 @@ pub async fn check_credits(pool: &PgPool, org: Uuid, credits: i64) -> Result<()>
         return Ok(());
     }
     let spendable: i64 = sqlx::query_scalar(
-        "SELECT COALESCE((SELECT balance FROM credit_wallets WHERE organization_id = $1 AND (expires_at IS NULL OR expires_at > NOW())), 0)",
+        r#"
+        SELECT (
+            COALESCE((SELECT balance FROM credit_wallets
+                WHERE organization_id = $1 AND (expires_at IS NULL OR expires_at > NOW())), 0)
+            + COALESCE((SELECT SUM(remaining) FROM promo_grants
+                WHERE organization_id = $1 AND expires_at > NOW()), 0)
+        )::BIGINT
+        "#,
     )
     .bind(org)
     .fetch_one(pool)
@@ -543,7 +643,9 @@ async fn use_allowance(
 
 pub struct LedgerEntry<'a> {
     pub kind: &'static str,
+    /// Bought credits, and the ones of a trial.
     pub balance_change: i64,
+    pub promo_change: i64,
     pub reserved_change: i64,
     pub source: Hold<'a>,
     pub note: Option<&'a str>,
@@ -555,17 +657,8 @@ pub struct LedgerEntry<'a> {
 /// Changes a wallet and writes down why. Returns false if this entry was already made.
 pub async fn post(tx: &mut PgConnection, entry: LedgerEntry<'_>) -> Result<bool> {
     let org = entry.source.organization_id;
-    sqlx::query("INSERT INTO credit_wallets (organization_id) VALUES ($1) ON CONFLICT DO NOTHING")
-        .bind(org)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
     // Locked before looking for a duplicate, so two copies of one webhook take turns.
-    sqlx::query("SELECT 1 FROM credit_wallets WHERE organization_id = $1 FOR UPDATE")
-        .bind(org)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
+    lock_wallet(tx, org).await?;
     let done: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM credit_ledger_entries WHERE organization_id = $1 AND idempotency_key = $2)",
     )
@@ -577,17 +670,18 @@ pub async fn post(tx: &mut PgConnection, entry: LedgerEntry<'_>) -> Result<bool>
     if done {
         return Ok(false);
     }
-    let balance_after: i64 = sqlx::query_scalar(
+    let (balance_after, promo_after): (i64, i64) = sqlx::query_as(
         r#"
         UPDATE credit_wallets
-        SET balance = balance + $2, reserved = reserved + $3, updated_at = NOW()
+        SET balance = balance + $2, reserved = reserved + $3, promo = promo + $4, updated_at = NOW()
         WHERE organization_id = $1
-        RETURNING balance
+        RETURNING balance, promo
         "#,
     )
     .bind(org)
     .bind(entry.balance_change)
     .bind(entry.reserved_change)
+    .bind(entry.promo_change)
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
@@ -595,9 +689,9 @@ pub async fn post(tx: &mut PgConnection, entry: LedgerEntry<'_>) -> Result<bool>
         r#"
         INSERT INTO credit_ledger_entries (
             organization_id, kind, balance_change, reserved_change, balance_after, item, job_id,
-            video_id, note, actor, idempotency_key
+            video_id, note, actor, idempotency_key, promo_change, promo_after
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         "#,
     )
     .bind(org)
@@ -611,6 +705,8 @@ pub async fn post(tx: &mut PgConnection, entry: LedgerEntry<'_>) -> Result<bool>
     .bind(entry.note)
     .bind(entry.actor)
     .bind(&entry.idempotency_key)
+    .bind(entry.promo_change)
+    .bind(promo_after)
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
@@ -682,9 +778,20 @@ async fn refund(
 ) -> Result<()> {
     let mut tx = pool.begin().await.map_err(db_err)?;
     if held.credits > 0 {
+        lock_wallet(&mut tx, organization_id).await?;
+        let promo_change = if held.promo_credits > 0 {
+            sqlx::query_scalar("SELECT return_promo_credits($1)")
+                .bind(held.use_key)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(db_err)?
+        } else {
+            0
+        };
         let entry = LedgerEntry {
             kind: "refund",
-            balance_change: held.credits,
+            balance_change: held.credits - held.promo_credits,
+            promo_change,
             reserved_change: 0,
             source: Hold {
                 organization_id,

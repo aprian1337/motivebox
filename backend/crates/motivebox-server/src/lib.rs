@@ -20,6 +20,7 @@ pub mod lifecycle;
 pub mod payments;
 pub mod productions;
 pub mod progress;
+pub mod promotions;
 pub mod providers;
 pub mod publishing;
 pub mod security;

@@ -783,6 +783,222 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/promotions:
+    get:
+      operationId: list_promotions
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PromotionResponse'
+    post:
+      summary: Stores a draft. Nobody gets anything before it is launched.
+      operationId: create_promotion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionPlan'
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/promotions/preview:
+    post:
+      summary: Who a promotion would reach now, and what it can cost.
+      operationId: preview_promotion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionPreview'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/promotions/segments:
+    get:
+      operationId: list_segments
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SegmentPreset'
+  /api/v1/admin/promotions/{promotion_id}:
+    get:
+      operationId: get_promotion
+      parameters:
+      - name: promotion_id
+        in: path
+        description: Promotion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    put:
+      operationId: update_promotion
+      parameters:
+      - name: promotion_id
+        in: path
+        description: Promotion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionPlan'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      operationId: delete_promotion
+      parameters:
+      - name: promotion_id
+        in: path
+        description: Promotion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/promotions/{promotion_id}/change:
+    post:
+      operationId: change_promotion
+      parameters:
+      - name: promotion_id
+        in: path
+        description: Promotion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePromotionRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/promotions/{promotion_id}/people:
+    get:
+      summary: Who got it, the latest first.
+      operationId: list_promotion_people
+      parameters:
+      - name: promotion_id
+        in: path
+        description: Promotion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PromotionPerson'
   /api/v1/admin/refused-texts:
     get:
       summary: Texts that the content check refused, newest first.
@@ -1430,6 +1646,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BillingResponse'
+  /api/v1/billing/codes:
+    post:
+      summary: Uses a promo code. What is a gift opens at once, an offer waits for the next purchase.
+      operationId: enter_code
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnterCodeRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/billing/earnings:
     get:
       operationId: get_affiliate
@@ -1476,6 +1721,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/billing/gifts/{gift_id}/open:
+    post:
+      operationId: open_gift
+      parameters:
+      - name: gift_id
+        in: path
+        description: Gift
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -3002,6 +3277,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/unsubscribe/{key}:
+    post:
+      summary: Ends emails with offers. Mail apps call this too, so it works without signing in.
+      operationId: stop_offers
+      parameters:
+      - name: key
+        in: path
+        description: From the link in the email
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '404':
           description: ''
           content:
             application/json:
@@ -4658,11 +4954,13 @@ components:
       type: object
       required:
       - balance
+      - promo
       - reserved
       properties:
         balance:
           type: integer
           format: int64
+          description: Bought credits.
         expires_at:
           type:
           - string
@@ -4673,9 +4971,13 @@ components:
           - string
           - 'null'
           format: date-time
+        promo:
+          type: integer
+          format: int64
         reserved:
           type: integer
           format: int64
+          description: Of both kinds.
     AffiliatePayout:
       type: object
       required:
@@ -4870,6 +5172,24 @@ components:
         prefix:
           type: string
           description: How the key starts.
+    AppliedOffer:
+      type: object
+      description: An offer that is in the prices already.
+      required:
+      - headline
+      - ends_at
+      properties:
+        ends_at:
+          type: string
+          format: date-time
+        headline:
+          type: string
+        promo_days:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: How long the promo credits are good for after the payment.
     ArchiveProjectRequest:
       type: object
       required:
@@ -4920,6 +5240,75 @@ components:
         what:
           type: string
           description: '`scene_clip`, `background`, `sprite`, `narration` or `bgm`.'
+    Audience:
+      oneOf:
+      - type: object
+        required:
+        - who
+        properties:
+          who:
+            type: string
+            enum:
+            - everyone
+      - type: object
+        required:
+        - tiers
+        - rules
+        - who
+        properties:
+          rules:
+            type: array
+            items:
+              $ref: '#/components/schemas/Rule'
+            description: All of them have to be true.
+          tiers:
+            type: array
+            items:
+              $ref: '#/components/schemas/Tier'
+            description: Empty means any.
+          who:
+            type: string
+            enum:
+            - segment
+      - type: object
+        required:
+        - workspaces
+        - who
+        properties:
+          who:
+            type: string
+            enum:
+            - chosen
+          workspaces:
+            type: array
+            items:
+              type: string
+              format: uuid
+    AudiencePerson:
+      type: object
+      required:
+      - organization_id
+      - name
+      - email
+      - tier
+      - days_since_seen
+      - paid_idr
+      properties:
+        days_since_seen:
+          type: integer
+          format: int64
+        email:
+          type: string
+        name:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        paid_idr:
+          type: integer
+          format: int64
+        tier:
+          $ref: '#/components/schemas/Tier'
     AudioSpec:
       type: object
       required:
@@ -5011,6 +5400,7 @@ components:
       - pays_with_credits
       - trial
       - wallet
+      - offers
       - usage
       - character_price
       - ai_edit_price
@@ -5029,6 +5419,11 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Limits'
             description: Absent in local mode.
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferResponse'
+          description: Gifts to open, and offers that are in the prices of the shop already.
         pass:
           oneOf:
           - type: 'null'
@@ -5128,6 +5523,16 @@ components:
           type: string
         new_password:
           type: string
+    ChangePromotionRequest:
+      type: object
+      required:
+      - step
+      properties:
+        step:
+          $ref: '#/components/schemas/PromotionStep'
+        take_back:
+          type: boolean
+          description: 'With `end`: also takes back the promo credits that were not used yet.'
     CharacterLayer:
       type: object
       required:
@@ -5703,6 +6108,12 @@ components:
       enum:
       - scene_regen
       - voice_regen
+    Delivery:
+      type: string
+      enum:
+      - once
+      - ongoing
+      - code
     Direction:
       type: string
       enum:
@@ -5777,6 +6188,13 @@ components:
         secret:
           type: string
           description: For typing into the authenticator app by hand.
+    EnterCodeRequest:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
     EpisodeSize:
       type: object
       required:
@@ -5849,6 +6267,21 @@ components:
           type: string
         url:
           type: string
+    Fact:
+      type: string
+      description: Something a rule can ask about a workspace.
+      enum:
+      - days_since_seen
+      - days_since_signup
+      - paid_idr
+      - payments
+      - days_since_payment
+      - exports
+      - days_since_export
+      - credits_left
+      - credits_used30d
+      - days_to_pass_end
+      - days_since_pass_end
     FactorKind:
       type: string
       description: |-
@@ -7276,6 +7709,69 @@ components:
       enum:
       - note
       - approved
+    OfferMargin:
+      type: object
+      description: A purchase with the offer applied.
+      required:
+      - item
+      - name
+      - list_idr
+      - price_idr
+      - credits
+      - promo_credits
+      - list_margin_percent
+      - margin_percent
+      properties:
+        credits:
+          type: integer
+          format: int64
+        item:
+          $ref: '#/components/schemas/ShopItem'
+        list_idr:
+          type: integer
+          format: int64
+        list_margin_percent:
+          type: number
+          format: double
+          description: Share of the price that is left if every credit is used, without the offer and with it.
+        margin_percent:
+          type: number
+          format: double
+        name:
+          type: string
+        price_idr:
+          type: integer
+          format: int64
+        promo_credits:
+          type: integer
+          format: int64
+    OfferResponse:
+      type: object
+      description: Something Motivebox gave this workspace.
+      required:
+      - id
+      - headline
+      - message
+      - reward
+      - is_gift
+      - ends_at
+      properties:
+        ends_at:
+          type: string
+          format: date-time
+          description: The last moment to open or use it.
+        headline:
+          type: string
+        id:
+          type: string
+          format: uuid
+        is_gift:
+          type: boolean
+          description: True for a gift that has to be opened. An offer counts by itself in the shop.
+        message:
+          type: string
+        reward:
+          $ref: '#/components/schemas/Reward'
     OperatorRow:
       type: object
       required:
@@ -7313,6 +7809,7 @@ components:
       - kind
       - amount_idr
       - credits
+      - promo_credits
       - method
       - status
       - expires_at
@@ -7346,6 +7843,12 @@ components:
           format: uuid
         kind:
           type: string
+        list_idr:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: The price without the offer that was used.
         method:
           type: string
         name:
@@ -7355,6 +7858,10 @@ components:
           - string
           - 'null'
           format: date-time
+        promo_credits:
+          type: integer
+          format: int64
+          description: On top of `credits`, and they end earlier.
         qr_url:
           type:
           - string
@@ -7374,12 +7881,18 @@ components:
       - wallet
       - entries
       - payments
+      - gifts
       properties:
         entries:
           type: array
           items:
             $ref: '#/components/schemas/AdminLedgerEntry'
           description: The latest 50, newest first.
+        gifts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceGift'
+          description: The latest 20 gifts and offers.
         pass:
           oneOf:
           - type: 'null'
@@ -7654,6 +8167,9 @@ components:
       - price_usd_cents
       - credits
       - bonus
+      - list_idr
+      - list_usd_cents
+      - promo_credits
       properties:
         bonus:
           type: integer
@@ -7662,8 +8178,20 @@ components:
         credits:
           type: integer
           format: int64
+        list_idr:
+          type: integer
+          format: int64
+          description: The prices without an offer.
+        list_usd_cents:
+          type: integer
+          format: int64
         name:
           type: string
+        offer:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AppliedOffer'
+            description: The offer that counts for this pack.
         pack:
           $ref: '#/components/schemas/CreditPack'
         price_idr:
@@ -7672,6 +8200,10 @@ components:
         price_usd_cents:
           type: integer
           format: int64
+        promo_credits:
+          type: integer
+          format: int64
+          description: On top of `credits`, and they end earlier.
     PassOffer:
       type: object
       required:
@@ -7687,6 +8219,10 @@ components:
       - render_minutes
       - ai_edits
       - pack_bonus_percent
+      - month_list_idr
+      - year_list_idr
+      - month_list_usd_cents
+      - year_list_usd_cents
       properties:
         ai_edits:
           type: integer
@@ -7697,11 +8233,23 @@ components:
         month_idr:
           type: integer
           format: int64
+        month_list_idr:
+          type: integer
+          format: int64
+          description: The prices without an offer.
+        month_list_usd_cents:
+          type: integer
+          format: int64
         month_usd_cents:
           type: integer
           format: int64
         name:
           type: string
+        offer:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AppliedOffer'
+            description: The offer that counts for this pass.
         pack_bonus_percent:
           type: integer
           format: int64
@@ -7722,6 +8270,12 @@ components:
           type: integer
           format: int64
         year_idr:
+          type: integer
+          format: int64
+        year_list_idr:
+          type: integer
+          format: int64
+        year_list_usd_cents:
           type: integer
           format: int64
         year_usd_cents:
@@ -7813,6 +8367,31 @@ components:
       - fair
       - strong
       - very_strong
+    PreviewRequest:
+      type: object
+      required:
+      - audience
+      - quiet_days
+      - holdout_percent
+      properties:
+        audience:
+          $ref: '#/components/schemas/Audience'
+        holdout_percent:
+          type: integer
+          format: int32
+        max_people:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        quiet_days:
+          type: integer
+          format: int32
+        reward:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Reward'
+            description: Without one, only the people are counted.
     PreviewVoiceRequest:
       type: object
       required:
@@ -8008,6 +8587,354 @@ components:
         updated_at:
           type: string
           format: date-time
+    PromoLot:
+      type: object
+      description: Promo credits that can be spent now, the ones that end first in front.
+      required:
+      - name
+      - credits
+      - expires_at
+      properties:
+        credits:
+          type: integer
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+          description: What the promotion is called.
+    PromotionPerson:
+      type: object
+      required:
+      - organization_id
+      - organization_name
+      - status
+      - given_at
+      - ends_at
+      - credits
+      - credits_used
+      - paid_after_idr
+      properties:
+        credits:
+          type: integer
+          format: int64
+        credits_used:
+          type: integer
+          format: int64
+        ends_at:
+          type: string
+          format: date-time
+        given_at:
+          type: string
+          format: date-time
+        opened_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        paid_after_idr:
+          type: integer
+          format: int64
+          description: Paid by this workspace within 30 days after it got it.
+        status:
+          type: string
+          description: '`waiting`, `opened`, `used`, `expired` or `control`.'
+        used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PromotionPlan:
+      type: object
+      required:
+      - name
+      - headline
+      - message
+      - reward
+      - audience
+      - delivery
+      - open_days
+      - quiet_days
+      - holdout_percent
+      - notify
+      properties:
+        audience:
+          $ref: '#/components/schemas/Audience'
+        code:
+          type:
+          - string
+          - 'null'
+        delivery:
+          $ref: '#/components/schemas/Delivery'
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Nothing can be opened or used after this.
+        headline:
+          type: string
+          description: What customers read first.
+        holdout_percent:
+          type: integer
+          format: int32
+          description: Share of the audience that gets nothing, to compare with.
+        max_people:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        message:
+          type: string
+        name:
+          type: string
+          description: For operators only.
+        notify:
+          type: boolean
+          description: Also by email.
+        open_days:
+          type: integer
+          format: int32
+          description: Days each customer has to open or use it.
+        quiet_days:
+          type: integer
+          format: int32
+          description: Leaves out people who got something in this many days.
+        reward:
+          $ref: '#/components/schemas/Reward'
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Now, when absent.
+    PromotionPreview:
+      type: object
+      required:
+      - matching
+      - had_recently
+      - held_out
+      - people
+      - by_email
+      - email_ready
+      - sample
+      - credit_cost_idr
+      - is_cost_measured
+      - margins
+      properties:
+        by_email:
+          type: integer
+          format: int64
+          description: Of those, the ones an email may go to.
+        cost_each_idr:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: What one gift costs if all of it is used. Unknown for offers, which depend on the purchase.
+        cost_idr:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: The same for everybody it can reach.
+        credit_cost_idr:
+          type: number
+          format: double
+        email_ready:
+          type: boolean
+          description: Whether the server can send email at all.
+        had_recently:
+          type: integer
+          format: int64
+          description: Of those, left out because they got something lately.
+        held_out:
+          type: integer
+          format: int64
+          description: Of those, in the comparison group.
+        is_cost_measured:
+          type: boolean
+          description: False while too little was used to measure, so that the cost is the planned one.
+        margins:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferMargin'
+          description: For offers.
+        matching:
+          type: integer
+          format: int64
+          description: Workspaces that fit.
+        people:
+          type: integer
+          format: int64
+          description: Get it now.
+        sample:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudiencePerson'
+        words:
+          type:
+          - string
+          - 'null'
+          description: The reward in the words of the email.
+        worth_each_idr:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: What one gift costs in the shop.
+    PromotionResponse:
+      type: object
+      required:
+      - id
+      - name
+      - headline
+      - message
+      - reward
+      - audience
+      - delivery
+      - starts_at
+      - open_days
+      - quiet_days
+      - holdout_percent
+      - notify
+      - state
+      - created_by
+      - created_at
+      - given
+      - opened
+      - used
+      - control
+      - credits
+      - credits_used
+      - credits_left
+      - credits_expired
+      - orders
+      - revenue_idr
+      - discount_idr
+      - bought
+      - control_bought
+      - cost_idr
+      properties:
+        audience:
+          $ref: '#/components/schemas/Audience'
+        bought:
+          type: integer
+          format: int64
+          description: Workspaces that paid within 30 days after they got it, and the same for the ones without.
+        code:
+          type:
+          - string
+          - 'null'
+        control:
+          type: integer
+          format: int64
+          description: Workspaces that got nothing, to compare with.
+        control_bought:
+          type: integer
+          format: int64
+        cost_idr:
+          type: integer
+          format: int64
+          description: What the used promo credits cost.
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        credits:
+          type: integer
+          format: int64
+          description: Promo credits that were handed out, used, still open, and lost to time.
+        credits_expired:
+          type: integer
+          format: int64
+        credits_left:
+          type: integer
+          format: int64
+        credits_used:
+          type: integer
+          format: int64
+        delivery:
+          type: string
+          description: '`once`, `ongoing` or `code`.'
+        discount_idr:
+          type: integer
+          format: int64
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        given:
+          type: integer
+          format: int64
+          description: Workspaces that got it.
+        headline:
+          type: string
+        holdout_percent:
+          type: integer
+          format: int32
+        id:
+          type: string
+          format: uuid
+        launched_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        max_people:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        message:
+          type: string
+        name:
+          type: string
+        notify:
+          type: boolean
+        open_days:
+          type: integer
+          format: int32
+        opened:
+          type: integer
+          format: int64
+        orders:
+          type: integer
+          format: int64
+          description: Payments made with the offer.
+        quiet_days:
+          type: integer
+          format: int32
+        revenue_idr:
+          type: integer
+          format: int64
+        reward:
+          $ref: '#/components/schemas/Reward'
+        starts_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          description: '`draft`, `scheduled`, `running`, `paused` or `ended`.'
+        used:
+          type: integer
+          format: int64
+          description: Workspaces that bought something with it.
+    PromotionStep:
+      type: string
+      enum:
+      - launch
+      - pause
+      - resume
+      - end
     ProviderCostRow:
       type: object
       required:
@@ -8365,6 +9292,110 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReviewNote'
+    Reward:
+      oneOf:
+      - type: object
+        description: Promo credits, which wait to be opened.
+        required:
+        - credits
+        - valid_days
+        - kind
+        properties:
+          credits:
+            type: integer
+            format: int64
+          kind:
+            type: string
+            enum:
+            - credits
+          valid_days:
+            type: integer
+            format: int64
+            description: Counted from the day they are opened.
+      - type: object
+        description: Days of a Studio Pass, which wait to be opened.
+        required:
+        - plan
+        - days
+        - kind
+        properties:
+          days:
+            type: integer
+            format: int64
+          kind:
+            type: string
+            enum:
+            - pass_days
+          plan:
+            $ref: '#/components/schemas/PassPlan'
+      - type: object
+        description: Promo credits on top of a pack.
+        required:
+        - percent
+        - valid_days
+        - items
+        - every_purchase
+        - kind
+        properties:
+          every_purchase:
+            type: boolean
+            description: Otherwise only the next purchase.
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/ShopItem'
+            description: Empty means every pack.
+          kind:
+            type: string
+            enum:
+            - pack_bonus
+          percent:
+            type: integer
+            format: int64
+          valid_days:
+            type: integer
+            format: int64
+      - type: object
+        description: A lower price.
+        required:
+        - percent
+        - items
+        - every_purchase
+        - kind
+        properties:
+          every_purchase:
+            type: boolean
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/ShopItem'
+            description: Empty means everything in the shop.
+          kind:
+            type: string
+            enum:
+            - discount
+          percent:
+            type: integer
+            format: int64
+    Rule:
+      type: object
+      description: True when the fact is known and lies between both ends, which count too.
+      required:
+      - fact
+      properties:
+        fact:
+          $ref: '#/components/schemas/Fact'
+        max:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        min:
+          type:
+          - integer
+          - 'null'
+          format: int64
+      additionalProperties: false
     RunResponse:
       type: object
       required:
@@ -8723,6 +9754,25 @@ components:
       - illustrated_pan
       - outro_cta
       - motion_canvas
+    SegmentPreset:
+      type: object
+      description: An audience that is ready to use.
+      required:
+      - id
+      - name
+      - audience
+      - matching
+      properties:
+        audience:
+          $ref: '#/components/schemas/Audience'
+        id:
+          type: string
+        matching:
+          type: integer
+          format: int64
+          description: Workspaces that fit now.
+        name:
+          type: string
     Service:
       type: string
       enum:
@@ -8971,6 +10021,19 @@ components:
           type: string
         workspace_name:
           type: string
+    ShopItem:
+      type: string
+      description: Something in the shop.
+      enum:
+      - starter_pack
+      - creator_pack
+      - pro_pack
+      - studio_pack
+      - long_pack
+      - channel_pack
+      - editor_pass
+      - pro_pass
+      - studio_pass
     ShopResponse:
       type: object
       required:
@@ -9300,6 +10363,15 @@ components:
           format: date-time
         url:
           type: string
+    Tier:
+      type: string
+      description: How a workspace pays now.
+      enum:
+      - trial
+      - credits
+      - editor
+      - pro
+      - studio
     TitleOption:
       type: object
       required:
@@ -9768,9 +10840,15 @@ components:
       type: object
       required:
       - balance
+      - bought
+      - promo
       - reserved
       properties:
         balance:
+          type: integer
+          format: int64
+          description: Everything that can be spent now, bought and promo credits.
+        bought:
           type: integer
           format: int64
         expires_at:
@@ -9778,6 +10856,12 @@ components:
           - string
           - 'null'
           format: date-time
+          description: The end of the bought credits.
+        promo:
+          type: array
+          items:
+            $ref: '#/components/schemas/PromoLot'
+          description: Promo credits, used first. Each gift ends on a day of its own.
         reserved:
           type: integer
           format: int64
@@ -9888,6 +10972,48 @@ components:
           description: The one in use when nobody chooses.
         work:
           $ref: '#/components/schemas/Work'
+    WorkspaceGift:
+      type: object
+      description: What a promotion gave to one workspace.
+      required:
+      - promotion_id
+      - name
+      - status
+      - given_at
+      - ends_at
+      - credits
+      - credits_left
+      properties:
+        credits:
+          type: integer
+          format: int64
+          description: Promo credits it brought, and what is left of them.
+        credits_left:
+          type: integer
+          format: int64
+        ends_at:
+          type: string
+          format: date-time
+        given_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        opened_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        promotion_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     WorkspaceMember:
       type: object
       required:

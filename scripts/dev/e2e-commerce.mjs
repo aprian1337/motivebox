@@ -27,7 +27,7 @@ async function signUp(email, address, name = "Maya", affiliate_code = undefined)
 /** The wallet, checked against the sum of everything that ever happened to it. */
 async function wallet(browser) {
   const { wallet } = await browser.call("GET", "/billing");
-  const sums = inTheDatabase(`SELECT COALESCE(SUM(balance_change), 0), COALESCE(SUM(reserved_change), 0) FROM credit_ledger_entries WHERE organization_id = '${browser.org}'`);
+  const sums = inTheDatabase(`SELECT COALESCE(SUM(balance_change + promo_change), 0), COALESCE(SUM(reserved_change), 0) FROM credit_ledger_entries WHERE organization_id = '${browser.org}'`);
   assert.equal(`${wallet.balance}|${wallet.reserved}`, sums, "the wallet equals its ledger");
   return wallet;
 }

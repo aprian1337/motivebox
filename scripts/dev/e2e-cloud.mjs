@@ -39,7 +39,7 @@ try {
       .replace("{action}", "cancel")
       .replace("{expression}", "neutral")
       .replace(/\{(\w+)\}/g, (_, name) => ids[name] ?? nil);
-  const open = (route) => route === "/health" || /^\/api\/v1\/((admin\/)?auth|review)\//.test(route);
+  const open = (route) => route === "/health" || /^\/api\/v1\/((admin\/)?auth|review|unsubscribe)\//.test(route);
   const admins = new Browser(ADMIN, "10.0.0.1");
   for (const [method, route] of routes.filter(([, r]) => !open(r))) {
     const browser = route.startsWith("/api/v1/admin/") ? admins : nobody;
@@ -253,7 +253,9 @@ try {
     key_id: (await alice.call("POST", "/api-keys", { name: "Hers" }, 201)).id,
     endpoint_id: (await alice.call("POST", "/webhook-endpoints", { url: "https://example.com/hers" }, 201)).endpoint.id,
     order_id: "01900000-0000-7000-8000-00000000000a",
+    gift_id: "01900000-0000-7000-8000-00000000000b",
   };
+  sql(ownerDb, `WITH p AS (INSERT INTO promotions (id, name, headline, reward, audience, delivery, starts_at, open_days, status, created_by) VALUES (gen_random_uuid(), 'Hers', 'Hers', '{"kind":"credits","credits":10,"valid_days":30}', '{"who":"everyone"}', 'once', NOW(), 14, 'ended', 'test') RETURNING id) INSERT INTO promotion_gifts (id, promotion_id, organization_id, mailbox_hash, status, ends_at) SELECT '${theirs.gift_id}', p.id, '${alice.org}', 'x', 'waiting', NOW() + INTERVAL '1 day' FROM p`);
   sql(ownerDb, `INSERT INTO payment_orders (id, organization_id, kind, item, amount_idr, method, qr_string, expires_at) VALUES ('${theirs.order_id}', '${alice.org}', 'pack', 'starter', 50000, 'qris', 'x', NOW() + INTERVAL '1 hour')`);
   await alice.call("GET", `/billing/orders/${theirs.order_id}`);
   const before = sql(ownerDb, "SELECT md5(string_agg(t::text, '|' ORDER BY id)) FROM videos t") + sql(ownerDb, "SELECT md5(string_agg(t::text, '|' ORDER BY id)) FROM projects t") + sql(ownerDb, "SELECT COUNT(*) FROM jobs");
@@ -308,6 +310,7 @@ try {
   }
   const after = sql(ownerDb, "SELECT md5(string_agg(t::text, '|' ORDER BY id)) FROM videos t") + sql(ownerDb, "SELECT md5(string_agg(t::text, '|' ORDER BY id)) FROM projects t") + sql(ownerDb, "SELECT COUNT(*) FROM jobs");
   assert.equal(after, before, "nothing of Alice's changed");
+  assert.equal(sql(ownerDb, `SELECT status FROM promotion_gifts WHERE id = '${theirs.gift_id}'`), "waiting", "her gift is still closed");
   await budi.call("POST", "/videos", { project_id: a.project.id, identity_version_id: a.identity.id, title: "x", topic_brief: "x" }, 404);
   const [exported] = production.exports;
   assert.equal((await fetch(base + exported.url)).status, 200);
@@ -319,7 +322,7 @@ try {
   const asTenant = (org, query) => sql(db, `SELECT set_config('role','motivebox_tenant',false); SELECT set_config('app.current_org_id','${org}',false); ${query}`).split("\n").at(-1);
   const refused = (org, query) => assert.throws(() => asTenant(org, query), /row-level security|permission denied/);
   for (const table of tables) {
-    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox", "referrals", "refused_texts"].includes(table)) {
+    if (["sessions", "organization_members", "audit_logs", "account_links", "trial_claims", "email_outbox", "referrals", "refused_texts", "promotion_gifts", "promo_uses"].includes(table)) {
       refused(budi.org, `SELECT * FROM ${table}`);
       continue;
     }

@@ -461,6 +461,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_promotions"];
+        put?: never;
+        /** Stores a draft. Nobody gets anything before it is launched. */
+        post: operations["create_promotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who a promotion would reach now, and what it can cost. */
+        post: operations["preview_promotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_segments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/{promotion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_promotion"];
+        put: operations["update_promotion"];
+        post?: never;
+        delete: operations["delete_promotion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/{promotion_id}/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["change_promotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/{promotion_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who got it, the latest first. */
+        get: operations["list_promotion_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/refused-texts": {
         parameters: {
             query?: never;
@@ -851,6 +950,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Uses a promo code. What is a gift opens at once, an offer waits for the next purchase. */
+        post: operations["enter_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/earnings": {
         parameters: {
             query?: never;
@@ -878,6 +994,22 @@ export interface paths {
         put?: never;
         /** Pays out everything that is available. */
         post: operations["request_payout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/gifts/{gift_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["open_gift"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1602,6 +1734,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/unsubscribe/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends emails with offers. Mail apps call this too, so it works without signing in. */
+        post: operations["stop_offers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos": {
         parameters: {
             query?: never;
@@ -2312,13 +2461,21 @@ export interface components {
             token: string;
         };
         AdminWallet: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Bought credits.
+             */
             balance: number;
             /** Format: date-time */
             expires_at?: string | null;
             /** Format: date-time */
             first_paid_at?: string | null;
             /** Format: int64 */
+            promo: number;
+            /**
+             * Format: int64
+             * @description Of both kinds.
+             */
             reserved: number;
         };
         AffiliatePayout: {
@@ -2418,6 +2575,17 @@ export interface components {
             /** @description How the key starts. */
             prefix: string;
         };
+        /** @description An offer that is in the prices already. */
+        AppliedOffer: {
+            /** Format: date-time */
+            ends_at: string;
+            headline: string;
+            /**
+             * Format: int64
+             * @description How long the promo credits are good for after the payment.
+             */
+            promo_days?: number | null;
+        };
         ArchiveProjectRequest: {
             archived: boolean;
         };
@@ -2438,6 +2606,32 @@ export interface components {
             sha256: string;
             /** @description `scene_clip`, `background`, `sprite`, `narration` or `bgm`. */
             what: string;
+        };
+        Audience: {
+            /** @enum {string} */
+            who: "everyone";
+        } | {
+            /** @description All of them have to be true. */
+            rules: components["schemas"]["Rule"][];
+            /** @description Empty means any. */
+            tiers: components["schemas"]["Tier"][];
+            /** @enum {string} */
+            who: "segment";
+        } | {
+            /** @enum {string} */
+            who: "chosen";
+            workspaces: string[];
+        };
+        AudiencePerson: {
+            /** Format: int64 */
+            days_since_seen: number;
+            email: string;
+            name: string;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: int64 */
+            paid_idr: number;
+            tier: components["schemas"]["Tier"];
         };
         AudioSpec: {
             /** Format: uuid */
@@ -2488,6 +2682,8 @@ export interface components {
             allowance?: null | components["schemas"]["Allowance"];
             character_price: components["schemas"]["Price"];
             limits?: null | components["schemas"]["Limits"];
+            /** @description Gifts to open, and offers that are in the prices of the shop already. */
+            offers: components["schemas"]["OfferResponse"][];
             pass?: null | components["schemas"]["PassResponse"];
             /** @description False for local mode and for invited workspaces, which pay nothing. */
             pays_with_credits: boolean;
@@ -2525,6 +2721,11 @@ export interface components {
         ChangePasswordRequest: {
             current_password: string;
             new_password: string;
+        };
+        ChangePromotionRequest: {
+            step: components["schemas"]["PromotionStep"];
+            /** @description With `end`: also takes back the promo credits that were not used yet. */
+            take_back?: boolean;
         };
         CharacterLayer: {
             /** Format: uuid */
@@ -2776,6 +2977,8 @@ export interface components {
         /** @enum {string} */
         DeferredMediaKind: "scene_regen" | "voice_regen";
         /** @enum {string} */
+        Delivery: "once" | "ongoing" | "code";
+        /** @enum {string} */
         Direction: "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
         /** @description What to answer when YouTube asks whether realistic things were made or changed with AI. */
         Disclosure: {
@@ -2805,6 +3008,9 @@ export interface components {
             qr_svg: string;
             /** @description For typing into the authenticator app by hand. */
             secret: string;
+        };
+        EnterCodeRequest: {
+            code: string;
         };
         EpisodeSize: {
             /**
@@ -2840,6 +3046,11 @@ export interface components {
             resolution: string;
             url: string;
         };
+        /**
+         * @description Something a rule can ask about a workspace.
+         * @enum {string}
+         */
+        Fact: "days_since_seen" | "days_since_signup" | "paid_idr" | "payments" | "days_since_payment" | "exports" | "days_since_export" | "credits_left" | "credits_used30d" | "days_to_pass_end" | "days_since_pass_end";
         /**
          * @description Why people would watch and share. The first three follow what research on shared articles found
          *     (Berger and Milkman, 2012): surprise and interest, strong feelings, and practical use.
@@ -3487,6 +3698,41 @@ export interface components {
         };
         /** @enum {string} */
         NoteKind: "note" | "approved";
+        /** @description A purchase with the offer applied. */
+        OfferMargin: {
+            /** Format: int64 */
+            credits: number;
+            item: components["schemas"]["ShopItem"];
+            /** Format: int64 */
+            list_idr: number;
+            /**
+             * Format: double
+             * @description Share of the price that is left if every credit is used, without the offer and with it.
+             */
+            list_margin_percent: number;
+            /** Format: double */
+            margin_percent: number;
+            name: string;
+            /** Format: int64 */
+            price_idr: number;
+            /** Format: int64 */
+            promo_credits: number;
+        };
+        /** @description Something Motivebox gave this workspace. */
+        OfferResponse: {
+            /**
+             * Format: date-time
+             * @description The last moment to open or use it.
+             */
+            ends_at: string;
+            headline: string;
+            /** Format: uuid */
+            id: string;
+            /** @description True for a gift that has to be opened. An offer counts by itself in the shop. */
+            is_gift: boolean;
+            message: string;
+            reward: components["schemas"]["Reward"];
+        };
         OperatorRow: {
             /** Format: date-time */
             created_at: string;
@@ -3518,10 +3764,20 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: string;
+            /**
+             * Format: int64
+             * @description The price without the offer that was used.
+             */
+            list_idr?: number | null;
             method: string;
             name: string;
             /** Format: date-time */
             paid_at?: string | null;
+            /**
+             * Format: int64
+             * @description On top of `credits`, and they end earlier.
+             */
+            promo_credits: number;
             /** @description Address of the QR code image, for QRIS. */
             qr_url?: string | null;
             /** @description `pending`, `paid`, `expired`, `failed` or `refunded`. */
@@ -3532,6 +3788,8 @@ export interface components {
         OrganizationBilling: {
             /** @description The latest 50, newest first. */
             entries: components["schemas"]["AdminLedgerEntry"][];
+            /** @description The latest 20 gifts and offers. */
+            gifts: components["schemas"]["WorkspaceGift"][];
             pass?: null | components["schemas"]["AdminPass"];
             payments: components["schemas"]["AdminPayment"][];
             wallet: components["schemas"]["AdminWallet"];
@@ -3663,12 +3921,25 @@ export interface components {
             bonus: number;
             /** Format: int64 */
             credits: number;
+            /**
+             * Format: int64
+             * @description The prices without an offer.
+             */
+            list_idr: number;
+            /** Format: int64 */
+            list_usd_cents: number;
             name: string;
+            offer?: null | components["schemas"]["AppliedOffer"];
             pack: components["schemas"]["CreditPack"];
             /** Format: int64 */
             price_idr: number;
             /** Format: int64 */
             price_usd_cents: number;
+            /**
+             * Format: int64
+             * @description On top of `credits`, and they end earlier.
+             */
+            promo_credits: number;
         };
         PassOffer: {
             /** Format: int64 */
@@ -3677,9 +3948,17 @@ export interface components {
             characters: number;
             /** Format: int64 */
             month_idr: number;
+            /**
+             * Format: int64
+             * @description The prices without an offer.
+             */
+            month_list_idr: number;
+            /** Format: int64 */
+            month_list_usd_cents: number;
             /** Format: int64 */
             month_usd_cents: number;
             name: string;
+            offer?: null | components["schemas"]["AppliedOffer"];
             /** Format: int64 */
             pack_bonus_percent: number;
             plan: components["schemas"]["PassPlan"];
@@ -3693,6 +3972,10 @@ export interface components {
             storage_bytes: number;
             /** Format: int64 */
             year_idr: number;
+            /** Format: int64 */
+            year_list_idr: number;
+            /** Format: int64 */
+            year_list_usd_cents: number;
             /** Format: int64 */
             year_usd_cents: number;
         };
@@ -3728,6 +4011,16 @@ export interface components {
         };
         /** @enum {string} */
         PotentialLevel: "long_shot" | "fair" | "strong" | "very_strong";
+        PreviewRequest: {
+            audience: components["schemas"]["Audience"];
+            /** Format: int32 */
+            holdout_percent: number;
+            /** Format: int64 */
+            max_people?: number | null;
+            /** Format: int32 */
+            quiet_days: number;
+            reward?: null | components["schemas"]["Reward"];
+        };
         PreviewVoiceRequest: {
             model_id?: string | null;
             pronunciation_rules?: [
@@ -3817,6 +4110,215 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description Promo credits that can be spent now, the ones that end first in front. */
+        PromoLot: {
+            /** Format: int64 */
+            credits: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description What the promotion is called. */
+            name: string;
+        };
+        PromotionPerson: {
+            /** Format: int64 */
+            credits: number;
+            /** Format: int64 */
+            credits_used: number;
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: date-time */
+            given_at: string;
+            /** Format: date-time */
+            opened_at?: string | null;
+            /** Format: uuid */
+            organization_id: string;
+            organization_name: string;
+            /**
+             * Format: int64
+             * @description Paid by this workspace within 30 days after it got it.
+             */
+            paid_after_idr: number;
+            /** @description `waiting`, `opened`, `used`, `expired` or `control`. */
+            status: string;
+            /** Format: date-time */
+            used_at?: string | null;
+        };
+        PromotionPlan: {
+            audience: components["schemas"]["Audience"];
+            code?: string | null;
+            delivery: components["schemas"]["Delivery"];
+            /**
+             * Format: date-time
+             * @description Nothing can be opened or used after this.
+             */
+            ends_at?: string | null;
+            /** @description What customers read first. */
+            headline: string;
+            /**
+             * Format: int32
+             * @description Share of the audience that gets nothing, to compare with.
+             */
+            holdout_percent: number;
+            /** Format: int64 */
+            max_people?: number | null;
+            message: string;
+            /** @description For operators only. */
+            name: string;
+            /** @description Also by email. */
+            notify: boolean;
+            /**
+             * Format: int32
+             * @description Days each customer has to open or use it.
+             */
+            open_days: number;
+            /**
+             * Format: int32
+             * @description Leaves out people who got something in this many days.
+             */
+            quiet_days: number;
+            reward: components["schemas"]["Reward"];
+            /**
+             * Format: date-time
+             * @description Now, when absent.
+             */
+            starts_at?: string | null;
+        };
+        PromotionPreview: {
+            /**
+             * Format: int64
+             * @description Of those, the ones an email may go to.
+             */
+            by_email: number;
+            /**
+             * Format: int64
+             * @description What one gift costs if all of it is used. Unknown for offers, which depend on the purchase.
+             */
+            cost_each_idr?: number | null;
+            /**
+             * Format: int64
+             * @description The same for everybody it can reach.
+             */
+            cost_idr?: number | null;
+            /** Format: double */
+            credit_cost_idr: number;
+            /** @description Whether the server can send email at all. */
+            email_ready: boolean;
+            /**
+             * Format: int64
+             * @description Of those, left out because they got something lately.
+             */
+            had_recently: number;
+            /**
+             * Format: int64
+             * @description Of those, in the comparison group.
+             */
+            held_out: number;
+            /** @description False while too little was used to measure, so that the cost is the planned one. */
+            is_cost_measured: boolean;
+            /** @description For offers. */
+            margins: components["schemas"]["OfferMargin"][];
+            /**
+             * Format: int64
+             * @description Workspaces that fit.
+             */
+            matching: number;
+            /**
+             * Format: int64
+             * @description Get it now.
+             */
+            people: number;
+            sample: components["schemas"]["AudiencePerson"][];
+            /** @description The reward in the words of the email. */
+            words?: string | null;
+            /**
+             * Format: int64
+             * @description What one gift costs in the shop.
+             */
+            worth_each_idr?: number | null;
+        };
+        PromotionResponse: {
+            audience: components["schemas"]["Audience"];
+            /**
+             * Format: int64
+             * @description Workspaces that paid within 30 days after they got it, and the same for the ones without.
+             */
+            bought: number;
+            code?: string | null;
+            /**
+             * Format: int64
+             * @description Workspaces that got nothing, to compare with.
+             */
+            control: number;
+            /** Format: int64 */
+            control_bought: number;
+            /**
+             * Format: int64
+             * @description What the used promo credits cost.
+             */
+            cost_idr: number;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /**
+             * Format: int64
+             * @description Promo credits that were handed out, used, still open, and lost to time.
+             */
+            credits: number;
+            /** Format: int64 */
+            credits_expired: number;
+            /** Format: int64 */
+            credits_left: number;
+            /** Format: int64 */
+            credits_used: number;
+            /** @description `once`, `ongoing` or `code`. */
+            delivery: string;
+            /** Format: int64 */
+            discount_idr: number;
+            /** Format: date-time */
+            ends_at?: string | null;
+            /**
+             * Format: int64
+             * @description Workspaces that got it.
+             */
+            given: number;
+            headline: string;
+            /** Format: int32 */
+            holdout_percent: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            launched_at?: string | null;
+            /** Format: int64 */
+            max_people?: number | null;
+            message: string;
+            name: string;
+            notify: boolean;
+            /** Format: int32 */
+            open_days: number;
+            /** Format: int64 */
+            opened: number;
+            /**
+             * Format: int64
+             * @description Payments made with the offer.
+             */
+            orders: number;
+            /** Format: int32 */
+            quiet_days: number;
+            /** Format: int64 */
+            revenue_idr: number;
+            reward: components["schemas"]["Reward"];
+            /** Format: date-time */
+            starts_at: string;
+            /** @description `draft`, `scheduled`, `running`, `paused` or `ended`. */
+            state: string;
+            /**
+             * Format: int64
+             * @description Workspaces that bought something with it.
+             */
+            used: number;
+        };
+        /** @enum {string} */
+        PromotionStep: "launch" | "pause" | "resume" | "end";
         ProviderCostRow: {
             billing_mode: string;
             capability: string;
@@ -3971,6 +4473,50 @@ export interface components {
             link?: null | components["schemas"]["ReviewLink"];
             notes: components["schemas"]["ReviewNote"][];
         };
+        Reward: {
+            /** Format: int64 */
+            credits: number;
+            /** @enum {string} */
+            kind: "credits";
+            /**
+             * Format: int64
+             * @description Counted from the day they are opened.
+             */
+            valid_days: number;
+        } | {
+            /** Format: int64 */
+            days: number;
+            /** @enum {string} */
+            kind: "pass_days";
+            plan: components["schemas"]["PassPlan"];
+        } | {
+            /** @description Otherwise only the next purchase. */
+            every_purchase: boolean;
+            /** @description Empty means every pack. */
+            items: components["schemas"]["ShopItem"][];
+            /** @enum {string} */
+            kind: "pack_bonus";
+            /** Format: int64 */
+            percent: number;
+            /** Format: int64 */
+            valid_days: number;
+        } | {
+            every_purchase: boolean;
+            /** @description Empty means everything in the shop. */
+            items: components["schemas"]["ShopItem"][];
+            /** @enum {string} */
+            kind: "discount";
+            /** Format: int64 */
+            percent: number;
+        };
+        /** @description True when the fact is known and lies between both ends, which count too. */
+        Rule: {
+            fact: components["schemas"]["Fact"];
+            /** Format: int64 */
+            max?: number | null;
+            /** Format: int64 */
+            min?: number | null;
+        };
         RunResponse: {
             /** Format: date-time */
             created_at: string;
@@ -4122,6 +4668,17 @@ export interface components {
         };
         /** @enum {string} */
         SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
+        /** @description An audience that is ready to use. */
+        SegmentPreset: {
+            audience: components["schemas"]["Audience"];
+            id: string;
+            /**
+             * Format: int64
+             * @description Workspaces that fit now.
+             */
+            matching: number;
+            name: string;
+        };
         /** @enum {string} */
         Service: "openrouter" | "models" | "elevenlabs" | "footage" | "midtrans" | "dodo" | "resend" | "signup";
         ServiceSettings: {
@@ -4220,6 +4777,11 @@ export interface components {
             title: string;
             workspace_name: string;
         };
+        /**
+         * @description Something in the shop.
+         * @enum {string}
+         */
+        ShopItem: "starter_pack" | "creator_pack" | "pro_pack" | "studio_pack" | "long_pack" | "channel_pack" | "editor_pass" | "pro_pass" | "studio_pass";
         ShopResponse: {
             episode_sizes: components["schemas"]["EpisodeSize"][];
             /** @description Whether rupiah can be paid, by QRIS and bank transfer. */
@@ -4355,6 +4917,11 @@ export interface components {
             made_at: string;
             url: string;
         };
+        /**
+         * @description How a workspace pays now.
+         * @enum {string}
+         */
+        Tier: "trial" | "credits" | "editor" | "pro" | "studio";
         TitleOption: {
             text: string;
             /** @description What it does to somebody who scrolls past. */
@@ -4543,10 +5110,20 @@ export interface components {
         /** @enum {string} */
         VoiceQualityTier: "fast" | "studio";
         Wallet: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Everything that can be spent now, bought and promo credits.
+             */
             balance: number;
-            /** Format: date-time */
+            /** Format: int64 */
+            bought: number;
+            /**
+             * Format: date-time
+             * @description The end of the bought credits.
+             */
             expires_at?: string | null;
+            /** @description Promo credits, used first. Each gift ends on a day of its own. */
+            promo: components["schemas"]["PromoLot"][];
             /**
              * Format: int64
              * @description Held by jobs that are still running.
@@ -4598,6 +5175,28 @@ export interface components {
             /** @description The one in use when nobody chooses. */
             usual: components["schemas"]["Level"];
             work: components["schemas"]["Work"];
+        };
+        /** @description What a promotion gave to one workspace. */
+        WorkspaceGift: {
+            /**
+             * Format: int64
+             * @description Promo credits it brought, and what is left of them.
+             */
+            credits: number;
+            /** Format: int64 */
+            credits_left: number;
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: date-time */
+            given_at: string;
+            name: string;
+            /** Format: date-time */
+            opened_at?: string | null;
+            /** Format: uuid */
+            promotion_id: string;
+            status: string;
+            /** Format: date-time */
+            used_at?: string | null;
         };
         WorkspaceMember: {
             email: string;
@@ -5680,6 +6279,280 @@ export interface operations {
             };
         };
     };
+    list_promotions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionResponse"][];
+                };
+            };
+        };
+    };
+    create_promotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionPlan"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_promotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_segments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SegmentPreset"][];
+                };
+            };
+        };
+    };
+    get_promotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Promotion */
+                promotion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_promotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Promotion */
+                promotion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionPlan"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_promotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Promotion */
+                promotion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    change_promotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Promotion */
+                promotion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePromotionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_promotion_people: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Promotion */
+                promotion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionPerson"][];
+                };
+            };
+        };
+    };
     list_refused_texts: {
         parameters: {
             query?: {
@@ -6574,6 +7447,45 @@ export interface operations {
             };
         };
     };
+    enter_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterCodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_affiliate: {
         parameters: {
             query?: never;
@@ -6639,6 +7551,44 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    open_gift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Gift */
+                gift_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8463,6 +9413,34 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stop_offers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link in the email */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

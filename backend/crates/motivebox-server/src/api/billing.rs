@@ -16,19 +16,22 @@ use motivebox_core::scene_dsl::SceneDocumentV1;
 use motivebox_core::shorts;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::db_err;
+use super::promotions::{OfferResponse, live_offers};
 use super::runs::{RunUntil, missing_stages};
-use crate::billing::{Allowance, Charge, Plan, Price, Quote, allowance, voice_tier};
+use crate::billing::{
+    Allowance, Charge, Plan, Price, PromoLot, Quote, allowance, open_promo, voice_tier,
+};
 use crate::config::RoutingConfig;
 use crate::productions::{
     VideoContext, VideoVersionRow, asset_duration_ms, latest_version, load_context,
 };
 use crate::providers::KeyProvider;
-use crate::tenancy::current_org;
+use crate::tenancy::{as_system, current_org};
 use crate::{ApiError, AppState};
 
 const MAX_VISUAL_PROMPT_CHARS: usize = 2_000;
@@ -688,11 +691,16 @@ pub(super) async fn get_video_prices(
     }))
 }
 
-#[derive(Debug, Serialize, FromRow, ToSchema)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Wallet {
+    /// Everything that can be spent now, bought and promo credits.
     pub balance: i64,
+    pub bought: i64,
+    /// Promo credits, used first. Each gift ends on a day of its own.
+    pub promo: Vec<PromoLot>,
     /// Held by jobs that are still running.
     pub reserved: i64,
+    /// The end of the bought credits.
     pub expires_at: Option<DateTime<Utc>>,
 }
 
@@ -722,6 +730,8 @@ pub struct BillingResponse {
     /// True until the first purchase.
     pub trial: bool,
     pub wallet: Wallet,
+    /// Gifts to open, and offers that are in the prices of the shop already.
+    pub offers: Vec<OfferResponse>,
     pub pass: Option<PassResponse>,
     pub allowance: Option<Allowance>,
     /// Absent in local mode.
@@ -743,18 +753,11 @@ pub(super) async fn get_billing(
 ) -> Result<Json<BillingResponse>, ApiError> {
     let org = current_org()?;
     let plan = Plan::load(&state.config(), &state.pool, org).await?;
-    let wallet = sqlx::query_as(
-        "SELECT balance, reserved, expires_at FROM credit_wallets WHERE organization_id = $1",
-    )
-    .bind(org)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(db_err)?
-    .unwrap_or(Wallet {
-        balance: 0,
-        reserved: 0,
-        expires_at: None,
-    });
+    // Offers and the names of promotions are in tables that tenants cannot read.
+    let mut conn = as_system(state.pool.acquire()).await.map_err(db_err)?;
+    let wallet = load_wallet(&mut conn, org).await?;
+    let offers = live_offers(&mut conn, org).await?;
+    drop(conn);
     let usage = resource_usage(&state, org).await?;
     let left = allowance(&state.pool, org).await?;
     let now = Utc::now();
@@ -770,6 +773,7 @@ pub(super) async fn get_billing(
         pays_with_credits: plan.pays_with_credits(),
         trial: plan.is_trial(),
         wallet,
+        offers,
         pass: plan.pass().map(|pass| PassResponse {
             plan: pass.plan,
             name: pass.plan.name().to_string(),
@@ -794,9 +798,28 @@ pub(super) async fn get_billing(
     }))
 }
 
+async fn load_wallet(conn: &mut PgConnection, org: Uuid) -> Result<Wallet, ApiError> {
+    let row: Option<(i64, i64, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT balance, reserved, expires_at FROM credit_wallets WHERE organization_id = $1",
+    )
+    .bind(org)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let (bought, reserved, expires_at) = row.unwrap_or_default();
+    let promo = open_promo(conn, org).await?;
+    Ok(Wallet {
+        balance: bought + promo.iter().map(|lot| lot.credits).sum::<i64>(),
+        bought,
+        promo,
+        reserved,
+        expires_at,
+    })
+}
+
 pub(super) async fn resource_usage(state: &AppState, org: Uuid) -> Result<ResourceUsage, ApiError> {
     // Seats are counted from the members table, which tenants cannot read.
-    crate::tenancy::as_system(
+    as_system(
         sqlx::query_as(
             r#"
             SELECT
@@ -884,7 +907,8 @@ pub(super) async fn list_credit_history(
     // A capture only confirms credits that already left the balance.
     let rows = sqlx::query_as(
         r#"
-        SELECT e.id, e.kind, e.item, e.balance_change AS credits, e.balance_after, e.video_id,
+        SELECT e.id, e.kind, e.item, e.balance_change + e.promo_change AS credits,
+               e.balance_after + e.promo_after AS balance_after, e.video_id,
                v.title AS video_title, e.note, e.created_at
         FROM credit_ledger_entries e
         LEFT JOIN videos v ON v.id = e.video_id

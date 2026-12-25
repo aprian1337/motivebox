@@ -16,7 +16,7 @@ use super::account::{
 };
 use super::db_err;
 use crate::affiliates;
-use crate::auth::{Account, OrgRole, hash_token, new_token, throttle, verify_password};
+use crate::auth::{Account, OrgRole, hash_token, mailbox, new_token, throttle, verify_password};
 use crate::billing::{Hold, LedgerEntry, Plan, post};
 use crate::email::{self, Header, Message};
 use crate::tenancy::{as_system, current_org};
@@ -246,6 +246,7 @@ pub(super) async fn grant_trial(
     let entry = LedgerEntry {
         kind: "trial",
         balance_change: TRIAL_CREDITS,
+        promo_change: 0,
         reserved_change: 0,
         source: Hold {
             organization_id: org,
@@ -267,16 +268,6 @@ pub(super) async fn grant_trial(
     .await
     .map_err(db_err)?;
     Ok(true)
-}
-
-/// The mailbox behind an address: `d.wi+x@gmail.com` and `dwi@gmail.com` are the same one.
-fn mailbox(email: &str) -> String {
-    let (name, domain) = email.split_once('@').unwrap_or((email, ""));
-    let name = name.split('+').next().unwrap_or(name);
-    if matches!(domain, "gmail.com" | "googlemail.com") {
-        return format!("{}@gmail.com", name.replace('.', ""));
-    }
-    format!("{name}@{domain}")
 }
 
 /// Someone with an account accepts a workspace invitation with the password they have. None if

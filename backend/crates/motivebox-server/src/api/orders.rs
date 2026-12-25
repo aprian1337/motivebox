@@ -9,6 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 use motivebox_core::commerce::{CreditPack, PassPlan, PassState, PassTerm, pack_credits};
 use motivebox_core::credits::typical_episode_credits;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::promotions::Reward;
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,7 @@ use super::db_err;
 use crate::auth::{Account, OrgRole};
 use crate::billing::load_pass;
 use crate::payments::{self, Midtrans, Order, PaymentMethod, Purchase, closed};
+use crate::promotions::{self, Gift, best_deal};
 use crate::tenancy::{as_system, current_org};
 use crate::{ApiError, AppState};
 
@@ -33,6 +35,35 @@ pub struct PackOffer {
     pub credits: i64,
     /// Extra credits for a pass holder, included in `credits`.
     pub bonus: i64,
+    /// The prices without an offer.
+    pub list_idr: i64,
+    pub list_usd_cents: i64,
+    /// On top of `credits`, and they end earlier.
+    pub promo_credits: i64,
+    /// The offer that counts for this pack.
+    pub offer: Option<AppliedOffer>,
+}
+
+/// An offer that is in the prices already.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AppliedOffer {
+    pub headline: String,
+    pub ends_at: DateTime<Utc>,
+    /// How long the promo credits are good for after the payment.
+    pub promo_days: Option<i64>,
+}
+
+impl From<&Gift> for AppliedOffer {
+    fn from(gift: &Gift) -> Self {
+        Self {
+            headline: gift.headline.clone(),
+            ends_at: gift.ends_at,
+            promo_days: match &*gift.reward {
+                Reward::PackBonus { valid_days, .. } => Some(*valid_days),
+                _ => None,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -50,6 +81,13 @@ pub struct PassOffer {
     pub render_minutes: i64,
     pub ai_edits: i64,
     pub pack_bonus_percent: i64,
+    /// The prices without an offer.
+    pub month_list_idr: i64,
+    pub year_list_idr: i64,
+    pub month_list_usd_cents: i64,
+    pub year_list_usd_cents: i64,
+    /// The offer that counts for this pass.
+    pub offer: Option<AppliedOffer>,
 }
 
 /// Lengths a person can compare packs by.
@@ -81,8 +119,11 @@ pub struct ShopResponse {
 pub(super) async fn get_shop(
     State(state): State<AppState>,
 ) -> Result<Json<ShopResponse>, ApiError> {
-    let mut conn = state.pool.acquire().await.map_err(db_err)?;
-    let active = load_pass(&mut conn, current_org()?)
+    // Offers are in tables that tenants cannot read.
+    let mut conn = as_system(state.pool.acquire()).await.map_err(db_err)?;
+    let org = current_org()?;
+    let offers = promotions::live(&mut conn, org).await?;
+    let active = load_pass(&mut conn, org)
         .await?
         .filter(|pass| pass.state(Utc::now()) == PassState::Active)
         .map(|pass| pass.plan);
@@ -93,13 +134,20 @@ pub(super) async fn get_shop(
             .into_iter()
             .map(|pack| {
                 let credits = pack_credits(pack, active);
+                let (list_idr, list_usd_cents) = (pack.price_idr(), pack.price_usd_cents());
+                let best = best_deal(&offers, pack.into(), list_idr, list_usd_cents, credits);
+                let deal = best.map(|(_, deal)| deal);
                 PackOffer {
                     pack,
                     name: pack.name().to_string(),
-                    price_idr: pack.price_idr(),
-                    price_usd_cents: pack.price_usd_cents(),
+                    price_idr: deal.map_or(list_idr, |deal| deal.price_idr),
+                    price_usd_cents: deal.map_or(list_usd_cents, |deal| deal.price_usd_cents),
                     credits,
                     bonus: credits - pack.credits(),
+                    list_idr,
+                    list_usd_cents,
+                    promo_credits: deal.map_or(0, |deal| deal.promo_credits),
+                    offer: best.map(|(gift, _)| gift.into()),
                 }
             })
             .collect(),
@@ -107,13 +155,21 @@ pub(super) async fn get_shop(
             .into_iter()
             .map(|plan| {
                 let limits = plan.limits();
+                let list = |term| (plan.price_idr(term), plan.price_usd_cents(term));
+                let (month_list_idr, month_list_usd_cents) = list(PassTerm::Month);
+                let (year_list_idr, year_list_usd_cents) = list(PassTerm::Year);
+                let best = |idr, cents| best_deal(&offers, plan.into(), idr, cents, 0);
+                let month = best(month_list_idr, month_list_usd_cents);
+                let year = best(year_list_idr, year_list_usd_cents);
                 PassOffer {
                     plan,
                     name: plan.name().to_string(),
-                    month_idr: plan.price_idr(PassTerm::Month),
-                    year_idr: plan.price_idr(PassTerm::Year),
-                    month_usd_cents: plan.price_usd_cents(PassTerm::Month),
-                    year_usd_cents: plan.price_usd_cents(PassTerm::Year),
+                    month_idr: month.map_or(month_list_idr, |(_, deal)| deal.price_idr),
+                    year_idr: year.map_or(year_list_idr, |(_, deal)| deal.price_idr),
+                    month_usd_cents: month
+                        .map_or(month_list_usd_cents, |(_, deal)| deal.price_usd_cents),
+                    year_usd_cents: year
+                        .map_or(year_list_usd_cents, |(_, deal)| deal.price_usd_cents),
                     projects: limits.projects,
                     characters: limits.characters,
                     storage_bytes: limits.storage_bytes,
@@ -121,6 +177,11 @@ pub(super) async fn get_shop(
                     render_minutes: plan.render_seconds_per_month() / 60,
                     ai_edits: plan.ai_edits_per_month(),
                     pack_bonus_percent: plan.pack_bonus_percent(),
+                    month_list_idr,
+                    year_list_idr,
+                    month_list_usd_cents,
+                    year_list_usd_cents,
+                    offer: month.map(|(gift, _)| gift.into()),
                 }
             })
             .collect(),
@@ -143,6 +204,10 @@ pub struct OrderResponse {
     /// Set when it was sold in dollars.
     pub amount_usd_cents: Option<i64>,
     pub credits: i64,
+    /// On top of `credits`, and they end earlier.
+    pub promo_credits: i64,
+    /// The price without the offer that was used.
+    pub list_idr: Option<i64>,
     pub method: String,
     /// `pending`, `paid`, `expired`, `failed` or `refunded`.
     pub status: String,
@@ -168,6 +233,8 @@ impl From<Order> for OrderResponse {
             amount_idr: order.amount_idr,
             amount_usd_cents: order.amount_usd_cents,
             credits: order.credits,
+            promo_credits: order.promo_credits,
+            list_idr: order.list_idr,
             method: order.method,
             status: order.status,
             va_number: order.va_number,

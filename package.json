@@ -10,6 +10,7 @@
     "test:api": "node scripts/dev/e2e-developers.mjs",
     "test:cloud": "node scripts/dev/e2e-cloud.mjs",
     "test:commerce": "node scripts/dev/e2e-commerce.mjs",
+    "test:promotions": "node scripts/dev/e2e-promotions.mjs",
     "test:e2e": "node scripts/dev/e2e-studio.mjs && node scripts/dev/e2e.mjs",
     "test:recovery": "node scripts/dev/recovery-drill.mjs",
     "gen:contracts": "bash scripts/gen-contracts.sh",

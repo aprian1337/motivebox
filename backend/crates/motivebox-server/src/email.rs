@@ -60,12 +60,50 @@ pub struct Message<'a> {
 
 /// Stores a message. Returns false if it was stored before.
 pub async fn queue(conn: &mut PgConnection, message: Message<'_>) -> Result<bool> {
-    let html = html(&message);
-    let text = text(&message);
+    store(conn, message, None).await
+}
+
+/// Stores an offer. Unlike news about an account, people can stop these, so it carries a link for
+/// them and one for their mail app.
+pub async fn queue_offer(
+    conn: &mut PgConnection,
+    message: Message<'_>,
+    unsubscribe_key: Uuid,
+) -> Result<bool> {
+    let site = message.site;
+    let stop = Unsubscribe {
+        page: format!("{site}/unsubscribe/{unsubscribe_key}"),
+        one_click: format!("{site}/api/v1/unsubscribe/{unsubscribe_key}"),
+    };
+    store(conn, message, Some(stop)).await
+}
+
+struct Unsubscribe {
+    page: String,
+    one_click: String,
+}
+
+async fn store(
+    conn: &mut PgConnection,
+    message: Message<'_>,
+    stop: Option<Unsubscribe>,
+) -> Result<bool> {
+    let mut html = html(&message);
+    let mut text = text(&message);
+    if let Some(stop) = &stop {
+        let page = escape(&stop.page);
+        html = html.replace(
+            FOOT_END,
+            &format!("<br><a href=\"{page}\" style=\"color:#6e6c74\">Stop emails with offers</a>{FOOT_END}"),
+        );
+        text = format!("{text}\n\nStop emails with offers: {}", stop.page);
+    }
     let stored = sqlx::query(
         r#"
-        INSERT INTO email_outbox (id, organization_id, kind, to_email, subject, html, body_text, dedupe_key)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO email_outbox (
+            id, organization_id, kind, to_email, subject, html, body_text, dedupe_key, unsubscribe_url
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (dedupe_key) DO NOTHING
         "#,
     )
@@ -77,6 +115,7 @@ pub async fn queue(conn: &mut PgConnection, message: Message<'_>) -> Result<bool
     .bind(html)
     .bind(text)
     .bind(&message.dedupe_key)
+    .bind(stop.map(|stop| stop.one_click))
     .execute(conn)
     .await
     .map_err(db_err)?;
@@ -117,6 +156,8 @@ const STYLE: &str = "\
     .title,.fact{color:#f6f5f8!important}.text{color:#bebbc6!important}.small,.small a{color:#9a97a3!important}\
     .line{border-color:#322f38!important}.button{background:#f6f5f8!important}.button a{color:#19171c!important}}";
 const FONT: &str = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+const FOOT_END: &str = "</td></tr></table></td></tr></table></body></html>";
 
 fn html(message: &Message<'_>) -> String {
     let title = escape(&message.subject);
@@ -207,7 +248,7 @@ fn html(message: &Message<'_>) -> String {
          {paragraphs}{details}{button}</td></tr>\
          <tr><td class=\"small foot\" style=\"padding:24px 40px 0;font-size:13px;line-height:1.55;color:#6e6c74\">\
          {}<br><a href=\"{site}\" style=\"color:#6e6c74;font-weight:600;text-decoration:none\">motivebox</a> \
-         Make ideas move.</td></tr></table></td></tr></table></body></html>",
+         Make ideas move.{FOOT_END}",
         reason(message.kind)
     )
 }
@@ -246,6 +287,7 @@ struct Queued {
     subject: String,
     html: String,
     body_text: String,
+    unsubscribe_url: Option<String>,
     attempts: i32,
 }
 
@@ -346,6 +388,7 @@ impl Mailer {
             html: html(&message),
             body_text: text(&message),
             subject: message.subject,
+            unsubscribe_url: None,
             attempts: 0,
         })
         .await
@@ -358,9 +401,11 @@ impl Mailer {
             let mut tx = pool.begin().await.map_err(db_err)?;
             let next: Option<Queued> = sqlx::query_as(
                 r#"
-                SELECT id, to_email, subject, html, body_text, attempts FROM email_outbox
+                SELECT id, to_email, subject, html, body_text, unsubscribe_url, attempts
+                FROM email_outbox
                 WHERE status = 'queued' AND run_after <= NOW()
-                ORDER BY run_after
+                -- Nobody waits for a password link behind a thousand offers.
+                ORDER BY unsubscribe_url IS NOT NULL, run_after
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
                 "#,
@@ -408,18 +453,25 @@ impl Mailer {
     async fn send(&self, message: &Queued) -> Result<()> {
         let failed =
             |err: reqwest::Error| MotiveboxError::provider_transient("resend", err.to_string());
+        let mut body = json!({
+            "from": self.from,
+            "to": [message.to_email],
+            "subject": message.subject,
+            "html": message.html,
+            "text": message.body_text,
+        });
+        if let Some(url) = &message.unsubscribe_url {
+            body["headers"] = json!({
+                "List-Unsubscribe": format!("<{url}>"),
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            });
+        }
         let resp = self
             .http
             .post(format!("{}/emails", self.base_url.trim_end_matches('/')))
             .bearer_auth(self.api_key.expose_secret())
             .header("idempotency-key", message.id.to_string())
-            .json(&json!({
-                "from": self.from,
-                "to": [message.to_email],
-                "subject": message.subject,
-                "html": message.html,
-                "text": message.body_text,
-            }))
+            .json(&body)
             .send()
             .await
             .map_err(failed)?;

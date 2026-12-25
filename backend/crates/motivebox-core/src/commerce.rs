@@ -314,6 +314,29 @@ impl Pass {
         start
     }
 
+    /// The pass after somebody was given days of one. A better pass that runs already keeps its plan
+    /// and gets the days by value, and a smaller one is carried over in the same way.
+    pub fn gifted(current: Option<Self>, plan: PassPlan, days: i64, now: DateTime<Utc>) -> Self {
+        let price = |plan: PassPlan| plan.price_idr(PassTerm::Month);
+        let gift = Duration::days(days).num_seconds();
+        match current.filter(|pass| pass.ends_at > now) {
+            Some(pass) if pass.plan >= plan => Self {
+                ends_at: pass.ends_at + Duration::seconds(gift * price(plan) / price(pass.plan)),
+                ..pass
+            },
+            other => {
+                let carried = other.map_or(0, |pass| {
+                    (pass.ends_at - now).num_seconds() * price(pass.plan) / price(plan)
+                });
+                Self {
+                    plan,
+                    started_at: now,
+                    ends_at: now + Duration::seconds(gift + carried),
+                }
+            }
+        }
+    }
+
     /// The pass after paying for another term. Days left on another plan are carried over by value.
     pub fn renewed(
         current: Option<Self>,
@@ -428,6 +451,27 @@ mod tests {
         let extra = upgraded.ends_at - (at(20) + Months::new(1));
         assert_eq!(extra.num_seconds(), 10 * 86_400 * 199 / 399);
         assert_eq!(upgraded.started_at, at(20));
+    }
+
+    #[test]
+    fn days_that_were_given_never_make_a_pass_smaller() {
+        let given = |current, plan| Pass::gifted(current, plan, 30, at(20));
+        assert_eq!(given(None, PassPlan::Pro).ends_at, at(50));
+        let same = given(Some(pass(PassPlan::Pro)), PassPlan::Pro);
+        assert_eq!((same.started_at, same.ends_at), (at(0), at(60)));
+        // A month of the 99k plan is worth a little over seven days of the 399k plan.
+        let better = given(Some(pass(PassPlan::Studio)), PassPlan::Editor);
+        assert_eq!(better.plan, PassPlan::Studio);
+        assert_eq!(
+            (better.ends_at - at(30)).num_seconds(),
+            30 * 86_400 * 99 / 399
+        );
+        let bigger = given(Some(pass(PassPlan::Editor)), PassPlan::Studio);
+        assert_eq!(bigger.plan, PassPlan::Studio);
+        assert_eq!(
+            (bigger.ends_at - at(50)).num_seconds(),
+            10 * 86_400 * 99 / 399
+        );
     }
 
     #[test]

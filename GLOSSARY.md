@@ -31,6 +31,9 @@ A one-time purchase of Credits by QRIS, bank transfer or card (Starter, Creator,
 ### Experiment
 A tool in Labs that a Workspace turns on for itself and that may still change.
 
+### Gift
+What a Promotion hands to one Workspace: Promo Credits or days of a pass to open, or a lower price that counts by itself with a purchase. A Workspace gets each Promotion at most once.
+
 ### Identity Suggestion
 A proposed change to a Project Identity, made when a creator made the same edit in at least three recent episodes. Accepting it creates a new identity version; dismissing it hides it until newer episodes show the same edit.
 
@@ -51,6 +54,12 @@ An independent channel, show, or brand workspace inside an Organization. Differe
 
 ### Project Identity
 The versioned creative direction owned by a Project, combining Character Bible, Visual Style Bible, Voice Bible, Storytelling Bible, Content Rules, and Style Locks. Every Video binds to an immutable Project Identity snapshot so future edits never silently alter past videos.
+
+### Promo Credit
+A Credit that was given, not sold. It is kept apart from the regular balance, ends on its own date, is used before regular Credits, soonest ending first, and never counts as money received.
+
+### Promotion
+Something an operator gives to an audience for a time: Promo Credits, days of a pass, extra credits with a pack, or a discount. It goes out once, to everyone who joins the audience while it runs, or by a code.
 
 ### Render Artifact
 A finished exported video file (such as a 1080p MP4) produced from a specific Video Version and Scene Document.

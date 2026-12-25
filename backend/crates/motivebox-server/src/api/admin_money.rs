@@ -10,7 +10,7 @@ use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -22,6 +22,7 @@ use crate::affiliates;
 use crate::auth::Operator;
 use crate::billing::{Hold, LedgerEntry, load_pass, post};
 use crate::payments::{refresh, save_pass};
+use crate::promotions;
 use crate::settings::Service;
 use crate::{ApiError, AppState};
 
@@ -50,7 +51,10 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct AdminWallet {
+    /// Bought credits.
     pub balance: i64,
+    pub promo: i64,
+    /// Of both kinds.
     pub reserved: i64,
     pub expires_at: Option<DateTime<Utc>>,
     pub first_paid_at: Option<DateTime<Utc>>,
@@ -110,6 +114,23 @@ pub struct OrganizationBilling {
     /// The latest 50, newest first.
     pub entries: Vec<AdminLedgerEntry>,
     pub payments: Vec<AdminPayment>,
+    /// The latest 20 gifts and offers.
+    pub gifts: Vec<WorkspaceGift>,
+}
+
+/// What a promotion gave to one workspace.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct WorkspaceGift {
+    pub promotion_id: Uuid,
+    pub name: String,
+    pub status: String,
+    pub given_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+    pub opened_at: Option<DateTime<Utc>>,
+    pub used_at: Option<DateTime<Utc>>,
+    /// Promo credits it brought, and what is left of them.
+    pub credits: i64,
+    pub credits_left: i64,
 }
 
 #[utoipa::path(
@@ -124,7 +145,7 @@ async fn get_organization_billing(
 ) -> Result<Json<OrganizationBilling>, ApiError> {
     let mut conn = state.pool.acquire().await.map_err(db_err)?;
     let wallet = sqlx::query_as(
-        "SELECT balance, reserved, expires_at, first_paid_at FROM credit_wallets WHERE organization_id = $1",
+        "SELECT balance, promo, reserved, expires_at, first_paid_at FROM credit_wallets WHERE organization_id = $1",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
@@ -132,6 +153,7 @@ async fn get_organization_billing(
     .map_err(db_err)?
     .unwrap_or(AdminWallet {
         balance: 0,
+        promo: 0,
         reserved: 0,
         expires_at: None,
         first_paid_at: None,
@@ -144,7 +166,8 @@ async fn get_organization_billing(
     });
     let entries = sqlx::query_as(
         r#"
-        SELECT id, kind, item, balance_change AS credits, balance_after, note, actor, created_at
+        SELECT id, kind, item, balance_change + promo_change AS credits,
+               balance_after + promo_after AS balance_after, note, actor, created_at
         FROM credit_ledger_entries
         WHERE organization_id = $1 AND kind <> 'capture'
         ORDER BY id DESC LIMIT 50
@@ -161,11 +184,28 @@ async fn get_organization_billing(
     .fetch_all(&mut *conn)
     .await
     .map_err(db_err)?;
+    let gifts = sqlx::query_as(
+        r#"
+        SELECT g.promotion_id, p.name, g.status, g.given_at, g.ends_at, g.opened_at, g.used_at,
+               COALESCE(c.credits, 0) AS credits, COALESCE(c.credits_left, 0) AS credits_left
+        FROM promotion_gifts g JOIN promotions p ON p.id = g.promotion_id
+        CROSS JOIN LATERAL (
+            SELECT SUM(credits)::BIGINT AS credits, SUM(remaining)::BIGINT AS credits_left
+            FROM promo_grants WHERE gift_id = g.id
+        ) AS c
+        WHERE g.organization_id = $1 ORDER BY g.given_at DESC LIMIT 20
+        "#,
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
     Ok(Json(OrganizationBilling {
         wallet,
         pass,
         entries,
         payments,
+        gifts,
     }))
 }
 
@@ -246,6 +286,7 @@ async fn adjust(
     let entry = LedgerEntry {
         kind: "adjustment",
         balance_change: credits,
+        promo_change: 0,
         reserved_change: 0,
         source: Hold {
             organization_id: org,
@@ -431,6 +472,7 @@ async fn resolve_payment(
             let key = format!("order:{id}:refund");
             adjust(&mut tx, &operator, org, -taken_back, &note, key).await?;
         }
+        promotions::take_back_order(&mut tx, org, id, &operator.email).await?;
         affiliates::take_back(&mut tx, id).await?;
     }
     sqlx::query(
@@ -556,6 +598,31 @@ fn to_idr(usd: Decimal) -> i64 {
 
 /// Below this many credits an average says nothing.
 const MIN_CREDITS_FOR_COST: i64 = 100;
+
+/// What one used credit cost in the last 30 days, in rupiah. Compares a job's price with that job's
+/// own bill, so invited workspaces do not count.
+pub(super) async fn measured_credit_cost(pool: &PgPool) -> Result<Option<f64>, ApiError> {
+    let (credits, usd): (i64, Decimal) = sqlx::query_as(
+        r#"
+        SELECT
+            (SELECT COALESCE(SUM(credits), 0)::BIGINT FROM jobs
+                WHERE charge_state = 'captured' AND updated_at > NOW() - INTERVAL '30 days'),
+            (SELECT COALESCE(SUM(c.actual_usd_cost), 0) FROM usage_cost_events c
+                JOIN jobs j ON j.id = c.job_id
+                WHERE j.credits > 0 AND j.updated_at > NOW() - INTERVAL '30 days')
+        "#,
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(db_err)?;
+    Ok((credits >= MIN_CREDITS_FOR_COST).then(|| to_idr(usd) as f64 / credits as f64))
+}
+
+/// The share of a price that is left after the QRIS fee and what the purchase costs.
+pub(super) fn margin_percent(price_idr: i64, cost_idr: f64) -> f64 {
+    let price = price_idr as f64;
+    (price * (1.0 - 0.007) - cost_idr) / price * 100.0
+}
 
 #[utoipa::path(
     get,
@@ -692,21 +759,13 @@ async fn money(
 
     #[derive(FromRow)]
     struct Used {
-        credits: i64,
-        usd: Decimal,
         outstanding: i64,
         paying: i64,
         usd_per_episode: Option<Decimal>,
     }
-    // Compares a job's price with that job's own bill, so invited workspaces do not count.
     let used: Used = sqlx::query_as(
         r#"
         SELECT
-            (SELECT COALESCE(SUM(credits), 0)::BIGINT FROM jobs
-                WHERE charge_state = 'captured' AND updated_at > NOW() - INTERVAL '30 days') AS credits,
-            (SELECT COALESCE(SUM(c.actual_usd_cost), 0) FROM usage_cost_events c
-                JOIN jobs j ON j.id = c.job_id
-                WHERE j.credits > 0 AND j.updated_at > NOW() - INTERVAL '30 days') AS usd,
             (SELECT COALESCE(SUM(balance + reserved), 0)::BIGINT FROM credit_wallets
                 WHERE first_paid_at IS NOT NULL) AS outstanding,
             (SELECT COUNT(DISTINCT organization_id) FROM payment_orders
@@ -721,8 +780,7 @@ async fn money(
     .fetch_one(&state.pool)
     .await
     .map_err(db_err)?;
-    let credit_cost_idr = (used.credits >= MIN_CREDITS_FOR_COST)
-        .then(|| to_idr(used.usd) as f64 / used.credits as f64);
+    let credit_cost_idr = measured_credit_cost(&state.pool).await?;
 
     let sold: Vec<(String, i64)> = sqlx::query_as(
         r#"
@@ -735,20 +793,16 @@ async fn money(
     .map_err(db_err)?;
     let packs = CreditPack::ALL
         .into_iter()
-        .map(|pack| {
-            let price = pack.price_idr() as f64;
-            MoneyPack {
-                name: pack.name().to_string(),
-                price_idr: pack.price_idr(),
-                credits: pack.credits(),
-                sold: sold
-                    .iter()
-                    .find(|(item, _)| item == pack.as_str())
-                    .map_or(0, |(_, count)| *count),
-                margin_percent: credit_cost_idr.map(|cost| {
-                    (price * (1.0 - 0.007) - pack.credits() as f64 * cost) / price * 100.0
-                }),
-            }
+        .map(|pack| MoneyPack {
+            name: pack.name().to_string(),
+            price_idr: pack.price_idr(),
+            credits: pack.credits(),
+            sold: sold
+                .iter()
+                .find(|(item, _)| item == pack.as_str())
+                .map_or(0, |(_, count)| *count),
+            margin_percent: credit_cost_idr
+                .map(|cost| margin_percent(pack.price_idr(), pack.credits() as f64 * cost)),
         })
         .collect();
     Ok(Json(MoneyResponse {

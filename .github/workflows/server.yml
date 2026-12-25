@@ -76,5 +76,7 @@ jobs:
         run: node scripts/dev/e2e-replicas.mjs
       - name: Every credit and payment adds up
         run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-commerce.mjs
+      - name: Gifts and offers reach the right people
+        run: node scripts/dev/e2e-promotions.mjs
       - name: Nothing is lost in a crash
         run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/recovery-drill.mjs

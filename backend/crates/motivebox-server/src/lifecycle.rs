@@ -20,6 +20,7 @@ use crate::email::{self, Header, Message};
 use crate::google::GoogleAccess;
 use crate::payments::{self, billing_emails, day};
 use crate::productions::remove_files;
+use crate::promotions;
 use crate::settings::Settings;
 use crate::storage::MediaStorage;
 use crate::tenancy::as_system;
@@ -93,6 +94,8 @@ impl Lifecycle {
         // One step that fails must not hold up the others.
         report("credit expiry", self.expire_credits().await);
         report("credit reminders", self.remind_about_credits().await);
+        let app = &now.config.public_base_url;
+        report("promotions", promotions::run(&self.pool, app).await);
         report("passes", self.follow_passes().await);
         report("retention", self.keep_retention().await);
         report("lost uploads", self.forget_lost_uploads().await);
@@ -100,7 +103,6 @@ impl Lifecycle {
         report("YouTube channels", self.refresh_channels().await);
         report("old YouTube channels", self.forget_old_channels().await);
         report("old webhooks", webhooks::forget_old(&self.pool).await);
-        let app = &now.config.public_base_url;
         report(
             "payments",
             payments::reconcile(&self.pool, &now.gateways, app).await,
@@ -259,6 +261,7 @@ impl Lifecycle {
                 let entry = LedgerEntry {
                     kind: "expiry",
                     balance_change: -balance,
+                    promo_change: 0,
                     reserved_change: 0,
                     source: Hold {
                         organization_id: org,

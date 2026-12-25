@@ -194,7 +194,8 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 1. **Upfront Estimation Required:** Every billable action (AI generation, regeneration, or PAYG cloud export) displays an itemized credit estimate *before* execution (`POST /api/v1/videos/{id}/estimate`).
 2. **Atomic Two-Phase Commit Ledger:** `Reserve` (row-level DB lock) -> `Execute` -> `Capture Actual / Refund Excess`. Permanent job failures automatically reverse 100% of reserved credits with an immutable ledger row (`refund_failure`).
 3. **12-Month Rolling Credit Validity:** Purchased credits remain valid for **12 months**, and **any subsequent credit pack purchase or active Studio Pass resets the 12-month expiration for the entire balance**. This satisfies IFRS 15 / PSAK 72 deferred-revenue accounting (clean breakage closure without eternal balance-sheet liability) and bounds multi-year USD/IDR FX exposure while feeling non-expiring to active creators.
-4. **QRIS Refund Policy:** Failed platform/AI jobs refund instantaneously in Motivebox Credits. Cash refunds apply strictly to duplicate or erroneous unused payment settlements processed manually within 7 business days (since QRIS lacks universal automated issuer API refunds) and recorded in the Admin audit ledger.
+4. **Promo Credits (Built Dec 25, 2026):** credits that were given stand in their own grants (`promo_grants`), beside the 12-month balance. They are used first, soonest ending first, end on their own date, and go back to their grant when a job fails. They are no revenue: margin reports count only what was sold, and the promotion shows what its used credits cost. Offers do not stack, the best one counts for each purchase, and a discount is at most 70%.
+5. **QRIS Refund Policy:** Failed platform/AI jobs refund instantaneously in Motivebox Credits. Cash refunds apply strictly to duplicate or erroneous unused payment settlements processed manually within 7 business days (since QRIS lacks universal automated issuer API refunds) and recorded in the Admin audit ledger.
 
 ### 5.3 Unit Economics Summary *(Hypothetical Scale Model — Pre-PKP UMKM 0.5% Tax)*
 
@@ -234,6 +235,8 @@ Motivebox enforces an absolute architectural and legal boundary between two runt
 | **Video & Workflow Ops** | Local job table | Job queue inspector, error details, audited idempotent Retry/Cancel | Worker concurrency controls, p95 render telemetry |
 | **FinOps & Cost Monitoring** | Per-video USD log | Cost per video, cost per org, gross margin by pack/tier | Loss-making account alerts, cohort breakage reports |
 | **Security, Safety & Audit** | — | Admin RBAC + MFA, immutable audit logs, manual org takedown | Content moderation queue, session revocation, compliance exports |
+
+*Promotions (built Dec 25, 2026):* operators give promo credits, pass days, extra credits with packs or discounts to everyone, to a segment (tier, last visit, payments, balance, exports, pass) or to chosen workspaces; once, for as long as it runs, or by a code. Nine ready audiences cover the usual cases, such as loyal customers and people away for six months. Before a launch the page shows who it reaches, the most it can cost and what is left of each pack's margin. A cap, a quiet period between promotions and a group that gets nothing keep the cost and the result measurable. Only `finance` and `super_admin` launch, and every step is in the audit log.
 
 *UI Discipline:* Unreleased modules are documented in a clean **`Roadmap & Modules`** view with explicit `NEXT` / `SOON` / `LATER` badges—never cluttering the active incident-response sidebar with 60 disabled controls and never showing fake operational data.
 

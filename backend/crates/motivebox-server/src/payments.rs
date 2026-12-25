@@ -14,6 +14,7 @@ use motivebox_core::commerce::{
     pack_credits,
 };
 use motivebox_core::error::{MotiveboxError, Result};
+use motivebox_core::promotions::ShopItem;
 use reqwest::{Client, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,7 @@ use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
 use crate::config::AppConfig;
 use crate::dodo::{self, Dodo};
 use crate::email::{self, Header, Message};
+use crate::promotions;
 use crate::security::{build_http_client, constant_time_eq};
 use crate::tenancy::as_system;
 
@@ -79,6 +81,13 @@ pub enum Purchase {
 }
 
 impl Purchase {
+    pub fn item(self) -> ShopItem {
+        match self {
+            Self::Pack { pack } => pack.into(),
+            Self::Pass { plan, .. } => plan.into(),
+        }
+    }
+
     fn price_idr(self) -> i64 {
         match self {
             Self::Pack { pack } => pack.price_idr(),
@@ -127,6 +136,12 @@ pub struct Order {
     pub checkout_url: Option<String>,
     pub gateway_ref: Option<String>,
     pub review_note: Option<String>,
+    /// The offer that was applied.
+    pub gift_id: Option<Uuid>,
+    /// The price before a discount.
+    pub list_idr: Option<i64>,
+    /// On top of `credits`, with an end of their own.
+    pub promo_credits: i64,
     pub expires_at: DateTime<Utc>,
     pub checked_at: DateTime<Utc>,
     pub paid_at: Option<DateTime<Utc>>,
@@ -510,8 +525,22 @@ pub async fn create_order(
         Purchase::Pack { pack } => pack_credits(pack, active),
         Purchase::Pass { .. } => 0,
     };
-    if let Some(order) = open.filter(|order| order.credits == credits) {
+    let offers = promotions::live(&mut conn, organization_id).await?;
+    let (list_idr, list_cents) = (purchase.price_idr(), purchase.price_usd_cents());
+    let best = promotions::best_deal(&offers, purchase.item(), list_idr, list_cents, credits);
+    let (price_idr, price_cents, promo_credits) = match best {
+        Some((_, deal)) => (deal.price_idr, deal.price_usd_cents, deal.promo_credits),
+        None => (list_idr, list_cents, 0),
+    };
+    let gift_id = best.map(|(gift, _)| gift.id);
+    let same = |order: &Order| {
+        order.credits == credits && order.amount_idr == price_idr && order.gift_id == gift_id
+    };
+    if let Some(order) = open.filter(same) {
         return Ok(order);
+    }
+    if let Some((gift, _)) = best {
+        promotions::check_waiting_orders(&mut conn, gift).await?;
     }
     let recent: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM payment_orders WHERE organization_id = $1 AND created_at > NOW() - INTERVAL '1 hour'",
@@ -538,7 +567,7 @@ pub async fn create_order(
         .await
         .map_err(db_err)?;
         let back = format!("{app_url}/billing?order={id}");
-        let cents = purchase.price_usd_cents();
+        let cents = price_cents;
         dodo.open_checkout(id, cents, email.as_deref(), &back)
             .await
             .map(|checkout| Opened {
@@ -551,7 +580,7 @@ pub async fn create_order(
     } else {
         let midtrans = gateways.midtrans.as_ref().ok_or_else(closed)?;
         midtrans
-            .charge(id, purchase.price_idr(), &purchase.name(), method)
+            .charge(id, price_idr, &purchase.name(), method)
             .await
             .map(|transaction| Opened {
                 gateway: GATEWAY,
@@ -573,19 +602,19 @@ pub async fn create_order(
             "the payment service did not answer, try again or pick another method",
         )
     })?;
-    let amount = opened
-        .usd_cents
-        .map_or(purchase.price_idr(), |cents| cents * IDR_PER_USD / 100);
+    let in_rupiah = |cents: i64| cents * IDR_PER_USD / 100;
+    let amount = opened.usd_cents.map_or(price_idr, in_rupiah);
+    let list = opened.usd_cents.map_or(list_idr, |_| in_rupiah(list_cents));
     let mut conn = as_system(pool.acquire()).await.map_err(db_err)?;
     sqlx::query_as(
         r#"
         INSERT INTO payment_orders (
             id, organization_id, created_by, kind, item, term, amount_idr, credits, method,
             gateway, gateway_ref, qr_image_url, qr_string, va_number, amount_usd_cents, checkout_url,
-            expires_at
+            gift_id, list_idr, promo_credits, expires_at
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                NOW() + make_interval(mins => $17))
+                $17, $18, $19, NOW() + make_interval(mins => $20))
         RETURNING *
         "#,
     )
@@ -605,6 +634,9 @@ pub async fn create_order(
     .bind(opened.va_number)
     .bind(opened.usd_cents)
     .bind(opened.checkout_url)
+    .bind(gift_id)
+    .bind(list)
+    .bind(promo_credits)
     .bind(method.valid_minutes() as i32)
     .fetch_one(&mut *conn)
     .await
@@ -824,6 +856,7 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
     let entry = LedgerEntry {
         kind: "purchase",
         balance_change: credits,
+        promo_change: 0,
         reserved_change: 0,
         source: Hold {
             organization_id: org,
@@ -841,6 +874,7 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
     if let (Purchase::Pass { .. }, Some(pass)) = (order.purchase()?, pass) {
         save_pass(tx, org, pass).await?;
     }
+    let promo_until = promotions::settle_order(tx, order).await?;
     affiliates::earn(tx, org, order.id, order.amount_idr).await?;
     // Credits stay valid while a pass runs, and for a year after the last payment.
     let valid_from = pass.map_or(now, |pass| pass.ends_at.max(now));
@@ -865,6 +899,13 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
         }
         _ => format!("{} are in your wallet.", credits_text(credits)),
     };
+    let extra = promo_until.map(|until| {
+        format!(
+            "{} came on top. Use those until {}.",
+            credits_text(order.promo_credits),
+            day(until)
+        )
+    });
     for to in billing_emails(tx, org).await? {
         let message = Message {
             organization_id: Some(org),
@@ -875,6 +916,7 @@ async fn settle(tx: &mut PgConnection, app_url: &str, order: &Order) -> Result<(
             subject: format!("Receipt for {}", order.name()),
             paragraphs: [format!("Thank you. {got}")]
                 .into_iter()
+                .chain(extra.clone())
                 .chain(order.amount_usd_cents.map(|_| {
                     "Dodo Payments sold it to you on our behalf and sends the tax invoice."
                         .to_string()
@@ -1005,6 +1047,9 @@ mod tests {
     #[test]
     fn a_dollar_order_is_covered_with_tax_added_or_included() {
         let order = |usd: Option<i64>| Order {
+            gift_id: None,
+            list_idr: None,
+            promo_credits: 0,
             id: Uuid::nil(),
             organization_id: Uuid::nil(),
             kind: "pack".to_string(),
