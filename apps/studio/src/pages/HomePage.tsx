@@ -126,22 +126,35 @@ const HeroStage: React.FC = () => {
 };
 
 /**
- * Plays only while on screen, and shows its poster when motion is reduced. The file is let go again
+ * Plays only while on screen, and shows its poster until then or when motion is reduced. The file is let go again
  * off screen, because a phone runs out of memory when it keeps every clip on the page decoded.
  */
-const Clip: React.FC<{ id: string; className?: string; style?: React.CSSProperties }> = ({
-  id,
-  className,
-  style,
-}) => {
+const Clip: React.FC<{
+  id: string;
+  /** Follows the reduced motion setting unless a button decides. */
+  playing?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({ id, playing = !reducedMotion(), className, style }) => {
   const video = useRef<HTMLVideoElement>(null);
+  const wanted = useRef(playing);
+
+  useEffect(() => {
+    wanted.current = playing;
+    const el = video.current;
+    // Only a clip on screen has a file.
+    if (!el?.hasAttribute("src")) return;
+    if (playing) void el.play().catch(() => undefined);
+    else el.pause();
+  }, [playing]);
+
   useEffect(() => {
     const el = video.current;
-    if (!el || reducedMotion()) return;
+    if (!el) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         el.src = `/showcase/${id}.mp4`;
-        void el.play().catch(() => undefined);
+        if (wanted.current) void el.play().catch(() => undefined);
       } else if (el.hasAttribute("src")) {
         el.removeAttribute("src");
         el.load();
@@ -165,7 +178,8 @@ const Clip: React.FC<{ id: string; className?: string; style?: React.CSSProperti
 };
 
 const Wall: React.FC = () => {
-  const [paused, setPaused] = useState(false);
+  // With reduced motion the wall waits for its button.
+  const [paused, setPaused] = useState(reducedMotion);
   return (
     <section aria-label={t("Clips made with Motivebox")} className="wall" data-paused={paused}>
       <div className="wall-track" aria-hidden="true">
@@ -175,7 +189,7 @@ const Wall: React.FC = () => {
             className="wall-clip"
             style={{ aspectRatio: clip.wide ? "16 / 9" : "9 / 16" }}
           >
-            <Clip id={clip.id} />
+            <Clip id={clip.id} playing={!paused} />
           </div>
         ))}
       </div>

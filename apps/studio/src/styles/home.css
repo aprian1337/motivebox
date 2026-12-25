@@ -320,6 +320,8 @@
   /* Moving wall of clips */
   .wall {
     display: grid;
+    /* As wide as the page, or the button below stands in the middle of the whole row. */
+    grid-template-columns: minmax(0, 1fr);
     overflow: hidden;
     padding: 8px 0 112px;
   }
@@ -333,6 +335,14 @@
 
   .wall[data-paused="true"] .wall-track {
     animation-play-state: paused;
+  }
+
+  /* Pressing play is a clear wish, so it counts for more than the setting of the device. */
+  @media (prefers-reduced-motion: reduce) {
+    .wall[data-paused="false"] .wall-track {
+      animation-duration: 64s !important;
+      animation-iteration-count: infinite !important;
+    }
   }
 
   @keyframes wall {
