@@ -3097,7 +3097,9 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/narration:
     put:
-      summary: Stores a recording and starts writing down its words. It becomes the narration once that is done.
+      summary: |-
+        Stores a recording and starts writing down its words. It becomes the narration once that is
+        done, or the part of it that belongs to one scene.
       operationId: upload_narration
       parameters:
       - name: video_id
@@ -3107,6 +3109,14 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: scene_id
+        in: query
+        description: Only this scene is said by the recording. It replaces what was said there.
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
       requestBody:
         description: MP3, M4A or WAV, up to 25 MB and 10 minutes
         content:
@@ -6188,6 +6198,7 @@ components:
       - voice
       - transcribe
       - scene_plan
+      - scene_voice
       - translate
       - character_sheet
       - scene_visuals
@@ -7075,7 +7086,11 @@ components:
       - totals
       - days
       - configured_providers
+      - backup_missing
       properties:
+        backup_missing:
+          type: boolean
+          description: No copy of the database left this server in the last two days.
         configured_providers:
           type: array
           items:
@@ -8927,6 +8942,7 @@ components:
       - publish_kit
       - short_moments
       - ai_edit
+      - scene_voice
       - whole_episode
       - trial_export
       properties:
@@ -8961,6 +8977,9 @@ components:
         scene_visual:
           $ref: '#/components/schemas/Price'
           description: One scene.
+        scene_voice:
+          $ref: '#/components/schemas/Price'
+          description: The words of one scene said again, for a text of the usual length.
         script:
           $ref: '#/components/schemas/Price'
         short_moments:

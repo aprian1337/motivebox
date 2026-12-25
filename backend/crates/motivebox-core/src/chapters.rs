@@ -21,7 +21,7 @@ const MAX_TAKE_CHARS: usize = 2_600;
 pub const MAX_TITLE_CHARS: usize = 80;
 
 /// The title of a `## Title` line, empty when nobody wrote one yet.
-fn heading(line: &str) -> Option<&str> {
+pub(crate) fn heading(line: &str) -> Option<&str> {
     let line = line.trim();
     let title = line.trim_start_matches('#');
     let marks = line.len() - title.len();

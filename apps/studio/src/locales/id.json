@@ -1382,5 +1382,17 @@
   "Add a sound here": "Tambah suara di sini",
   "Sound with the transition": "Suara saat transisi",
   "Add a fitting sound to every scene": "Tambah suara yang pas di setiap adegan",
-  "Swap the colors of this scene": "Tukar warna adegan ini"
+  "Swap the colors of this scene": "Tukar warna adegan ini",
+  "Nothing was recorded. Try again.": "Tidak ada yang terekam. Coba lagi.",
+  "The browser did not let Motivebox use the microphone.": "Browser tidak mengizinkan Motivebox memakai mikrofon.",
+  "Recording this scene. You can keep working.": "Merekam adegan ini. Kamu bisa lanjut kerja.",
+  "Say this again": "Rekam ulang bagian ini",
+  "Use this recording": "Pakai rekaman ini",
+  "Go back": "Kembali",
+  "What is said in this scene": "Yang diucapkan di adegan ini",
+  "Record with the project's voice": "Rekam dengan suara proyek",
+  "Microphone": "Mikrofon",
+  "Only this scene changes. The scenes after it move with it.": "Cuma adegan ini yang berubah. Adegan setelahnya ikut bergeser.",
+  "Recording one scene": "Merekam satu adegan",
+  "Voice of one scene": "Suara satu adegan"
 }

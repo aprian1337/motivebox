@@ -1,4 +1,5 @@
 mod publishing;
+mod scene_voice;
 
 use std::collections::HashSet;
 use std::ops::Deref;
@@ -315,6 +316,7 @@ async fn execute_stage(
         JobStage::Research => run_research_stage(ctx, job).await,
         JobStage::Script => run_script_stage(ctx, job).await,
         JobStage::Voice => run_voice_stage(ctx, job).await,
+        JobStage::SceneVoice => scene_voice::run(ctx, job).await,
         JobStage::Transcribe => run_transcribe_stage(ctx, job).await,
         JobStage::ScenePlan => run_scene_plan_stage(ctx, job).await,
         JobStage::Translate => run_translate_stage(ctx, job).await,
@@ -365,7 +367,8 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .flatten(),
         JobStage::CustomScene => from_payload("request"),
         JobStage::TopicIdeas => from_payload("wish"),
-        // Judged once the words are known.
+        // Judged once the words are known, unless they were written.
+        JobStage::SceneVoice => from_payload("text"),
         JobStage::Transcribe => None,
         // Made from a script that was judged before.
         JobStage::ScenePlan

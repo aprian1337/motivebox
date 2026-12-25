@@ -28,6 +28,7 @@ import { FootagePanel } from "../components/editor/FootagePanel.js";
 import { MusicPanel } from "../components/editor/MusicPanel.js";
 import { ReviewPanel } from "../components/editor/ReviewPanel.js";
 import { SceneSettings, type Host } from "../components/editor/SceneSettings.js";
+import { SceneVoice } from "../components/editor/SceneVoice.js";
 import { ScriptPanel } from "../components/editor/ScriptPanel.js";
 import { StylePanel } from "../components/editor/StylePanel.js";
 import { Timeline } from "../components/editor/Timeline.js";
@@ -172,7 +173,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
     cast.find((c) => Object.keys(c.sprites).length > 0);
 
   const working = useCallback(
-    (stage: "scene_regen" | "scene_clip" | "scene_footage", sceneId: string) =>
+    (stage: "scene_regen" | "scene_clip" | "scene_footage" | "scene_voice", sceneId: string) =>
       studio.activeJobs.some((job) => job.stage === stage && job.sceneId === sceneId),
     [studio.activeJobs]
   );
@@ -366,6 +367,20 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
               player={player}
               selectedIndex={selectedIndex}
               drawing={drawing}
+              voice={(open, said) =>
+                demo || studio.readOnly || proposal || !production?.narration ? null : (
+                  <SceneVoice
+                    key={open.scene_id}
+                    text={said}
+                    price={studio.prices?.scene_voice}
+                    minutePrice={studio.prices?.recording_minute}
+                    working={working("scene_voice", open.scene_id)}
+                    problem={studio.failureOf("scene_voice")}
+                    onSay={(text) => studio.run("scene_voice", { scene_id: open.scene_id, text })}
+                    onUpload={(recording) => studio.uploadNarration(recording, open.scene_id)}
+                  />
+                )
+              }
               onSelect={select}
               onSeek={(ms) => {
                 const at = shown.scenes.filter((s) => s.start_ms <= ms).at(-1);

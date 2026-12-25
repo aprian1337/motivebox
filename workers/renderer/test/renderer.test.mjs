@@ -510,6 +510,30 @@ test("A part of a recording is cut to the millisecond, and a thumbnail has the s
     ]);
     assert.ok(!stderr.includes("silence_start"), "the cut starts and ends with the tone");
 
+    // The first half second of the tone, said again quietly from the same file, takes 1.5 s.
+    const joined = path.join(dir, "joined.mp3");
+    const spliced = await ask("/splice", {
+      ...{ source_url, from_ms: 2000, to_ms: 3000 },
+      ...{ take_url: source_url, take_from_ms: 2000, take_to_ms: 2500, take_length_ms: 1500 },
+    });
+    assert.equal(spliced.status, 200);
+    await writeFile(joined, Buffer.from(await spliced.arrayBuffer()));
+    assert.ok(Math.abs(Number(await probe(joined, "format=duration")) - 5.5) < 0.06);
+    const { stderr: pauses } = await execFileAsync("ffmpeg", [
+      ...["-hide_banner", "-i", joined, "-af", "silencedetect=noise=-30dB:d=0.3", "-f", "null", "-"],
+    ]);
+    const [toneFrom, toneTo] = ["end", "start"].map((edge) =>
+      [...pauses.matchAll(new RegExp(`silence_${edge}: ([\\d.]+)`, "g"))].map((m) => Number(m[1]))
+    );
+    assert.ok(Math.abs(toneFrom[0] - 2) < 0.06, pauses);
+    assert.ok(Math.abs(toneTo[1] - 2.5) < 0.06, pauses);
+    const atStart = await ask("/splice", {
+      ...{ source_url, from_ms: 0, to_ms: 3000 },
+      ...{ take_url: source_url, take_from_ms: 2000, take_to_ms: 3000, take_length_ms: 1000 },
+    });
+    await writeFile(joined, Buffer.from(await atStart.arrayBuffer()));
+    assert.ok(Math.abs(Number(await probe(joined, "format=duration")) - 3) < 0.06);
+
     const scene_document = drawnBy(
       "function draw(t) { return [rect(0, 0, scene.w, scene.h, { fill: 'accent' })]; }"
     );

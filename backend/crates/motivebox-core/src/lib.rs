@@ -12,6 +12,7 @@ pub mod learning;
 pub mod providers;
 pub mod publishing;
 pub mod readiness;
+pub mod retake;
 pub mod retime;
 pub mod scene_dsl;
 pub mod scene_planner;

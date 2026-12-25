@@ -332,6 +332,29 @@ assert.equal(voiced.narration.words.map((w) => w.word).join(" "), written);
 assert.equal(voiced.scene_document.audio.narration_asset_id, voiced.narration.asset_id);
 step("an uploaded voice became the narration, with a script and without one");
 
+// Two scenes are said again at the same time, one of them in the creator's voice.
+const wordsOf = (p) => p.narration.words.map((w) => w.word).join(" ");
+const lengthOf = (doc) => doc.scenes.reduce((sum, s) => sum + s.duration_ms, 0);
+const [opening, middle] = voiced.scene_document.scenes;
+await call("POST", `${mine}/stages/scene_voice`, { payload_json: { scene_id: "sc_99", text: "Hello" } }, 400);
+await call("POST", `${mine}/stages/scene_voice`, { payload_json: { scene_id: middle.scene_id, text: " " } }, 400);
+const longer = "This scene now says a few more words than it did before.";
+const sayAgain = await call("POST", `${mine}/stages/scene_voice`, { payload_json: { scene_id: middle.scene_id, text: longer } });
+const ownTake = await fetch(`${base}${mine}/narration?scene_id=${opening.scene_id}`, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: spoken });
+assert.equal(ownTake.status, 202);
+await Promise.all([finish(sayAgain), finish(await ownTake.json())]);
+const retaken = await call("GET", `${mine}/production`);
+const [firstNow, middleNow, ...restNow] = retaken.scene_document.scenes;
+assert.equal(middleNow.narration_segment, longer);
+assert.deepEqual(restNow.map((s) => s.narration_segment), voiced.scene_document.scenes.slice(2).map((s) => s.narration_segment));
+assert.equal(wordsOf(retaken), retaken.scene_document.scenes.map((s) => s.narration_segment).join(" "));
+assert.equal(retaken.script_text, wordsOf(retaken), "the script follows the voice");
+assert.equal(retaken.narration.matches_script, true);
+assert.notEqual(retaken.narration.asset_id, voiced.narration.asset_id);
+assert.ok(firstNow.duration_ms !== opening.duration_ms && middleNow.duration_ms > middle.duration_ms);
+assert.ok(Math.abs(lengthOf(retaken.scene_document) - retaken.narration.duration_ms) <= 250, `scenes ${lengthOf(retaken.scene_document)}, voice ${retaken.narration.duration_ms}`);
+step("two scenes were said again inside the narration, by the project's voice and by the creator");
+
 const proposal = await call("POST", `${on}/co-editor/propose`, {
   current_document: made.scene_document, instruction: "Shorter headline",
 });

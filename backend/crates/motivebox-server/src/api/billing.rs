@@ -10,6 +10,7 @@ use motivebox_core::custom_scene::MAX_REQUEST_CHARS;
 use motivebox_core::domain::{JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::publishing::ThumbnailDesign;
+use motivebox_core::retake::MAX_TAKE_CHARS;
 use motivebox_core::scene_dsl::SceneDocumentV1;
 use motivebox_core::shorts;
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,8 @@ use crate::{ApiError, AppState};
 const MAX_VISUAL_PROMPT_CHARS: usize = 2_000;
 /// How fast speech runs, about.
 const CHARS_PER_SECOND: u32 = 15;
+/// What is said in one scene, about.
+const USUAL_TAKE_CHARS: u32 = 200;
 const HISTORY_PAGE: i64 = 50;
 
 /// Prices one step of an episode. What the price depends on is copied into the job's payload, so
@@ -48,7 +51,10 @@ pub(super) async fn stage_quote(
     if !payload.is_object() {
         return Err(MotiveboxError::Validation("payload_json is an object".to_string()).into());
     }
-    if matches!(stage, JobStage::Voice | JobStage::Render) {
+    if matches!(
+        stage,
+        JobStage::Voice | JobStage::SceneVoice | JobStage::Render
+    ) {
         check_limit(state, plan, Resource::File).await?;
     }
     let routing = &state.config.providers.routing;
@@ -95,26 +101,51 @@ pub(super) async fn stage_quote(
             let recording = payload["asset_id"]
                 .as_str()
                 .and_then(|id| Uuid::parse_str(id).ok());
-            // Only a recording uploaded for this episode, whose length was measured then.
-            let duration_ms: i64 = sqlx::query_scalar(
-                r#"
-                SELECT (metadata_json->>'duration_ms')::BIGINT FROM assets
-                WHERE id = $1 AND organization_id = $2 AND metadata_json->>'video_id' = $3
-                  AND metadata_json->>'provider' = 'upload'
-                "#,
-            )
-            .bind(recording)
-            .bind(org)
-            .bind(video_id.to_string())
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(db_err)?
-            .ok_or_else(|| MotiveboxError::Validation("upload a recording".to_string()))?;
+            let duration_ms = uploaded_ms(state, org, video_id, recording).await?;
             let script = latest_version(&state.pool, org, video_id)
                 .await?
                 .and_then(|v| v.script_text);
             payload["script"] = json!(script);
-            listening_quote(state, plan, (duration_ms as u32).div_ceil(1000))
+            listening_quote(state, plan, duration_ms.div_ceil(1000))
+        }
+        JobStage::SceneVoice => {
+            let version = latest_version(&state.pool, org, video_id).await?;
+            let document = version
+                .as_ref()
+                .and_then(|v| v.scene_dsl_json.clone())
+                .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
+            let scene = document
+                .as_ref()
+                .and_then(|doc| {
+                    let wanted = payload["scene_id"].as_str();
+                    doc.scenes
+                        .iter()
+                        .find(|s| Some(s.scene_id.as_str()) == wanted)
+                })
+                .ok_or_else(|| MotiveboxError::Validation("choose a scene".to_string()))?;
+            if version.as_ref().is_none_or(|v| v.voice_asset_id.is_none()) {
+                return Err(MotiveboxError::Validation("record the narration first".into()).into());
+            }
+            let recording = payload["asset_id"]
+                .as_str()
+                .and_then(|id| Uuid::parse_str(id).ok());
+            if recording.is_some() {
+                let duration_ms = uploaded_ms(state, org, video_id, recording).await?;
+                *payload = json!({ "scene_id": scene.scene_id, "asset_id": recording });
+                listening_quote(state, plan, duration_ms.div_ceil(1000))
+            } else {
+                let text = payload["text"].as_str().unwrap_or("");
+                let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !(1..=MAX_TAKE_CHARS).contains(&text.chars().count()) {
+                    return Err(MotiveboxError::Validation(format!(
+                        "write what is said in this scene, in at most {MAX_TAKE_CHARS} characters"
+                    ))
+                    .into());
+                }
+                let quote = voice_quote(state, plan, &video, &text);
+                *payload = json!({ "scene_id": scene.scene_id, "text": text });
+                quote
+            }
         }
         JobStage::Research => plan.quote(
             KeyProvider::of_adapter(&routing.research.search_provider),
@@ -370,6 +401,30 @@ pub(super) fn character_quote(state: &AppState, plan: &Plan) -> Quote {
     )
 }
 
+/// The length of a recording that was uploaded for this episode, measured then.
+async fn uploaded_ms(
+    state: &AppState,
+    org: Uuid,
+    video_id: Uuid,
+    recording: Option<Uuid>,
+) -> Result<u32, ApiError> {
+    let ms: i64 = sqlx::query_scalar(
+        r#"
+        SELECT (metadata_json->>'duration_ms')::BIGINT FROM assets
+        WHERE id = $1 AND organization_id = $2 AND metadata_json->>'video_id' = $3
+          AND metadata_json->>'provider' = 'upload'
+        "#,
+    )
+    .bind(recording)
+    .bind(org)
+    .bind(video_id.to_string())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::Validation("upload a recording".to_string()))?;
+    Ok(ms as u32)
+}
+
 fn voice_quote(state: &AppState, plan: &Plan, video: &VideoContext, script: &str) -> Quote {
     let voice = video.voice(&state.config.providers.routing.voice);
     plan.quote(
@@ -502,6 +557,8 @@ pub struct VideoPrices {
     pub ai_edit: Price,
     /// Unknown until the scenes are planned.
     pub export: Option<Price>,
+    /// The words of one scene said again, for a text of the usual length.
+    pub scene_voice: Price,
     /// Everything up to planned scenes in one go. An estimate while there is no script.
     pub whole_episode: Price,
     /// The trial exports once, in 720p with a watermark.
@@ -532,6 +589,7 @@ pub(super) async fn get_video_prices(
         None => (None, None),
     };
     let routing = &state.config.providers.routing;
+    let voice = video.voice(&routing.voice);
     let missing = missing_stages(&state, video_id, RunUntil::Scenes).await?;
     let whole_episode = run_credits(&state, video_id, &missing).await?;
     let left = allowance(&state.pool, org).await?;
@@ -553,6 +611,10 @@ pub(super) async fn get_video_prices(
         voice: script
             .filter(|text| !text.trim().is_empty())
             .map(|text| price(voice_quote(&state, &plan, &video, &text))),
+        scene_voice: price(plan.quote(
+            KeyProvider::of_adapter(&voice.provider),
+            voice_operation(&voice, USUAL_TAKE_CHARS),
+        )),
         recording_minute: price(listening_quote(&state, &plan, 60)),
         scene_plan: llm(
             &routing.script_and_scene.provider,

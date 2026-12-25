@@ -7,7 +7,7 @@ use motivebox_core::shorts::{self, MomentDrafts, ShortVoice};
 /// Long scripts say what they are about well before this.
 const KIT_SCRIPT_CHARS: usize = 14_000;
 
-async fn stored_scenes(
+pub(super) async fn stored_scenes(
     ctx: &StageContext<'_>,
     org: Uuid,
     video_id: Uuid,
@@ -272,7 +272,7 @@ async fn cut_recording(
     .await
 }
 
-async fn file_from_renderer(
+pub(super) async fn file_from_renderer(
     ctx: &StageContext<'_>,
     path: &str,
     question: &serde_json::Value,

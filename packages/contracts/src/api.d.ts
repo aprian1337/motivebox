@@ -1594,7 +1594,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Stores a recording and starts writing down its words. It becomes the narration once that is done. */
+        /**
+         * Stores a recording and starts writing down its words. It becomes the narration once that is
+         *     done, or the part of it that belongs to one scene.
+         */
         put: operations["upload_narration"];
         post?: never;
         delete?: never;
@@ -2962,7 +2965,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "scene_voice" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -3351,6 +3354,8 @@ export interface components {
             title: string;
         };
         OverviewResponse: {
+            /** @description No copy of the database left this server in the last two days. */
+            backup_missing: boolean;
             configured_providers: string[];
             /** @description The last 14 days in Jakarta time, oldest first. */
             days: components["schemas"]["DailyActivity"][];
@@ -4156,6 +4161,8 @@ export interface components {
             scene_plan: components["schemas"]["Price"];
             /** @description One scene. */
             scene_visual: components["schemas"]["Price"];
+            /** @description The words of one scene said again, for a text of the usual length. */
+            scene_voice: components["schemas"]["Price"];
             script: components["schemas"]["Price"];
             /** @description Finding the parts of a long episode that work as Shorts. Making them is free. */
             short_moments: components["schemas"]["Price"];
@@ -8134,7 +8141,10 @@ export interface operations {
     };
     upload_narration: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only this scene is said by the recording. It replaces what was said there. */
+                scene_id?: string | null;
+            };
             header?: never;
             path: {
                 /** @description Video UUID */

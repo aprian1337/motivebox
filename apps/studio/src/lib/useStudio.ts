@@ -501,15 +501,15 @@ export function useStudio(enabled: boolean) {
     [flush, reloadBilling, track]
   );
 
-  /** Uses the creator's own voice. The script follows it when it says something else. */
+  /** Uses the creator's own voice, for the episode or one scene. The script follows what is said. */
   const uploadNarration = useCallback(
-    async (recording: File) => {
+    async (recording: Blob, sceneId?: string) => {
       const id = current.current.videoId;
       if (!id) return;
       setError(null);
       try {
         await flush();
-        track(await studioApi.uploadNarration(id, recording));
+        track(await studioApi.uploadNarration(id, recording, sceneId), sceneId ?? null);
         await reloadBilling();
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));

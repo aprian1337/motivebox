@@ -31,6 +31,7 @@ const ITEMS: Record<string, string> = {
   topic_ideas: t("Topic ideas"),
   script: t("Script"),
   voice: t("Narration"),
+  scene_voice: t("Voice of one scene"),
   transcribe: t("Own recording"),
   scene_plan: t("Scene plan"),
   translate: t("Translation"),

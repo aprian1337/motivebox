@@ -2,11 +2,13 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use motivebox_core::domain::{AssetKind, JobStage};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use serde::Deserialize;
 use serde_json::json;
+use utoipa::IntoParams;
 use uuid::Uuid;
 
 use super::billing::{Resource, check_limit};
@@ -22,11 +24,18 @@ use crate::{ApiError, AppState};
 pub(super) const MAX_BYTES: usize = 25 * 1024 * 1024;
 const MAX_MS: u32 = 10 * 60 * 1000;
 
-/// Stores a recording and starts writing down its words. It becomes the narration once that is done.
+#[derive(Debug, Deserialize, IntoParams)]
+pub(super) struct UploadNarrationQuery {
+    /// Only this scene is said by the recording. It replaces what was said there.
+    scene_id: Option<String>,
+}
+
+/// Stores a recording and starts writing down its words. It becomes the narration once that is
+/// done, or the part of it that belongs to one scene.
 #[utoipa::path(
     put,
     path = "/api/v1/videos/{video_id}/narration",
-    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    params(("video_id" = Uuid, Path, description = "Video UUID"), UploadNarrationQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream", description = "MP3, M4A or WAV, up to 25 MB and 10 minutes"),
     responses(
         (status = 202, body = JobRecord),
@@ -37,6 +46,7 @@ const MAX_MS: u32 = 10 * 60 * 1000;
 pub(super) async fn upload_narration(
     State(state): State<AppState>,
     Path(video_id): Path<Uuid>,
+    Query(query): Query<UploadNarrationQuery>,
     body: Bytes,
 ) -> Result<(StatusCode, Json<JobRecord>), ApiError> {
     let org = current_org()?;
@@ -78,11 +88,15 @@ pub(super) async fn upload_narration(
     .await
     .map_err(db_err)?;
 
+    let stage = match query.scene_id {
+        Some(_) => JobStage::SceneVoice,
+        None => JobStage::Transcribe,
+    };
     let request = EnqueueStageRequest {
-        payload_json: Some(json!({ "asset_id": asset_id })),
+        payload_json: Some(json!({ "asset_id": asset_id, "scene_id": query.scene_id })),
         ..Default::default()
     };
-    match start_stage(&state, video_id, JobStage::Transcribe, request).await {
+    match start_stage(&state, video_id, stage, request).await {
         Ok(job) => Ok((StatusCode::ACCEPTED, Json(job))),
         Err(err) => {
             sqlx::query("DELETE FROM assets WHERE id = $1")
