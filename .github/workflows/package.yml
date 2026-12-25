@@ -4,7 +4,8 @@ name: Package and deploy
 # puts exactly those images on the server.
 on:
   push:
-    branches: [main, "claude/**"]
+    # Other branches cost the same minutes again: start the workflow by hand for them.
+    branches: [main]
     paths:
       - ".github/workflows/package.yml"
       - "docker-compose.*.yml"
