@@ -84,7 +84,7 @@ pub(super) async fn create_project(
         return Err(MotiveboxError::Validation("project name cannot be empty".to_string()).into());
     }
     let about = checked_about(req.about.as_deref())?.unwrap_or("");
-    let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
+    let plan = Plan::load(&state.config(), &state.pool, current_org()?).await?;
     check_limit(&state, &plan, Resource::Project).await?;
     let language = req.language.unwrap_or(Language::Id).as_str();
     let aspect = req
@@ -365,7 +365,7 @@ pub(super) async fn create_character(
         return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
     }
 
-    let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
+    let plan = Plan::load(&state.config(), &state.pool, current_org()?).await?;
     check_limit(&state, &plan, Resource::Character).await?;
     if let Some(asset_id) = req.turnaround_asset_id {
         let asset_exists: Option<(Uuid,)> = sqlx::query_as(
@@ -576,7 +576,7 @@ pub(super) async fn archive_project(
     .map_err(db_err)?
     .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
     if archived && !req.archived {
-        let plan = Plan::load(&state.config, &state.pool, org).await?;
+        let plan = Plan::load(&state.config(), &state.pool, org).await?;
         check_limit(&state, &plan, Resource::Project).await?;
     }
     let row = sqlx::query_as(
@@ -724,14 +724,14 @@ pub(super) async fn preview_voice(
             .map_err(db_err)?
             .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
 
-    let routing = &state.config.providers.routing.voice;
+    let routing = &state.config().providers.routing.voice;
     let voice_ref = routing.voice(
         req.provider.as_deref(),
         req.model_id.as_deref(),
         req.voice_id.as_deref(),
     );
     let org = current_org()?;
-    let quote = Plan::load(&state.config, &state.pool, org)
+    let quote = Plan::load(&state.config(), &state.pool, org)
         .await?
         .quote_voice(
             &voice_ref.provider,
@@ -934,7 +934,7 @@ pub(super) async fn draw_character(
         Some(false) => {}
     }
     let org = current_org()?;
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     check_limit(&state, &plan, Resource::File).await?;
     let job = state
         .jobs

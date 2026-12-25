@@ -92,6 +92,8 @@ export const ACTIONS: Record<string, string> = {
   "job.cancel": "Canceled a job",
   "google.save": "Set up Google",
   "google.remove": "Removed Google",
+  "settings.save": "Changed a service",
+  "settings.remove": "Removed a service",
   "telegram.save": "Set up Telegram",
   "telegram.remove": "Removed Telegram",
   "content.decide": "Judged a refused text",

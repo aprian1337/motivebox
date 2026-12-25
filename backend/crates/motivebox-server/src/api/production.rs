@@ -488,7 +488,7 @@ pub(super) async fn get_production(
         scene_document: None,
         scene_revision: 0,
         asset_urls: BTreeMap::new(),
-        footage_sources: state.footage.sources(),
+        footage_sources: state.footage().sources(),
         footage_credits: BTreeMap::new(),
         jobs,
         exports,
@@ -698,7 +698,7 @@ pub(super) async fn upload_sprite(
     if !exists {
         return Err(MotiveboxError::NotFound(format!("character {character_id} not found")).into());
     }
-    let plan = Plan::load(&state.config, &state.pool, current_org()?).await?;
+    let plan = Plan::load(&state.config(), &state.pool, current_org()?).await?;
     check_limit(&state, &plan, Resource::File).await?;
 
     let asset_id = Uuid::now_v7();

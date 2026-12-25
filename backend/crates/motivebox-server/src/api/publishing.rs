@@ -359,7 +359,7 @@ pub(super) async fn make_short(
         .sum::<u32>()
         .div_ceil(1000);
 
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     check_limit(&state, &plan, Resource::File).await?;
     let video: VideoResponse = sqlx::query_as(
         r#"

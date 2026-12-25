@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Setting up AI, payments, email, footage and sign-up in the console, against stand-ins.
+//
+//   cargo build --manifest-path backend/Cargo.toml && pnpm --filter @motivebox/renderer build
+//   PG_ADMIN_URL=postgres://postgres@127.0.0.1:5432/postgres node scripts/dev/e2e-settings.mjs
+//
+// It makes and drops a database and a database user of its own.
+import assert from "node:assert/strict";
+import { APP, Browser, calls, join, keepNoLogs, newEpisode, ownerDb, runStage, services, setUpOperator, sql, startCloud, startServer, step, stopCloud, until } from "./lib/cloud.mjs";
+
+// Put together here, so that the check for leaked keys does not take them for real ones.
+const madeUp = (start) => `${start}0123456789`;
+const KEY = "sk-or-v1-from-the-console-0123";
+const OFF = Object.fromEntries(
+  ["OPENROUTER_API_KEY", "MIDTRANS_SERVER_KEY", "DODO_API_KEY", "DODO_WEBHOOK_SECRET", "DODO_PRODUCT_ID", "RESEND_API_KEY", "EMAIL_FROM"].map((name) => [name, ""])
+);
+OFF.MOTIVEBOX_SIGNUP = "invite";
+
+try {
+  // A server that knows nothing but where its database and its bucket are.
+  const firstLink = await startCloud(OFF);
+  const second = await startServer("second", 4929, OFF);
+  const { browser: ops } = await setUpOperator(firstLink, "10.2.0.1");
+  const all = async (browser = ops) => Object.fromEntries((await browser.call("GET", "/admin/settings")).map((s) => [s.service, s]));
+  const field = (settings, name) => settings.fields.find((f) => f.name === name);
+  const save = (service, values, expected) => ops.call("PUT", `/admin/settings/${service}`, { values }, expected);
+  const refuse = async (service, values, why) => assert.match((await save(service, values, 400)).message, why);
+
+  const fresh = await all();
+  assert.deepEqual(Object.values(fresh).filter((s) => s.on).map((s) => s.service), ["models"]);
+  assert.ok(Object.values(fresh).every((s) => s.updated_by === null && !s.unreadable));
+  const { url: helper } = await ops.call("POST", "/admin/operators", { email: "help@example.com", name: "Help", role: "ops" });
+  const help = (await setUpOperator(helper, "10.2.0.2")).browser;
+  await help.call("GET", "/admin/settings", undefined, 403);
+  await help.call("PUT", "/admin/settings/openrouter", { values: { api_key: KEY } }, 403);
+  await help.call("DELETE", "/admin/settings/openrouter", undefined, 403);
+  await help.call("POST", "/admin/test-email", undefined, 403);
+  await help.call("GET", "/admin/model-choices", undefined, 403);
+  step("nothing is set up, and only a super admin gets near it");
+
+  // AI.
+  const alice = await join(ops, "alice@example.com", "managed", "10.2.1.1");
+  const { video } = await newEpisode(alice, "Before the key");
+  await alice.call("POST", `/videos/${video.id}/stages/research`, { payload_json: {} }, 400);
+  await refuse("openrouter", {}, /missing/);
+  await refuse("openrouter", { api_key: madeUp("sk-or-wrong-") }, /did not accept/);
+  await refuse("openrouter", { api_key: KEY, colour: "red" }, /no setting/);
+  assert.equal(sql(ownerDb, "SELECT COUNT(*) FROM service_settings"), "0", "what is refused is not stored");
+  const saved = await save("openrouter", { api_key: ` ${KEY} ` });
+  assert.deepEqual([saved.on, saved.updated_by, field(saved, "api_key").ending, field(saved, "api_key").value], [true, "boss@example.com", "0123", null]);
+  await runStage(alice, video.id, "research");
+  assert.ok((await calls()).byKey[KEY] > 0, "the key works at once");
+  assert.ok((await ops.call("GET", "/admin/services")).providers.includes("openrouter"));
+  step("the OpenRouter key works without a restart");
+
+  // Models.
+  const choices = await ops.call("GET", "/admin/model-choices");
+  assert.deepEqual(choices.find((m) => m.id === "anthropic/claude-sonnet-5.5"), { id: "anthropic/claude-sonnet-5.5", name: "Anthropic: Claude Sonnet 5.5", usd_in: 3, usd_out: 15 });
+  assert.ok(!choices.some((m) => m.id === "mock/only-prose" || m.id === "openrouter/auto"), "only models that fit");
+  await refuse("models", { writing: "mock/only-prose" }, /pick one from the list/);
+  const other = "google/gemini-3.8-flash";
+  const models = await save("models", { writing: other });
+  assert.equal(field(models, "writing").value, other);
+  assert.equal(field(models, "edits").value, field(fresh.models, "edits").value, "the others stay");
+  const before = (await calls()).byModel[other] ?? 0;
+  await runStage(alice, video.id, "script");
+  assert.ok((await calls()).byModel[other] > before, "the next script is written by it");
+  assert.equal((await save("models", { writing: field(fresh.models, "writing").value })).updated_by, null, "back to the standard is no choice");
+  step("operators pick the model for each kind of work");
+
+  const { detail_json } = (await ops.call("GET", "/admin/audit-logs?page=0")).find((row) => row.target === "models" && row.action === "settings.save");
+  assert.deepEqual(detail_json, { writing: other }, "the audit log names only what changed");
+
+  // Email, and who may come in.
+  await refuse("signup", { open: "true" }, /needs Resend/);
+  await refuse("signup", { open: "maybe" }, /true or false/);
+  await refuse("resend", { api_key: madeUp("re_right_"), from: "Motivebox" }, /sender looks like/);
+  await refuse("resend", { api_key: madeUp("re_wrong_"), from: "Motivebox <hi@example.com>" }, /does not accept/);
+  await refuse("resend", { api_key: madeUp("re_right_"), from: "Motivebox <hi@new.example.com>" }, /not verified/);
+  await ops.call("POST", "/admin/test-email", undefined, 400);
+  await save("resend", { api_key: madeUp("re_sending_"), from: "Motivebox <hi@example.com>" });
+  await ops.call("POST", "/admin/test-email", undefined, 204);
+  const test = (await services("/_emails")).find((m) => m.to === "boss@example.com" && /test/i.test(m.subject));
+  assert.equal(test.from, "Motivebox <hi@example.com>");
+  const visitor = new Browser(APP, "10.2.1.2");
+  const signUp = (email, expected) => visitor.call("POST", "/auth/signup", { email }, expected);
+  assert.equal((await visitor.call("GET", "/auth/session")).open_signup, false);
+  await signUp("rani@example.com", 403);
+  await save("signup", { open: "true" });
+  assert.equal((await visitor.call("GET", "/auth/session")).open_signup, true);
+  await signUp("rani@example.com");
+  await until("the email with the link", async () => (await services("/_emails")).some((m) => m.to === "rani@example.com"), 30_000);
+  assert.match((await ops.call("DELETE", "/admin/settings/resend", undefined, 400)).message, /needs Resend/);
+  step("email goes out, and sign-up opens only with it");
+
+  // The other server follows.
+  const there = Object.assign(new Browser(APP, "10.2.1.3"), { server: second.url });
+  await until("the second server to follow", async () => (await there.call("GET", "/auth/session")).open_signup, 15_000);
+  step("a second server follows within seconds");
+
+  // Payments.
+  const shop = () => alice.call("GET", "/billing/shop");
+  await refuse("midtrans", { server_key: "SB-Mid-server-wrong", live: "false" }, /in test mode/);
+  const midtrans = await save("midtrans", { server_key: "SB-Mid-server-mock", live: "false" });
+  assert.equal(midtrans.webhook_url, `${APP}/api/v1/webhooks/midtrans`);
+  const live = await save("midtrans", { live: "true" });
+  assert.deepEqual([field(live, "live").value, field(live, "server_key").ending], ["true", field(midtrans, "server_key").ending], "a key that is left out stays");
+  const dodo = { api_key: madeUp("dodo_right_"), webhook_secret: `whsec_${Buffer.from("the signing key of the stand-in").toString("base64")}`, product_id: "pdt_mock", live: "false" };
+  await refuse("dodo", { ...dodo, api_key: madeUp("dodo_wrong_") }, /API key in test mode/);
+  await refuse("dodo", { ...dodo, product_id: "pdt_other" }, /no such product/);
+  await refuse("dodo", { ...dodo, product_id: "pdt_mock_fixed" }, /Pay what you want/);
+  await refuse("dodo", { ...dodo, webhook_secret: "" }, /webhook secret is missing/);
+  await save("dodo", dodo);
+  const state = await ops.call("GET", "/admin/services");
+  assert.deepEqual([state.payments, state.payments_sandbox, state.dollars, state.dollars_sandbox], [true, false, true, true]);
+  assert.ok(JSON.stringify(await shop()).includes('"usd_open":true'));
+  step("both payment services are set up, each in its own mode");
+
+  // Footage.
+  await refuse("footage", { pexels_key: "", pixabay_key: "", contact: "" }, /Nothing was entered/);
+  await refuse("footage", { pexels_key: madeUp("pexels-wrong-") }, /Pexels does not accept/);
+  await save("footage", { pexels_key: madeUp("pexels-right-") });
+  assert.equal((await ops.call("GET", "/admin/services")).stock_footage, true);
+  step("a stock library is on");
+
+  // Nothing leaks: not in answers, not in the audit log, not in the database.
+  const told = JSON.stringify([await all(), await ops.call("GET", "/admin/audit-logs?page=0"), await ops.call("GET", "/admin/services")]);
+  const stored = sql(ownerDb, "SELECT string_agg(encode(ciphertext, 'escape'), ' ') || (SELECT string_agg(detail_json::text, ' ') FROM audit_logs) FROM service_settings");
+  for (const secret of [KEY, madeUp("re_sending_"), "SB-Mid-server-mock", dodo.api_key, dodo.webhook_secret, madeUp("pexels-right-")]) {
+    assert.ok(!told.includes(secret), `the console never shows ${secret}`);
+    assert.ok(!stored.includes(secret), `${secret} is encrypted at rest`);
+  }
+  assert.match(told, /"api_key":"replaced"/);
+  assert.equal(sql(ownerDb, "SELECT has_table_privilege('motivebox_tenant', 'service_settings', 'SELECT')"), "f");
+
+  // A row that was moved or damaged is not used, and does not stop the rest.
+  sql(ownerDb, "UPDATE service_settings a SET nonce = b.nonce, ciphertext = b.ciphertext, updated_at = clock_timestamp() FROM service_settings b WHERE a.service = 'elevenlabs' OR (a.service = 'midtrans' AND b.service = 'dodo')");
+  await until("the damage to be noticed", async () => (await all()).midtrans.unreadable, 15_000);
+  const hurt = await all();
+  assert.deepEqual([hurt.midtrans.on, hurt.dodo.on, hurt.openrouter.on], [false, true, true]);
+  assert.equal((await save("midtrans", { server_key: "SB-Mid-server-mock", live: "false" })).unreadable, false);
+  step("secrets stay secret, and a damaged one stops nothing else");
+
+  // Taking it back.
+  const gone = await ops.call("DELETE", "/admin/settings/openrouter");
+  assert.deepEqual([gone.on, gone.updated_by, field(gone, "api_key").ending], [false, null, null]);
+  await alice.call("POST", `/videos/${video.id}/stages/research`, { payload_json: {} }, 400);
+  step("a service that was removed is off at once");
+  keepNoLogs();
+} finally {
+  await stopCloud();
+}

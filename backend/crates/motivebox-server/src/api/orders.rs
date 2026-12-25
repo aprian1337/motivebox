@@ -87,8 +87,8 @@ pub(super) async fn get_shop(
         .filter(|pass| pass.state(Utc::now()) == PassState::Active)
         .map(|pass| pass.plan);
     Ok(Json(ShopResponse {
-        idr_open: state.gateways.midtrans.is_some(),
-        usd_open: state.gateways.dodo.is_some(),
+        idr_open: state.gateways().midtrans.is_some(),
+        usd_open: state.gateways().dodo.is_some(),
         packs: CreditPack::ALL
             .into_iter()
             .map(|pack| {
@@ -185,8 +185,8 @@ pub struct CreateOrderRequest {
     pub method: PaymentMethod,
 }
 
-fn midtrans(state: &AppState) -> Result<&Midtrans, ApiError> {
-    Ok(state.gateways.midtrans.as_ref().ok_or_else(closed)?)
+fn midtrans(state: &AppState) -> Result<Midtrans, ApiError> {
+    Ok(state.gateways().midtrans.ok_or_else(closed)?)
 }
 
 #[utoipa::path(
@@ -219,8 +219,8 @@ pub(super) async fn create_order(
     }
     let order = payments::create_order(
         &state.pool,
-        &state.gateways,
-        &state.config.public_base_url,
+        &state.gateways(),
+        &state.config().public_base_url,
         org,
         account.map(|Extension(account)| account.user_id),
         req.purchase,
@@ -281,8 +281,8 @@ pub(super) async fn get_order(
     }
     let checked = as_system(payments::refresh(
         &state.pool,
-        &state.gateways,
-        &state.config.public_base_url,
+        &state.gateways(),
+        &state.config().public_base_url,
         id,
     ))
     .await;
@@ -334,8 +334,8 @@ pub(super) async fn midtrans_webhook(
     State(state): State<AppState>,
     Json(payload): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
-    let app = &state.config.public_base_url;
-    payments::receive(&state.pool, midtrans(&state)?, app, payload).await?;
+    let app = &state.config().public_base_url;
+    payments::receive(&state.pool, &midtrans(&state)?, app, payload).await?;
     Ok(StatusCode::OK)
 }
 
@@ -345,7 +345,7 @@ pub(super) async fn dodo_webhook(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, ApiError> {
-    let dodo = state.gateways.dodo.as_ref().ok_or_else(closed)?;
+    let dodo = state.gateways().dodo.ok_or_else(closed)?;
     let text = |name: &str| {
         headers
             .get(name)
@@ -365,7 +365,7 @@ pub(super) async fn dodo_webhook(
     let payload: Value = serde_json::from_slice(&body)
         .map_err(|_| MotiveboxError::Validation("not a notification".to_string()))?;
     if let Some((order_id, news)) = dodo.read(&payload).await? {
-        let app = &state.config.public_base_url;
+        let app = &state.config().public_base_url;
         payments::apply(&state.pool, app, order_id, &news, payload).await?;
     }
     Ok(StatusCode::OK)

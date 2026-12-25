@@ -68,6 +68,8 @@ jobs:
         run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-cloud.mjs
       - name: Google signs in the right person
         run: node scripts/dev/e2e-google.mjs
+      - name: Services are set up in the console
+        run: node scripts/dev/e2e-settings.mjs
       - name: Another program makes an episode
         run: CHROME_EXECUTABLE_PATH=$(command -v google-chrome) node scripts/dev/e2e-developers.mjs
       - name: Two servers work as one

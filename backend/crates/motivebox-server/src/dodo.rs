@@ -167,6 +167,49 @@ impl Dodo {
         })
     }
 
+    /// Whether Dodo knows the key, and can sell credits for any amount with the product.
+    pub async fn check(&self, live: bool) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Product {
+            price: Value,
+        }
+        let refused = |why: String| MotiveboxError::Validation(why);
+        let mode = if live { "live" } else { "test" };
+        if let Some(encoded) = self.webhook_key.expose_secret().strip_prefix("whsec_")
+            && BASE64.decode(encoded).is_err()
+        {
+            return Err(refused(
+                "the webhook secret is not complete, copy it again".to_string(),
+            ));
+        }
+        let mut url = url::Url::parse(&self.base_url)
+            .map_err(|err| MotiveboxError::Internal(format!("Dodo's address: {err}")))?;
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(["products", &self.product_id]);
+        }
+        let product: Option<Product> = match self.call(self.http.get(url)).await {
+            Err(err) if !err.is_retryable() => {
+                return Err(refused(format!(
+                    "Dodo does not accept this API key in {mode} mode"
+                )));
+            }
+            answer => answer?,
+        };
+        let price = product
+            .ok_or_else(|| refused(format!("Dodo has no such product in {mode} mode")))?
+            .price;
+        if price["type"] != "one_time_price" || price["pay_what_you_want"] != true {
+            return Err(refused(
+                "the product needs a single payment with \"Pay what you want\" turned on"
+                    .to_string(),
+            ));
+        }
+        if price["currency"] != "USD" {
+            return Err(refused("the product must be priced in USD".to_string()));
+        }
+        Ok(())
+    }
+
     pub async fn open_checkout(
         &self,
         order_id: Uuid,

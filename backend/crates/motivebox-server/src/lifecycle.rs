@@ -1,7 +1,6 @@
 //! What happens because time passes: reminders, expiry, the end of a pass, retention, and payments
 //! whose notification never came. Every step may run again without doing anything twice.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Duration as Days, Utc};
@@ -17,10 +16,10 @@ use uuid::Uuid;
 
 use crate::alerts;
 use crate::billing::{Hold, LedgerEntry, credits_text, load_pass, post};
-use crate::config::AppConfig;
-use crate::email::{self, Mailer, Message};
-use crate::payments::{self, Gateways, billing_emails, day};
+use crate::email::{self, Message};
+use crate::payments::{self, billing_emails, day};
 use crate::productions::remove_files;
+use crate::settings::Settings;
 use crate::storage::MediaStorage;
 use crate::tenancy::as_system;
 use crate::vault::Vault;
@@ -34,18 +33,16 @@ const HOUSEKEEPING_EVERY: u32 = 12;
 const HOUSEKEEPING_LOCK: i64 = 0x6d62_6f78;
 
 pub struct Lifecycle {
-    pub config: Arc<AppConfig>,
+    pub settings: Settings,
     pub pool: PgPool,
     pub storage: MediaStorage,
-    pub gateways: Gateways,
-    pub mailer: Option<Mailer>,
     pub webhooks: Option<Webhooks>,
     pub vault: Option<Vault>,
 }
 
 impl Lifecycle {
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
-        if self.config.mode.is_local() {
+        if self.settings.boot().mode.is_local() {
             return;
         }
         let mut tick = tokio::time::interval(EMAIL_INTERVAL);
@@ -58,7 +55,7 @@ impl Lifecycle {
             if round.is_multiple_of(HOUSEKEEPING_EVERY) {
                 report("housekeeping", as_system(self.housekeeping()).await);
             }
-            if let Some(mailer) = &self.mailer {
+            if let Some(mailer) = &self.settings.now().mailer {
                 report("email", as_system(mailer.send_due(&self.pool)).await);
             }
             if let Some(webhooks) = &self.webhooks {
@@ -78,6 +75,7 @@ impl Lifecycle {
         if !mine {
             return Ok(());
         }
+        let now = self.settings.now();
         // One step that fails must not hold up the others.
         report("credit expiry", self.expire_credits().await);
         report("credit reminders", self.remind_about_credits().await);
@@ -86,17 +84,17 @@ impl Lifecycle {
         report("lost uploads", self.forget_lost_uploads().await);
         report("old refused texts", self.forget_refused_texts().await);
         report("old webhooks", webhooks::forget_old(&self.pool).await);
-        let app = &self.config.public_base_url;
+        let app = &now.config.public_base_url;
         report(
             "payments",
-            payments::reconcile(&self.pool, &self.gateways, app).await,
+            payments::reconcile(&self.pool, &now.gateways, app).await,
         );
         let watched = alerts::watch(
             &self.pool,
-            &self.config,
+            &now.config,
             &self.storage,
             self.vault.as_ref(),
-            self.mailer.is_some(),
+            now.mailer.is_some(),
         );
         report("alerts", watched.await);
         lock.commit().await.map_err(db_err)
@@ -422,7 +420,7 @@ impl Lifecycle {
                 paragraphs: notice.paragraphs.clone(),
                 button: Some((
                     notice.button,
-                    format!("{}/{page}", self.config.public_base_url),
+                    format!("{}/{page}", self.settings.boot().public_base_url),
                 )),
                 dedupe_key: format!("{}:{to}", notice.key),
             };

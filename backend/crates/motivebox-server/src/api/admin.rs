@@ -602,7 +602,7 @@ async fn overview(State(state): State<AppState>) -> Result<Json<OverviewResponse
     .fetch_all(&state.pool)
     .await
     .map_err(db_err)?;
-    let signs = alerts::signs(&state.pool, &state.config, &state.storage).await?;
+    let signs = alerts::signs(&state.pool, &state.config(), &state.storage).await?;
     let problems = alerts::problems(&signs);
     Ok(Json(OverviewResponse {
         totals,
@@ -923,7 +923,7 @@ async fn create_password_reset(
     Ok((
         StatusCode::CREATED,
         Json(IssuedLink {
-            url: format!("{}/welcome/{token}", state.config.public_base_url),
+            url: format!("{}/welcome/{token}", state.config().public_base_url),
             expires_at,
         }),
     ))
@@ -1040,7 +1040,7 @@ async fn create_invite(
     Ok((
         StatusCode::CREATED,
         Json(IssuedLink {
-            url: format!("{}/welcome/{token}", state.config.public_base_url),
+            url: format!("{}/welcome/{token}", state.config().public_base_url),
             expires_at,
         }),
     ))
@@ -1321,8 +1321,13 @@ async fn create_operator(
 ) -> Result<(StatusCode, Json<IssuedLink>), ApiError> {
     operator.require(&[])?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
-    let link =
-        issue_operator_link(&mut tx, &state.config.admin_base_url, &operator.email, &req).await?;
+    let link = issue_operator_link(
+        &mut tx,
+        &state.config().admin_base_url,
+        &operator.email,
+        &req,
+    )
+    .await?;
     let detail = json!({ "role": req.role });
     audit(
         &mut tx,

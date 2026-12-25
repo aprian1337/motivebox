@@ -57,7 +57,7 @@ pub(super) async fn stage_quote(
     ) {
         check_limit(state, plan, Resource::File).await?;
     }
-    let routing = &state.config.providers.routing;
+    let routing = &state.config().providers.routing;
     let quote = match stage {
         JobStage::Voice => {
             let script = latest_version(&state.pool, org, video_id)
@@ -341,28 +341,28 @@ async fn stored_scenes(
 
 fn publish_kit_quote(state: &AppState, plan: &Plan) -> Quote {
     plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.script_and_scene.provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.script_and_scene.provider),
         BillableOperation::PublishKit,
     )
 }
 
 fn short_moments_quote(state: &AppState, plan: &Plan) -> Quote {
     plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.script_and_scene.provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.script_and_scene.provider),
         BillableOperation::ShortMoments,
     )
 }
 
 fn custom_scene_quote(state: &AppState, plan: &Plan) -> Quote {
     plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.script_and_scene.provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.script_and_scene.provider),
         BillableOperation::CustomScene,
     )
 }
 
 fn clip_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
     plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.video.provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.video.provider),
         BillableOperation::SceneClip { seconds },
     )
 }
@@ -398,14 +398,14 @@ async fn episode_seconds(
 
 fn footage_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
     plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.co_editor.provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.co_editor.provider),
         BillableOperation::FootageMatch { seconds },
     )
 }
 
 pub(super) fn character_quote(state: &AppState, plan: &Plan) -> Quote {
     plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.image.provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.image.provider),
         BillableOperation::CharacterTurnaroundSheet,
     )
 }
@@ -435,7 +435,7 @@ async fn uploaded_ms(
 }
 
 fn voice_quote(state: &AppState, plan: &Plan, video: &VideoContext, script: &str) -> Quote {
-    let voice = video.voice(&state.config.providers.routing.voice);
+    let voice = video.voice(&state.config().providers.routing.voice);
     plan.quote_voice(
         &voice.provider,
         voice_operation(&voice, spoken(script).chars().count() as u32),
@@ -456,14 +456,14 @@ pub(super) async fn run_credits(
     stages: &[JobStage],
 ) -> Result<i64, ApiError> {
     let org = current_org()?;
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     let video = load_context(&state.pool, org, video_id).await?;
     let script = latest_version(&state.pool, org, video_id)
         .await?
         .and_then(|version| version.script_text)
         .filter(|text| !text.trim().is_empty());
     let left = allowance(&state.pool, org).await?;
-    let routing = &state.config.providers.routing;
+    let routing = &state.config().providers.routing;
     let voice = video.voice(&routing.voice);
     let seconds = video.target_duration_sec.unsigned_abs();
     let spoken_chars = match script {
@@ -493,13 +493,8 @@ pub(super) async fn run_credits(
 }
 
 fn listening_quote(state: &AppState, plan: &Plan, duration_sec: u32) -> Quote {
-    let provider = state
-        .config
-        .providers
-        .routing
-        .voice
-        .align_provider
-        .as_deref();
+    let config = state.config();
+    let provider = config.providers.routing.voice.align_provider.as_deref();
     plan.quote(
         KeyProvider::of_adapter(provider.unwrap_or_default()),
         BillableOperation::SttAlignment { duration_sec },
@@ -588,7 +583,7 @@ pub(super) async fn get_video_prices(
     Path(video_id): Path<Uuid>,
 ) -> Result<Json<VideoPrices>, ApiError> {
     let org = current_org()?;
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     let video = load_context(&state.pool, org, video_id).await?;
     let version = latest_version(&state.pool, org, video_id).await?;
     let (script, document) = match version {
@@ -599,7 +594,7 @@ pub(super) async fn get_video_prices(
         }) => (script_text, scene_dsl_json),
         None => (None, None),
     };
-    let routing = &state.config.providers.routing;
+    let routing = &state.config().providers.routing;
     let voice = video.voice(&routing.voice);
     let missing = missing_stages(&state, video_id, RunUntil::Scenes).await?;
     let whole_episode = run_credits(&state, video_id, &missing).await?;
@@ -717,7 +712,7 @@ pub(super) async fn get_billing(
     State(state): State<AppState>,
 ) -> Result<Json<BillingResponse>, ApiError> {
     let org = current_org()?;
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     let wallet = sqlx::query_as(
         "SELECT balance, reserved, expires_at FROM credit_wallets WHERE organization_id = $1",
     )
@@ -734,7 +729,7 @@ pub(super) async fn get_billing(
     let left = allowance(&state.pool, org).await?;
     let now = Utc::now();
     let ai_edit = plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.co_editor.provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.co_editor.provider),
         BillableOperation::AiCoEditorPatch,
     );
     Ok(Json(BillingResponse {

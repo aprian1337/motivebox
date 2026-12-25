@@ -66,11 +66,11 @@ pub(super) async fn search_footage(
     let wide = video.aspect_ratio == AspectRatio::Horizontal16x9.as_str();
     let page = query.page.unwrap_or(1).clamp(1, MAX_PAGE);
     let found = state
-        .footage
+        .footage()
         .search(words, query.photos.unwrap_or(false), wide, page)
         .await?;
     Ok(Json(FootageResults {
-        sources: state.footage.sources(),
+        sources: state.footage().sources(),
         clips: rank(found, wide, query.scene_ms.unwrap_or(0)),
     }))
 }

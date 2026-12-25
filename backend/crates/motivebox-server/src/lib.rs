@@ -23,6 +23,7 @@ pub mod progress;
 pub mod providers;
 pub mod publishing;
 pub mod security;
+pub mod settings;
 pub mod storage;
 pub mod tenancy;
 pub mod vault;
@@ -51,27 +52,41 @@ use crate::jobs::{JobProgressEvent, JobQueue};
 use crate::payments::Gateways;
 use crate::providers::ProviderAccess;
 use crate::security::HmacSigner;
+use crate::settings::Settings;
 use crate::storage::MediaStorage;
 use crate::vault::Vault;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub config: Arc<AppConfig>,
+    /// What this server and the console say, see [`AppState::config`].
+    pub settings: Settings,
     pub pool: PgPool,
     pub jobs: JobQueue,
     pub storage: MediaStorage,
     pub providers: ProviderAccess,
     /// Present in cloud mode.
     pub vault: Option<Vault>,
-    pub gateways: Gateways,
     pub google: GoogleAccess,
-    /// Present when a stock library has a key.
-    pub footage: Footage,
     pub media_signer: HmacSigner,
     pub renderer_signer: HmacSigner,
     pub job_events_tx: broadcast::Sender<JobProgressEvent>,
     /// Turns true when this server is about to stop.
     pub shutdown: watch::Receiver<bool>,
+}
+
+impl AppState {
+    /// The settings of this moment. Operators change some of them while the server runs.
+    pub fn config(&self) -> Arc<AppConfig> {
+        self.settings.now().config.clone()
+    }
+
+    pub fn gateways(&self) -> Gateways {
+        self.settings.now().gateways.clone()
+    }
+
+    pub fn footage(&self) -> Footage {
+        self.settings.now().footage.clone()
+    }
 }
 
 /// Builds the full Axum router with standard middleware.

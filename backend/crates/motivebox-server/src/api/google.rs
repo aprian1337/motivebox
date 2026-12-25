@@ -111,7 +111,7 @@ pub(super) fn waiting_for_password(state: &AppState, headers: &HeaderMap) -> Opt
 
 async fn set_up(state: &AppState) -> Result<(Google, &Vault), ApiError> {
     match (state.google.client().await?, &state.vault) {
-        (Some(google), Some(vault)) if !state.config.mode.is_local() => Ok((google, vault)),
+        (Some(google), Some(vault)) if !state.config().mode.is_local() => Ok((google, vault)),
         _ => Err(
             MotiveboxError::Validation("signing in with Google is not set up".to_string()).into(),
         ),
@@ -191,7 +191,7 @@ async fn finish_google(
     headers: HeaderMap,
     Query(answer): Query<GoogleAnswer>,
 ) -> Result<Response, ApiError> {
-    let app = &state.config.public_base_url;
+    let app = &state.config().public_base_url;
     let mut cookies = vec![(header::SET_COOKIE, set_cookie(GOOGLE_COOKIE, "", 0)?)];
     let sign_in = |code: &str| format!("{app}/studio?google={code}");
     let to = |cookies: Vec<(HeaderName, HeaderValue)>, url: String| {
@@ -298,7 +298,7 @@ async fn welcome(
             google_id: who.google_id.clone(),
             email: who.email.clone(),
         },
-        None if state.config.open_signup => {
+        None if state.config().open_signup => {
             let link = AccountLink::sign_up(&who.email, affiliate_code);
             found(state, tx, who, &link).await?
         }
@@ -444,7 +444,7 @@ async fn google_client(state: &AppState) -> Result<Json<GoogleClientResponse>, A
         Some((id, by, at)) => (Some(id), Some(by), Some(at)),
         None => (
             state
-                .config
+                .config()
                 .google_client_id
                 .clone()
                 .filter(|_| from_server),
@@ -457,8 +457,8 @@ async fn google_client(state: &AppState) -> Result<Json<GoogleClientResponse>, A
         from_server,
         updated_by,
         updated_at,
-        sign_in_redirect: sign_in_redirect(&state.config),
-        youtube_redirect: youtube_redirect(&state.config),
+        sign_in_redirect: sign_in_redirect(&state.config()),
+        youtube_redirect: youtube_redirect(&state.config()),
     }))
 }
 
@@ -513,7 +513,7 @@ async fn save_google_client(
         .as_ref()
         .ok_or_else(|| refuse("the server has no VAULT_KEY"))?;
     Google::new(
-        &state.config,
+        &state.config(),
         id.to_string(),
         SecretString::from(secret.to_string()),
     )?

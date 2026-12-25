@@ -5,15 +5,13 @@ use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
 use motivebox_server::api::runs::follow_runs;
 use motivebox_server::config::{AppConfig, DeploymentMode};
-use motivebox_server::email::Mailer;
-use motivebox_server::footage::Footage;
 use motivebox_server::google::GoogleAccess;
 use motivebox_server::jobs::JobQueue;
 use motivebox_server::lifecycle::Lifecycle;
-use motivebox_server::payments::Gateways;
 use motivebox_server::progress::Progress;
 use motivebox_server::providers::ProviderAccess;
 use motivebox_server::security::{HmacSigner, build_http_client};
+use motivebox_server::settings::Settings;
 use motivebox_server::storage::MediaStorage;
 use motivebox_server::vault::Vault;
 use motivebox_server::webhooks::Webhooks;
@@ -174,12 +172,11 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
         .map(Vault::new)
         .transpose()
         .context("failed to open the key vault")?;
-    let providers = ProviderAccess::new(config.clone(), pool.clone(), vault.clone())
-        .context("failed to initialize AI provider registry")?;
+    let settings = Settings::load(config.clone(), pool.clone(), vault.clone())
+        .await
+        .context("failed to load the settings of the services")?;
+    let providers = ProviderAccess::new(settings.clone(), pool.clone(), vault.clone());
     let google = GoogleAccess::new(config.clone(), pool.clone(), vault.clone());
-    let footage = Footage::from_config(&config).context("failed to initialize camera footage")?;
-    let gateways = Gateways::from_config(&config).context("failed to initialize payments")?;
-    let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
     let progress = Progress::new(pool.clone(), config.valkey_url.as_ref())
         .context("VALKEY_URL is not an address of a Valkey server")?;
     let webhooks = Webhooks::new(&config, pool.clone(), storage.clone(), vault.clone())
@@ -196,10 +193,13 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
         let _ = shutdown_tx.send(true);
     });
 
+    tokio::spawn(settings.clone().follow(shutdown_rx.clone()));
+
     let worker_handle = match mode {
         RunMode::All | RunMode::Worker => {
             let ctx = WorkerContext {
                 config: config.clone(),
+                settings: settings.clone(),
                 pool: pool.clone(),
                 jobs: jobs.clone(),
                 storage: storage.clone(),
@@ -208,14 +208,12 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 http,
                 vault: vault.clone(),
                 google: google.clone(),
-                footage: footage.clone(),
+                footage: settings.now().footage.clone(),
             };
             let lifecycle = Lifecycle {
-                config: config.clone(),
+                settings: settings.clone(),
                 pool: pool.clone(),
                 storage: storage.clone(),
-                gateways: gateways.clone(),
-                mailer,
                 webhooks,
                 vault: vault.clone(),
             };
@@ -237,15 +235,13 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
         ));
 
         let state = AppState {
-            config: config.clone(),
+            settings,
             pool: pool.clone(),
             jobs,
             storage,
             providers,
             vault,
-            gateways,
             google,
-            footage,
             media_signer,
             renderer_signer,
             job_events_tx,

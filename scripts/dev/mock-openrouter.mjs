@@ -360,6 +360,21 @@ http
         const challenge = createHash("sha256").update(code_verifier).digest("base64url");
         return code === `code-${challenge}` ? json(200, { key: "sk-or-connected-0123456789" }) : json(403, { error: { message: "Invalid code or code_verifier" } });
       }
+      if (req.url === "/models") {
+        // Prices are dollars for one token, as text.
+        const model = (id, name, prompt, completion, supported_parameters = ["structured_outputs", "temperature"]) => ({ id, name, pricing: { prompt, completion }, supported_parameters });
+        return json(200, {
+          data: [
+            model("anthropic/claude-sonnet-5.5", "Anthropic: Claude Sonnet 5.5", "0.000003", "0.000015"),
+            model("anthropic/claude-haiku-5.5", "Anthropic: Claude Haiku 5.5", "0.000001", "0.000005"),
+            model("openai/gpt-5.6-sol", "OpenAI: GPT-5.6 Sol", "0.0000025", "0.00001"),
+            model("google/gemini-3.8-flash", "Google: Gemini 3.8 Flash", "0.0000003", "0.0000025"),
+            model("google/gemini-3.5-flash-lite", "Google: Gemini 3.5 Flash Lite", "0.0000001", "0.0000004"),
+            model("mock/only-prose", "Mock: Only Prose", "0.000001", "0.000002", ["temperature"]),
+            model("openrouter/auto", "Auto Router", "-1", "-1"),
+          ],
+        });
+      }
       calls.byKey ??= {};
       calls.byKey[key] = (calls.byKey[key] ?? 0) + 1;
       if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -414,6 +429,7 @@ http
       }
       if (req.url === "/chat/completions") {
         const body = JSON.parse(raw.toString());
+        (calls.byModel ??= {})[body.model] = (calls.byModel[body.model] ?? 0) + 1;
         const schema = body.response_format?.json_schema?.name;
         calls[schema ?? "search"] = (calls[schema ?? "search"] ?? 0) + 1;
         const user = body.messages.at(-1).content;

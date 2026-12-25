@@ -22,6 +22,7 @@ use crate::affiliates;
 use crate::auth::Operator;
 use crate::billing::{Hold, LedgerEntry, load_pass, post};
 use crate::payments::{refresh, save_pass};
+use crate::settings::Service;
 use crate::{ApiError, AppState};
 
 /// Published prices. Midtrans: 0.7% for QRIS, Rp 4,000 for a virtual account. Dodo Payments: 4% and
@@ -367,8 +368,8 @@ async fn check_payment(
     payment(&mut conn, id).await?;
     refresh(
         &state.pool,
-        &state.gateways,
-        &state.config.public_base_url,
+        &state.gateways(),
+        &state.config().public_base_url,
         id,
     )
     .await?;
@@ -807,6 +808,8 @@ pub struct ServicesResponse {
     /// Dollar payments run in Dodo's test mode.
     pub dollars_sandbox: bool,
     pub email: bool,
+    /// Stock libraries beside the open archives.
+    pub stock_footage: bool,
     /// Sign-in and uploads to YouTube.
     pub google: bool,
     /// A bot writes to an operator.
@@ -873,16 +876,19 @@ async fn services(State(state): State<AppState>) -> Result<Json<ServicesResponse
             .fetch_one(&state.pool)
             .await
             .map_err(db_err)?;
+    let live = state.settings.now();
+    let config = &live.config;
     Ok(Json(ServicesResponse {
-        providers: state.providers.managed().configured_provider_ids(),
-        payments: state.gateways.midtrans.is_some(),
-        dollars: state.gateways.dodo.is_some(),
-        dollars_sandbox: state.gateways.dodo.is_some() && !state.config.dodo_live,
-        payments_sandbox: state.gateways.midtrans.is_some() && !state.config.midtrans_production,
-        email: state.config.resend_api_key.is_some(),
+        providers: live.managed.configured_provider_ids(),
+        payments: live.gateways.midtrans.is_some(),
+        dollars: live.gateways.dodo.is_some(),
+        dollars_sandbox: live.gateways.dodo.is_some() && !config.dodo_live,
+        payments_sandbox: live.gateways.midtrans.is_some() && !config.midtrans_production,
+        email: config.resend_api_key.is_some(),
+        stock_footage: Service::Footage.is_on(config),
         google: state.google.client().await?.is_some(),
         telegram,
-        open_signup: state.config.open_signup,
+        open_signup: config.open_signup,
         models,
         stages,
         emails_waiting,

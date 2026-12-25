@@ -1,27 +1,10 @@
 import React, { useState } from "react";
-import { ArrowLeft, Check, Copy } from "@phosphor-icons/react";
+import { ArrowLeft } from "@phosphor-icons/react";
 import { ConfirmDialog, SecretInput } from "@motivebox/ui";
 import { adminApi } from "../api.js";
 import { when } from "../format.js";
-import { Outside, Step } from "../Steps.js";
+import { CopyLine, Outside, Step } from "../Steps.js";
 import { FormError, ListState, PageTitle, useLoad, useSubmit } from "../shared.js";
-
-const CopyLine: React.FC<{ label: string; text: string }> = ({ label, text }) => {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="mt-3 flex items-center gap-2 rounded-md bg-muted py-1.5 pr-1.5 pl-4">
-      <code className="mb-mono min-w-0 flex-1 text-sm break-all">{text}</code>
-      <button
-        type="button"
-        className="mb-icon-btn shrink-0"
-        aria-label={copied ? "Copied" : `Copy the address for ${label}`}
-        onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
-      >
-        {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
-      </button>
-    </div>
-  );
-};
 
 /** Walks an operator through the OAuth client at Google and stores it. */
 export const GooglePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {

@@ -25,7 +25,10 @@ use crate::providers::built_in::{BUILT_IN_VOICE, BuiltInVoice};
 use crate::providers::elevenlabs::ElevenLabsDirectAdapter;
 use crate::providers::openai_compat::OpenAiCompatAdapter;
 use crate::providers::openrouter::{KeyBudget, OpenRouterClient, OpenRouterExaSearchAdapter};
+use crate::settings::Settings;
 use crate::vault::{Sealed, Vault};
+
+pub use crate::providers::openrouter::ModelChoice;
 
 /// Shared HTTP error classifier for all AI provider adapters.
 pub(crate) fn map_provider_http_error(
@@ -155,6 +158,11 @@ pub async fn openrouter_key_from_code(
     OpenRouterClient::key_from_code(base, code, code_verifier, config.provider_network()).await
 }
 
+pub async fn list_models(config: &AppConfig) -> Result<Vec<ModelChoice>> {
+    let base = config.openrouter_base_url.as_deref();
+    OpenRouterClient::models(base, config.provider_network()).await
+}
+
 fn openrouter_client(config: &AppConfig, key: SecretString) -> Result<OpenRouterClient> {
     let network = config.provider_network();
     match config.openrouter_base_url.as_deref() {
@@ -170,24 +178,22 @@ fn openrouter_client(config: &AppConfig, key: SecretString) -> Result<OpenRouter
 /// call's price decides which, and one never stands in for the other.
 #[derive(Clone)]
 pub struct ProviderAccess {
-    managed: ProviderRegistry,
-    config: Arc<AppConfig>,
+    settings: Settings,
     pool: PgPool,
     vault: Option<Vault>,
 }
 
 impl ProviderAccess {
-    pub fn new(config: Arc<AppConfig>, pool: PgPool, vault: Option<Vault>) -> Result<Self> {
-        Ok(Self {
-            managed: ProviderRegistry::from_config(&config)?,
-            config,
+    pub fn new(settings: Settings, pool: PgPool, vault: Option<Vault>) -> Self {
+        Self {
+            settings,
             pool,
             vault,
-        })
+        }
     }
 
-    pub fn managed(&self) -> &ProviderRegistry {
-        &self.managed
+    pub fn managed(&self) -> ProviderRegistry {
+        self.settings.now().managed.clone()
     }
 
     pub async fn registry(
@@ -196,7 +202,7 @@ impl ProviderAccess {
         mode: BillingMode,
     ) -> Result<ProviderRegistry> {
         if mode != BillingMode::Byok {
-            return Ok(self.managed.clone());
+            return Ok(self.managed());
         }
         let db = |err: sqlx::Error| {
             error!(error = %err, "cannot read provider access");
@@ -217,11 +223,12 @@ impl ProviderAccess {
         .await
         .map_err(db)?;
 
+        let config = self.settings.now().config.clone();
         let mut registry = ProviderRegistry {
             billing: BillingMode::Byok,
             ..Default::default()
         };
-        registry.add_built_in(&self.config)?;
+        registry.add_built_in(&config)?;
         for (provider, nonce, ciphertext) in rows {
             let Some(provider) = KeyProvider::parse(&provider) else {
                 continue;
@@ -234,8 +241,8 @@ impl ProviderAccess {
                 MotiveboxError::Internal("stored provider key is damaged".to_string())
             })?);
             match provider {
-                KeyProvider::Openrouter => registry.add_openrouter(&self.config, key)?,
-                KeyProvider::Elevenlabs => registry.add_elevenlabs(&self.config, key)?,
+                KeyProvider::Openrouter => registry.add_openrouter(&config, key)?,
+                KeyProvider::Elevenlabs => registry.add_elevenlabs(&config, key)?,
             }
         }
         Ok(registry)

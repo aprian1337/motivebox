@@ -2,6 +2,7 @@ mod account;
 mod admin;
 mod admin_alerts;
 mod admin_money;
+mod admin_settings;
 mod affiliates;
 mod billing;
 mod developers;
@@ -179,6 +180,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .merge(admin::router())
         .merge(admin_alerts::router())
         .merge(admin_money::router())
+        .merge(admin_settings::router())
         .merge(google::router())
         .merge(reviews::router())
         .routes(routes!(identity::create_project, identity::list_projects))
@@ -328,13 +330,13 @@ pub struct HealthResponse {
 async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
     Json(HealthResponse {
         status: "ok".to_string(),
-        mode: if state.config.mode.is_local() {
+        mode: if state.config().mode.is_local() {
             "local".to_string()
         } else {
             "cloud".to_string()
         },
         configured_providers: state.providers.managed().configured_provider_ids(),
-        default_voice_provider: state.config.providers.routing.voice.provider.clone(),
+        default_voice_provider: state.config().providers.routing.voice.provider.clone(),
     })
 }
 
@@ -556,7 +558,7 @@ async fn start_stage(
         .idempotency_key
         .unwrap_or_else(|| format!("{}:{}:{}", video_id, stage.as_str(), Uuid::now_v7()));
     let org = current_org()?;
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     let mut payload_json = req.payload_json.unwrap_or_else(|| json!({}));
     let quote = billing::stage_quote(state, &plan, video_id, stage, &mut payload_json).await?;
     Ok(state
@@ -566,7 +568,7 @@ async fn start_stage(
             video_id: Some(video_id),
             stage,
             // Shared workers: only a pass moves someone up the queue.
-            priority: match state.config.mode.is_local() {
+            priority: match state.config().mode.is_local() {
                 true => req.priority.unwrap_or(0),
                 false => plan.priority(),
             },
@@ -611,9 +613,9 @@ async fn propose_co_editor_edit(
     let look_locked =
         serde_json::from_value::<IdentityLocks>(locks).is_ok_and(|saved| saved.enforce_palette);
 
-    let route = &state.config.providers.routing.co_editor;
+    let route = &state.config().providers.routing.co_editor;
     let org = current_org()?;
-    let quote = Plan::load(&state.config, &state.pool, org).await?.quote(
+    let quote = Plan::load(&state.config(), &state.pool, org).await?.quote(
         KeyProvider::of_adapter(&route.provider),
         BillableOperation::AiCoEditorPatch,
     );
@@ -1042,7 +1044,7 @@ async fn render_callback(
             duration_ms: req.duration_ms,
             render_duration_ms: req.render_duration_ms,
             bytes: req.bytes,
-            billing_mode: match state.config.mode.is_local() {
+            billing_mode: match state.config().mode.is_local() {
                 true => BillingMode::Local,
                 false => BillingMode::Managed,
             },

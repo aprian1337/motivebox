@@ -138,7 +138,7 @@ pub struct FindIdeasRequest {
 
 pub(super) fn ideas_quote(state: &AppState, plan: &Plan) -> Quote {
     plan.quote(
-        KeyProvider::of_adapter(&state.config.providers.routing.research.search_provider),
+        KeyProvider::of_adapter(&state.config().providers.routing.research.search_provider),
         BillableOperation::TopicIdeas,
     )
 }
@@ -199,7 +199,7 @@ pub(super) async fn find_ideas(
         }
         Some((false, false)) => {}
     }
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     let job = state
         .jobs
         .enqueue(EnqueueJobRequest {

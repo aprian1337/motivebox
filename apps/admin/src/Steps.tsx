@@ -1,5 +1,5 @@
-import React from "react";
-import { ArrowUpRight } from "@phosphor-icons/react";
+import React, { useState } from "react";
+import { ArrowUpRight, Check, Copy } from "@phosphor-icons/react";
 
 /** A link to another site, in the middle of an instruction. */
 export const Outside: React.FC<{ href: string; children: React.ReactNode }> = ({
@@ -36,3 +36,21 @@ export const Step: React.FC<{ number: number; title: string; children: React.Rea
     </div>
   </li>
 );
+
+/** An address to paste somewhere else, letter for letter. */
+export const CopyLine: React.FC<{ label: string; text: string }> = ({ label, text }) => {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-3 flex items-center gap-2 rounded-md bg-muted py-1.5 pr-1.5 pl-4">
+      <code className="mb-mono min-w-0 flex-1 text-sm break-all">{text}</code>
+      <button
+        type="button"
+        className="mb-icon-btn shrink-0"
+        aria-label={copied ? "Copied" : `Copy the address for ${label}`}
+        onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
+      >
+        {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
+      </button>
+    </div>
+  );
+};

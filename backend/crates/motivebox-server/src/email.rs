@@ -4,8 +4,9 @@
 use std::time::Duration;
 
 use motivebox_core::error::{MotiveboxError, Result};
-use reqwest::Client;
+use reqwest::{Client, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
+use serde::Deserialize;
 use serde_json::json;
 use sqlx::{FromRow, PgConnection, PgPool};
 use tracing::{error, warn};
@@ -135,6 +136,80 @@ impl Mailer {
             api_key,
             from: config.email_from.clone(),
         }))
+    }
+
+    /// Whether Resend knows the key, and may send from the address.
+    pub async fn check(&self) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Domains {
+            data: Vec<Domain>,
+        }
+        #[derive(Deserialize)]
+        struct Domain {
+            name: String,
+            status: String,
+        }
+        #[derive(Default, Deserialize)]
+        struct Refusal {
+            #[serde(default)]
+            name: String,
+        }
+        let refused = |why: String| Err(MotiveboxError::Validation(why));
+        let failed =
+            |err: reqwest::Error| MotiveboxError::provider_transient("resend", err.to_string());
+        let resp = self
+            .http
+            .get(format!("{}/domains", self.base_url.trim_end_matches('/')))
+            .bearer_auth(self.api_key.expose_secret())
+            .send()
+            .await
+            .map_err(failed)?;
+        let status = resp.status();
+        if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(crate::providers::map_provider_http_error(
+                "resend", status, "",
+            ));
+        }
+        if !status.is_success() {
+            let why: Refusal = resp.json().await.unwrap_or_default();
+            // A key that may only send is the better one to have. It cannot tell its domains.
+            if status == StatusCode::UNAUTHORIZED && why.name == "restricted_api_key" {
+                return Ok(());
+            }
+            return refused("Resend does not accept this API key".to_string());
+        }
+        let domains: Domains = resp.json().await.map_err(failed)?;
+        let domain = self
+            .from
+            .rsplit('@')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches('>')
+            .to_ascii_lowercase();
+        let ready = domains
+            .data
+            .iter()
+            .any(|known| known.status == "verified" && known.name == domain);
+        if !ready {
+            return refused(format!(
+                "{domain} is not verified at Resend yet, add it there under Domains"
+            ));
+        }
+        Ok(())
+    }
+
+    /// A message to see that email arrives, sent now and not through the outbox.
+    pub async fn send_test(&self, to: &str) -> Result<()> {
+        let text = "Email from Motivebox arrives.".to_string();
+        self.send(&Queued {
+            id: Uuid::new_v4(),
+            to_email: to.to_string(),
+            subject: "A test from Motivebox".to_string(),
+            html: format!("<p>{text}</p>"),
+            body_text: text,
+            attempts: 0,
+        })
+        .await
     }
 
     /// Sends what is due. Each message is locked while it is sent, so two workers never send one

@@ -97,7 +97,7 @@ pub(super) async fn add_logo(
     if !known {
         return Err(MotiveboxError::NotFound(format!("project {project_id} not found")).into());
     }
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     if !plan.has_own_logo() {
         return Err(MotiveboxError::PlanLimit("your own logo comes with a pass".into()).into());
     }

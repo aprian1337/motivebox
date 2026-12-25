@@ -261,7 +261,7 @@ pub async fn gate(State(state): State<AppState>, mut request: Request, next: Nex
     {
         return as_system(next.run(request)).await;
     }
-    if let Some(org) = local_org(state.config.mode) {
+    if let Some(org) = local_org(state.config().mode) {
         if path.starts_with("/api/v1/admin/") {
             return ApiError(MotiveboxError::NotFound(
                 "the operations console runs in cloud mode only".to_string(),
@@ -493,10 +493,11 @@ fn check_origin(state: &AppState, request: &Request) -> Result<()> {
         .headers()
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok());
+    let config = state.config();
     let expected = if request.uri().path().starts_with("/api/v1/admin/") {
-        state.config.admin_base_url.as_str()
+        config.admin_base_url.as_str()
     } else {
-        state.config.public_base_url.as_str()
+        config.public_base_url.as_str()
     };
     if origin == Some(expected) {
         return Ok(());

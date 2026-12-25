@@ -43,14 +43,14 @@ reach your users, see `workers/renderer/VOICE-NOTICE.md`. Put them in your terms
 2. On GitHub, under Settings, Secrets and variables, Actions, add:
    `SERVER_KNOWN_HOSTS`, `SERVER_SSH_KEY` (both printed by the script), `R2_ACCESS_KEY_ID`,
    `R2_SECRET_ACCESS_KEY` and `TUNNEL_TOKEN`. The last one is on the page of your tunnel in the Cloudflare
-   dashboard: the long text after `--token` in the install command. `OPENROUTER_API_KEY` can follow later: until
-   then everything works except the AI, which says so and charges nothing.
-   A workspace invited with its own AI keys does not need it: its owner presses Connect under Connections in Studio.
+   dashboard: the long text after `--token` in the install command. Nothing else is needed here:
+   AI, payments and email are set up in the console, see step 5. Until then everything works except the AI, which
+   says so and charges nothing.
+   A workspace invited with its own AI keys does not need yours: its owner presses Connect under Connections in Studio.
 3. Set your domains and R2 bucket in the `deploy` job of the workflow. Only port 22 must be open.
 4. Run the workflow "Package and deploy" on `main`. From then on every push does it.
 
-The server makes the other secrets itself and keeps them in `/opt/motivebox/.env.cloud`. Other settings, such as
-Resend and payments, go into that file too. `VAULT_KEY` locks the provider keys that creators saved, so keep a copy:
+The server makes the other secrets itself and keeps them in `/opt/motivebox/.env.cloud`. `VAULT_KEY` locks the provider keys that creators saved, so keep a copy:
 on the server, `sed -n 's/^VAULT_KEY=//p' /opt/motivebox/.env.cloud` shows it, and it goes into a GitHub secret named
 `VAULT_KEY`. Each deployment says whether the copy matches. A new server takes it over; a server that has a key always
 keeps its own.
@@ -73,36 +73,46 @@ bash /opt/motivebox/scripts/operator-link.sh you@example.com "Your name"
 Open the link, choose a password, and scan the code with an authenticator app. The link works once. Invite
 creators from the Invitations page and send each of them their link.
 
-## 5. Sign-up, email and payments
+## 5. AI, email, payments and sign-up
 
-With the settings so far only people you invite can come in, and their AI use is on you. To sell credits
-and Studio Passes, add Resend and at least one of the two payment services, then set `MOTIVEBOX_SIGNUP=open`.
+A super admin sets these up in the console, under Services. Each page lists the steps, checks what you enter with
+the service itself, and stores it encrypted with `VAULT_KEY`. It works at once, on every server, without a
+restart. Keys are never shown again, only their last four signs, and the audit log says who changed what.
 
-**Resend** sends confirmation links, receipts and reminders. Verify a domain there, then fill in
-`RESEND_API_KEY` and `EMAIL_FROM`. Sign-up stays closed without it.
+What was set in `.env.cloud` (`OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`,
+`MIDTRANS_*`, `DODO_*`, `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `FOOTAGE_CONTACT`, `MOTIVEBOX_SIGNUP`) still counts
+until something is saved in the console. The domains, the bucket, the tunnel and the server's own secrets stay in the
+file: the server needs them before it can open the database.
+
+**OpenRouter** carries all the AI of workspaces that pay with credits. Under **AI models** you pick the model for
+each kind of work. Credits keep their price, so look at the Money page after a change.
+
+With the settings so far only people you invite can come in. To sell credits and Studio Passes, add Resend and at
+least one of the two payment services, then open **Sign-up**.
+
+**Resend** sends confirmation links, receipts and reminders. Verify a domain there first. Sign-up
+stays closed without it.
 
 **Midtrans** takes QRIS and bank transfers:
 
-1. Create an account and copy the *sandbox* server key into `MIDTRANS_SERVER_KEY`.
+1. Create an account and save the *sandbox* server key in test mode.
 2. In the Midtrans dashboard, under Settings, Payment, set the notification URL to
    `https://studio.example.com/api/v1/webhooks/midtrans`.
-3. Start the server again, buy a pack in Studio and pay it with the Midtrans payment simulator. The
+3. Buy a pack in Studio and pay it with the Midtrans payment simulator. The
    credits must arrive, and the payment must show as paid on the console's Payments page.
-4. When Midtrans has approved your business, replace the key with the production one and set
-   `MIDTRANS_PRODUCTION=true`. Set the notification URL in the production dashboard too.
+4. When Midtrans has approved your business, save the production key in live mode. Set the notification URL in the production dashboard too.
 
 **Dodo Payments** takes cards in dollars, for customers outside Indonesia. Dodo is the seller there: it
 adds the sales tax, sends the invoice and pays out to you.
 
 1. Create an account. Under Products, add one product for a single payment with "Pay what you want" on
-   and a minimum of $1. Motivebox sends the price with each order. Put its id into `DODO_PRODUCT_ID`.
-2. Create an API key in test mode and put it into `DODO_API_KEY`.
+   and a minimum of $1. Motivebox sends the price with each order. Copy its id.
+2. Create an API key in test mode and copy it.
 3. Add a webhook to `https://studio.example.com/api/v1/webhooks/dodo` for the payment, refund and
-   dispute events, and put its signing secret (`whsec_...`) into `DODO_WEBHOOK_SECRET`.
+   dispute events, and copy its signing secret (`whsec_...`).
 4. Leave "Adaptive pricing" off. A payment in another currency cannot be matched to its order.
-5. Start the server again and buy a pack in US dollars with one of Dodo's test cards. When Dodo has
-   approved your business, replace the key, the product and the secret with the live ones and set
-   `DODO_LIVE=true`.
+5. Save all three in the console and buy a pack in US dollars with one of Dodo's test cards. When Dodo has
+   approved your business, replace the key, the product and the secret with the live ones in live mode.
 
 Buyers see rupiah or dollars, whichever suits where they are, and can switch when both are set up.
 
@@ -135,16 +145,15 @@ NASA. Creators are never asked for a key. Only files that may be used to earn mo
 shown (public domain, CC0, CC BY and NASA's own pictures).
 
 Wikimedia asks programs to say who runs them, and slows down or blocks those that don't. Put an email address
-or a page of yours into `FOOTAGE_CONTACT` (with GitHub Actions it stands in `package.yml`). It is sent with
+or a page of yours there, in the console under Services, Pexels and Pixabay (with GitHub Actions it also
+stands in `package.yml` as `FOOTAGE_CONTACT`). It is sent with
 each request to Wikimedia, and to nobody else.
 
 Two stock libraries find more, each with a free key for the whole server:
 
-1. Create a free account at https://www.pexels.com/api/ and copy the key into `PEXELS_API_KEY`.
-2. Create a free account at https://pixabay.com/api/docs/ and copy the key shown there into
-   `PIXABAY_API_KEY`.
-3. Start the server again. With GitHub Actions, add both as secrets of the same names instead, and run the
-   workflow "Package and deploy".
+1. Create a free account at https://www.pexels.com/api/ and copy the key.
+2. Create a free account at https://pixabay.com/api/docs/ and copy the key shown there.
+3. Save both on the same page of the console.
 
 Pexels allows 200 requests an hour and 20,000 a month, Pixabay 100 a minute, all workspaces together. Ask
 Pexels for more before you invite many people. Results are kept for 24 hours, as Pixabay asks.

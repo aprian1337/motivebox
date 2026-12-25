@@ -125,7 +125,7 @@ async fn overview(state: &AppState, org: Uuid) -> Result<AffiliateResponse, ApiE
     .await
     .map_err(db_err)?;
     Ok(AffiliateResponse {
-        link: format!("{}/?ref={code}", state.config.public_base_url),
+        link: format!("{}/?ref={code}", state.config().public_base_url),
         percent: AFFILIATE_PERCENT,
         months: AFFILIATE_MONTHS,
         hold_days: AFFILIATE_HOLD_DAYS,
@@ -148,7 +148,7 @@ async fn check_member(
 ) -> Result<Uuid, ApiError> {
     require_role(account, OrgRole::Admin)?;
     let org = current_org()?;
-    if !Plan::load(&state.config, &state.pool, org)
+    if !Plan::load(&state.config(), &state.pool, org)
         .await?
         .pays_with_credits()
     {
@@ -326,7 +326,7 @@ pub(super) async fn settle_payout(
             ],
             button: Some((
                 "Open billing",
-                format!("{}/billing", state.config.public_base_url),
+                format!("{}/billing", state.config().public_base_url),
             )),
             dedupe_key: format!("payout:{id}:{to}"),
         };

@@ -63,7 +63,7 @@ pub(super) async fn upload_narration(
     if file.duration_ms > MAX_MS {
         return Err(refuse("the recording is longer than 10 minutes").into());
     }
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     check_limit(&state, &plan, Resource::File).await?;
 
     let asset_id = Uuid::now_v7();

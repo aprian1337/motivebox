@@ -29,43 +29,73 @@ export const ServicesPage: React.FC<{ onSetUp?: (part: string) => void }> = ({ o
   }
   const heading = "mb-4 font-display text-2xl font-extrabold tracking-[-0.03em]";
   const has = (id: string) => data.providers.includes(id);
-  const parts: Array<{ name: string; on: boolean; note: string; open?: () => void }> = [
-    { name: "OpenRouter", on: has("openrouter"), note: "Research, writing, drawing and voices" },
-    { name: "ElevenLabs", on: has("elevenlabs"), note: "Optional second voice" },
+  const parts: Array<{ name: string; on: boolean; note: string; part?: string }> = [
+    {
+      name: "OpenRouter",
+      on: has("openrouter"),
+      note: "Research, writing, drawing and voices",
+      part: "openrouter",
+    },
+    {
+      name: "AI models",
+      on: has("openrouter"),
+      note: "Which model does which work",
+      part: "models",
+    },
+    {
+      name: "ElevenLabs",
+      on: has("elevenlabs"),
+      note: "Optional second voice",
+      part: "elevenlabs",
+    },
+    {
+      name: "Pexels and Pixabay",
+      on: data.stock_footage,
+      note: "More camera footage. The free archives always work",
+      part: "footage",
+    },
     {
       name: "Midtrans",
       on: data.payments,
       note: data.payments_sandbox ? "Test mode, no real money" : "QRIS and bank transfers",
+      part: "midtrans",
     },
     {
       name: "Dodo Payments",
       on: data.dollars,
       note: data.dollars_sandbox ? "Test mode, no real money" : "Cards, in dollars",
+      part: "dodo",
     },
     {
       name: "Resend",
       on: data.email,
       note: data.emails_waiting ? `${data.emails_waiting} emails waiting` : "Emails go out",
+      part: "resend",
     },
     {
       name: "Google",
       on: data.google,
       note: "Sign-in, and uploads to YouTube channels",
-      open: onSetUp && (() => onSetUp("google")),
+      part: "google",
     },
     {
       name: "Telegram",
       on: data.telegram,
       note: "Tells you when something is wrong",
-      open: onSetUp && (() => onSetUp("telegram")),
+      part: "telegram",
     },
-    { name: "Open sign-up", on: data.open_signup, note: "Anyone can create a workspace" },
+    {
+      name: "Open sign-up",
+      on: data.open_signup,
+      note: data.open_signup ? "Anyone can create a workspace" : "By invitation only",
+      part: "signup",
+    },
   ];
   return (
     <>
       <PageTitle title="Services" />
       <ul className="mb-14 grid gap-x-12 sm:grid-cols-2">
-        {parts.map(({ name, on, note, open }) => (
+        {parts.map(({ name, on, note, part }) => (
           <li key={name} className="flex items-start gap-3 border-t border-line py-4">
             {on ? (
               <CheckCircle
@@ -80,13 +110,18 @@ export const ServicesPage: React.FC<{ onSetUp?: (part: string) => void }> = ({ o
             <div>
               <p className="text-[15px] font-semibold">
                 {name}
-                {on ? null : <span className="font-normal text-ink-secondary">, not set up</span>}
+                {on ? null : (
+                  <span className="font-normal text-ink-secondary">
+                    {part === "signup" ? ", closed" : ", not set up"}
+                  </span>
+                )}
               </p>
               <p className="text-sm text-ink-secondary">{note}</p>
             </div>
-            {open ? (
-              <button type="button" className="mb-btn ml-auto" onClick={open}>
-                {on ? "Change" : "Set up"}
+            {part && onSetUp ? (
+              <button type="button" className="mb-btn ml-auto" onClick={() => onSetUp(part)}>
+                {on || part === "signup" ? "Change" : "Set up"}
+                <span className="sr-only"> {name}</span>
               </button>
             ) : null}
           </li>

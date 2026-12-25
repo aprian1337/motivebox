@@ -65,6 +65,7 @@ use crate::productions::{
 use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
+use crate::settings::Settings;
 use crate::storage::MediaStorage;
 use crate::tenancy::{as_system, as_tenant};
 use crate::vault::{Sealed, Vault};
@@ -84,7 +85,9 @@ const SEARCHED_AT_ONCE: usize = 60;
 
 #[derive(Clone)]
 pub struct WorkerContext {
+    /// Taken anew for each job, so a job sees one version of them.
     pub config: Arc<AppConfig>,
+    pub settings: Settings,
     pub pool: PgPool,
     pub jobs: JobQueue,
     pub storage: MediaStorage,
@@ -152,6 +155,16 @@ async fn claim_jobs(ctx: WorkerContext, mut shutdown: watch::Receiver<bool>) {
             .await
         {
             Ok(Some(job)) => {
+                // The job may count on something that was saved at another server a moment ago.
+                if let Err(err) = ctx.settings.refresh().await {
+                    warn!(error = %err, "could not look for new settings");
+                }
+                let now = ctx.settings.now();
+                let ctx = WorkerContext {
+                    config: now.config.clone(),
+                    footage: now.footage.clone(),
+                    ..ctx.clone()
+                };
                 as_tenant(job.organization_id, process_claimed_job(&ctx, job)).await;
                 continue;
             }

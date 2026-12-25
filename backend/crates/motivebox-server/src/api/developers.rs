@@ -229,7 +229,8 @@ pub(super) async fn create_webhook(
 ) -> Result<(StatusCode, Json<CreatedWebhook>), ApiError> {
     signed_in(account)?;
     let url = req.url.trim();
-    if url.len() > 500 || validate_external_base_url(url, state.config.provider_network()).is_err()
+    if url.len() > 500
+        || validate_external_base_url(url, state.config().provider_network()).is_err()
     {
         return Err(MotiveboxError::Validation(
             "use a public address that starts with https://".to_string(),

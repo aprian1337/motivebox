@@ -14,8 +14,9 @@ use reqwest::multipart::{Form, Part};
 use reqwest::{Client, StatusCode};
 use rust_decimal::Decimal;
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use utoipa::ToSchema;
 
 use crate::audio::extension_of;
 use crate::config::DeploymentMode;
@@ -85,6 +86,62 @@ impl OpenRouterClient {
         }
     }
 
+    /// The models that can answer in a given form, which everything Motivebox asks for needs.
+    pub async fn models(base_url: Option<&str>, mode: DeploymentMode) -> Result<Vec<ModelChoice>> {
+        #[derive(Deserialize)]
+        struct Listed {
+            data: Vec<Model>,
+        }
+        #[derive(Deserialize)]
+        struct Model {
+            id: String,
+            name: String,
+            pricing: Pricing,
+            #[serde(default)]
+            supported_parameters: Vec<String>,
+        }
+        /// Dollars for one token, as text. Below zero when there is no fixed price.
+        #[derive(Deserialize)]
+        struct Pricing {
+            prompt: String,
+            completion: String,
+        }
+        let per_million = |price: &str| {
+            let price = price.parse::<f64>().ok().filter(|usd| *usd >= 0.0)?;
+            Some((price * 1e9).round() / 1e3)
+        };
+        let failed =
+            |err: reqwest::Error| MotiveboxError::provider_transient("openrouter", err.to_string());
+        let base = base_url.unwrap_or(DEFAULT_OPENROUTER_BASE_URL);
+        let response = build_http_client(mode, Duration::from_secs(30))?
+            .get(format!("{}/models", base.trim_end_matches('/')))
+            .send()
+            .await
+            .map_err(failed)?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(map_provider_http_error("openrouter", status, ""));
+        }
+        let listed: Listed = response.json().await.map_err(failed)?;
+        Ok(listed
+            .data
+            .into_iter()
+            .filter(|m| {
+                m.supported_parameters
+                    .iter()
+                    .any(|p| p == "structured_outputs")
+            })
+            .filter_map(|model| {
+                Some(ModelChoice {
+                    usd_in: per_million(&model.pricing.prompt)?,
+                    usd_out: per_million(&model.pricing.completion)?,
+                    id: model.id,
+                    name: model.name,
+                })
+            })
+            .collect())
+    }
+
     pub async fn key_is_valid(&self) -> Result<bool> {
         Ok(self.key_budget().await?.is_some())
     }
@@ -113,6 +170,15 @@ impl OpenRouterClient {
             status => Err(map_provider_http_error("openrouter", status, "")),
         }
     }
+}
+
+/// A model that can be chosen, with its price for a million tokens.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ModelChoice {
+    pub id: String,
+    pub name: String,
+    pub usd_in: f64,
+    pub usd_out: f64,
 }
 
 /// The limit is one the owner set for this key, in dollars. Without one the account's balance counts.

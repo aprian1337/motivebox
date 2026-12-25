@@ -96,7 +96,7 @@ async fn set_up(state: &AppState) -> Result<(YouTube, &Vault), ApiError> {
 fn may_connect(state: &AppState, account: Option<&Account>) -> Result<(), ApiError> {
     match account {
         Some(account) => Ok(account.require(OrgRole::Admin)?),
-        None if local_org(state.config.mode).is_some() => Ok(()),
+        None if local_org(state.config().mode).is_some() => Ok(()),
         None => Err(MotiveboxError::Unauthorized("sign in first".to_string()).into()),
     }
 }
@@ -260,7 +260,7 @@ pub(super) async fn finish_connecting(
         };
         Redirect::to(&format!(
             "{}/studio?{place}youtube={result}",
-            state.config.public_base_url
+            state.config().public_base_url
         ))
     };
     let Some(code) = answer.code.filter(|_| answer.error.is_none()) else {
@@ -422,7 +422,7 @@ pub(super) async fn upload_video(
                     priority: 0,
                     idempotency_key: format!("{video_id}:youtube:{}", Uuid::now_v7()),
                     quote: Quote {
-                        billing_mode: match state.config.mode.is_local() {
+                        billing_mode: match state.config().mode.is_local() {
                             true => BillingMode::Local,
                             false => BillingMode::Managed,
                         },

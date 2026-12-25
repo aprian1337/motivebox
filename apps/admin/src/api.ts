@@ -14,6 +14,9 @@ export type IssuedLink = Schemas["IssuedLink"];
 export type JobRow = Schemas["AdminJobRow"];
 export type AuditRow = Schemas["AuditRow"];
 export type RefusedText = Schemas["RefusedText"];
+export type ServiceName = Schemas["Service"];
+export type ServiceSettings = Schemas["ServiceSettings"];
+export type ModelChoice = Schemas["ModelChoice"];
 export type OperatorRow = Schemas["OperatorRow"];
 
 let signedOut: (() => void) | null = null;
@@ -72,6 +75,12 @@ export const adminApi = {
     send<void>("POST", `/payouts/${id}/settle`, body),
   money: () => send<Schemas["MoneyResponse"]>("GET", "/money"),
   services: () => send<Schemas["ServicesResponse"]>("GET", "/services"),
+  settings: () => send<ServiceSettings[]>("GET", "/settings"),
+  saveSettings: (service: ServiceName, values: Record<string, string>) =>
+    send<ServiceSettings>("PUT", `/settings/${service}`, { values }),
+  resetSettings: (service: ServiceName) => send<ServiceSettings>("DELETE", `/settings/${service}`),
+  modelChoices: () => send<ModelChoice[]>("GET", "/model-choices"),
+  testEmail: () => send<void>("POST", "/test-email"),
   google: () => send<Schemas["GoogleClientResponse"]>("GET", "/google"),
   saveGoogle: (body: Schemas["SaveGoogleClientRequest"]) =>
     send<Schemas["GoogleClientResponse"]>("PUT", "/google", body),

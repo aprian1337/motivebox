@@ -189,11 +189,8 @@ jobs:
       # Only for a new server, and to check that the copy is right.
       VAULT_KEY: ${{ secrets.VAULT_KEY }}
       GITHUB_DEPLOY: "yes"
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
-      # Optional. Camera footage works without them, and finds more with them.
-      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      # AI keys, payments and email are entered in the console, under Services.
       FOOTAGE_CONTACT: https://motivebox-studio.aprian1337.dev
       REGISTRY_TOKEN: ${{ github.token }}
       REGISTRY_USER: ${{ github.actor }}
@@ -220,8 +217,8 @@ jobs:
           {
             echo 'set -euo pipefail; cd /opt/motivebox; export DOCKER_CONFIG="$(mktemp -d)"; trap "rm -rf $DOCKER_CONFIG" EXIT'
             for name in REGISTRY_TOKEN REGISTRY_USER MOTIVEBOX_IMAGES MOTIVEBOX_VERSION APP_DOMAIN ADMIN_DOMAIN \
-              R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY TUNNEL_TOKEN \
-              PEXELS_API_KEY PIXABAY_API_KEY FOOTAGE_CONTACT VAULT_KEY GITHUB_DEPLOY; do
+              R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY TUNNEL_TOKEN \
+              FOOTAGE_CONTACT VAULT_KEY GITHUB_DEPLOY; do
               printf 'export %s=%q\n' "$name" "${!name}"
             done
             echo 'docker login ghcr.io -u "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" >/dev/null 2>&1'

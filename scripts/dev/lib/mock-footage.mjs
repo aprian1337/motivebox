@@ -78,7 +78,7 @@ export async function answerFootage(req, res, url) {
     return existsSync(at) && createReadStream(at, { start, end }).pipe(res);
   }
   if (first === "pexels") {
-    if (!req.headers.authorization) return json(401, { error: "no key" });
+    if (!req.headers.authorization || /wrong/.test(req.headers.authorization)) return json(401, { error: "no key" });
     const video = (id) => {
       const tall = id < 200;
       const [width, height] = tall ? [1080, 1920] : [1920, 1080];

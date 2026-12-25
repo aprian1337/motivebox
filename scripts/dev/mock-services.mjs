@@ -151,6 +151,11 @@ async function tellDodoNews(session, type) {
 async function answerDodo(req, res, url, body) {
   const json = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
   const [, first, id, action] = url.pathname.split("/");
+  if (first === "products") {
+    if (/wrong/.test(req.headers.authorization)) return json(401, { message: "unauthorized" });
+    if (!/^(pdt_)?mock/.test(id)) return json(404, {});
+    return json(200, { product_id: id, price: { type: "one_time_price", price: 100, currency: "USD", pay_what_you_want: !id.includes("fixed") } });
+  }
   if (first === "checkouts" && req.method === "POST") {
     const order = JSON.parse(body);
     const session = { id: `cks_${randomUUID()}`, amount: order.product_cart[0].amount, tax: 0, metadata: order.metadata, email: order.customer?.email, return_url: order.return_url, status: null };
@@ -271,6 +276,11 @@ http
       const answered = await change(order, third, !url.searchParams.has("silent"));
       if (req.headers.accept?.includes("text/html")) return res.writeHead(303, { location: "/" }).end();
       return json(200, { answered, news: news(order, codes[third]) });
+    }
+    if (first === "domains") {
+      if (/wrong/.test(req.headers.authorization)) return json(401, { name: "validation_error", message: "API key is invalid" });
+      if (/sending/.test(req.headers.authorization)) return json(401, { name: "restricted_api_key", message: "This API key is restricted to only send emails" });
+      return json(200, { data: [{ name: "example.com", status: "verified" }, { name: "new.example.com", status: "pending" }] });
     }
     if (first === "emails") {
       if (!req.headers.authorization?.startsWith("Bearer ")) return json(401, { message: "Missing API key" });

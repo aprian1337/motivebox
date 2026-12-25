@@ -76,14 +76,14 @@ pub(super) async fn get_session(
     headers: HeaderMap,
     account: Option<Extension<Account>>,
 ) -> Result<Json<SessionResponse>, ApiError> {
-    if state.config.mode.is_local() {
+    if state.config().mode.is_local() {
         return Ok(Json(SessionResponse {
             mode: "local".to_string(),
             user: None,
             workspace: None,
             role: None,
             workspaces: vec![],
-            open_signup: state.config.open_signup,
+            open_signup: state.config().open_signup,
             google: false,
             google_confirm: None,
         }));
@@ -95,7 +95,7 @@ pub(super) async fn get_session(
             workspace: None,
             role: None,
             workspaces: vec![],
-            open_signup: state.config.open_signup,
+            open_signup: state.config().open_signup,
             google: state.google.client().await?.is_some(),
             google_confirm: google::waiting_for_password(&state, &headers),
         }));
@@ -145,7 +145,7 @@ pub(super) async fn session_of(
         workspace: Some(workspace),
         role: Some(role),
         workspaces,
-        open_signup: state.config.open_signup,
+        open_signup: state.config().open_signup,
         google: state.google.client().await?.is_some(),
         google_confirm: None,
     })
@@ -706,7 +706,12 @@ async fn store_provider_key(
     provider: KeyProvider,
     key: &str,
 ) -> Result<Json<ProviderKeyResponse>, ApiError> {
-    check_provider_key(&state.config, provider, SecretString::from(key.to_string())).await?;
+    check_provider_key(
+        &state.config(),
+        provider,
+        SecretString::from(key.to_string()),
+    )
+    .await?;
     let org = current_org()?;
     let sealed = vault.seal(key.as_bytes(), &credential_context(org, provider))?;
     let row = sqlx::query_as(
@@ -756,7 +761,7 @@ pub(super) async fn connect_openrouter(
 ) -> Result<Json<ProviderKeyResponse>, ApiError> {
     require_role(account.as_ref(), OrgRole::Admin)?;
     let vault = key_vault(&state)?;
-    let key = openrouter_key_from_code(&state.config, &req.code, &req.code_verifier).await?;
+    let key = openrouter_key_from_code(&state.config(), &req.code, &req.code_verifier).await?;
     store_provider_key(&state, vault, KeyProvider::Openrouter, key.expose_secret()).await
 }
 
@@ -802,7 +807,7 @@ pub(super) async fn test_provider_key(
     )?;
     let key = String::from_utf8(key)
         .map_err(|_| MotiveboxError::Internal("stored provider key is damaged".to_string()))?;
-    let budget = check_provider_key(&state.config, provider, SecretString::from(key)).await?;
+    let budget = check_provider_key(&state.config(), provider, SecretString::from(key)).await?;
     Ok(Json(ProviderKeyTest {
         limit_usd: budget.limit,
         left_usd: budget.limit_remaining,

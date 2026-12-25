@@ -43,12 +43,12 @@ pub struct TelegramResponse {
 }
 
 async fn load_bot(state: &AppState) -> Result<Option<Telegram>, ApiError> {
-    Ok(Telegram::load(&state.pool, &state.config, state.vault.as_ref()).await?)
+    Ok(Telegram::load(&state.pool, &state.config(), state.vault.as_ref()).await?)
 }
 
 async fn telegram(state: &AppState) -> Result<Json<TelegramResponse>, ApiError> {
     let bot = load_bot(state).await?;
-    let by_email = state.config.resend_api_key.is_some();
+    let by_email = state.config().resend_api_key.is_some();
     let Some(mut bot) = bot else {
         return Ok(Json(TelegramResponse {
             username: None,
@@ -139,7 +139,7 @@ async fn save_telegram(
         .vault
         .as_ref()
         .ok_or_else(|| refuse("the server has no VAULT_KEY"))?;
-    let bot = Telegram::check(&state.config, SecretString::from(token.to_string())).await?;
+    let bot = Telegram::check(&state.config(), SecretString::from(token.to_string())).await?;
     let sealed = vault.seal(token.as_bytes(), TOKEN_CONTEXT)?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     sqlx::query(

@@ -57,7 +57,7 @@ pub(super) async fn sign_up(
     headers: HeaderMap,
     Json(req): Json<SignUpRequest>,
 ) -> Result<StatusCode, ApiError> {
-    if !state.config.open_signup {
+    if !state.config().open_signup {
         return Err(MotiveboxError::Forbidden(
             "new accounts are by invitation for now".to_string(),
         )
@@ -65,7 +65,7 @@ pub(super) async fn sign_up(
     }
     let email = normalize_email(&req.email)?;
     throttle(&state.pool, &headers, &format!("mail:{email}")).await?;
-    let app = &state.config.public_base_url;
+    let app = &state.config().public_base_url;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)")
         .bind(&email)
@@ -151,7 +151,7 @@ pub(super) async fn forgot_password(
             hours: RESET_HOURS,
         };
         let token = issue(&mut tx, link).await?;
-        let app = &state.config.public_base_url;
+        let app = &state.config().public_base_url;
         let message = Message {
             organization_id: None,
             kind: "password_reset",
@@ -337,7 +337,10 @@ pub(super) async fn check_seat(
     tx: &mut PgConnection,
     org: Uuid,
 ) -> Result<(), ApiError> {
-    let Some(limits) = Plan::load(&state.config, &state.pool, org).await?.limits() else {
+    let Some(limits) = Plan::load(&state.config(), &state.pool, org)
+        .await?
+        .limits()
+    else {
         return Ok(());
     };
     // Two people who accept at once take turns.
@@ -546,7 +549,7 @@ pub(super) async fn invite_member(
             hours: MEMBER_HOURS,
         };
         let token = issue(&mut tx, link).await?;
-        let url = format!("{}/welcome/{token}", state.config.public_base_url);
+        let url = format!("{}/welcome/{token}", state.config().public_base_url);
         let message = Message {
             organization_id: Some(org),
             kind: "member",

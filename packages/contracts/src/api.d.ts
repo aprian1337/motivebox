@@ -217,6 +217,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/model-choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models at OpenRouter that can do Motivebox's work, with today's prices. */
+        get: operations["list_model_choices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/money": {
         parameters: {
             query?: never;
@@ -493,6 +510,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the console can set, and what is in use now. */
+        get: operations["list_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/{service}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Checks the values with the service itself and stores them encrypted. They work from then on. */
+        put: operations["save_settings"];
+        post?: never;
+        /** Forgets what was saved here. The server's own settings count again, if it has any. */
+        delete: operations["reset_settings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/telegram": {
         parameters: {
             query?: never;
@@ -522,6 +574,23 @@ export interface paths {
         put?: never;
         /** Sends a message to see that it arrives. */
         post: operations["test_telegram"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/test-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends an email to the operator who asks, to see that it arrives. */
+        post: operations["send_test_email"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2392,6 +2461,9 @@ export interface components {
             organization_id?: string | null;
             target?: string | null;
         };
+        BTreeMap: {
+            [key: string]: string;
+        };
         /**
          * @description A silent video clip or a photo that fills the frame behind a scene. A clip plays again when it is
          *     shorter than its time.
@@ -3200,6 +3272,15 @@ export interface components {
             invites: components["schemas"]["MemberInvite"][];
             members: components["schemas"]["WorkspaceMember"][];
         };
+        /** @description A model that can be chosen, with its price for a million tokens. */
+        ModelChoice: {
+            id: string;
+            name: string;
+            /** Format: double */
+            usd_in: number;
+            /** Format: double */
+            usd_out: number;
+        };
         ModelCost: {
             /** Format: int64 */
             calls: number;
@@ -3917,6 +3998,10 @@ export interface components {
         SaveScriptRequest: {
             script_text: string;
         };
+        SaveSettingsRequest: {
+            /** @description By the name of the field. What is left out stays as it is, and an empty text removes it. */
+            values: components["schemas"]["BTreeMap"];
+        };
         SaveTelegramRequest: {
             /** @description What BotFather shows after making a bot. */
             token: string;
@@ -4019,6 +4104,22 @@ export interface components {
         };
         /** @enum {string} */
         SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
+        /** @enum {string} */
+        Service: "openrouter" | "models" | "elevenlabs" | "footage" | "midtrans" | "dodo" | "resend" | "signup";
+        ServiceSettings: {
+            fields: components["schemas"]["SettingField"][];
+            /** @description Whether it is in use. */
+            on: boolean;
+            service: components["schemas"]["Service"];
+            /** @description The server cannot open what was saved, because its VAULT_KEY changed. Save it again. */
+            unreadable: boolean;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /** @description Who saved it here. None when it comes from the server's own settings. */
+            updated_by?: string | null;
+            /** @description Where the service has to send its news. */
+            webhook_url?: string | null;
+        };
         ServicesResponse: {
             dollars: boolean;
             /** @description Dollar payments run in Dodo's test mode. */
@@ -4038,6 +4139,8 @@ export interface components {
             providers: string[];
             /** @description The last 24 hours. */
             stages: components["schemas"]["StageHealth"][];
+            /** @description Stock libraries beside the open archives. */
+            stock_footage: boolean;
             /** @description A bot writes to an operator. */
             telegram: boolean;
         };
@@ -4073,6 +4176,13 @@ export interface components {
         SetVideoIdentityRequest: {
             /** Format: uuid */
             identity_version_id: string;
+        };
+        SettingField: {
+            /** @description The last signs of a secret, to recognize it by. */
+            ending?: string | null;
+            name: string;
+            /** @description Of what is not a secret. */
+            value?: string | null;
         };
         SettlePayoutRequest: {
             /** @description The reference of the transfer, or why it was refused. The affiliate reads it. */
@@ -4981,6 +5091,33 @@ export interface operations {
             };
         };
     };
+    list_model_choices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelChoice"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     money: {
         parameters: {
             query?: never;
@@ -5578,6 +5715,113 @@ export interface operations {
             };
         };
     };
+    list_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceSettings"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Which service */
+                service: components["schemas"]["Service"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSettingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reset_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Which service */
+                service: components["schemas"]["Service"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_telegram: {
         parameters: {
             query?: never;
@@ -5670,6 +5914,39 @@ export interface operations {
         };
     };
     test_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    send_test_email: {
         parameters: {
             query?: never;
             header?: never;

@@ -185,7 +185,7 @@ async fn review_of(state: &AppState, video_id: Uuid) -> Result<Json<ReviewRespon
     let link = row.map(|(id, created_at, last_opened_at)| ReviewLink {
         url: format!(
             "{}/review/{}",
-            state.config.public_base_url,
+            state.config().public_base_url,
             token_of(&state.media_signer, id)
         ),
         created_at,
@@ -619,7 +619,8 @@ async fn tell_owner(
                     "Open the episode",
                     format!(
                         "{}/studio?video={}",
-                        state.config.public_base_url, link.video_id
+                        state.config().public_base_url,
+                        link.video_id
                     ),
                 )),
                 dedupe_key,

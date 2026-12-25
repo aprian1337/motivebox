@@ -107,6 +107,30 @@ impl Footage {
         })
     }
 
+    /// Whether the stock libraries know their keys.
+    pub async fn check_keys(&self) -> Result<()> {
+        for library in self.libraries.iter().filter(|l| l.key.is_some()) {
+            let ask = Ask::Search {
+                words: "sea",
+                wide: true,
+                page: 1,
+            };
+            match self.ask(library, true, ask).await {
+                Err(err) if !err.is_retryable() => {
+                    return Err(MotiveboxError::Validation(format!(
+                        "{} does not accept this key",
+                        match library.source {
+                            FootageSource::Pixabay => "Pixabay",
+                            _ => "Pexels",
+                        }
+                    )));
+                }
+                answer => answer?,
+            };
+        }
+        Ok(())
+    }
+
     pub fn sources(&self) -> Vec<FootageSource> {
         self.libraries.iter().map(|l| l.source).collect()
     }

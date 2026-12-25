@@ -349,6 +349,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/model-choices:
+    get:
+      summary: The models at OpenRouter that can do Motivebox's work, with today's prices.
+      operationId: list_model_choices
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelChoice'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/money:
     get:
       operationId: money
@@ -832,6 +851,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServicesResponse'
+  /api/v1/admin/settings:
+    get:
+      summary: What the console can set, and what is in use now.
+      operationId: list_settings
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceSettings'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/settings/{service}:
+    put:
+      summary: Checks the values with the service itself and stores them encrypted. They work from then on.
+      operationId: save_settings
+      parameters:
+      - name: service
+        in: path
+        description: Which service
+        required: true
+        schema:
+          $ref: '#/components/schemas/Service'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveSettingsRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceSettings'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      summary: Forgets what was saved here. The server's own settings count again, if it has any.
+      operationId: reset_settings
+      parameters:
+      - name: service
+        in: path
+        description: Which service
+        required: true
+        schema:
+          $ref: '#/components/schemas/Service'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceSettings'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/telegram:
     get:
       summary: The bot that tells operators about problems. Notices when somebody pressed Start in it.
@@ -892,6 +995,25 @@ paths:
     post:
       summary: Sends a message to see that it arrives.
       operationId: test_telegram
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/test-email:
+    post:
+      summary: Sends an email to the operator who asks, to see that it arrives.
+      operationId: send_test_email
       responses:
         '204':
           description: ''
@@ -4849,6 +4971,12 @@ components:
           type:
           - string
           - 'null'
+    BTreeMap:
+      type: object
+      additionalProperties:
+        type: string
+      propertyNames:
+        type: string
     BackgroundClip:
       type: object
       description: |-
@@ -6694,6 +6822,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkspaceMember'
+    ModelChoice:
+      type: object
+      description: A model that can be chosen, with its price for a million tokens.
+      required:
+      - id
+      - name
+      - usd_in
+      - usd_out
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        usd_in:
+          type: number
+          format: double
+        usd_out:
+          type: number
+          format: double
     ModelCost:
       type: object
       required:
@@ -8275,6 +8422,14 @@ components:
       properties:
         script_text:
           type: string
+    SaveSettingsRequest:
+      type: object
+      required:
+      - values
+      properties:
+        values:
+          $ref: '#/components/schemas/BTreeMap'
+          description: By the name of the field. What is left out stays as it is, and an empty text removes it.
     SaveTelegramRequest:
       type: object
       required:
@@ -8525,6 +8680,52 @@ components:
       - illustrated_pan
       - outro_cta
       - motion_canvas
+    Service:
+      type: string
+      enum:
+      - openrouter
+      - models
+      - elevenlabs
+      - footage
+      - midtrans
+      - dodo
+      - resend
+      - signup
+    ServiceSettings:
+      type: object
+      required:
+      - service
+      - on
+      - fields
+      - unreadable
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettingField'
+        on:
+          type: boolean
+          description: Whether it is in use.
+        service:
+          $ref: '#/components/schemas/Service'
+        unreadable:
+          type: boolean
+          description: The server cannot open what was saved, because its VAULT_KEY changed. Save it again.
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_by:
+          type:
+          - string
+          - 'null'
+          description: Who saved it here. None when it comes from the server's own settings.
+        webhook_url:
+          type:
+          - string
+          - 'null'
+          description: Where the service has to send its news.
     ServicesResponse:
       type: object
       required:
@@ -8534,6 +8735,7 @@ components:
       - dollars
       - dollars_sandbox
       - email
+      - stock_footage
       - google
       - telegram
       - open_signup
@@ -8580,6 +8782,9 @@ components:
           items:
             $ref: '#/components/schemas/StageHealth'
           description: The last 24 hours.
+        stock_footage:
+          type: boolean
+          description: Stock libraries beside the open archives.
         telegram:
           type: boolean
           description: A bot writes to an operator.
@@ -8663,6 +8868,23 @@ components:
         identity_version_id:
           type: string
           format: uuid
+    SettingField:
+      type: object
+      required:
+      - name
+      properties:
+        ending:
+          type:
+          - string
+          - 'null'
+          description: The last signs of a secret, to recognize it by.
+        name:
+          type: string
+        value:
+          type:
+          - string
+          - 'null'
+          description: Of what is not a secret.
     SettlePayoutRequest:
       type: object
       required:

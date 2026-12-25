@@ -129,7 +129,7 @@ pub(super) async fn add_media(
 ) -> Result<(StatusCode, Json<AddedMedia>), ApiError> {
     let org = current_org()?;
     let video = load_context(&state.pool, org, video_id).await?;
-    let plan = Plan::load(&state.config, &state.pool, org).await?;
+    let plan = Plan::load(&state.config(), &state.pool, org).await?;
     check_limit(&state, &plan, Resource::File).await?;
 
     // Enough to see what it is, before anything is stored.

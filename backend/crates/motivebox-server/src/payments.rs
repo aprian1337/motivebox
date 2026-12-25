@@ -332,6 +332,18 @@ impl Midtrans {
         }))
     }
 
+    /// Whether Midtrans knows the key. It checks that before it looks for an order.
+    pub async fn check(&self, live: bool) -> Result<()> {
+        match self.status(Uuid::new_v4()).await {
+            Ok(_) => Ok(()),
+            Err(err) if err.is_retryable() => Err(err),
+            Err(_) => Err(MotiveboxError::Validation(format!(
+                "Midtrans does not accept this server key in {} mode",
+                if live { "live" } else { "test" }
+            ))),
+        }
+    }
+
     fn authorization(&self) -> String {
         let pair = format!("{}:", self.server_key.expose_secret());
         format!(
