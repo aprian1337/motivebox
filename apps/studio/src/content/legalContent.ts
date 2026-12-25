@@ -24,7 +24,7 @@ export interface LegalDocument {
   }>;
 }
 
-const ISSUES = "https://github.com/aprian1337/motivebox/issues";
+const CONTACT = "[support@aprian1337.dev](mailto:support@aprian1337.dev)";
 const VOICE_LICENCE = "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE";
 
 export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
@@ -124,7 +124,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
           id: "contact",
           title: "Questions and complaints",
           body: [
-            `Open an issue at [github.com/aprian1337/motivebox](${ISSUES}). Issues are public, so only say that you have a privacy question and leave out personal details. We then agree on a private way to talk.`,
+            `Write to ${CONTACT}. Use the address of your account, so we know that the request is yours.`,
             "When this policy changes, the date at the top changes too. If we want to use data from Google in a new way, we ask you first.",
           ],
         },
@@ -225,7 +225,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
           id: "contact",
           title: "Pertanyaan dan keluhan",
           body: [
-            `Buat issue di [github.com/aprian1337/motivebox](${ISSUES}). Issue bisa dibaca semua orang, jadi cukup tulis bahwa kamu punya pertanyaan soal privasi, tanpa data pribadi. Setelah itu kita sepakati cara bicara yang tertutup.`,
+            `Tulis ke ${CONTACT}. Pakai alamat email akunmu, supaya kami tahu permintaannya memang darimu.`,
             "Kalau kebijakan ini berubah, tanggal di atas ikut berubah. Kalau kami ingin memakai data dari Google dengan cara baru, kami minta izinmu dulu.",
           ],
         },
@@ -312,7 +312,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
           title: "Changes and questions",
           body: [
             "When these terms change, the date at the top changes too.",
-            `Questions go to [github.com/aprian1337/motivebox](${ISSUES}). Issues there are public, so leave out personal details.`,
+            `Questions go to ${CONTACT}.`,
           ],
         },
       ],
@@ -396,7 +396,7 @@ export const LEGAL: Record<LegalPage, Record<LegalLanguage, LegalDocument>> = {
           title: "Perubahan dan pertanyaan",
           body: [
             "Kalau syarat ini berubah, tanggal di atas ikut berubah.",
-            `Pertanyaan bisa dikirim ke [github.com/aprian1337/motivebox](${ISSUES}). Issue di sana bisa dibaca semua orang, jadi jangan tulis data pribadi.`,
+            `Pertanyaan bisa dikirim ke ${CONTACT}.`,
           ],
         },
       ],
