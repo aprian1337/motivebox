@@ -18,7 +18,7 @@ use super::db_err;
 use crate::affiliates;
 use crate::auth::{Account, OrgRole, hash_token, new_token, throttle, verify_password};
 use crate::billing::{Hold, LedgerEntry, Plan, post};
-use crate::email::{self, Message};
+use crate::email::{self, Header, Message};
 use crate::tenancy::{as_system, current_org};
 use crate::{ApiError, AppState};
 
@@ -76,11 +76,14 @@ pub(super) async fn sign_up(
         Message {
             organization_id: None,
             kind: "signup_existing",
+            site: app,
+            header: Header::Plain,
             to: &email,
             subject: "You already have a Motivebox account".to_string(),
             paragraphs: vec![
                 "Someone, probably you, tried to sign up with this address. Sign in with your password, or choose a new one on the sign-in page.".to_string(),
             ],
+            details: vec![],
             button: Some(("Sign in", format!("{app}/studio"))),
             dedupe_key: format!("signup:{}", Uuid::now_v7()),
         }
@@ -106,11 +109,14 @@ pub(super) async fn sign_up(
         Message {
             organization_id: None,
             kind: "signup",
+            site: app,
+            header: Header::Welcome,
             to: &email,
             subject: "Confirm your email".to_string(),
             paragraphs: vec![format!(
                 "Open this link to choose a password and start with {TRIAL_CREDITS} free credits. It works once, for {SIGNUP_HOURS} hours. If this was not you, ignore this email."
             )],
+            details: vec![],
             button: Some(("Create my account", format!("{app}/welcome/{token}"))),
             dedupe_key: format!("signup:{}", Uuid::now_v7()),
         }
@@ -155,11 +161,14 @@ pub(super) async fn forgot_password(
         let message = Message {
             organization_id: None,
             kind: "password_reset",
+            site: app,
+            header: Header::Plain,
             to: &email,
             subject: "Choose a new password".to_string(),
             paragraphs: vec![format!(
                 "This link works once, for {RESET_HOURS} hours. Your other devices are signed out when you use it. If you did not ask for it, ignore this email."
             )],
+            details: vec![],
             button: Some(("Choose a new password", format!("{app}/welcome/{token}"))),
             dedupe_key: format!("reset:{}", Uuid::now_v7()),
         };
@@ -550,12 +559,15 @@ pub(super) async fn invite_member(
         let message = Message {
             organization_id: Some(org),
             kind: "member",
+            site: &state.config.public_base_url,
+            header: Header::Welcome,
             to: &email,
             subject: format!("{inviter} invited you to {workspace}"),
             paragraphs: vec![
                 format!("You can make videos together in the workspace {workspace} on Motivebox."),
                 "The link works once, for 7 days.".to_string(),
             ],
+            details: vec![],
             button: Some(("Join the workspace", url.clone())),
             dedupe_key: format!("member:{}", Uuid::now_v7()),
         };

@@ -22,7 +22,7 @@ use super::db_err;
 use crate::affiliates::{self, BankAccount};
 use crate::auth::{Account, Operator, OrgRole};
 use crate::billing::Plan;
-use crate::email::{self, Message};
+use crate::email::{self, Header, Message};
 use crate::payments::{billing_emails, rupiah};
 use crate::tenancy::{as_system, current_org};
 use crate::{ApiError, AppState};
@@ -318,12 +318,12 @@ pub(super) async fn settle_payout(
         let message = Message {
             organization_id: Some(org),
             kind: "affiliate_payout",
+            site: &state.config.public_base_url,
+            header: Header::Plain,
             to: &to,
             subject: subject.to_string(),
-            paragraphs: vec![
-                format!("{said} {} to your account.", rupiah(amount)),
-                format!("Note: {note}"),
-            ],
+            paragraphs: vec![format!("{said} {} to your account.", rupiah(amount))],
+            details: vec![("Amount", rupiah(amount)), ("Note", note.clone())],
             button: Some((
                 "Open billing",
                 format!("{}/billing", state.config.public_base_url),

@@ -22,7 +22,7 @@ use uuid::Uuid;
 use super::db_err;
 use super::production::require_video;
 use crate::auth::Account;
-use crate::email::{self, Message};
+use crate::email::{self, Header, Message};
 use crate::productions::latest_version;
 use crate::security::HmacSigner;
 use crate::tenancy::{as_system, as_tenant, current_org};
@@ -612,9 +612,15 @@ async fn tell_owner(
             Message {
                 organization_id: Some(link.organization_id),
                 kind: "review",
+                site: &state.config.public_base_url,
+                header: match kind {
+                    NoteKind::Note => Header::Notes,
+                    NoteKind::Approved => Header::Approved,
+                },
                 to: &to,
                 subject,
                 paragraphs,
+                details: vec![],
                 button: Some((
                     "Open the episode",
                     format!(
