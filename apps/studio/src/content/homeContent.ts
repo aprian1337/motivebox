@@ -93,27 +93,6 @@ export const OPENINGS = [
   t("Why does leg day punish you on Thursday?"),
 ] as const;
 
-export const PLANS = [
-  {
-    name: t("Editor"),
-    price: { IDR: "Rp99k", USD: "$9" },
-    audience: t("One person, a few channels"),
-    points: ["3 projects", "15 GB storage", t("30 export minutes a month")],
-  },
-  {
-    name: t("Pro"),
-    price: { IDR: "Rp199k", USD: "$19" },
-    audience: t("Several series every week"),
-    points: ["10 projects", "50 GB storage", t("90 export minutes a month")],
-  },
-  {
-    name: t("Studio"),
-    price: { IDR: "Rp399k", USD: "$39" },
-    audience: t("A small team"),
-    points: [t("Unlimited projects, 5 seats"), "150 GB storage", t("240 export minutes a month")],
-  },
-] as const;
-
 /** `[words](address)` in an answer is a link. */
 export const FAQ = [
   {
@@ -131,7 +110,7 @@ export const FAQ = [
   {
     question: t("Which AI does it use, and who pays for it?"),
     answer: t(
-      "Research, writing and drawing run on AI models at OpenRouter. In the beta you connect your own OpenRouter account, and it bills you directly. The Costs page lists every call. The built-in voice is free. You can also record your own, or connect ElevenLabs."
+      "Research, writing and drawing run on AI models at OpenRouter. In the beta you connect your own OpenRouter account, and it bills you directly. Once credits are on sale, they cover the AI and you need no account there. The Costs page lists every call. The built-in voice is free. You can also record your own, or connect ElevenLabs."
     ),
   },
   {

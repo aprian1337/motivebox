@@ -15,13 +15,11 @@ import {
   CLIPS,
   FAQ,
   OPENINGS,
-  PLANS,
   SOURCES,
   STEPS,
   TOPICS,
 } from "../content/homeContent.js";
-import { CurrencyToggle } from "../components/billing/CurrencyToggle.js";
-import { useCurrency } from "../lib/currency.js";
+import { Pricing } from "../components/home/Pricing.js";
 import { LOOKS } from "../lib/looks.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import { useMedia } from "../lib/useMedia.js";
@@ -412,8 +410,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   onToggleTheme,
   onOpenStudio,
 }) => {
-  const [currency, setCurrency] = useCurrency();
-
   return (
     <div className="home">
       <a href="#main" className="home-skip">
@@ -508,38 +504,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <Looks />
 
-        <section id="pricing" className="home-wrap pb-28">
-          <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
-            <h2 className="max-w-[12ch]">{t("Pick a pass, or pay as you go")}</h2>
-            <p className="max-w-[48ch] text-lg leading-relaxed text-ink-secondary">
-              {tx(
-                "Motivebox is open by invitation for now. These are the monthly prices we plan to open with. A pass works with your own AI accounts, which bill you separately. You will also be able to buy credits instead, {v}, and those cover the AI.",
-                { v: currency === "USD" ? t("by card") : t("with QRIS") }
-              )}
-            </p>
-          </div>
-          <div className="mt-10 flex">
-            <CurrencyToggle value={currency} onChange={setCurrency} />
-          </div>
-          <div className="mt-5 grid gap-4 md:grid-cols-3">
-            {PLANS.map((plan) => (
-              <div key={plan.name} className="plan">
-                <h3 className="text-xl">{plan.name}</h3>
-                <p className="mt-6 font-display text-6xl leading-none font-extrabold tracking-[-0.05em]">
-                  <span key={currency} className="plan-price">
-                    {plan.price[currency]}
-                  </span>
-                </p>
-                <p className="mt-6 text-base font-semibold">{plan.audience}</p>
-                <ul className="mt-2 text-base leading-relaxed text-ink-secondary">
-                  {plan.points.map((point) => (
-                    <li key={point}>{point}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
+        <Pricing />
 
         <section className="home-wrap faq grid gap-8 pb-28 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
           <h2>{t("Good questions")}</h2>

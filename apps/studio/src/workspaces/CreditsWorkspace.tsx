@@ -564,7 +564,7 @@ export const CreditsWorkspace: React.FC<{
             />
             <p className="mt-4 max-w-[70ch] text-sm leading-relaxed text-ink-secondary">
               {t(
-                "Counted with research, script, narration, scenes, camera footage, titles and one export for each video. Edits by hand are free."
+                "Counted with research, script, our own voice, scenes, camera footage, titles and one export for each video. An ElevenLabs voice costs extra. Edits by hand are free."
               )}
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
