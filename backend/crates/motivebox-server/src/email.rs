@@ -135,6 +135,7 @@ fn reason(kind: &str) -> &'static str {
         "signup" | "signup_existing" | "password_reset" => {
             "You get this because someone entered this address on Motivebox."
         }
+        "invite" => "You get this because the people behind Motivebox invited this address.",
         "member" => "You get this because someone invited this address to their workspace.",
         "review" => "You get this because you shared this episode for review.",
         "operator_alert" => "You get this because you look after this Motivebox server.",
@@ -144,7 +145,7 @@ fn reason(kind: &str) -> &'static str {
 
 /// Whether the button holds a link that works once, which people may have to copy.
 fn has_one_time_link(kind: &str) -> bool {
-    matches!(kind, "signup" | "password_reset" | "member")
+    matches!(kind, "signup" | "password_reset" | "invite" | "member")
 }
 
 // Mail apps know tables and inline styles. The style block only adds dark mode and phones, and the
@@ -531,7 +532,11 @@ mod tests {
     #[test]
     fn only_a_link_that_works_once_is_written_out() {
         let written = |kind| html(&message(kind)).contains("open this address");
-        assert!(written("signup") && written("password_reset") && written("member"));
+        assert!(
+            ["signup", "password_reset", "invite", "member"]
+                .into_iter()
+                .all(written)
+        );
         assert!(!written("receipt") && !written("operator_alert"));
     }
 

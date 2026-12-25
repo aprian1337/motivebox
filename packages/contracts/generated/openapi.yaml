@@ -5860,6 +5860,9 @@ components:
           type:
           - string
           - 'null'
+        send_email:
+          type: boolean
+          description: Also emails the link to them. Refused while email is not set up.
     CreateOperatorRequest:
       type: object
       required:
@@ -6822,6 +6825,15 @@ components:
           type: string
         email:
           type: string
+        email_error:
+          type:
+          - string
+          - 'null'
+        email_status:
+          type:
+          - string
+          - 'null'
+          description: '`queued`, `sent` or `failed`. None if the operator passed on the link.'
         expires_at:
           type: string
           format: date-time

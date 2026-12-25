@@ -5,15 +5,35 @@ import { adminApi, type InviteRow, type IssuedLink } from "../api.js";
 import { when } from "../format.js";
 import { AI_ACCESS, FormError, LinkBox, ListState, PageTitle, useLoad, useSubmit } from "../shared.js";
 
-const InviteForm: React.FC<{ onSent: (link: IssuedLink) => void }> = ({ onSent }) => {
-  const [email, setEmail] = useState("");
-  const [note, setNote] = useState("");
-  const [access, setAccess] = useState("byok");
-  const form = useSubmit(async () =>
-    onSent(await adminApi.invite({ email, note: note || null, ai_access: access }))
-  );
+type Sent = { link: IssuedLink; to: string; emailed: boolean };
+
+const InviteForm: React.FC<{
+  /** An open invitation that gets a new link. */
+  again: InviteRow | null;
+  emailReady: boolean;
+  onSetUpEmail?: () => void;
+  onSent: (sent: Sent) => void;
+}> = ({ again, emailReady, onSetUpEmail, onSent }) => {
+  const [email, setEmail] = useState(again?.email ?? "");
+  const [note, setNote] = useState(again?.note ?? "");
+  const [access, setAccess] = useState(again?.ai_access ?? "byok");
+  const [byEmail, setByEmail] = useState(emailReady);
+  const form = useSubmit(async () => {
+    const link = await adminApi.invite({
+      email,
+      note: note || null,
+      ai_access: access,
+      send_email: byEmail,
+    });
+    onSent({ link, to: email.trim(), emailed: byEmail });
+  });
   return (
     <form onSubmit={form.onSubmit}>
+      {again ? (
+        <p className="mb-5 text-[15px] leading-relaxed text-ink-secondary">
+          The link they already have will stop working.
+        </p>
+      ) : null}
       <div className="mb-field">
         <label className="mb-label" htmlFor="invite-email">
           Email
@@ -23,6 +43,7 @@ const InviteForm: React.FC<{ onSent: (link: IssuedLink) => void }> = ({ onSent }
           type="email"
           className="mb-input"
           required
+          readOnly={again !== null}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
@@ -57,9 +78,53 @@ const InviteForm: React.FC<{ onSent: (link: IssuedLink) => void }> = ({ onSent }
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
+      <fieldset className="mb-field">
+        <legend className="mb-label">How they get the link</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {[
+            { value: true, label: "Send it by email" },
+            { value: false, label: "I send the link myself" },
+          ].map(({ value, label }) => (
+            <label
+              key={label}
+              className={`mb-choice ${value && !emailReady ? "pointer-events-none text-ink-secondary" : ""}`}
+              data-selected={byEmail === value}
+            >
+              <input
+                type="radio"
+                name="delivery"
+                className="sr-only"
+                disabled={value && !emailReady}
+                aria-describedby={emailReady ? undefined : "email-off"}
+                checked={byEmail === value}
+                onChange={() => setByEmail(value)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        {emailReady ? null : (
+          <p id="email-off" className="mt-3 text-sm leading-relaxed text-ink-secondary">
+            Motivebox cannot send email yet.{" "}
+            {onSetUpEmail ? (
+              <button type="button" className="mb-text-btn" onClick={onSetUpEmail}>
+                Set up Resend
+              </button>
+            ) : (
+              "A super admin sets up Resend under Services."
+            )}
+          </p>
+        )}
+      </fieldset>
       <FormError error={form.error} />
       <button type="submit" className="mb-btn mb-btn-primary mb-btn-lg" disabled={form.busy}>
-        {form.busy ? "Creating..." : "Create the link"}
+        {byEmail
+          ? form.busy
+            ? "Sending..."
+            : "Send the invitation"
+          : form.busy
+            ? "Creating..."
+            : "Create the link"}
       </button>
     </form>
   );
@@ -71,11 +136,38 @@ function state(invite: InviteRow): { label: string; tone: string } {
   return { label: `Open until ${when(invite.expires_at)}`, tone: "" };
 }
 
-export const InvitesPage: React.FC<{ canChange: boolean }> = ({ canChange }) => {
-  const { data, error, reload } = useLoad(adminApi.invites, "invites");
+/** Whether the email with the link went out, while it still matters. */
+const EmailState: React.FC<{ invite: InviteRow }> = ({ invite }) => {
+  if (invite.used_at || !invite.email_status) return null;
+  if (invite.email_status === "failed") {
+    return (
+      <span className="block max-w-[36ch] text-sm whitespace-normal text-err">
+        The email did not go out{invite.email_error ? `: ${invite.email_error}` : ""}
+      </span>
+    );
+  }
+  return (
+    <span className="block text-sm text-ink-secondary">
+      {invite.email_status === "sent" ? "Emailed" : "Email is on its way"}
+    </span>
+  );
+};
+
+export const InvitesPage: React.FC<{ canChange: boolean; onSetUpEmail?: () => void }> = ({
+  canChange,
+  onSetUpEmail,
+}) => {
+  const { data, error, reload } = useLoad(adminApi.invites, "invites", 15_000);
+  const services = useLoad(adminApi.services, "services");
   const [open, setOpen] = useState(false);
-  const [link, setLink] = useState<IssuedLink | null>(null);
+  const [again, setAgain] = useState<InviteRow | null>(null);
+  const [sent, setSent] = useState<Sent | null>(null);
   const [revoking, setRevoking] = useState<InviteRow | null>(null);
+  const start = (invite: InviteRow | null) => {
+    setAgain(invite);
+    setSent(null);
+    setOpen(true);
+  };
   return (
     <>
       <PageTitle title="Invitations">
@@ -83,10 +175,7 @@ export const InvitesPage: React.FC<{ canChange: boolean }> = ({ canChange }) => 
           <button
             type="button"
             className="mb-btn mb-btn-primary"
-            onClick={() => {
-              setLink(null);
-              setOpen(true);
-            }}
+            onClick={() => start(null)}
           >
             <Plus size={18} aria-hidden="true" />
             Invite a creator
@@ -124,18 +213,32 @@ export const InvitesPage: React.FC<{ canChange: boolean }> = ({ canChange }) => 
                         <span className="block text-sm text-ink-secondary">{invite.note}</span>
                       ) : null}
                     </td>
-                    <td className={tone}>{label}</td>
+                    <td>
+                      <span className={tone}>{label}</span>
+                      <EmailState invite={invite} />
+                    </td>
                     <td>{AI_ACCESS[invite.ai_access]}</td>
                     <td className="text-ink-secondary">{invite.created_by}</td>
                     <td className="text-right">
                       {canChange && !invite.used_at ? (
-                        <button
-                          type="button"
-                          className="mb-text-btn"
-                          onClick={() => setRevoking(invite)}
-                        >
-                          Withdraw
-                        </button>
+                        <span className="inline-flex gap-4">
+                          <button
+                            type="button"
+                            className="mb-text-btn"
+                            aria-label={`New link for ${invite.email}`}
+                            onClick={() => start(invite)}
+                          >
+                            New link
+                          </button>
+                          <button
+                            type="button"
+                            className="mb-text-btn"
+                            aria-label={`Withdraw the invitation of ${invite.email}`}
+                            onClick={() => setRevoking(invite)}
+                          >
+                            Withdraw
+                          </button>
+                        </span>
                       ) : null}
                     </td>
                   </tr>
@@ -148,14 +251,36 @@ export const InvitesPage: React.FC<{ canChange: boolean }> = ({ canChange }) => 
       <Modal
         open={open}
         onOpenChange={setOpen}
-        title={link ? "Send them this link" : "Invite a creator"}
+        title={
+          sent
+            ? sent.emailed
+              ? "The invitation is on its way"
+              : "Send them this link"
+            : again
+              ? "Send a new link"
+              : "Invite a creator"
+        }
       >
-        {link ? (
-          <LinkBox link={link} text="It opens the page where they create their studio." />
+        {sent ? (
+          <LinkBox
+            link={sent.link}
+            text={
+              sent.emailed
+                ? `We are emailing ${sent.to}. You can also pass on the link yourself.`
+                : "It opens the page where they create their studio."
+            }
+          />
+        ) : services.error ? (
+          <ListState loading={false} error={services.error} empty={false} onRetry={services.reload} />
+        ) : !services.data ? (
+          <ListState loading error={null} empty={false} onRetry={services.reload} />
         ) : (
           <InviteForm
+            again={again}
+            emailReady={services.data.email}
+            onSetUpEmail={onSetUpEmail}
             onSent={(next) => {
-              setLink(next);
+              setSent(next);
               reload();
             }}
           />

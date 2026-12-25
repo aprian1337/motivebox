@@ -27,6 +27,7 @@ use crate::auth::{
     ADMIN_COOKIE, ADMIN_SESSION_HOURS, AdminSession, Operator, clear_throttle, hash_password,
     hash_token, new_token, random_bytes, set_cookie, throttle, verify_password,
 };
+use crate::email::{self, Header, Message};
 use crate::vault::{Sealed, Vault};
 use crate::{ApiError, AppState};
 
@@ -942,6 +943,9 @@ pub struct InviteRow {
     pub created_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
     pub used_at: Option<DateTime<Utc>>,
+    /// `queued`, `sent` or `failed`. None if the operator passed on the link.
+    pub email_status: Option<String>,
+    pub email_error: Option<String>,
 }
 
 #[utoipa::path(
@@ -952,9 +956,12 @@ pub struct InviteRow {
 async fn list_invites(State(state): State<AppState>) -> Result<Json<Vec<InviteRow>>, ApiError> {
     let rows = sqlx::query_as(
         r#"
-        SELECT id, email, note, ai_access, created_by, created_at, expires_at, used_at
-        FROM account_links WHERE kind = 'invite'
-        ORDER BY (used_at IS NULL) DESC, created_at DESC LIMIT 200
+        SELECT l.id, l.email, l.note, l.ai_access, l.created_by, l.created_at, l.expires_at, l.used_at,
+               m.status AS email_status, m.last_error AS email_error
+        FROM account_links l
+        LEFT JOIN email_outbox m ON m.dedupe_key = 'invite:' || l.id::TEXT
+        WHERE l.kind = 'invite'
+        ORDER BY (l.used_at IS NULL) DESC, l.created_at DESC LIMIT 200
         "#,
     )
     .fetch_all(&state.pool)
@@ -969,6 +976,9 @@ pub struct CreateInviteRequest {
     pub note: Option<String>,
     /// `managed`, `byok` or `credits`.
     pub ai_access: String,
+    /// Also emails the link to them. Refused while email is not set up.
+    #[serde(default)]
+    pub send_email: bool,
 }
 
 #[utoipa::path(
@@ -991,6 +1001,15 @@ async fn create_invite(
     if !matches!(req.ai_access.as_str(), "managed" | "byok" | "credits") {
         return Err(MotiveboxError::Validation("unknown AI access".to_string()).into());
     }
+    let config = state.config();
+    // Without a key it would wait in the outbox while the operator thinks it is on its way.
+    if req.send_email && config.resend_api_key.is_none() {
+        return Err(MotiveboxError::Validation(
+            "email is not set up yet, so pass on the link yourself or set up Resend under Services"
+                .to_string(),
+        )
+        .into());
+    }
     let mut tx = state.pool.begin().await.map_err(db_err)?;
     let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)")
         .bind(&email)
@@ -1001,13 +1020,17 @@ async fn create_invite(
         return Err(MotiveboxError::Conflict(format!("{email} already has an account")).into());
     }
     // A new invitation replaces the open one.
-    sqlx::query(
-        "DELETE FROM account_links WHERE kind = 'invite' AND email = $1 AND used_at IS NULL",
+    let replaced: Vec<Uuid> = sqlx::query_scalar(
+        "DELETE FROM account_links WHERE kind = 'invite' AND email = $1 AND used_at IS NULL RETURNING id",
     )
     .bind(&email)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await
     .map_err(db_err)?;
+    for old in replaced {
+        drop_unsent_invite(&mut tx, old).await?;
+    }
+    let invite_id = Uuid::now_v7();
     let (token, token_hash) = new_token();
     let expires_at: DateTime<Utc> = sqlx::query_scalar(
         r#"
@@ -1017,7 +1040,7 @@ async fn create_invite(
         "#,
     )
     .bind(token_hash)
-    .bind(Uuid::now_v7())
+    .bind(invite_id)
     .bind(&email)
     .bind(req.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
     .bind(&req.ai_access)
@@ -1026,7 +1049,27 @@ async fn create_invite(
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
-    let detail = json!({ "ai_access": req.ai_access });
+    let url = format!("{}/welcome/{token}", config.public_base_url);
+    if req.send_email {
+        let message = Message {
+            organization_id: None,
+            kind: "invite",
+            site: &config.public_base_url,
+            header: Header::Welcome,
+            to: &email,
+            subject: "You are invited to Motivebox Studio".to_string(),
+            paragraphs: vec![
+                "Bring an idea, and make it into a finished video with script, voice and motion."
+                    .to_string(),
+                format!("The link creates your own studio. It works once, for {INVITE_DAYS} days."),
+            ],
+            details: vec![],
+            button: Some(("Create your studio", url.clone())),
+            dedupe_key: format!("invite:{invite_id}"),
+        };
+        email::queue(&mut tx, message).await?;
+    }
+    let detail = json!({ "ai_access": req.ai_access, "emailed": req.send_email });
     audit(
         &mut tx,
         &operator,
@@ -1037,13 +1080,17 @@ async fn create_invite(
     )
     .await?;
     tx.commit().await.map_err(db_err)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(IssuedLink {
-            url: format!("{}/welcome/{token}", state.config().public_base_url),
-            expires_at,
-        }),
-    ))
+    Ok((StatusCode::CREATED, Json(IssuedLink { url, expires_at })))
+}
+
+/// Takes back the email of an invitation whose link no longer works, if it is still waiting.
+async fn drop_unsent_invite(conn: &mut PgConnection, invite_id: Uuid) -> Result<(), ApiError> {
+    sqlx::query("DELETE FROM email_outbox WHERE dedupe_key = $1 AND status = 'queued'")
+        .bind(format!("invite:{invite_id}"))
+        .execute(conn)
+        .await
+        .map_err(db_err)?;
+    Ok(())
 }
 
 #[utoipa::path(
@@ -1067,6 +1114,7 @@ async fn revoke_invite(
     .await
     .map_err(db_err)?
     .ok_or_else(|| MotiveboxError::NotFound("no open invitation".to_string()))?;
+    drop_unsent_invite(&mut tx, id).await?;
     audit(
         &mut tx,
         &operator,

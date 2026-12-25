@@ -71,7 +71,8 @@ bash /opt/motivebox/scripts/operator-link.sh you@example.com "Your name"
 ```
 
 Open the link, choose a password, and scan the code with an authenticator app. The link works once. Invite
-creators from the Invitations page and send each of them their link.
+creators from the Invitations page. Once Resend is set up (section 5) the console can email them the link;
+until then, pass on each link yourself.
 
 ## 5. AI, email, payments and sign-up
 
@@ -92,7 +93,7 @@ the normal credits, so look at the Money page after a change.
 With the settings so far only people you invite can come in. To sell credits and Studio Passes, add Resend and at
 least one of the two payment services, then open **Sign-up**.
 
-**Resend** sends confirmation links, receipts and reminders. Verify a domain there first. Sign-up
+**Resend** sends invitations, confirmation links, receipts and reminders. Verify a domain there first. Sign-up
 stays closed without it.
 
 **Midtrans** takes QRIS and bank transfers:

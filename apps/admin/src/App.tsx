@@ -201,7 +201,10 @@ export const App: React.FC = () => {
               onOpenPromotion={(path) => go(`/promotions/${path}`)}
             />
           ) : page === "invitations" ? (
-            <InvitesPage canChange={operates || role === "support"} />
+            <InvitesPage
+              canChange={operates || role === "support"}
+              onSetUpEmail={role === "super_admin" ? () => go("/services/resend") : undefined}
+            />
           ) : page === "jobs" ? (
             <JobsPage key={detail ?? ""} initialStatus={detail ?? ""} canChange={operates} />
           ) : page === "refused" ? (

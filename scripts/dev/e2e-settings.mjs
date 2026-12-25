@@ -103,10 +103,32 @@ try {
   await refuse("resend", { api_key: madeUp("re_wrong_"), from: "Motivebox <hi@example.com>" }, /does not accept/);
   await refuse("resend", { api_key: madeUp("re_right_"), from: "Motivebox <hi@new.example.com>" }, /not verified/);
   await ops.call("POST", "/admin/test-email", undefined, 400);
+  const byEmail = { ai_access: "byok", send_email: true };
+  assert.match((await ops.call("POST", "/admin/invites", { email: "dewi@example.com", ...byEmail }, 400)).message, /not set up/);
+  assert.deepEqual(await ops.call("GET", "/admin/invites").then((all) => all.filter((i) => i.email === "dewi@example.com")), [], "nobody is invited by an email that cannot go out");
   await save("resend", { api_key: madeUp("re_sending_"), from: "Motivebox <hi@example.com>" });
   await ops.call("POST", "/admin/test-email", undefined, 204);
   const test = (await services("/_emails")).find((m) => m.to === "boss@example.com" && /test/i.test(m.subject));
   assert.equal(test.from, "Motivebox <hi@example.com>");
+
+  // Invitations by email, or passed on by hand.
+  const invitation = async (email) => (await ops.call("GET", "/admin/invites")).find((i) => i.email === email);
+  const invited = await ops.call("POST", "/admin/invites", { email: "dewi@example.com", ...byEmail });
+  const mail = await until("the invitation", async () => (await services("/_emails")).find((m) => m.to === "dewi@example.com"), 30_000);
+  assert.ok(mail.text.includes(invited.url) && mail.html.includes(invited.url), "the email holds the link the operator sees");
+  await until("the console to say so", async () => (await invitation("dewi@example.com")).email_status === "sent", 10_000);
+  await ops.call("POST", "/admin/invites", { email: "eka@example.com", ai_access: "byok" });
+  assert.equal((await invitation("eka@example.com")).email_status, null);
+  await services("/_fail_emails/1");
+  await ops.call("POST", "/admin/invites", { email: "eka@example.com", ...byEmail });
+  await until("the first try to fail", async () => (await invitation("eka@example.com")).email_error, 30_000);
+  assert.equal((await invitation("eka@example.com")).email_status, "queued", "it is tried again");
+  const waiting = async () => (await ops.call("GET", "/admin/services")).emails_waiting;
+  assert.equal(await waiting(), 1);
+  await ops.call("DELETE", `/admin/invites/${(await invitation("eka@example.com")).id}`, undefined, 204);
+  assert.equal(await waiting(), 0, "a withdrawn invitation is not emailed");
+  step("invitations go out by email, and a withdrawn one does not");
+
   const visitor = new Browser(APP, "10.2.1.2");
   const signUp = (email, expected) => visitor.call("POST", "/auth/signup", { email }, expected);
   assert.equal((await visitor.call("GET", "/auth/session")).open_signup, false);

@@ -2869,6 +2869,8 @@ export interface components {
             ai_access: string;
             email: string;
             note?: string | null;
+            /** @description Also emails the link to them. Refused while email is not set up. */
+            send_email?: boolean;
         };
         CreateOperatorRequest: {
             email: string;
@@ -3285,6 +3287,9 @@ export interface components {
             created_at: string;
             created_by: string;
             email: string;
+            email_error?: string | null;
+            /** @description `queued`, `sent` or `failed`. None if the operator passed on the link. */
+            email_status?: string | null;
             /** Format: date-time */
             expires_at: string;
             /** Format: uuid */
