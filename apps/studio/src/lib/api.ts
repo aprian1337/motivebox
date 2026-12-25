@@ -297,6 +297,19 @@ export const studioApi = {
       body: JSON.stringify({ api_key }),
     }),
 
+  /** Finishes "Connect" after OpenRouter's page. See `lib/connect.ts`. */
+  connectOpenrouter: (body: ApiComponents["schemas"]["ConnectOpenrouterRequest"]) =>
+    requestJson<ProviderKeyResponse>("/api/v1/provider-keys/openrouter/connect", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  testProviderKey: (provider: KeyProvider) =>
+    requestJson<ApiComponents["schemas"]["ProviderKeyTest"]>(
+      `/api/v1/provider-keys/${provider}/test`,
+      { method: "POST" }
+    ),
+
   deleteProviderKey: (provider: KeyProvider) =>
     requestJson<void>(`/api/v1/provider-keys/${provider}`, {
       method: "DELETE",
@@ -523,8 +536,8 @@ export const studioApi = {
   getYoutube: (projectId: string) =>
     requestJson<YoutubeStatus>(`/api/v1/projects/${projectId}/youtube`),
 
-  /** Google's page, which leads back to the episode. */
-  connectYoutube: (projectId: string, video_id: string) =>
+  /** Google's page, which leads back to the episode, or to Connections without one. */
+  connectYoutube: (projectId: string, video_id?: string) =>
     requestJson<{ url: string }>(`/api/v1/projects/${projectId}/youtube/connect`, {
       method: "POST",
       body: JSON.stringify({ video_id }),

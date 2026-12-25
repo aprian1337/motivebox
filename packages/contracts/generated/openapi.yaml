@@ -2193,6 +2193,35 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ProviderKeyResponse'
+  /api/v1/provider-keys/openrouter/connect:
+    post:
+      summary: Finishes "Connect with OpenRouter" (OAuth with PKCE), which saves the person from copying a key.
+      operationId: connect_openrouter
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectOpenrouterRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderKeyResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/provider-keys/{provider}:
     put:
       summary: Checks a key with its provider, then stores it encrypted.
@@ -2242,6 +2271,42 @@ paths:
         '204':
           description: ''
         '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/provider-keys/{provider}/test:
+    post:
+      summary: Asks the provider whether the stored key still works, which costs nothing.
+      operationId: test_provider_key
+      parameters:
+      - name: provider
+        in: path
+        description: Provider the key belongs to
+        required: true
+        schema:
+          $ref: '#/components/schemas/KeyProvider'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderKeyTest'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -4434,6 +4499,18 @@ components:
           $ref: '#/components/schemas/SceneDocumentV1'
         summary_id:
           type: string
+    ConnectOpenrouterRequest:
+      type: object
+      required:
+      - code
+      - code_verifier
+      properties:
+        code:
+          type: string
+          description: What OpenRouter's page added to the address it came back to.
+        code_verifier:
+          type: string
+          description: The secret whose SHA-256 went to that page.
     ConnectYoutubeRequest:
       type: object
       properties:
@@ -4442,7 +4519,7 @@ components:
           - string
           - 'null'
           format: uuid
-          description: The episode to come back to.
+          description: The episode to come back to. Without one the Connections page opens.
     ConnectYoutubeResponse:
       type: object
       required:
@@ -6835,6 +6912,20 @@ components:
         updated_at:
           type: string
           format: date-time
+    ProviderKeyTest:
+      type: object
+      properties:
+        left_usd:
+          type:
+          - number
+          - 'null'
+          format: double
+        limit_usd:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: The limit its owner gave this key, in dollars. None without a limit.
     PublishKit:
       type: object
       description: |-

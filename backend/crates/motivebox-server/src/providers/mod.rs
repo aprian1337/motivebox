@@ -22,7 +22,7 @@ use uuid::Uuid;
 use crate::config::AppConfig;
 use crate::providers::elevenlabs::ElevenLabsDirectAdapter;
 use crate::providers::openai_compat::OpenAiCompatAdapter;
-use crate::providers::openrouter::{OpenRouterClient, OpenRouterExaSearchAdapter};
+use crate::providers::openrouter::{KeyBudget, OpenRouterClient, OpenRouterExaSearchAdapter};
 use crate::vault::{Sealed, Vault};
 
 /// Shared HTTP error classifier for all AI provider adapters.
@@ -124,25 +124,33 @@ pub async fn check_provider_key(
     config: &AppConfig,
     provider: KeyProvider,
     key: SecretString,
-) -> Result<()> {
-    let accepted = match provider {
-        KeyProvider::Openrouter => openrouter_client(config, key)?.key_is_valid().await?,
-        KeyProvider::Elevenlabs => {
-            ElevenLabsDirectAdapter::new(key, config.provider_network())?
-                .key_is_valid()
-                .await?
-        }
+) -> Result<KeyBudget> {
+    let budget = match provider {
+        KeyProvider::Openrouter => openrouter_client(config, key)?.key_budget().await?,
+        KeyProvider::Elevenlabs => ElevenLabsDirectAdapter::new(key, config.provider_network())?
+            .key_is_valid()
+            .await?
+            .then(KeyBudget::default),
     };
-    if accepted {
-        return Ok(());
-    }
-    Err(MotiveboxError::Validation(format!(
-        "{} did not accept this key",
-        match provider {
-            KeyProvider::Openrouter => "OpenRouter",
-            KeyProvider::Elevenlabs => "ElevenLabs",
-        }
-    )))
+    budget.ok_or_else(|| {
+        MotiveboxError::Validation(format!(
+            "{} did not accept this key",
+            match provider {
+                KeyProvider::Openrouter => "OpenRouter",
+                KeyProvider::Elevenlabs => "ElevenLabs",
+            }
+        ))
+    })
+}
+
+/// The key of the person who just agreed on OpenRouter's page.
+pub async fn openrouter_key_from_code(
+    config: &AppConfig,
+    code: &str,
+    code_verifier: &str,
+) -> Result<SecretString> {
+    let base = config.openrouter_base_url.as_deref();
+    OpenRouterClient::key_from_code(base, code, code_verifier, config.provider_network()).await
 }
 
 fn openrouter_client(config: &AppConfig, key: SecretString) -> Result<OpenRouterClient> {

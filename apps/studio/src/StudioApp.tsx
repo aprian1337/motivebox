@@ -7,6 +7,7 @@ import {
   Lightbulb,
   Moon,
   Palette,
+  Plugs,
   Plus,
   Receipt,
   SlidersHorizontal,
@@ -23,6 +24,8 @@ import { SignInPage } from "./pages/SignInPage.js";
 import { shortDate } from "./components/PublishForm.js";
 import { formatCredits, studioApi } from "./lib/api.js";
 import { useStudio, type Studio } from "./lib/useStudio.js";
+import { arrivesAtConnections } from "./lib/connect.js";
+import { ConnectionsWorkspace } from "./workspaces/ConnectionsWorkspace.js";
 import { CreditsWorkspace } from "./workspaces/CreditsWorkspace.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
 import { EditorWorkspace, type EditorStart } from "./workspaces/EditorWorkspace.js";
@@ -34,7 +37,8 @@ import { PublishWorkspace } from "./workspaces/PublishWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
 
-type Page = "episodes" | "ideas" | "identity" | "costs" | "credits" | "labs" | "workspace";
+type Page =
+  "episodes" | "ideas" | "identity" | "costs" | "credits" | "labs" | "connections" | "workspace";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "episodes", label: "Episodes", icon: FilmStrip },
@@ -44,6 +48,7 @@ const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
 const COSTS_PAGE = { id: "costs", label: "Costs", icon: Receipt } as const;
 const CREDITS_PAGE = { id: "credits", label: "Credits", icon: CoinVertical } as const;
 const LABS_PAGE = { id: "labs", label: "Labs", icon: Flask } as const;
+const CONNECTIONS_PAGE = { id: "connections", label: "Connections", icon: Plugs } as const;
 const WORKSPACE_PAGE = {
   id: "workspace",
   label: "Workspace",
@@ -308,7 +313,11 @@ interface StudioAppProps {
 export const StudioApp: React.FC<StudioAppProps> = (props) => {
   const studio = useStudio(true);
   const [page, setPage] = useState<Page>(
-    window.location.pathname === "/billing" ? "credits" : "episodes"
+    window.location.pathname === "/billing"
+      ? "credits"
+      : arrivesAtConnections()
+        ? "connections"
+        : "episodes"
   );
   const openBilling = () => {
     setPage("credits");
@@ -363,7 +372,7 @@ const Screens: React.FC<
     // With their own keys the provider sends a bill as well.
     ...(!pays || billing?.pass?.own_keys_active ? [COSTS_PAGE] : []),
     ...(studio.demo ? [] : [LABS_PAGE]),
-    ...(workspace ? [WORKSPACE_PAGE] : []),
+    ...(workspace ? [CONNECTIONS_PAGE, WORKSPACE_PAGE] : []),
   ];
   const needsKey =
     workspace?.ai_access === "byok" &&
@@ -530,11 +539,11 @@ const Screens: React.FC<
               </button>
             </p>
           ) : null}
-          {needsKey && page !== "workspace" ? (
+          {needsKey && page !== "connections" ? (
             <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
-              Add your OpenRouter key to start making episodes.
-              <button type="button" className="mb-text-btn" onClick={() => setPage("workspace")}>
-                Add the key
+              Connect OpenRouter to start making episodes.
+              <button type="button" className="mb-text-btn" onClick={() => setPage("connections")}>
+                Connect
               </button>
             </p>
           ) : null}
@@ -548,7 +557,9 @@ const Screens: React.FC<
           ) : null}
           <ErrorBoundary resetKey={page}>
             {page === "workspace" && workspace ? (
-              <WorkspaceSettings studio={studio} onOpenBilling={openBilling} />
+              <WorkspaceSettings studio={studio} />
+            ) : page === "connections" && workspace ? (
+              <ConnectionsWorkspace studio={studio} onOpenBilling={openBilling} />
             ) : page === "credits" && billing && pays ? (
               <CreditsWorkspace studio={studio} billing={billing} />
             ) : page === "labs" ? (

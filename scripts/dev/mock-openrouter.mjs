@@ -4,6 +4,7 @@
 //
 //   node scripts/dev/mock-openrouter.mjs
 //   OPENROUTER_API_KEY=mock OPENROUTER_BASE_URL=http://127.0.0.1:4010 cargo run ...
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
@@ -346,7 +347,13 @@ http
       if (req.url === "/calls") return json(200, calls);
       const key = req.headers.authorization?.replace("Bearer ", "") ?? "";
       if (req.url === "/key") {
-        return key.includes("wrong") ? json(401, { error: { message: "No auth credentials found" } }) : json(200, { data: { label: "mock" } });
+        return key.includes("wrong") ? json(401, { error: { message: "No auth credentials found" } }) : json(200, { data: { label: "mock", limit: 5, limit_remaining: 4.25 } });
+      }
+      if (req.url === "/auth/keys") {
+        // As OpenRouter does: the verifier must belong to the challenge, which this code carries.
+        const { code, code_verifier } = JSON.parse(raw.toString());
+        const challenge = createHash("sha256").update(code_verifier).digest("base64url");
+        return code === `code-${challenge}` ? json(200, { key: "sk-or-connected-0123456789" }) : json(403, { error: { message: "Invalid code or code_verifier" } });
       }
       calls.byKey ??= {};
       calls.byKey[key] = (calls.byKey[key] ?? 0) + 1;

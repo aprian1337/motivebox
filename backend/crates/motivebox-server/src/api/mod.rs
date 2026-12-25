@@ -166,6 +166,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(account::change_password))
         .routes(routes!(account::update_workspace))
         .routes(routes!(account::list_provider_keys))
+        .routes(routes!(account::connect_openrouter))
+        .routes(routes!(account::test_provider_key))
         .routes(routes!(
             account::save_provider_key,
             account::delete_provider_key

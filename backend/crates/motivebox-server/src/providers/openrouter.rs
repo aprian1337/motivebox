@@ -48,7 +48,53 @@ impl OpenRouterClient {
         })
     }
 
+    /// Trades the code that OpenRouter's page sent back for a key of the person who agreed there.
+    pub async fn key_from_code(
+        base_url: Option<&str>,
+        code: &str,
+        code_verifier: &str,
+        mode: DeploymentMode,
+    ) -> Result<SecretString> {
+        #[derive(Deserialize)]
+        struct Issued {
+            key: String,
+        }
+        let base = base_url.unwrap_or(DEFAULT_OPENROUTER_BASE_URL);
+        let response = build_http_client(mode, Duration::from_secs(30))?
+            .post(format!("{}/auth/keys", base.trim_end_matches('/')))
+            .json(&json!({
+                "code": code,
+                "code_verifier": code_verifier,
+                "code_challenge_method": "S256",
+            }))
+            .send()
+            .await
+            .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string()))?;
+        match response.status() {
+            status if status.is_success() => response
+                .json::<Issued>()
+                .await
+                .map(|issued| SecretString::from(issued.key))
+                .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string())),
+            StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                Err(MotiveboxError::Validation(
+                    "OpenRouter's permission has expired, connect again".to_string(),
+                ))
+            }
+            status => Err(map_provider_http_error("openrouter", status, "")),
+        }
+    }
+
     pub async fn key_is_valid(&self) -> Result<bool> {
+        Ok(self.key_budget().await?.is_some())
+    }
+
+    /// What the key may still spend. `None` when OpenRouter does not accept it.
+    pub async fn key_budget(&self) -> Result<Option<KeyBudget>> {
+        #[derive(Deserialize)]
+        struct KeyInfo {
+            data: KeyBudget,
+        }
         let response = self
             .http
             .get(format!("{}/key", self.base_url))
@@ -57,11 +103,25 @@ impl OpenRouterClient {
             .await
             .map_err(|err| MotiveboxError::provider_transient("openrouter", err.to_string()))?;
         match response.status() {
-            status if status.is_success() => Ok(true),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(false),
+            status if status.is_success() => {
+                let info: KeyInfo = response.json().await.map_err(|err| {
+                    MotiveboxError::provider_transient("openrouter", err.to_string())
+                })?;
+                Ok(Some(info.data))
+            }
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(None),
             status => Err(map_provider_http_error("openrouter", status, "")),
         }
     }
+}
+
+/// The limit is one the owner set for this key, in dollars. Without one the account's balance counts.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct KeyBudget {
+    #[serde(default)]
+    pub limit: Option<f64>,
+    #[serde(default)]
+    pub limit_remaining: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]

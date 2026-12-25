@@ -8,6 +8,7 @@
 // It makes and drops a database and a database user of its own.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -73,6 +74,15 @@ try {
   assert.match(failed.last_error, /no key is set up/);
   assert.equal((await calls()).byKey, undefined, "Motivebox's own key never steps in");
   await alice.call("PUT", "/provider-keys/openrouter", { api_key: "sk-or-wrong-0123456789" }, 400);
+  // "Connect with OpenRouter": the code only works with the secret of the tab that asked for it.
+  const verifier = "a-secret-that-stays-in-the-tab-of-alice-1234";
+  const code = `code-${createHash("sha256").update(verifier).digest("base64url")}`;
+  await alice.call("POST", "/provider-keys/openrouter/test", undefined, 404);
+  await alice.call("POST", "/provider-keys/openrouter/connect", { code, code_verifier: "somebody else's" }, 400);
+  const connected = await alice.call("POST", "/provider-keys/openrouter/connect", { code, code_verifier: verifier });
+  assert.deepEqual([connected.status, connected.last_four], ["active", "6789"]);
+  assert.deepEqual(await alice.call("POST", "/provider-keys/openrouter/test"), { limit_usd: 5, left_usd: 4.25 });
+  await budi.call("POST", "/provider-keys/openrouter/test", undefined, 404);
   const aliceKey = "sk-or-alice-0123456789wxyz";
   const saved = await alice.call("PUT", "/provider-keys/openrouter", { api_key: aliceKey });
   assert.equal(saved.last_four, "wxyz");
@@ -118,6 +128,9 @@ try {
   const drawnFrom = { scene_id: planned.scenes[1].scene_id, at_ms: 900, text: "Not lactic acid", accent_words: "Not", layout: "left" };
   const picture = await finish(alice, await alice.call("POST", `/videos/${a.video.id}/stages/thumbnail`, { payload_json: { design: drawnFrom } }));
   assert.equal(picture.status, "succeeded", picture.last_error);
+  const { url: fromConnections } = await alice.call("POST", `${channelOf}/connect`, {});
+  const declined = /id="cancel" href="([^"]+)"/.exec(await (await fetch(fromConnections)).text())[1].replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c));
+  assert.equal((await arrive(alice, declined.slice(APP.length))).headers.get("location"), `${APP}/studio?page=connections&youtube=declined`);
   await services("/_youtube/drop/1");
   const sending = await alice.call("POST", `/videos/${a.video.id}/youtube`, { ...details, thumbnail: true });
   await alice.call("POST", `/videos/${a.video.id}/youtube`, details, 409);
@@ -307,6 +320,7 @@ try {
   sql(ownerDb, `UPDATE organization_members SET role = 'editor' WHERE organization_id = '${citra.org}'`);
   await citra.call("POST", "/projects", { name: "x" });
   await citra.call("PUT", "/provider-keys/openrouter", { api_key: aliceKey }, 403);
+  await citra.call("POST", "/provider-keys/openrouter/connect", { code, code_verifier: verifier }, 403);
 
   // Operators.
   const { url: supportLink } = await ops.call("POST", "/admin/operators", { email: "help@example.com", name: "Help", role: "support" });

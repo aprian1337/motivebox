@@ -6,7 +6,7 @@ use axum::response::{AppendHeaders, IntoResponse};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
@@ -17,8 +17,11 @@ use crate::auth::{
     Account, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password, hash_token,
     new_token, set_cookie, throttle, verify_password,
 };
-use crate::providers::{KeyProvider, check_provider_key, credential_context};
+use crate::providers::{
+    KeyProvider, check_provider_key, credential_context, openrouter_key_from_code,
+};
 use crate::tenancy::current_org;
+use crate::vault::{Sealed, Vault};
 use crate::{ApiError, AppState};
 
 pub(super) type CookieResponse<T> = (
@@ -590,9 +593,7 @@ pub(super) async fn save_provider_key(
     Json(req): Json<SaveProviderKeyRequest>,
 ) -> Result<Json<ProviderKeyResponse>, ApiError> {
     require_role(account.as_ref(), OrgRole::Admin)?;
-    let vault = state.vault.as_ref().ok_or_else(|| {
-        MotiveboxError::Validation("in local mode, keys belong in the .env file".to_string())
-    })?;
+    let vault = key_vault(&state)?;
     let key = req.api_key.trim();
     let plausible = (16..=300).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic());
     if !plausible {
@@ -600,6 +601,16 @@ pub(super) async fn save_provider_key(
             MotiveboxError::Validation("this does not look like an API key".to_string()).into(),
         );
     }
+    store_provider_key(&state, vault, provider, key).await
+}
+
+/// Stores a key that its provider accepts, encrypted, in place of an earlier one.
+async fn store_provider_key(
+    state: &AppState,
+    vault: &Vault,
+    provider: KeyProvider,
+    key: &str,
+) -> Result<Json<ProviderKeyResponse>, ApiError> {
     check_provider_key(&state.config, provider, SecretString::from(key.to_string())).await?;
     let org = current_org()?;
     let sealed = vault.seal(key.as_bytes(), &credential_context(org, provider))?;
@@ -622,6 +633,91 @@ pub(super) async fn save_provider_key(
     .await
     .map_err(db_err)?;
     Ok(Json(row))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ConnectOpenrouterRequest {
+    /// What OpenRouter's page added to the address it came back to.
+    pub code: String,
+    /// The secret whose SHA-256 went to that page.
+    pub code_verifier: String,
+}
+
+/// Finishes "Connect with OpenRouter" (OAuth with PKCE), which saves the person from copying a key.
+#[utoipa::path(
+    post,
+    path = "/api/v1/provider-keys/openrouter/connect",
+    request_body = ConnectOpenrouterRequest,
+    responses(
+        (status = 200, body = ProviderKeyResponse),
+        (status = 400, body = ErrorBody),
+        (status = 403, body = ErrorBody)
+    )
+)]
+pub(super) async fn connect_openrouter(
+    State(state): State<AppState>,
+    account: Option<Extension<Account>>,
+    Json(req): Json<ConnectOpenrouterRequest>,
+) -> Result<Json<ProviderKeyResponse>, ApiError> {
+    require_role(account.as_ref(), OrgRole::Admin)?;
+    let vault = key_vault(&state)?;
+    let key = openrouter_key_from_code(&state.config, &req.code, &req.code_verifier).await?;
+    store_provider_key(&state, vault, KeyProvider::Openrouter, key.expose_secret()).await
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProviderKeyTest {
+    /// The limit its owner gave this key, in dollars. None without a limit.
+    pub limit_usd: Option<f64>,
+    pub left_usd: Option<f64>,
+}
+
+/// Asks the provider whether the stored key still works, which costs nothing.
+#[utoipa::path(
+    post,
+    path = "/api/v1/provider-keys/{provider}/test",
+    params(("provider" = KeyProvider, Path, description = "Provider the key belongs to")),
+    responses(
+        (status = 200, body = ProviderKeyTest),
+        (status = 400, body = ErrorBody),
+        (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn test_provider_key(
+    State(state): State<AppState>,
+    account: Option<Extension<Account>>,
+    Path(provider): Path<KeyProvider>,
+) -> Result<Json<ProviderKeyTest>, ApiError> {
+    require_role(account.as_ref(), OrgRole::Admin)?;
+    let vault = key_vault(&state)?;
+    let org = current_org()?;
+    let (nonce, ciphertext): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+        "SELECT nonce, ciphertext FROM org_provider_credentials WHERE organization_id = $1 AND provider = $2",
+    )
+    .bind(org)
+    .bind(provider.as_str())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| MotiveboxError::NotFound("nothing is connected".to_string()))?;
+    let key = vault.open(
+        &Sealed { nonce, ciphertext },
+        &credential_context(org, provider),
+    )?;
+    let key = String::from_utf8(key)
+        .map_err(|_| MotiveboxError::Internal("stored provider key is damaged".to_string()))?;
+    let budget = check_provider_key(&state.config, provider, SecretString::from(key)).await?;
+    Ok(Json(ProviderKeyTest {
+        limit_usd: budget.limit,
+        left_usd: budget.limit_remaining,
+    }))
+}
+
+fn key_vault(state: &AppState) -> Result<&Vault, ApiError> {
+    Ok(state.vault.as_ref().ok_or_else(|| {
+        MotiveboxError::Validation("in local mode, keys belong in the .env file".to_string())
+    })?)
 }
 
 #[utoipa::path(

@@ -2,18 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DownloadSimple, Export, YoutubeLogo } from "@phosphor-icons/react";
 import { Modal, useDismiss } from "@motivebox/ui";
 import { studioApi, type PublishingResponse, type YoutubeStatus } from "../lib/api.js";
+import { YOUTUBE_PROBLEMS } from "../lib/connect.js";
 import { exportBlocker } from "../lib/sceneEdits.js";
 import type { Studio } from "../lib/useStudio.js";
 import { Cost } from "./billing/Cost.js";
 import { PublishForm } from "./PublishForm.js";
 import { LastUpload, YoutubeUpload } from "./YoutubeUpload.js";
-
-/** What Google's page answered, in the address it sends the creator back to. */
-const CONNECT_PROBLEMS: Record<string, string> = {
-  declined: "The channel was not connected, because the permission was not given.",
-  no_channel: "That Google account has no YouTube channel. Create one on YouTube, then try again.",
-  failed: "Google did not confirm the channel. Try again.",
-};
 
 function takeConnectResult(): string | null {
   const url = new URL(window.location.href);
@@ -260,7 +254,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
             production={production}
             publishing={publishing}
             status={youtube}
-            problem={connected ? (CONNECT_PROBLEMS[connected] ?? null) : null}
+            problem={connected ? (YOUTUBE_PROBLEMS[connected] ?? null) : null}
             onStatus={setYoutube}
             onDone={() => {
               setUploading(false);

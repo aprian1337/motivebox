@@ -1173,6 +1173,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/provider-keys/openrouter/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finishes "Connect with OpenRouter" (OAuth with PKCE), which saves the person from copying a key. */
+        post: operations["connect_openrouter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/provider-keys/{provider}": {
         parameters: {
             query?: never;
@@ -1185,6 +1202,23 @@ export interface paths {
         put: operations["save_provider_key"];
         post?: never;
         delete: operations["delete_provider_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/provider-keys/{provider}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks the provider whether the stored key still works, which costs nothing. */
+        post: operations["test_provider_key"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2142,10 +2176,16 @@ export interface components {
             proposed_document: components["schemas"]["SceneDocumentV1"];
             summary_id: string;
         };
+        ConnectOpenrouterRequest: {
+            /** @description What OpenRouter's page added to the address it came back to. */
+            code: string;
+            /** @description The secret whose SHA-256 went to that page. */
+            code_verifier: string;
+        };
         ConnectYoutubeRequest: {
             /**
              * Format: uuid
-             * @description The episode to come back to.
+             * @description The episode to come back to. Without one the Connections page opens.
              */
             video_id?: string | null;
         };
@@ -3206,6 +3246,15 @@ export interface components {
             status: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ProviderKeyTest: {
+            /** Format: double */
+            left_usd?: number | null;
+            /**
+             * Format: double
+             * @description The limit its owner gave this key, in dollars. None without a limit.
+             */
+            limit_usd?: number | null;
         };
         /**
          * @description The words for the page of an episode. Chapters, sources and credits are not in here, because
@@ -6625,6 +6674,45 @@ export interface operations {
             };
         };
     };
+    connect_openrouter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectOpenrouterRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderKeyResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     save_provider_key: {
         parameters: {
             query?: never;
@@ -6686,6 +6774,52 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_provider_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider the key belongs to */
+                provider: components["schemas"]["KeyProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderKeyTest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -38,6 +38,7 @@ the bucket, so the timeline can draw the voice:
    `R2_SECRET_ACCESS_KEY` and `TUNNEL_TOKEN`. The last one is on the page of your tunnel in the Cloudflare
    dashboard: the long text after `--token` in the install command. `OPENROUTER_API_KEY` can follow later: until
    then everything works except the AI, which says so and charges nothing.
+   A workspace invited with its own AI keys does not need it: its owner presses Connect under Connections in Studio.
 3. Set your domains and R2 bucket in the `deploy` job of the workflow. Only port 22 must be open.
 4. Run the workflow "Package and deploy" on `main`. From then on every push does it.
 

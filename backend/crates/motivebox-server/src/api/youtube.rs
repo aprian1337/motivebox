@@ -146,7 +146,7 @@ pub(super) async fn get_channel(
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ConnectYoutubeRequest {
-    /// The episode to come back to.
+    /// The episode to come back to. Without one the Connections page opens.
     pub video_id: Option<Uuid>,
 }
 
@@ -254,7 +254,7 @@ pub(super) async fn finish_connecting(
     let back = |result: &str| {
         let place = match video_id {
             Some(video) => format!("video={video}&"),
-            None => format!("project={project_id}&"),
+            None => "page=connections&".to_string(),
         };
         Redirect::to(&format!(
             "{}/studio?{place}youtube={result}",

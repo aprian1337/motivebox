@@ -16,6 +16,7 @@ The design follows existing products on purpose. Copy how they solve a layout or
 | [CapCut](https://www.capcut.com) and CE.SDK | Icon and label dock on the far left, scene tools in the timeline bar, play button in the middle, bottom bar on phones |
 | [Linear Triage](https://linear.app/docs/triage-intelligence) | Suggestions that wait for accept or decline, each one with the reason it was made (Identity, "Learned from your edits") |
 | [vidIQ Daily Ideas](https://support.vidiq.com/en/articles/7993395-personalized-and-customized-video-ideas) | Ideas made for one channel, a level that compares them instead of a promise, Save and Dismiss that steer the next ones, tabs to find both again |
+| Account connection of [Shopify](https://polaris-react.shopify.com/components/deprecated/account-connection) and [WorkOS](https://workos.com) | Name and state on the left with one button on the right, the account that is connected, a clear result after coming back, a question before disconnecting that says what it does not undo |
 
 The research used published design breakdowns and product documentation. Check the live product before copying something new from it.
 
@@ -87,6 +88,7 @@ Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1
 - **Publish page:** the third step of an episode, built like Write: parts from top to bottom with a list of them on the left. The check comes first and its title says what is left, such as "1 to change, 2 to look at". There is no score and no promise about earning. Each finding says what was seen, why it matters, shows the scenes as stills that open in the editor, and has one button that leads to the fix and one that says it is fine. What passed is said in one line. Only "Change this" has a color.
 - **Thumbnail:** the large picture is the real one, drawn by the same code as the file, and the small one below shows it at the size of a list. Words are colored by pressing them.
 - **Shorts:** each moment has its upright opening beside the title and the first line, which change the still while they are typed.
+- **Connections:** one row for each outside account: a gray square mark, the name, what it is for, then a dot with the state in words and the account behind it. Buttons sit on the right. The result of a press stays in its row. Only a missing OpenRouter account has the ink pill. A key can be pasted, but that is the small way.
 - **Empty states:** `Welcome`, with the host on a film color and one button.
 - **Long work:** the button says what is happening, a meter shows progress, and the rest of the screen stays usable.
 
