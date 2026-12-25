@@ -112,7 +112,7 @@ const CodeForm: React.FC<{ onNext: Next }> = ({ onNext }) => {
       </label>
       <input
         id="code"
-        className="mb-input ad-code mb-4 h-16"
+        className="mb-input con-code mb-4 h-16"
         inputMode="numeric"
         autoComplete="one-time-code"
         autoFocus
@@ -150,7 +150,7 @@ const Enroll: React.FC<{ onNext: Next }> = ({ onNext }) => {
       {secret ? (
         <div className="mb-8">
           <div
-            className="ad-qr"
+            className="con-qr"
             role="img"
             aria-label="QR code for the authenticator app"
             // Made by our own server from the secret below.

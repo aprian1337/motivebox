@@ -174,7 +174,7 @@ export const BillingSection: React.FC<{ id: string; role: string }> = ({ id, rol
             </div>
           ) : null}
         </div>
-        <dl className="ad-figures">
+        <dl className="con-figures">
           <div>
             <dt>Credits</dt>
             <dd>
@@ -224,7 +224,7 @@ export const BillingSection: React.FC<{ id: string; role: string }> = ({ id, rol
       {entries.length ? (
         <section className="mb-14">
           <h2 className={`mb-3 ${heading}`}>Credit ledger</h2>
-          <div className="ad-scroll max-h-[420px] overflow-y-auto">
+          <div className="con-scroll max-h-[420px] overflow-y-auto">
             <table className="mb-table">
               <tbody>
                 {entries.map((entry) => (

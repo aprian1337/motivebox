@@ -15,7 +15,7 @@ const detail = (row: AuditRow) =>
     .join(", ");
 
 export const AuditTable: React.FC<{ rows: AuditRow[] }> = ({ rows }) => (
-  <div className="ad-scroll">
+  <div className="con-scroll">
     <table className="mb-table">
       <thead>
         <tr>

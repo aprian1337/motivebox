@@ -1,17 +1,17 @@
 /* Admin only. Tokens and controls come from packages/ui. */
 @layer components {
-  .ad-figures {
+  .con-figures {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 28px 32px;
   }
 
-  .ad-figures dt {
+  .con-figures dt {
     color: var(--mb-ink-2);
     font-size: 14px;
   }
 
-  .ad-figures dd {
+  .con-figures dd {
     margin-top: 2px;
     font-family: var(--font-display);
     font-size: 34px;
@@ -20,7 +20,7 @@
     letter-spacing: -0.035em;
   }
 
-  .ad-figures small {
+  .con-figures small {
     display: block;
     margin-top: 4px;
     color: var(--mb-ink-2);
@@ -31,7 +31,7 @@
   }
 
   /* One measure over 14 days. Bars start at the baseline. */
-  .ad-bars {
+  .con-bars {
     display: flex;
     align-items: flex-end;
     gap: 2px;
@@ -39,7 +39,7 @@
     border-bottom: 1px solid var(--mb-line-strong);
   }
 
-  .ad-bars button {
+  .con-bars button {
     position: relative;
     display: flex;
     flex: 1;
@@ -48,7 +48,7 @@
     outline-offset: -2px;
   }
 
-  .ad-bars i {
+  .con-bars i {
     display: block;
     width: 100%;
     max-width: 22px;
@@ -58,35 +58,35 @@
     transition: opacity 120ms;
   }
 
-  .ad-bars:has(button:hover) button:not(:hover) i {
+  .con-bars:has(button:hover) button:not(:hover) i {
     opacity: 0.45;
   }
 
-  .ad-scroll th.text-right,
-  .ad-scroll td.text-right {
+  .con-scroll th.text-right,
+  .con-scroll td.text-right {
     padding-left: 16px;
   }
 
-  .ad-clickable {
+  .con-clickable {
     cursor: pointer;
   }
 
-  .ad-clickable:hover td {
+  .con-clickable:hover td {
     background: var(--mb-muted);
   }
 
-  .ad-clickable td:first-child,
-  .ad-clickable:hover td:first-child {
+  .con-clickable td:first-child,
+  .con-clickable:hover td:first-child {
     border-radius: 0;
   }
 
-  .ad-scroll {
+  .con-scroll {
     /* Keeps hidden labels inside, so they cannot widen the page. */
     position: relative;
     overflow-x: auto;
   }
 
-  .ad-code {
+  .con-code {
     text-align: center;
     font-family: var(--font-mono);
     font-size: 28px;
@@ -94,7 +94,7 @@
     text-indent: 0.3em;
   }
 
-  .ad-qr {
+  .con-qr {
     display: grid;
     place-items: center;
     width: 216px;
@@ -104,7 +104,7 @@
     background: #ffffff;
   }
 
-  .ad-qr svg {
+  .con-qr svg {
     width: 200px;
     height: 200px;
   }

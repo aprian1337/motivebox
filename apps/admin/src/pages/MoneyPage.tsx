@@ -31,7 +31,7 @@ const Table: React.FC<{ head: string[]; rows: React.ReactNode[][]; keys: string[
   rows,
   keys,
 }) => (
-  <div className="ad-scroll">
+  <div className="con-scroll">
     <table className="mb-table">
       <thead>
         <tr>
@@ -77,7 +77,7 @@ export const MoneyPage: React.FC = () => {
   return (
     <>
       <PageTitle title="Money" />
-      <dl className="ad-figures mb-14">
+      <dl className="con-figures mb-14">
         <div>
           <dt>Paid this month</dt>
           <dd>

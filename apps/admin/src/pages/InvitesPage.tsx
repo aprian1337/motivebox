@@ -100,7 +100,7 @@ export const InvitesPage: React.FC<{ canChange: boolean }> = ({ canChange }) => 
         onRetry={reload}
       />
       {data?.length ? (
-        <div className="ad-scroll">
+        <div className="con-scroll">
           <table className="mb-table">
             <thead>
               <tr>

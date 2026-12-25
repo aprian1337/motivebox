@@ -31,7 +31,7 @@ export const JobTable: React.FC<{
           {error}
         </p>
       ) : null}
-      <div className="ad-scroll">
+      <div className="con-scroll">
         <table className="mb-table">
           <thead>
             <tr>

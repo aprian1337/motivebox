@@ -119,7 +119,7 @@ const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
           <strong className="text-err">Suspended.</strong> {org.suspended_reason}
         </p>
       ) : null}
-      <dl className="ad-figures mb-14">
+      <dl className="con-figures mb-14">
         <div>
           <dt>Episodes</dt>
           <dd>
@@ -152,7 +152,7 @@ const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
       <section className="mb-14">
         <h2 className={heading}>People</h2>
         {members.length ? (
-          <div className="ad-scroll">
+          <div className="con-scroll">
             <table className="mb-table">
               <tbody>
                 {members.map((member) => (
@@ -289,7 +289,7 @@ export const WorkspacesPage: React.FC<{
         onRetry={reload}
       />
       {data?.length ? (
-        <div className="ad-scroll">
+        <div className="con-scroll">
           <table className="mb-table">
             <thead>
               <tr>
@@ -304,7 +304,7 @@ export const WorkspacesPage: React.FC<{
             </thead>
             <tbody>
               {data.map((org) => (
-                <tr key={org.id} className="ad-clickable" onClick={() => onOpen(org.id)}>
+                <tr key={org.id} className="con-clickable" onClick={() => onOpen(org.id)}>
                   <td>
                     <button
                       type="button"

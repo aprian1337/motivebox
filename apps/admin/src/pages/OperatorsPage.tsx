@@ -106,7 +106,7 @@ export const OperatorsPage: React.FC<{ email: string }> = ({ email }) => {
       <FormError error={problem} />
       <ListState loading={!data} error={error} empty={false} onRetry={reload} />
       {data ? (
-        <div className="ad-scroll">
+        <div className="con-scroll">
           <table className="mb-table">
             <thead>
               <tr>

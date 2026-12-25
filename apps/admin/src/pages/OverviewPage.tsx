@@ -34,7 +34,7 @@ const Bars: React.FC<{ days: Day[]; measure: Measure }> = ({ days, measure }) =>
             : `${day(days[active].day)}: ${measure.format(values[active])}`}
         </span>
       </figcaption>
-      <div className="ad-bars" onPointerLeave={() => setActive(null)}>
+      <div className="con-bars" onPointerLeave={() => setActive(null)}>
         {days.map((d, i) => (
           <button
             key={d.day}
@@ -173,7 +173,7 @@ export const OverviewPage: React.FC<{ onOpen: (path: string) => void }> = ({ onO
         <h2 id="now" className="sr-only">
           Now
         </h2>
-        <dl className="ad-figures">
+        <dl className="con-figures">
           <div>
             <dt>Running now</dt>
             <dd>
@@ -223,7 +223,7 @@ export const OverviewPage: React.FC<{ onOpen: (path: string) => void }> = ({ onO
         </div>
         <details className="mt-8">
           <summary className="mb-text-btn w-fit py-1.5">Show as a table</summary>
-          <div className="ad-scroll mt-2">
+          <div className="con-scroll mt-2">
             <table className="mb-table">
               <thead>
                 <tr>

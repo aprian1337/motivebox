@@ -90,7 +90,7 @@ export const ServicesPage: React.FC<{ onOpenGoogle?: () => void }> = ({ onOpenGo
       <section className="mb-14">
         <h2 className={heading}>Steps in the last 24 hours</h2>
         {data.stages.length ? (
-          <div className="ad-scroll">
+          <div className="con-scroll">
             <table className="mb-table">
               <thead>
                 <tr>
@@ -128,7 +128,7 @@ export const ServicesPage: React.FC<{ onOpenGoogle?: () => void }> = ({ onOpenGo
       <section className="mb-14">
         <h2 className={heading}>Models in the last 30 days</h2>
         {data.models.length ? (
-          <div className="ad-scroll">
+          <div className="con-scroll">
             <table className="mb-table">
               <thead>
                 <tr>
@@ -167,7 +167,7 @@ export const ServicesPage: React.FC<{ onOpenGoogle?: () => void }> = ({ onOpenGo
       {data.failed_emails.length ? (
         <section>
           <h2 className={heading}>Emails that did not arrive</h2>
-          <div className="ad-scroll">
+          <div className="con-scroll">
             <table className="mb-table">
               <tbody>
                 {data.failed_emails.map((mail) => (
