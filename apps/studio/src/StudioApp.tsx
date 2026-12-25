@@ -15,7 +15,7 @@ import {
   SlidersHorizontal,
   Sun,
 } from "@phosphor-icons/react";
-import { BrandMark, Lockup, type ResolvedTheme } from "@motivebox/ui";
+import { BrandMark, Lockup, type ResolvedTheme, type ToggleTheme } from "@motivebox/ui";
 import { Paywall } from "./components/billing/Paywall.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
@@ -336,7 +336,7 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
 };
 
 interface StudioAppProps {
-  theme: { resolved: ResolvedTheme; toggle: () => void };
+  theme: { resolved: ResolvedTheme; toggle: ToggleTheme };
   onOpenHome: () => void;
 }
 
@@ -601,35 +601,37 @@ const Screens: React.FC<
             </p>
           ) : null}
           <ErrorBoundary resetKey={page}>
-            {page === "workspace" && workspace ? (
-              <WorkspaceSettings studio={studio} />
-            ) : page === "connections" && workspace ? (
-              <ConnectionsWorkspace studio={studio} onOpenBilling={openBilling} />
-            ) : page === "credits" && billing && pays ? (
-              <CreditsWorkspace studio={studio} billing={billing} />
-            ) : page === "labs" ? (
-              <LabsWorkspace studio={studio} />
-            ) : page === "costs" ? (
-              <CostsWorkspace studio={studio} />
-            ) : page === "ideas" && (studio.demo || studio.project) ? (
-              <IdeasWorkspace studio={studio} />
-            ) : page === "examples" ? (
-              <ExamplesWorkspace studio={studio} openId={exampleId} onOpen={setExampleId} />
-            ) : page === "identity" && (studio.demo || studio.project) ? (
-              <IdentityWorkspace studio={studio} />
-            ) : (
-              <LibraryWorkspace
-                studio={studio}
-                onNewProject={() => setDialog("project")}
-                onNewEpisode={() => setDialog("episode")}
-                onFindTopic={() => setPage("ideas")}
-                onOpenExample={(id) => {
-                  setExampleId(id);
-                  setPage("examples");
-                }}
-                onOpenEpisode={(id) => (id ? void studio.openVideo(id) : setDemoOpen(true))}
-              />
-            )}
+            <div key={page} className="mb-page">
+              {page === "workspace" && workspace ? (
+                <WorkspaceSettings studio={studio} />
+              ) : page === "connections" && workspace ? (
+                <ConnectionsWorkspace studio={studio} onOpenBilling={openBilling} />
+              ) : page === "credits" && billing && pays ? (
+                <CreditsWorkspace studio={studio} billing={billing} />
+              ) : page === "labs" ? (
+                <LabsWorkspace studio={studio} />
+              ) : page === "costs" ? (
+                <CostsWorkspace studio={studio} />
+              ) : page === "ideas" && (studio.demo || studio.project) ? (
+                <IdeasWorkspace studio={studio} />
+              ) : page === "examples" ? (
+                <ExamplesWorkspace studio={studio} openId={exampleId} onOpen={setExampleId} />
+              ) : page === "identity" && (studio.demo || studio.project) ? (
+                <IdentityWorkspace studio={studio} />
+              ) : (
+                <LibraryWorkspace
+                  studio={studio}
+                  onNewProject={() => setDialog("project")}
+                  onNewEpisode={() => setDialog("episode")}
+                  onFindTopic={() => setPage("ideas")}
+                  onOpenExample={(id) => {
+                    setExampleId(id);
+                    setPage("examples");
+                  }}
+                  onOpenEpisode={(id) => (id ? void studio.openVideo(id) : setDemoOpen(true))}
+                />
+              )}
+            </div>
           </ErrorBoundary>
           <LanguageSwitch className="mt-16 border-t border-line pt-4" />
         </div>

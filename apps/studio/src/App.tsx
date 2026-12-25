@@ -1,9 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { useTheme } from "@motivebox/ui";
+import { nowOnPage, revealFrom, useTheme } from "@motivebox/ui";
 import { HomePage } from "./pages/HomePage.js";
 import { t } from "./lib/i18n.js";
 
-const StudioApp = lazy(() => import("./StudioApp.js").then((m) => ({ default: m.StudioApp })));
+const loadStudio = () => import("./StudioApp.js").then((m) => ({ default: m.StudioApp }));
+const StudioApp = lazy(loadStudio);
 
 const WelcomePage = lazy(() =>
   import("./pages/WelcomePage.js").then((m) => ({ default: m.WelcomePage }))
@@ -38,6 +39,19 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
 
+  /** Studio opens inside a box that grows out of the button, once it is loaded. */
+  const openStudio = useCallback(
+    async ({ currentTarget }: { currentTarget: Element }) => {
+      // A failed load is shown by the page that needs it.
+      await loadStudio().catch(() => undefined);
+      revealFrom(
+        currentTarget,
+        nowOnPage(() => navigate("/studio"))
+      );
+    },
+    [navigate]
+  );
+
   useEffect(() => {
     const onPopState = () => setRoute(resolveRoute(window.location.pathname));
     window.addEventListener("popstate", onPopState);
@@ -58,7 +72,7 @@ export const App: React.FC = () => {
     <HomePage
       resolvedTheme={theme.resolved}
       onToggleTheme={theme.toggle}
-      onOpenStudio={() => navigate("/studio")}
+      onOpenStudio={(press) => void openStudio(press)}
     />
   ) : route === "welcome" ? (
     <Suspense fallback={null}>

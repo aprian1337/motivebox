@@ -70,9 +70,16 @@ Light is the default. A visitor's switch is remembered. No gradients, no glass, 
 | 120 ms | Hover and press |
 | 240 ms | Panels, menus, active states |
 | 320 to 520 ms | Dialogs, color changes, pinned pictures |
+| 520 ms | A new look wiping over its frames |
+| 760 ms | The box that opens a theme or Studio |
 | 900 ms | Hero letters, once |
 
-Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1.56, 0.64, 1)`. Raka blinks and follows the pointer. Clips play only on screen, and every loop on the home page can be paused. With reduced motion, everything shows its finished state.
+Ease `cubic-bezier(0.22, 1, 0.36, 1)`. Things that pop use `cubic-bezier(0.34, 1.56, 0.64, 1)`. Raka blinks and follows the pointer. Clips play only on screen, and every loop on the home page can be paused with its button. The wall of clips keeps moving under the pointer. With reduced motion, everything shows its finished state.
+
+- **The box opens the page.** Switching the theme, and entering Studio from the home page, happens inside the box of the logo: it grows out of the pressed button with a quarter turn, its edge in `--mb-mark-box`, until it covers the screen (`revealFrom` in `packages/ui`). Keep it for these two. Smaller changes get smaller motion.
+- **Something picked, something moves.** The white pill of a segmented control slides to the picked button, a new look wipes over the frames on the home page, prices rise when the currency changes, and details open to their height.
+- **Pages of Studio** settle in over 240 ms.
+- Presses always go through while something moves, and browsers without view transitions change at once.
 
 ## 7. Components
 

@@ -1,0 +1,41 @@
+/* View transitions, started by viewMotion.ts. Values are explained in DESIGN.md. */
+
+/* Presses go through to the page while it changes. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* The page arrives finished, so nothing fades after the box has passed. */
+[data-motion="reveal"] *,
+[data-motion="reveal"] *::before,
+[data-motion="reveal"] *::after {
+  transition: none !important;
+}
+
+/* The colored edge of the box. Its shape is animated, and empty at rest. */
+.mb-reveal-edge {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  view-transition-name: mb-reveal-edge;
+}
+
+.mb-reveal-edge i {
+  position: absolute;
+  inset: 0;
+  background: var(--mb-mark-box);
+  clip-path: inset(50%);
+}
+
+::view-transition-group(mb-reveal-edge),
+::view-transition-new(mb-reveal-edge) {
+  animation: none;
+  mix-blend-mode: normal;
+}
