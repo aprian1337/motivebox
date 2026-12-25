@@ -84,6 +84,8 @@ async function startServer(dbUrl, media) {
     RENDERER_BASE_URL: `http://127.0.0.1:${rendererPort}`,
     RENDERER_HMAC_SECRET: secret,
     OPENROUTER_API_KEY: "mock",
+    // The built-in voice costs nothing, and this is about paying once.
+    VOICE_PROVIDER: "openrouter_tts",
     OPENROUTER_BASE_URL: `http://127.0.0.1:${mockPort}`,
   });
   await until("the server", async () => (await fetch(`${base}/health`)).ok);
