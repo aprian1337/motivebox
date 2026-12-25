@@ -2,14 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Player, type PlayerRef } from "@remotion/player";
 import { SealCheck } from "@phosphor-icons/react";
 import { BrandMark } from "@motivebox/ui";
-import { MotiveboxComposition, calculateDurationInFrames } from "@motivebox/compositions";
+import {
+  AUDIO_TAGS,
+  MotiveboxComposition,
+  calculateDurationInFrames,
+} from "@motivebox/compositions";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { AccountLayout, FormError } from "../components/AccountLayout.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { PlayerControls } from "../components/PlayerControls.js";
 import { ReviewNote } from "../components/ReviewNote.js";
 import { studioApi, type ReviewNote as Note, type SharedEpisode } from "../lib/api.js";
-import { DEFAULT_BGM_ASSET_URLS } from "../lib/audioCatalog.js";
+import { DEFAULT_BGM_ASSET_URLS, SOUNDS_URL } from "../lib/audioCatalog.js";
 import { moment } from "../lib/useReview.js";
 import { useSubmit } from "../lib/useSubmit.js";
 import { t, tx } from "../lib/i18n.js";
@@ -139,6 +143,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
       document: document as SceneDocumentV1,
       assetUrls: { ...DEFAULT_BGM_ASSET_URLS, ...episode?.asset_urls },
       includeAudioPreview: true,
+      soundsUrl: SOUNDS_URL,
     }),
     [document, episode?.asset_urls]
   );
@@ -183,6 +188,7 @@ export const ReviewPage: React.FC<{ token: string }> = ({ token }) => {
                 ref={setPlayer}
                 component={MotiveboxComposition}
                 inputProps={inputProps}
+                numberOfSharedAudioTags={AUDIO_TAGS}
                 initialFrame={45}
                 durationInFrames={frames}
                 fps={fps}

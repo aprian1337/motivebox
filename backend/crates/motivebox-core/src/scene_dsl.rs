@@ -31,6 +31,15 @@ pub struct SceneDocumentV1 {
     /// How the scenes were directed. Absent in documents from before there was a choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
+    /// The creator's own mark, on every scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<Logo>,
+    /// Gives clips and photos from different cameras the same colors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footage_look: Option<FootageLook>,
+    /// A thin line that fills up while the episode plays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub progress_bar: bool,
     #[schemars(length(min = 1, max = 240))]
     pub scenes: Vec<SceneSpec>,
 }
@@ -68,6 +77,52 @@ pub struct StyleTokens {
     pub font_body: String,
 }
 
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum LogoCorner {
+    TopLeft,
+    #[default]
+    TopRight,
+}
+
+/// Both corners are at the top: apps cover the bottom of an upright video with their own buttons.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Logo {
+    pub asset_id: Uuid,
+    #[serde(default)]
+    pub corner: LogoCorner,
+    /// Its longest side, in percent of the short side of the video.
+    #[schemars(range(min = 6, max = 30))]
+    pub size_pct: u8,
+    #[schemars(range(min = 20, max = 100))]
+    pub opacity_pct: u8,
+}
+
+impl Logo {
+    pub fn check(&self) -> Result<(), &'static str> {
+        if !(6..=30).contains(&self.size_pct) {
+            return Err("a logo takes 6 to 30 percent of the video");
+        }
+        if !(20..=100).contains(&self.opacity_pct) {
+            return Err("a logo is 20 to 100 percent visible");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FootageLook {
+    Warm,
+    Cool,
+    Vivid,
+    Film,
+    Mono,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AudioSpec {
@@ -83,6 +138,16 @@ pub enum CaptionStyle {
     WordHighlightPill,
     CleanSubtitleBar,
     KineticPop,
+    /// Words fill with the accent while they are said.
+    KaraokeFill,
+    /// Words appear one after the other.
+    WordByWord,
+    /// A marker stroke runs under the word that is said.
+    MarkerSwipe,
+    /// Large capitals with a hard shadow.
+    BoldImpact,
+    /// Quiet lines without a box, as in a film.
+    SoftCinema,
 }
 
 #[derive(
@@ -120,6 +185,45 @@ pub struct CaptionTrack {
     pub words: Vec<WordCue>,
 }
 
+/// A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundEffect {
+    Whoosh,
+    Lift,
+    Swell,
+    Riser,
+    Impact,
+    Pop,
+    Snap,
+    Tick,
+    Chime,
+    Bell,
+    Sparkle,
+    Shutter,
+    Typing,
+    PageTurn,
+    Heartbeat,
+    Glitch,
+}
+
+fn default_sound_level_db() -> i8 {
+    -10
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SceneSound {
+    pub sound: SoundEffect,
+    /// Counted from the start of the scene. A sound that starts after its end is not heard.
+    #[serde(default)]
+    pub at_ms: u32,
+    #[serde(default = "default_sound_level_db")]
+    #[schemars(range(min = -30, max = 0))]
+    pub level_db: i8,
+}
+
+pub const MAX_SOUNDS_PER_SCENE: usize = 4;
 pub const MAX_MOTION_ELEMENTS_PER_SCENE: usize = 24;
 /// Shots a scene can have after its first one.
 pub const MAX_MORE_SHOTS: usize = 4;
@@ -328,6 +432,15 @@ pub struct SceneSpec {
     pub transition_out: TransitionKind,
     #[serde(default)]
     pub hide_captions: bool,
+    /// Swaps the background and the text color, for a scene that should stand out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inverted: bool,
+    /// Up to 4 sounds of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<SceneSound>,
+    /// Leaves without the sound that belongs to `transition_out`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet_exit: bool,
     /// Shows the picture between the title and the captions, with more of its width, instead of
     /// filling an upright screen with its middle.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -411,6 +524,12 @@ pub enum SceneValidationError {
 
     #[error("scene '{scene_id}' has more than {} shots", MAX_MORE_SHOTS + 1)]
     TooManyShots { scene_id: String },
+
+    #[error("scene '{scene_id}' has a sound that cannot be played: {reason}")]
+    InvalidSound { scene_id: String, reason: String },
+
+    #[error("invalid logo: {0}")]
+    InvalidLogo(String),
 
     #[error("invalid canvas dimensions {width}x{height} @ {fps}fps")]
     InvalidCanvas { width: u32, height: u32, fps: u16 },
@@ -540,6 +659,9 @@ impl SceneDocumentV1 {
         if let Some(bgm_id) = self.audio.bgm_asset_id {
             refs.push(("audio.bgm_asset_id".to_string(), bgm_id));
         }
+        if let Some(logo) = &self.logo {
+            refs.push(("logo.asset_id".to_string(), logo.asset_id));
+        }
         for scene in &self.scenes {
             if let Some(bg_id) = scene.background_asset_id {
                 refs.push((
@@ -608,6 +730,10 @@ impl SceneDocumentV1 {
             )));
         }
 
+        if let Some(Err(reason)) = self.logo.as_ref().map(Logo::check) {
+            errors.push(SceneValidationError::InvalidLogo(reason.to_string()));
+        }
+
         for word in &self.captions.words {
             if word.end_ms < word.start_ms {
                 errors.push(SceneValidationError::InvalidWordCue {
@@ -654,6 +780,23 @@ impl SceneDocumentV1 {
             if scene.more_shots.len() > MAX_MORE_SHOTS {
                 errors.push(SceneValidationError::TooManyShots {
                     scene_id: scene.scene_id.clone(),
+                });
+            }
+            let sound_problem = if scene.sounds.len() > MAX_SOUNDS_PER_SCENE {
+                Some("a scene has at most 4 sounds")
+            } else if scene
+                .sounds
+                .iter()
+                .any(|s| !(-30..=0).contains(&s.level_db))
+            {
+                Some("its level goes from -30 to 0 dB")
+            } else {
+                None
+            };
+            if let Some(reason) = sound_problem {
+                errors.push(SceneValidationError::InvalidSound {
+                    scene_id: scene.scene_id.clone(),
+                    reason: reason.to_string(),
                 });
             }
             if scene.shots().any(|c| !c.check()) {
@@ -788,6 +931,9 @@ mod tests {
                 }],
             },
             direction: None,
+            logo: None,
+            footage_look: None,
+            progress_bar: false,
             scenes: vec![
                 SceneSpec {
                     scene_id: "sc_01".to_string(),
@@ -814,6 +960,9 @@ mod tests {
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::SoftWipeLeft,
                     hide_captions: false,
+                    inverted: false,
+                    sounds: vec![],
+                    quiet_exit: false,
                     framed: false,
                     motion_elements: vec![MotionElement {
                         id: "el_ring".to_string(),
@@ -856,6 +1005,9 @@ mod tests {
                     camera_motion: CameraMotion::Static,
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
+                    inverted: false,
+                    sounds: vec![],
+                    quiet_exit: false,
                     framed: false,
                     motion_elements: vec![],
                     custom: None,
@@ -886,6 +1038,33 @@ mod tests {
             e,
             SceneValidationError::AudioDurationDrift { drift_ms: 300, .. }
         )));
+    }
+
+    #[test]
+    fn checks_the_logo_and_the_sounds() {
+        let (mut doc, mut ctx) = sample_doc_and_ctx();
+        let logo = Logo {
+            asset_id: Uuid::now_v7(),
+            corner: LogoCorner::default(),
+            size_pct: 14,
+            opacity_pct: 100,
+        };
+        doc.logo = Some(logo.clone());
+        doc.scenes[0].sounds = vec![SceneSound {
+            sound: SoundEffect::Impact,
+            at_ms: 200,
+            level_db: -10,
+        }];
+        assert!(doc.validate(&ctx).is_err(), "nobody owns this logo");
+        ctx.owned_asset_ids.insert(logo.asset_id);
+        assert_eq!(doc.validate(&ctx), Ok(()));
+
+        doc.logo = Some(Logo {
+            size_pct: 80,
+            ..logo
+        });
+        doc.scenes[0].sounds[0].level_db = 6;
+        assert_eq!(doc.validate(&ctx).unwrap_err().len(), 2);
     }
 
     #[test]

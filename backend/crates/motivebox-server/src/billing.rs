@@ -261,6 +261,11 @@ impl Plan {
         }
     }
 
+    /// Whether the workspace may put its own logo on its episodes.
+    pub fn has_own_logo(&self) -> bool {
+        self.access != Access::Credits || self.active_pass().is_some()
+    }
+
     /// For 30 days after a pass ended, storage above the smaller limit blocks nothing.
     pub fn in_cleanup_window(&self) -> bool {
         self.pass.is_some_and(|pass| {

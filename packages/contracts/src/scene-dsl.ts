@@ -1,14 +1,42 @@
 /* Auto-generated from Rust SceneDocumentV1 via schemars. Do not edit manually. */
 
 export type CaptionPosition = "bottom" | "center" | "top";
-export type CaptionStyle = "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop";
+export type CaptionStyle =
+  | ("word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop")
+  | "karaoke_fill"
+  | "word_by_word"
+  | "marker_swipe"
+  | "bold_impact"
+  | "soft_cinema";
 export type Direction = "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
+export type FootageLook = "warm" | "cool" | "vivid" | "film" | "mono";
+export type LogoCorner = "top_left" | "top_right";
 export type CameraMotion = "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";
 export type CharacterPosition = "bottom_center" | "bottom_left" | "bottom_right" | "center_stage";
 export type ControlKind = ("text" | "number") | "color";
 export type MotionEnterKind = "fade" | "pop" | "slide_up" | "slide_left" | "draw_stroke" | "scale_in";
 export type MotionElementKind = "rect" | "circle" | "ellipse" | "line" | "path" | "text" | "progress_ring";
 export type MotionLoopKind = "none" | "float" | "pulse" | "breathe" | "spin";
+/**
+ * A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
+ */
+export type SoundEffect =
+  | "whoosh"
+  | "lift"
+  | "swell"
+  | "riser"
+  | "impact"
+  | "pop"
+  | "snap"
+  | "tick"
+  | "chime"
+  | "bell"
+  | "sparkle"
+  | "shutter"
+  | "typing"
+  | "page_turn"
+  | "heartbeat"
+  | "glitch";
 export type SceneTemplate =
   | "hook_title_card"
   | "character_explain"
@@ -28,7 +56,19 @@ export interface SceneDocumentV1 {
    * How the scenes were directed. Absent in documents from before there was a choice.
    */
   direction?: Direction | null;
+  /**
+   * Gives clips and photos from different cameras the same colors.
+   */
+  footage_look?: FootageLook | null;
   identity_version_id: string;
+  /**
+   * The creator's own mark, on every scene.
+   */
+  logo?: Logo | null;
+  /**
+   * A thin line that fills up while the episode plays.
+   */
+  progress_bar?: boolean;
   /**
    * @minItems 1
    * @maxItems 240
@@ -63,6 +103,18 @@ export interface WordCue {
   start_ms: number;
   word: string;
 }
+/**
+ * Both corners are at the top: apps cover the bottom of an upright video with their own buttons.
+ */
+export interface Logo {
+  asset_id: string;
+  corner?: LogoCorner & string;
+  opacity_pct: number;
+  /**
+   * Its longest side, in percent of the short side of the video.
+   */
+  size_pct: number;
+}
 export interface SceneSpec {
   background_asset_id?: string | null;
   /**
@@ -86,6 +138,10 @@ export interface SceneSpec {
   framed?: boolean;
   hide_captions?: boolean;
   /**
+   * Swaps the background and the text color, for a scene that should stand out.
+   */
+  inverted?: boolean;
+  /**
    * Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.
    */
   more_shots?: BackgroundClip[];
@@ -95,7 +151,15 @@ export interface SceneSpec {
   motion_elements?: MotionElement[];
   narration_segment: string;
   overlay?: SceneOverlay | null;
+  /**
+   * Leaves without the sound that belongs to `transition_out`.
+   */
+  quiet_exit?: boolean;
   scene_id: string;
+  /**
+   * Up to 4 sounds of its own.
+   */
+  sounds?: SceneSound[];
   start_ms: number;
   template: SceneTemplate;
   transition_out: TransitionKind;
@@ -182,6 +246,14 @@ export interface SceneOverlay {
   badge?: string | null;
   headline?: string | null;
   stat_value?: string | null;
+}
+export interface SceneSound {
+  /**
+   * Counted from the start of the scene. A sound that starts after its end is not heard.
+   */
+  at_ms?: number;
+  level_db?: number;
+  sound: SoundEffect;
 }
 export interface StyleTokens {
   brand_accent: string;

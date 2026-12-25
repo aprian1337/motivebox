@@ -5,6 +5,8 @@ import { t, tx } from "../../lib/i18n.js";
 
 const EXAMPLES = [
   t("Highlight key words in the captions"),
+  t("Add a fitting sound to every scene"),
+  t("Swap the colors of this scene"),
   t("Limit captions to 3 words per line"),
   t("Switch video theme to bright editorial daylight"),
   t("Change active scene template to split compare"),

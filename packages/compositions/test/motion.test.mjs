@@ -13,8 +13,11 @@ import {
   resolveCameraTransform,
   shotStart,
   shotsOf,
+  sceneTokens,
   splitComparisonPair,
 } from "../dist/motion.js";
+import { existsSync } from "node:fs";
+import { SOUND_FILES, soundCues } from "../dist/sounds.js";
 import { fitFontSize } from "../dist/layout.js";
 
 test("calculateDurationInFrames matches exact fps and furthest scene end", () => {
@@ -208,4 +211,36 @@ test("shots share a scene evenly and leave no gap", () => {
   const shots = shotsOf({ background_clip: clip("a"), more_shots: [clip("b"), clip("c")] });
   assert.deepEqual(shots.map((s) => s.asset_id), ["a", "b", "c"]);
   assert.deepEqual([0, 1, 2, 3].map((i) => shotStart(100, 3, i)), [0, 33, 67, 100]);
+});
+
+test("sounds play where the scene is, and a transition can be silent", () => {
+  const scene = (start_ms, more) => ({ start_ms, duration_ms: 2000, transition_out: "crossfade", ...more });
+  const scenes = [
+    scene(0, { sounds: [{ sound: "bell", at_ms: 500, level_db: -4 }, { sound: "pop", at_ms: 2500 }] }),
+    scene(2000, { quiet_exit: true, sounds: [{ sound: "impact" }] }),
+    scene(4000),
+  ];
+  assert.deepEqual(
+    soundCues({ scenes }).map(({ sound, at_ms, level_db }) => [sound, at_ms, level_db]),
+    [["bell", 500, -4], ["swell", 1820, -10], ["impact", 2000, -10]]
+  );
+  for (const file of Object.values(SOUND_FILES)) {
+    for (const dir of ["assets/audio/sfx", "apps/studio/public/audio/sfx"]) {
+      assert.ok(existsSync(new URL(`../../../${dir}/${file}`, import.meta.url)), `${dir}/${file}`);
+    }
+  }
+});
+
+test("a scene with swapped colors stays readable", () => {
+  const tokens = {
+    surface_color: "#0C0E12",
+    text_primary: "#EEF2F6",
+    brand_accent: "#FFE94A",
+    highlight_accent: "#0B6BB0",
+  };
+  const swapped = sceneTokens({ inverted: true }, tokens);
+  assert.equal(swapped.surface_color, "#EEF2F6");
+  assert.equal(swapped.text_primary, "#0C0E12");
+  assert.equal(swapped.highlight_accent, "#0B6BB0", "a readable accent stays");
+  assert.ok(calculateWcagContrast(swapped.brand_accent, swapped.surface_color) >= 3);
 });

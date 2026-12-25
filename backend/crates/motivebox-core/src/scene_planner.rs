@@ -15,9 +15,9 @@ use crate::domain::WordCue;
 use crate::error::{MotiveboxError, Result};
 use crate::scene_dsl::{
     AudioSpec, CameraMotion, CanvasSpec, CaptionPosition, CaptionStyle, CaptionTrack,
-    CharacterLayer, CharacterPosition, MAX_SCENES_PER_DOCUMENT, MIN_SCENE_DURATION_MS,
-    SCENE_DOCUMENT_V1_SCHEMA_VERSION, SceneDocumentV1, SceneOverlay, SceneSpec, SceneTemplate,
-    StyleTokens, TransitionKind,
+    CharacterLayer, CharacterPosition, FootageLook, Logo, MAX_SCENES_PER_DOCUMENT,
+    MIN_SCENE_DURATION_MS, SCENE_DOCUMENT_V1_SCHEMA_VERSION, SceneDocumentV1, SceneOverlay,
+    SceneSpec, SceneTemplate, StyleTokens, TransitionKind,
 };
 
 pub const CHARACTER_EXPRESSIONS: [&str; 4] = ["neutral", "curious", "explaining", "surprised"];
@@ -54,7 +54,7 @@ pub struct HostCast {
     pub sprites: HashMap<String, Uuid>,
 }
 
-/// Caption and music settings a new episode starts with. An empty field means the usual value.
+/// Caption, music and brand settings a new episode starts with. An empty field means the usual value.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EpisodeDefaults {
@@ -65,6 +65,12 @@ pub struct EpisodeDefaults {
     /// `Some(None)` is a choice for no music.
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub bgm_asset_id: Option<Option<Uuid>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<Logo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub footage_look: Option<FootageLook>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub progress_bar: bool,
 }
 
 fn present<'de, D: serde::Deserializer<'de>>(
@@ -87,7 +93,7 @@ impl EpisodeDefaults {
         {
             return Err("caption size goes from 80 to 130 percent");
         }
-        Ok(())
+        self.logo.as_ref().map_or(Ok(()), Logo::check)
     }
 
     /// What an episode that was planned before uses now. Captions that came from its direction are
@@ -110,6 +116,9 @@ impl EpisodeDefaults {
             max_words_per_chunk,
             font_scale_pct: Some(doc.captions.font_scale_pct),
             bgm_asset_id: Some(doc.audio.bgm_asset_id),
+            logo: doc.logo.clone(),
+            footage_look: doc.footage_look,
+            progress_bar: doc.progress_bar,
         }
     }
 }
@@ -263,6 +272,9 @@ impl ScenePlan {
                 camera_motion: direction.camera(plan.camera_motion),
                 transition_out: direction.transition(plan.transition_out),
                 hide_captions: false,
+                inverted: false,
+                sounds: vec![],
+                quiet_exit: false,
                 framed: false,
                 motion_elements: Vec::new(),
                 custom: None,
@@ -322,6 +334,9 @@ impl ScenePlan {
                 words,
             },
             direction: Some(direction),
+            logo: ctx.defaults.logo,
+            footage_look: ctx.defaults.footage_look,
+            progress_bar: ctx.defaults.progress_bar,
             scenes,
         })
     }

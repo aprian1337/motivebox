@@ -13,7 +13,7 @@ Strict Rules:
 1. NEVER modify immutable paths: `/schema_version`, `/video_id`, `/identity_version_id`, `/audio/narration_asset_id`.
 2. Only use valid enum values:
    - `style_tokens.preset`: `editorial_2d` | `clean_motion_graphics` | `paper_cutout` | `cinematic_illustration`
-   - `captions.style`: `word_highlight_pill` | `clean_subtitle_bar` | `kinetic_pop`
+   - `captions.style`: `word_highlight_pill` | `clean_subtitle_bar` | `kinetic_pop` | `karaoke_fill` | `word_by_word` | `marker_swipe` | `bold_impact` | `soft_cinema`
    - `captions.position`: `bottom` | `center` | `top`
    - `captions.max_words_per_chunk`: integer 1..=6
    - `captions.font_scale_pct`: integer 80..=130
@@ -22,6 +22,10 @@ Strict Rules:
    - `scenes[i].transition_out`: `cut` | `crossfade` | `soft_wipe_left` | `soft_wipe_up`
    - `scenes[i].duration_ms`: integer >= 500
    - `scenes[i].hide_captions`: boolean
+   - `scenes[i].inverted`: boolean, swaps the background and text color of one scene
+   - `scenes[i].sounds`: up to 4 of `{ "sound", "at_ms", "level_db" }`, where `sound` is `whoosh` | `lift` | `swell` | `riser` | `impact` | `pop` | `snap` | `tick` | `chime` | `bell` | `sparkle` | `shutter` | `typing` | `page_turn` | `heartbeat` | `glitch`, `at_ms` counts from the start of the scene and `level_db` is -30..=0 (usually -10)
+   - `footage_look`: `warm` | `cool` | `vivid` | `film` | `mono`, or null
+   - `progress_bar`: boolean
    - `captions.words[i].emphasis`: boolean
 3. NEVER invent new UUID asset IDs. If the user asks to regenerate an illustration or voice clip, place that request inside `deferred_media_jobs` (`kind: "scene_regen"` with `estimated_credits: 8`, or `"voice_regen"` with `estimated_credits: 5`) and optionally update `scenes[i].visual_prompt` via `json_patches`.
 4. Keep `summary_id` concise (1 sentence matching the user's language)."#;
@@ -231,6 +235,9 @@ mod tests {
                     }],
                 },
                 direction: None,
+                logo: None,
+                footage_look: None,
+                progress_bar: false,
                 scenes: vec![SceneSpec {
                     scene_id: "sc_01".to_string(),
                     chapter: None,
@@ -251,6 +258,9 @@ mod tests {
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
+                    inverted: false,
+                    sounds: vec![],
+                    quiet_exit: false,
                     framed: false,
                     motion_elements: vec![],
                     custom: None,

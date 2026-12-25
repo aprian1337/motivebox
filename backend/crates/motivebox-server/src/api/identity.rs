@@ -226,6 +226,19 @@ pub(super) async fn insert_identity_version(
                 return Err(MotiveboxError::Validation("this music does not exist".into()).into());
             }
         }
+        if let Some(logo) = defaults.logo {
+            let known: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM assets WHERE id = $1 AND organization_id = $2 AND metadata_json ? 'logo')",
+            )
+            .bind(logo.asset_id)
+            .bind(current_org()?)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(db_err)?;
+            if !known {
+                return Err(MotiveboxError::Validation("this logo does not exist".into()).into());
+            }
+        }
     }
 
     sqlx::query_as(

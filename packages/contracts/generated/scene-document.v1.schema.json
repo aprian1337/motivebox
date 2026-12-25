@@ -33,9 +33,35 @@
         }
       ]
     },
+    "footage_look": {
+      "description": "Gives clips and photos from different cameras the same colors.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/FootageLook"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "identity_version_id": {
       "type": "string",
       "format": "uuid"
+    },
+    "logo": {
+      "description": "The creator's own mark, on every scene.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Logo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "progress_bar": {
+      "description": "A thin line that fills up while the episode plays.",
+      "type": "boolean"
     },
     "scenes": {
       "type": "array",
@@ -170,11 +196,50 @@
       ]
     },
     "CaptionStyle": {
-      "type": "string",
-      "enum": [
-        "word_highlight_pill",
-        "clean_subtitle_bar",
-        "kinetic_pop"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "word_highlight_pill",
+            "clean_subtitle_bar",
+            "kinetic_pop"
+          ]
+        },
+        {
+          "description": "Words fill with the accent while they are said.",
+          "type": "string",
+          "enum": [
+            "karaoke_fill"
+          ]
+        },
+        {
+          "description": "Words appear one after the other.",
+          "type": "string",
+          "enum": [
+            "word_by_word"
+          ]
+        },
+        {
+          "description": "A marker stroke runs under the word that is said.",
+          "type": "string",
+          "enum": [
+            "marker_swipe"
+          ]
+        },
+        {
+          "description": "Large capitals with a hard shadow.",
+          "type": "string",
+          "enum": [
+            "bold_impact"
+          ]
+        },
+        {
+          "description": "Quiet lines without a box, as in a film.",
+          "type": "string",
+          "enum": [
+            "soft_cinema"
+          ]
+        }
       ]
     },
     "CaptionTrack": {
@@ -317,6 +382,60 @@
         "quick_cuts",
         "story",
         "numbers"
+      ]
+    },
+    "FootageLook": {
+      "type": "string",
+      "enum": [
+        "warm",
+        "cool",
+        "vivid",
+        "film",
+        "mono"
+      ]
+    },
+    "Logo": {
+      "description": "Both corners are at the top: apps cover the bottom of an upright video with their own buttons.",
+      "type": "object",
+      "required": [
+        "asset_id",
+        "opacity_pct",
+        "size_pct"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "corner": {
+          "default": "top_right",
+          "allOf": [
+            {
+              "$ref": "#/definitions/LogoCorner"
+            }
+          ]
+        },
+        "opacity_pct": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 100.0,
+          "minimum": 20.0
+        },
+        "size_pct": {
+          "description": "Its longest side, in percent of the short side of the video.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 30.0,
+          "minimum": 6.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "LogoCorner": {
+      "type": "string",
+      "enum": [
+        "top_left",
+        "top_right"
       ]
     },
     "MotionElement": {
@@ -564,6 +683,32 @@
       },
       "additionalProperties": false
     },
+    "SceneSound": {
+      "type": "object",
+      "required": [
+        "sound"
+      ],
+      "properties": {
+        "at_ms": {
+          "description": "Counted from the start of the scene. A sound that starts after its end is not heard.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "level_db": {
+          "default": -10,
+          "type": "integer",
+          "format": "int8",
+          "maximum": 0.0,
+          "minimum": -30.0
+        },
+        "sound": {
+          "$ref": "#/definitions/SoundEffect"
+        }
+      },
+      "additionalProperties": false
+    },
     "SceneSpec": {
       "type": "object",
       "required": [
@@ -641,6 +786,10 @@
           "default": false,
           "type": "boolean"
         },
+        "inverted": {
+          "description": "Swaps the background and the text color, for a scene that should stand out.",
+          "type": "boolean"
+        },
         "more_shots": {
           "description": "Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.",
           "type": "array",
@@ -669,8 +818,19 @@
             }
           ]
         },
+        "quiet_exit": {
+          "description": "Leaves without the sound that belongs to `transition_out`.",
+          "type": "boolean"
+        },
         "scene_id": {
           "type": "string"
+        },
+        "sounds": {
+          "description": "Up to 4 sounds of its own.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SceneSound"
+          }
         },
         "start_ms": {
           "type": "integer",
@@ -699,6 +859,28 @@
         "illustrated_pan",
         "outro_cta",
         "motion_canvas"
+      ]
+    },
+    "SoundEffect": {
+      "description": "A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.",
+      "type": "string",
+      "enum": [
+        "whoosh",
+        "lift",
+        "swell",
+        "riser",
+        "impact",
+        "pop",
+        "snap",
+        "tick",
+        "chime",
+        "bell",
+        "sparkle",
+        "shutter",
+        "typing",
+        "page_turn",
+        "heartbeat",
+        "glitch"
       ]
     },
     "StyleTokens": {

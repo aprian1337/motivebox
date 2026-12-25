@@ -2160,6 +2160,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/logos:
+    get:
+      summary: Every logo that was uploaded for a project, newest first. Episodes may still show an older one.
+      operationId: list_logos
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectLogo'
+    put:
+      summary: Adds a logo to a project. The identity puts it on episodes.
+      operationId: add_logo
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: PNG, WebP or JPEG up to 4 MB
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectLogo'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/projects/{project_id}/media:
     get:
       summary: The clips and photos that were uploaded for a project, newest first.
@@ -4716,6 +4784,11 @@ components:
       - word_highlight_pill
       - clean_subtitle_bar
       - kinetic_pop
+      - karaoke_fill
+      - word_by_word
+      - marker_swipe
+      - bold_impact
+      - soft_cinema
     CaptionTrack:
       type: object
       required:
@@ -5647,6 +5720,14 @@ components:
           description: Such as "CC BY 4.0". Empty in proof from before this was kept.
         licence_url:
           type: string
+    FootageLook:
+      type: string
+      enum:
+      - warm
+      - cool
+      - vivid
+      - film
+      - mono
     FootageResults:
       type: object
       required:
@@ -6244,6 +6325,34 @@ components:
           type: string
         password:
           type: string
+    Logo:
+      type: object
+      description: 'Both corners are at the top: apps cover the bottom of an upright video with their own buttons.'
+      required:
+      - asset_id
+      - size_pct
+      - opacity_pct
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        corner:
+          $ref: '#/components/schemas/LogoCorner'
+        opacity_pct:
+          type: integer
+          format: int32
+          minimum: 0
+        size_pct:
+          type: integer
+          format: int32
+          description: Its longest side, in percent of the short side of the video.
+          minimum: 0
+      additionalProperties: false
+    LogoCorner:
+      type: string
+      enum:
+      - top_left
+      - top_right
     Look:
       type: object
       required:
@@ -7375,6 +7484,30 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/YoutubeUpload'
             description: The newest upload to YouTube.
+    ProjectLogo:
+      type: object
+      required:
+      - id
+      - width
+      - height
+      - created_at
+      - url
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        height:
+          type: integer
+          format: int32
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: Short-lived address to show it.
+        width:
+          type: integer
+          format: int32
     ProjectResponse:
       type: object
       required:
@@ -7871,9 +8004,22 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Direction'
             description: How the scenes were directed. Absent in documents from before there was a choice.
+        footage_look:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/FootageLook'
+            description: Gives clips and photos from different cameras the same colors.
         identity_version_id:
           type: string
           format: uuid
+        logo:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Logo'
+            description: The creator's own mark, on every scene.
+        progress_bar:
+          type: boolean
+          description: A thin line that fills up while the episode plays.
         scenes:
           type: array
           items:
@@ -7917,6 +8063,22 @@ components:
           type:
           - string
           - 'null'
+      additionalProperties: false
+    SceneSound:
+      type: object
+      required:
+      - sound
+      properties:
+        at_ms:
+          type: integer
+          format: int32
+          description: Counted from the start of the scene. A sound that starts after its end is not heard.
+          minimum: 0
+        level_db:
+          type: integer
+          format: int32
+        sound:
+          $ref: '#/components/schemas/SoundEffect'
       additionalProperties: false
     SceneSpec:
       type: object
@@ -7967,6 +8129,9 @@ components:
             filling an upright screen with its middle.
         hide_captions:
           type: boolean
+        inverted:
+          type: boolean
+          description: Swaps the background and the text color, for a scene that should stand out.
         more_shots:
           type: array
           items:
@@ -7982,8 +8147,16 @@ components:
           oneOf:
           - type: 'null'
           - $ref: '#/components/schemas/SceneOverlay'
+        quiet_exit:
+          type: boolean
+          description: Leaves without the sound that belongs to `transition_out`.
         scene_id:
           type: string
+        sounds:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneSound'
+          description: Up to 4 sounds of its own.
         start_ms:
           type: integer
           format: int32
@@ -8239,6 +8412,26 @@ components:
           format: uuid
         name:
           type: string
+    SoundEffect:
+      type: string
+      description: A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
+      enum:
+      - whoosh
+      - lift
+      - swell
+      - riser
+      - impact
+      - pop
+      - snap
+      - tick
+      - chime
+      - bell
+      - sparkle
+      - shutter
+      - typing
+      - page_turn
+      - heartbeat
+      - glitch
     StageHealth:
       type: object
       required:

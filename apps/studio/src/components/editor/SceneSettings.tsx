@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { ArrowsClockwise, FilmStrip, MagicWand, VideoCamera } from "@phosphor-icons/react";
-import { shotsOf, templateUsesArt } from "@motivebox/compositions";
+import { isOnFootage, shotsOf, templateUsesArt } from "@motivebox/compositions";
 import type { FootageCredit, Price } from "../../lib/api.js";
 import { MAX_CHAPTER_TITLE } from "../../lib/chapters.js";
 import { LIBRARIES } from "../../lib/footage.js";
 import { Cost } from "../billing/Cost.js";
 import { placeShot, removeShot } from "../../lib/sceneEdits.js";
+import { SceneSounds } from "./SceneSounds.js";
 import { ShotStrip } from "./ShotStrip.js";
 import type {
   BackgroundClip,
@@ -126,6 +127,12 @@ export const SceneSettings: React.FC<{
   /** Whether this episode is long enough for chapters. */
   chapters: boolean;
   host: Host | undefined;
+  /** The closing scene has nothing to go out to. */
+  last: boolean;
+  /** Where the playhead is in this scene. */
+  soundAt: () => number;
+  /** A sound is played on its own. */
+  onHear: () => void;
   drawing: boolean;
   canDraw: boolean;
   price?: Price;
@@ -151,6 +158,9 @@ export const SceneSettings: React.FC<{
   number,
   chapters,
   host,
+  last,
+  soundAt,
+  onHear,
   drawing,
   canDraw,
   price,
@@ -513,6 +523,24 @@ export const SceneSettings: React.FC<{
           />
         </div>
       ) : null}
+      <SceneSounds
+        key={scene.scene_id}
+        scene={scene}
+        last={last}
+        soundAt={soundAt}
+        onHear={onHear}
+        onChange={onChange}
+      />
+      {isOnFootage(scene) ? null : (
+        <label className="mb-check">
+          <input
+            type="checkbox"
+            checked={Boolean(scene.inverted)}
+            onChange={(e) => onChange({ inverted: e.target.checked || undefined })}
+          />
+          {t("Swap background and text colors")}
+        </label>
+      )}
       <label className="mb-check">
         <input
           type="checkbox"

@@ -16,6 +16,7 @@ import {
   type MakeShortRequest,
   type Language,
   type ProductionResponse,
+  type ProjectLogo,
   type ProjectResponse,
   type ProviderKeyResponse,
   type RunResponse,
@@ -825,6 +826,27 @@ export function useStudio(enabled: boolean) {
   );
 
   const online = connection === "online";
+  const [logos, setLogos] = useState<ProjectLogo[]>([]);
+  useEffect(() => {
+    setLogos([]);
+    if (!projectId || !online) return;
+    let stale = false;
+    studioApi.listLogos(projectId).then(
+      (found) => {
+        if (!stale) setLogos(found);
+      },
+      () => undefined
+    );
+    return () => {
+      stale = true;
+    };
+  }, [online, projectId]);
+  const addLogo = async (file: File) => {
+    if (!projectId) throw new Error(t("Open a channel first."));
+    const logo = await studioApi.addLogo(projectId, file);
+    setLogos((prev) => [logo, ...prev]);
+    return logo;
+  };
   const project =
     projects.find((p) => p.id === (production?.video.project_id ?? projectId)) ?? null;
   const readOnly = Boolean(project?.archived_at);
@@ -838,11 +860,12 @@ export function useStudio(enabled: boolean) {
       ? {
           ...DEFAULT_BGM_ASSET_URLS,
           ...(Object.fromEntries(cast) as Record<string, string>),
+          ...Object.fromEntries(logos.map((logo) => [logo.id, logo.url])),
           ...Object.fromEntries((ownMedia.media ?? []).map((m) => [m.id, m.url])),
           ...production?.asset_urls,
         }
       : { ...DEFAULT_BGM_ASSET_URLS, ...STARTER_ASSET_URLS };
-  }, [characters, online, ownMedia.media, production?.asset_urls]);
+  }, [characters, logos, online, ownMedia.media, production?.asset_urls]);
 
   return {
     connection,
@@ -914,6 +937,8 @@ export function useStudio(enabled: boolean) {
     stopWholeEpisode,
     cancel,
     assetUrls,
+    logos,
+    addLogo,
     error,
     dismissError: () => setError(null),
   };

@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, useVideoConfig } from "remotion";
 import type { SceneDocumentV1, SceneSpec, StyleTokens } from "@motivebox/contracts";
 import { fitFontSize, type Box } from "./layout.js";
+import { FootageLookContext } from "./footageLook.js";
 import { getReadableInk, sceneTokens } from "./motion.js";
 import { SceneTemplateRenderer } from "./templates/index.js";
 import { resolveBackground, SceneFrame } from "./templates/SceneFrame.js";
@@ -100,7 +101,9 @@ export const ThumbnailComposition: React.FC<ThumbnailProps> = ({ document, asset
   return (
     <AbsoluteFill style={{ backgroundColor: surface, overflow: "hidden" }}>
       <AbsoluteFill style={{ transform: `translateX(${shift}px)` }}>
-        <Picture document={document} assetUrls={assetUrls} design={design} scene={scene} />
+        <FootageLookContext value={document.footage_look}>
+          <Picture document={document} assetUrls={assetUrls} design={design} scene={scene} />
+        </FootageLookContext>
       </AbsoluteFill>
       {layout === "bare" ? null : (
         <>

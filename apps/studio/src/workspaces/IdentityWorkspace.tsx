@@ -3,6 +3,7 @@ import { ClockCounterClockwise } from "@phosphor-icons/react";
 import type { StyleTokens } from "@motivebox/contracts";
 import { SceneStill } from "../components/SceneStill.js";
 import { CaptionLookFields, type CaptionLook } from "../components/editor/CaptionLook.js";
+import { FinishFields } from "../components/editor/FinishFields.js";
 import { StyleFields } from "../components/editor/StylePanel.js";
 import { Cast, DemoCast } from "../components/identity/Cast.js";
 import { ProjectSettings } from "../components/identity/ProjectSettings.js";
@@ -11,7 +12,13 @@ import { VersionHistory } from "../components/identity/VersionHistory.js";
 import { VoiceTest } from "../components/identity/VoiceTest.js";
 import type { IdentityVersionResponse } from "../lib/api.js";
 import { CC0_BGM_TRACKS } from "../lib/audioCatalog.js";
-import { asCaptionLook, episodeDefaults, identityStyle } from "../lib/episodeDefaults.js";
+import {
+  asCaptionLook,
+  episodeDefaults,
+  finishOf,
+  identityStyle,
+  type Finish,
+} from "../lib/episodeDefaults.js";
 import { STARTER_ASSET_URLS, STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
 import type { Studio } from "../lib/useStudio.js";
 import { t, tx } from "../lib/i18n.js";
@@ -30,6 +37,7 @@ interface Draft {
   signOff: string;
   lockLook: boolean;
   captions: CaptionLook;
+  finish: Finish;
   /** Empty for no music. */
   music: string;
   sceneRules: string;
@@ -60,6 +68,7 @@ function draftFrom(identity: IdentityVersionResponse | null): Draft {
     signOff: asText(content.sign_off),
     lockLook: asRecord(identity?.locks_json).enforce_palette === true,
     captions: asCaptionLook(defaults),
+    finish: finishOf(defaults),
     music: defaults.bgm_asset_id ?? "",
     sceneRules: asText(story.scene_rules),
   };
@@ -73,23 +82,27 @@ function parsePronunciation(text: string): string[][] {
 }
 
 /** Real frames from the demo episode, drawn with the look being edited. */
-const LookPreview: React.FC<{ style: StyleTokens; captions: CaptionLook }> = ({
-  style,
-  captions,
-}) => {
+const LookPreview: React.FC<{
+  style: StyleTokens;
+  captions: CaptionLook;
+  finish: Finish;
+  assetUrls: Record<string, string>;
+}> = ({ style, captions, finish, assetUrls }) => {
   const document = useMemo(
     () => ({
       ...STARTER_SCENE_DOCUMENT,
+      ...finish,
       style_tokens: style,
       captions: { ...STARTER_SCENE_DOCUMENT.captions, ...captions },
     }),
-    [captions, style]
+    [captions, finish, style]
   );
+  const urls = useMemo(() => ({ ...assetUrls, ...STARTER_ASSET_URLS }), [assetUrls]);
   return (
     <div className="grid grid-cols-3 items-start gap-3" aria-hidden="true">
       {[2000, 7800, 10_700].map((ms) => (
         <div key={ms} className="overflow-hidden rounded-md">
-          <SceneStill document={document} assetUrls={STARTER_ASSET_URLS} atMs={ms} />
+          <SceneStill document={document} assetUrls={urls} atMs={ms} />
         </div>
       ))}
     </div>
@@ -135,7 +148,11 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
         storytelling: {
           tone_rules: draft.tone.trim(),
           scene_rules: draft.sceneRules.trim(),
-          episode_defaults: { ...draft.captions, bgm_asset_id: draft.music || null },
+          episode_defaults: {
+            ...draft.captions,
+            ...draft.finish,
+            bgm_asset_id: draft.music || null,
+          },
         },
         rules: { avoid: draft.avoid.trim(), sign_off: draft.signOff.trim() },
         locks: { enforce_palette: draft.lockLook },
@@ -164,7 +181,12 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
 
       <Section title={t("Look")} hint={t("Colors and fonts every new episode starts with.")}>
         <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
-          <LookPreview style={draft.style} captions={draft.captions} />
+          <LookPreview
+            style={draft.style}
+            captions={draft.captions}
+            finish={draft.finish}
+            assetUrls={studio.assetUrls}
+          />
           <div>
             <StyleFields
               styleTokens={draft.style}
@@ -183,6 +205,22 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
       </Section>
 
       <Section
+        title={t("Brand")}
+        hint={t("Your logo and how the picture is finished, in every new episode.")}
+      >
+        <div className="max-w-[420px]">
+          <FinishFields
+            value={draft.finish}
+            logos={studio.logos}
+            onUpload={demo ? null : studio.addLogo}
+            onChange={(next) =>
+              setDraft((prev) => ({ ...prev, finish: { ...prev.finish, ...next } }))
+            }
+          />
+        </div>
+      </Section>
+
+      <Section
         title={t("Captions and music")}
         hint={t("What a new episode starts with. You can still change both in the editor.")}
       >
@@ -190,6 +228,7 @@ const IdentityEditor: React.FC<{ studio: Studio }> = ({ studio }) => {
           <div>
             <CaptionLookFields
               value={draft.captions}
+              colors={draft.style}
               onChange={(next) => patch({ captions: { ...draft.captions, ...next } })}
             />
           </div>

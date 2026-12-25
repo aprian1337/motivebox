@@ -350,6 +350,12 @@ pub(super) async fn set_video_identity(
         UPDATE video_versions
         SET scene_dsl_json = scene_dsl_json || jsonb_build_object(
                 'identity_version_id', i.id::TEXT, 'style_tokens', i.style_bible_json
+            ,
+                'logo', i.storytelling_bible_json->'episode_defaults'->'logo',
+                'footage_look', i.storytelling_bible_json->'episode_defaults'->'footage_look',
+                'progress_bar', COALESCE(
+                    i.storytelling_bible_json->'episode_defaults'->'progress_bar', 'false'
+                )
             ),
             scene_dsl_revision = scene_dsl_revision + 1
         FROM project_identity_versions i

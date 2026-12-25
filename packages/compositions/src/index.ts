@@ -1,4 +1,8 @@
-export { MotiveboxComposition, type MotiveboxCompositionProps } from "./MotiveboxComposition.js";
+export {
+  AUDIO_TAGS,
+  MotiveboxComposition,
+  type MotiveboxCompositionProps,
+} from "./MotiveboxComposition.js";
 export {
   ThumbnailComposition,
   type ThumbnailDesign,
@@ -26,6 +30,7 @@ export {
   formatAnimatedStat,
   getReadableInk,
   isCaptionsHiddenAtMs,
+  isOnFootage,
   mixHex,
   msToFrames,
   msToStartFrame,
@@ -39,6 +44,8 @@ export {
   type ActiveCaptionWindow,
   type ParsedStatValue,
 } from "./motion.js";
+export { hasFootage, SOUND_FILES, SOUND_LEVEL_DB, soundCues, type SoundCue } from "./sounds.js";
+export { FOOTAGE_LOOKS } from "./footageLook.js";
 export { factsOf } from "./custom/facts.js";
 export { inspectCustomScene, momentOfText } from "./custom/inspect.js";
 export { paintedShapes } from "./custom/CustomSceneLayer.js";

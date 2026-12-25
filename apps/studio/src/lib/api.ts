@@ -36,6 +36,7 @@ export type FootageClip = ApiComponents["schemas"]["FootageClip"];
 export type FootageCredit = ApiComponents["schemas"]["FootageCredit"];
 export type FootageSource = ApiComponents["schemas"]["FootageSource"];
 export type OwnMedia = ApiComponents["schemas"]["OwnMedia"];
+export type ProjectLogo = ApiComponents["schemas"]["ProjectLogo"];
 export type AddedMedia = ApiComponents["schemas"]["AddedMedia"];
 export type SceneDrawing = ApiComponents["schemas"]["SceneDrawing"];
 export type FootageResults = ApiComponents["schemas"]["FootageResults"];
@@ -264,6 +265,12 @@ export const studioApi = {
 
   deleteMedia: (projectId: string, assetId: string) =>
     requestJson<void>(`/api/v1/projects/${projectId}/media/${assetId}`, { method: "DELETE" }),
+
+  listLogos: (projectId: string) =>
+    requestJson<ProjectLogo[]>(`/api/v1/projects/${projectId}/logos`),
+
+  addLogo: (projectId: string, file: Blob) =>
+    sendFile<ProjectLogo>(`/api/v1/projects/${projectId}/logos`, file, () => undefined),
 
   getBilling: () => requestJson<BillingResponse>("/api/v1/billing"),
 

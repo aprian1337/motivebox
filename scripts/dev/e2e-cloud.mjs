@@ -208,6 +208,27 @@ try {
   assert.deepEqual((await objects()).filter((key) => key.includes(heavyClip.id)), [`${alice.org}/clips/${heavyClip.id}.mp4`]);
   step("an own clip went to storage in parts and came back playable");
 
+  // A logo for the project, which the identity then puts on episodes.
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const logos = `/api/v1/projects/${a.project.id}/logos`;
+  assert.equal((await alice.upload(logos, Buffer.from("<svg/>"))).status, 400);
+  const logoSent = await alice.upload(logos, pixel);
+  assert.equal(logoSent.status, 201);
+  const logo = { asset_id: (await logoSent.json()).id, corner: "top_left", size_pct: 12, opacity_pct: 80 };
+  const branded = (story) => ({
+    style_bible_json: a.identity.style_bible_json,
+    voice_bible_json: a.identity.voice_bible_json,
+    storytelling_bible_json: { ...a.identity.storytelling_bible_json, episode_defaults: story },
+  });
+  await alice.call("POST", `/projects/${a.project.id}/identity`, branded({ logo: { ...logo, asset_id: a.video.id } }), 400);
+  const withLogo = await alice.call("POST", `/projects/${a.project.id}/identity`, branded({ logo, footage_look: "film" }), 201);
+  await alice.call("PUT", `/videos/${a.video.id}/identity`, { identity_version_id: withLogo.id });
+  const { scene_document: marked, asset_urls } = await alice.call("GET", `/videos/${a.video.id}/production`);
+  assert.deepEqual([marked.logo, marked.footage_look], [logo, "film"]);
+  assert.ok(asset_urls[logo.asset_id]);
+  assert.equal((await alice.call("GET", `/projects/${a.project.id}/media`)).length, 1, "a logo is no footage");
+  step("a logo went from the project's identity onto its episode");
+
   // Every route with somebody else's ids.
   const b = await newEpisode(budi, "Budi's channel");
   const production = await alice.call("GET", `/videos/${a.video.id}/production`);

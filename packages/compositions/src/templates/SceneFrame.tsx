@@ -11,6 +11,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import type { BackgroundClip, SceneSpec, StyleTokens } from "@motivebox/contracts";
+import { useFootageFilter } from "../footageLook.js";
 import type { Box } from "../layout.js";
 import {
   mixHex,
@@ -174,7 +175,9 @@ const Camera: React.FC<{
 
 const ShotPicture: React.FC<{ shot: Shot }> = ({ shot: { url, clip } }) => {
   const { fps } = useVideoConfig();
-  if (!clip || clip.still) return <Img src={url} style={COVER} />;
+  const filter = useFootageFilter(Boolean(clip?.filmed));
+  const style = filter ? { ...COVER, filter } : COVER;
+  if (!clip || clip.still) return <Img src={url} style={style} />;
   const start = clip.start_ms ?? 0;
   return (
     <Loop durationInFrames={msToFrames(clip.duration_ms - start, fps)}>
@@ -183,7 +186,7 @@ const ShotPicture: React.FC<{ shot: Shot }> = ({ shot: { url, clip } }) => {
         trimBefore={msToStartFrame(start, fps)}
         muted
         pauseWhenBuffering
-        style={COVER}
+        style={style}
       />
     </Loop>
   );

@@ -112,9 +112,13 @@ export function splitScene(document: SceneDocumentV1, index: number, offsetMs: n
   const words = source.narration_segment.split(/\s+/);
   const cutAt = Math.max(1, Math.round((words.length * offsetMs) / source.duration_ms));
   const [firstShots, secondShots] = splitShots(source, offsetMs);
+  const sounds = source.sounds ?? [];
   const second: SceneSpec = {
     ...source,
     ...secondShots,
+    sounds: sounds
+      .filter(({ at_ms = 0 }) => at_ms >= offsetMs)
+      .map((s) => ({ ...s, at_ms: (s.at_ms ?? 0) - offsetMs })),
     scene_id: nextSceneId(document.scenes),
     chapter: undefined,
     duration_ms: source.duration_ms - offsetMs,
@@ -127,6 +131,7 @@ export function splitScene(document: SceneDocumentV1, index: number, offsetMs: n
     {
       ...source,
       ...firstShots,
+      sounds: sounds.filter(({ at_ms = 0 }) => at_ms < offsetMs),
       duration_ms: offsetMs,
       narration_segment: words.slice(0, cutAt).join(" "),
       transition_out: "cut",

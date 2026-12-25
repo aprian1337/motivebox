@@ -164,6 +164,7 @@ test("Golden FFmpeg mastering smoke test produces valid H.264/AAC MP4 at -14 ± 
           visual_prompt: "Outro",
           camera_motion: "static",
           transition_out: "cut",
+          sounds: [{ sound: "impact", at_ms: 700, level_db: 0 }],
         },
       ],
     };
@@ -184,6 +185,17 @@ test("Golden FFmpeg mastering smoke test produces valid H.264/AAC MP4 at -14 ± 
       result.integratedLufs >= -15.5 && result.integratedLufs <= -12.5,
       `expected integrated loudness within -14 ± 1.5 LUFS, got ${result.integratedLufs}`
     );
+
+    // The hit of the second scene is heard where it was put.
+    const loudness = async (from) => {
+      const { stderr } = await execFileAsync("ffmpeg", [
+        ...["-hide_banner", "-ss", String(from), "-t", "0.2", "-i", outputMp4],
+        ...["-af", "lowpass=f=120,volumedetect", "-f", "null", "-"],
+      ]);
+      return Number(/mean_volume: ([-\d.]+)/.exec(stderr)[1]);
+    };
+    const [before, hit] = [await loudness(1.95), await loudness(2.2)];
+    assert.ok(hit > before + 6, `the hit is at ${hit} dB after ${before} dB`);
 
     // Verify valid H.264 video + AAC audio streams via ffprobe
     const { stdout } = await execFileAsync("ffprobe", [
@@ -382,6 +394,12 @@ test("A change in one scene leaves the other parts as they were", () => {
     now.flatMap((key, i) => (key === parts[i].key ? [] : [i])),
     [3]
   );
+  // Sounds are mixed in later. The progress bar makes every part its own.
+  assert.deepEqual(changed(10, { sounds: [{ sound: "pop" }], quiet_exit: true }), []);
+  const logo = { asset_id: "x" };
+  assert.ok(keys({ ...doc, logo }).every((key, i) => key !== parts[i].key));
+  const bars = { ...doc, progress_bar: true };
+  assert.notEqual(splitIntoParts(bars, 3600, "v1")[0].key, splitIntoParts(bars, 3601, "v1")[0].key);
   assert.notEqual(splitIntoParts(doc, 3600, "v2")[0].key, parts[0].key);
 });
 

@@ -1176,6 +1176,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/logos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every logo that was uploaded for a project, newest first. Episodes may still show an older one. */
+        get: operations["list_logos"];
+        /** Adds a logo to a project. The identity puts it on episodes. */
+        put: operations["add_logo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/media": {
         parameters: {
             query?: never;
@@ -2332,7 +2350,7 @@ export interface components {
         /** @enum {string} */
         CaptionPosition: "bottom" | "center" | "top";
         /** @enum {string} */
-        CaptionStyle: "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop";
+        CaptionStyle: "word_highlight_pill" | "clean_subtitle_bar" | "kinetic_pop" | "karaoke_fill" | "word_by_word" | "marker_swipe" | "bold_impact" | "soft_cinema";
         CaptionTrack: {
             /** Format: int32 */
             font_scale_pct?: number;
@@ -2731,6 +2749,8 @@ export interface components {
             licence_name?: string;
             licence_url: string;
         };
+        /** @enum {string} */
+        FootageLook: "warm" | "cool" | "vivid" | "film" | "mono";
         FootageResults: {
             clips: components["schemas"]["FootageClip"][];
             /** @description The libraries that were asked. */
@@ -3005,6 +3025,21 @@ export interface components {
             email: string;
             password: string;
         };
+        /** @description Both corners are at the top: apps cover the bottom of an upright video with their own buttons. */
+        Logo: {
+            /** Format: uuid */
+            asset_id: string;
+            corner?: components["schemas"]["LogoCorner"];
+            /** Format: int32 */
+            opacity_pct: number;
+            /**
+             * Format: int32
+             * @description Its longest side, in percent of the short side of the video.
+             */
+            size_pct: number;
+        };
+        /** @enum {string} */
+        LogoCorner: "top_left" | "top_right";
         Look: {
             kind: components["schemas"]["LookKind"];
             query: string;
@@ -3508,6 +3543,18 @@ export interface components {
             video: components["schemas"]["VideoResponse"];
             youtube?: null | components["schemas"]["YoutubeUpload"];
         };
+        ProjectLogo: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            height: number;
+            /** Format: uuid */
+            id: string;
+            /** @description Short-lived address to show it. */
+            url: string;
+            /** Format: int32 */
+            width: number;
+        };
         ProjectResponse: {
             /** @description What the channel is about, in the creator's words. Empty until they say. */
             about: string;
@@ -3722,8 +3769,12 @@ export interface components {
             canvas: components["schemas"]["CanvasSpec"];
             captions: components["schemas"]["CaptionTrack"];
             direction?: null | components["schemas"]["Direction"];
+            footage_look?: null | components["schemas"]["FootageLook"];
             /** Format: uuid */
             identity_version_id: string;
+            logo?: null | components["schemas"]["Logo"];
+            /** @description A thin line that fills up while the episode plays. */
+            progress_bar?: boolean;
             scenes: components["schemas"]["SceneSpec"][];
             schema_version: string;
             style_tokens: components["schemas"]["StyleTokens"];
@@ -3745,6 +3796,16 @@ export interface components {
             headline?: string | null;
             stat_value?: string | null;
         };
+        SceneSound: {
+            /**
+             * Format: int32
+             * @description Counted from the start of the scene. A sound that starts after its end is not heard.
+             */
+            at_ms?: number;
+            /** Format: int32 */
+            level_db?: number;
+            sound: components["schemas"]["SoundEffect"];
+        };
         SceneSpec: {
             /** Format: uuid */
             background_asset_id?: string | null;
@@ -3762,12 +3823,18 @@ export interface components {
              */
             framed?: boolean;
             hide_captions?: boolean;
+            /** @description Swaps the background and the text color, for a scene that should stand out. */
+            inverted?: boolean;
             /** @description Up to 4 shots after `background_clip`. All of them share the time of the scene evenly. */
             more_shots?: components["schemas"]["BackgroundClip"][];
             motion_elements?: components["schemas"]["MotionElement"][];
             narration_segment: string;
             overlay?: null | components["schemas"]["SceneOverlay"];
+            /** @description Leaves without the sound that belongs to `transition_out`. */
+            quiet_exit?: boolean;
             scene_id: string;
+            /** @description Up to 4 sounds of its own. */
+            sounds?: components["schemas"]["SceneSound"][];
             /** Format: int32 */
             start_ms: number;
             template: components["schemas"]["SceneTemplate"];
@@ -3869,6 +3936,11 @@ export interface components {
             id: string;
             name: string;
         };
+        /**
+         * @description A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
+         * @enum {string}
+         */
+        SoundEffect: "whoosh" | "lift" | "swell" | "riser" | "impact" | "pop" | "snap" | "tick" | "chime" | "bell" | "sparkle" | "shutter" | "typing" | "page_turn" | "heartbeat" | "glitch";
         StageHealth: {
             /** Format: int64 */
             failed: number;
@@ -6978,6 +7050,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdentityVersionResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_logos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLogo"][];
+                };
+            };
+        };
+    };
+    add_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description PNG, WebP or JPEG up to 4 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLogo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

@@ -16,6 +16,7 @@ import {
   calculateDurationInFrames,
   shotsOf,
   templateUsesArt,
+  AUDIO_TAGS,
 } from "@motivebox/compositions";
 import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
 import { Cost } from "../components/billing/Cost.js";
@@ -34,7 +35,9 @@ import { UndoButtons } from "../components/editor/UndoButtons.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { SafeZoneOverlay, type SafeZonePlatform } from "../components/SafeZoneOverlay.js";
 import { studioApi, type CoEditorProposeResponse, type OwnMedia } from "../lib/api.js";
+import { SOUNDS_URL } from "../lib/audioCatalog.js";
 import { LONG_EPISODE_SEC } from "../lib/chapters.js";
+import { episodeDefaults, finishOf } from "../lib/episodeDefaults.js";
 import { proposeLocalCoEditorEdit } from "../lib/localCoEditor.js";
 import { STARTER_SPRITES } from "../lib/sampleProject.js";
 import { MAX_SHOTS, patchScene, placeShot, totalMs, type SceneEdit } from "../lib/sceneEdits.js";
@@ -319,6 +322,12 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       chapters={
         totalMs(shown) >= LONG_EPISODE_SEC * 1000 || shown.scenes.some((s) => Boolean(s.chapter))
       }
+      last={selectedIndex === shown.scenes.length - 1}
+      soundAt={() => {
+        const at = Math.round(((player?.getCurrentFrame() ?? 0) / fps) * 1000) - scene.start_ms;
+        return at >= 0 && at < scene.duration_ms ? at : 0;
+      }}
+      onHear={() => player?.pause()}
       host={host}
       drawing={drawing(scene.scene_id)}
       canDraw={!demo && !studio.readOnly}
@@ -460,12 +469,33 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
                   }
                 : null
             }
+            finish={finishOf(document)}
+            projectFinish={finishOf(episodeDefaults(identity))}
+            logos={studio.logos}
+            onUploadLogo={demo ? null : studio.addLogo}
+            onChangeFinish={(patch) => push({ ...latest.current, ...patch })}
+            onUseProjectLook={() =>
+              push({
+                ...document,
+                ...finishOf(episodeDefaults(identity)),
+                style_tokens: {
+                  ...document.style_tokens,
+                  ...(identity?.style_bible_json as Partial<StyleTokens> | undefined),
+                },
+              })
+            }
             onSaveToIdentity={
               demo
                 ? null
                 : async () => {
                     const next = await studio.saveIdentity({
                       style: document.style_tokens,
+                      storytelling: {
+                        episode_defaults: {
+                          ...episodeDefaults(identity),
+                          ...finishOf(document),
+                        },
+                      },
                     });
                     await studio.adoptIdentity(next.id);
                     setNotice(t("New episodes will start with this look."));
@@ -621,7 +651,9 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
                   document: shown,
                   assetUrls,
                   includeAudioPreview: true,
+                  soundsUrl: SOUNDS_URL,
                 }}
+                numberOfSharedAudioTags={AUDIO_TAGS}
                 initialFrame={FIRST_FRAME}
                 durationInFrames={calculateDurationInFrames(shown)}
                 fps={fps}
