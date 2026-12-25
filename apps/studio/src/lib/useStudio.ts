@@ -399,7 +399,12 @@ export function useStudio(enabled: boolean) {
   }, [billing, connection, production, videoId]);
 
   const signOut = useCallback(async () => {
-    await studioApi.logout();
+    try {
+      await studioApi.logout();
+    } catch (err) {
+      setError(messageOf(err));
+      return;
+    }
     // A full load leaves nothing of this account in memory.
     window.location.assign("/studio");
   }, []);

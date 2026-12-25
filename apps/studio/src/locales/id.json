@@ -851,7 +851,6 @@
   "Show {done} done": "Tampilkan {done} yang selesai",
   "Show {v}": "Tampilkan {v}",
   "Sign in": "Masuk",
-  "Sign out": "Keluar",
   "Size": "Ukuran",
   "Skip to content": "Lewati ke isi",
   "Slow pull out": "Menjauh pelan",
@@ -1508,5 +1507,10 @@
   "Best": "Terbaik",
   "Thinks the longest, for what has to be right": "Berpikir paling lama, untuk hasil yang harus tepat",
   "AI that finds the ideas": "AI yang mencari ide",
-  "Choose another voice": "Pilih suara lain"
+  "Choose another voice": "Pilih suara lain",
+  "Account of {name}": "Akun {name}",
+  "Account settings": "Pengaturan akun",
+  "Log out": "Keluar",
+  "Only on this device.": "Cuma di perangkat ini.",
+  "Sign-in": "Cara masuk"
 }

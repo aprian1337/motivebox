@@ -16,6 +16,7 @@ import {
   Sun,
 } from "@phosphor-icons/react";
 import { BrandMark, Lockup, type ResolvedTheme, type ToggleTheme } from "@motivebox/ui";
+import { AccountMenu } from "./components/AccountMenu.js";
 import { Paywall } from "./components/billing/Paywall.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
@@ -27,6 +28,7 @@ import { shortDate } from "./components/PublishForm.js";
 import { formatCredits, studioApi } from "./lib/api.js";
 import { useStudio, type Studio } from "./lib/useStudio.js";
 import { arrivesAtConnections } from "./lib/connect.js";
+import { AccountSettings } from "./workspaces/AccountSettings.js";
 import { ConnectionsWorkspace } from "./workspaces/ConnectionsWorkspace.js";
 import { CreditsWorkspace } from "./workspaces/CreditsWorkspace.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
@@ -51,7 +53,8 @@ type Page =
   | "credits"
   | "labs"
   | "connections"
-  | "workspace";
+  | "workspace"
+  | "account";
 
 const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "episodes", label: t("Episodes"), icon: FilmStrip },
@@ -470,6 +473,12 @@ const Screens: React.FC<
     );
   }
 
+  const openAccount = () => {
+    setExampleId(null);
+    setPage("account");
+    window.scrollTo({ top: 0 });
+  };
+
   const themeButton = (
     <button
       type="button"
@@ -495,9 +504,38 @@ const Screens: React.FC<
           >
             <Lockup product="Studio" />
           </a>
-          {themeButton}
+          <div className="flex items-center">
+            {themeButton}
+            <div className="lg:hidden">
+              <AccountMenu studio={studio} compact onOpenAccount={openAccount} />
+            </div>
+          </div>
         </div>
 
+        {(studio.account?.workspaces.length ?? 0) > 1 ? (
+          <div>
+            <label className="mb-label max-lg:sr-only" htmlFor="workspace-switch">
+              {t("Workspace")}
+            </label>
+            <select
+              id="workspace-switch"
+              className="mb-select"
+              value={workspace?.id}
+              onChange={(e) => {
+                // A full load leaves nothing of the other workspace in memory.
+                void studioApi
+                  .switchWorkspace(e.target.value)
+                  .then(() => window.location.assign("/studio"));
+              }}
+            >
+              {studio.account?.workspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         {studio.projects.length > 0 ? (
           <div className="flex items-center gap-1.5">
             <select
@@ -527,7 +565,7 @@ const Screens: React.FC<
 
         <nav
           aria-label={t("Studio")}
-          className="flex gap-1 [scrollbar-width:none] max-lg:-mx-2 max-lg:overflow-x-auto max-lg:pb-2 lg:flex-col"
+          className="flex gap-1 [scrollbar-width:none] max-lg:-mx-2 max-lg:overflow-x-auto max-lg:pb-2 lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto"
         >
           {pages.map(({ id, label, icon: Icon }) => (
             <button
@@ -565,30 +603,9 @@ const Screens: React.FC<
           ))}
         </nav>
 
-        {(studio.account?.workspaces.length ?? 0) > 1 ? (
-          <div className="max-lg:order-first lg:mt-auto">
-            <label className="mb-label max-lg:sr-only" htmlFor="workspace-switch">
-              {t("Workspace")}
-            </label>
-            <select
-              id="workspace-switch"
-              className="mb-select"
-              value={workspace?.id}
-              onChange={(e) => {
-                // A full load leaves nothing of the other workspace in memory.
-                void studioApi
-                  .switchWorkspace(e.target.value)
-                  .then(() => window.location.assign("/studio"));
-              }}
-            >
-              {studio.account?.workspaces.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
+        <div className="max-lg:hidden">
+          <AccountMenu studio={studio} onOpenAccount={openAccount} />
+        </div>
       </aside>
 
       <main className="min-w-0 flex-1 px-4 py-8 md:px-10 lg:py-10">
@@ -626,7 +643,9 @@ const Screens: React.FC<
           ) : null}
           <ErrorBoundary resetKey={page}>
             <div key={page} className="mb-page">
-              {page === "workspace" && workspace ? (
+              {page === "account" && studio.account?.user ? (
+                <AccountSettings studio={studio} />
+              ) : page === "workspace" && workspace ? (
                 <WorkspaceSettings studio={studio} />
               ) : page === "connections" && workspace ? (
                 <ConnectionsWorkspace studio={studio} onOpenBilling={openBilling} />

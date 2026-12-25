@@ -6,10 +6,20 @@ export interface MenuItem {
   label: string;
   onSelect: () => void;
   danger?: boolean;
+  icon?: React.ReactNode;
 }
 
-/** The rarely needed actions of one thing, behind a "more" button. */
-export const Menu: React.FC<{ label: string; items: MenuItem[] }> = ({ label, items }) => {
+/** The rarely needed actions of one thing, behind a "more" button or a button of its own. */
+export const Menu: React.FC<{
+  label: string;
+  items: MenuItem[];
+  /** What the button shows instead of three dots. */
+  trigger?: { content: React.ReactNode; className: string };
+  /** Stands above the actions, such as whose account this is. */
+  header?: React.ReactNode;
+  /** "up" opens over the button and as wide as it, for buttons at the foot of a page. */
+  side?: "down" | "up";
+}> = ({ label, items, trigger, header, side = "down" }) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -33,16 +43,21 @@ export const Menu: React.FC<{ label: string; items: MenuItem[] }> = ({ label, it
       <button
         ref={button}
         type="button"
-        className="mb-icon-btn"
+        className={trigger?.className ?? "mb-icon-btn"}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <DotsThree size={22} weight="bold" aria-hidden="true" />
+        {trigger?.content ?? <DotsThree size={22} weight="bold" aria-hidden="true" />}
       </button>
       {open ? (
-        <div role="menu" aria-label={label} className="mb-menu">
+        <div role="menu" aria-label={label} className="mb-menu" data-side={side}>
+          {header ? (
+            <div role="presentation" className="mb-menu-header">
+              {header}
+            </div>
+          ) : null}
           {items.map((item, i) => (
             <button
               key={item.label}
@@ -55,6 +70,7 @@ export const Menu: React.FC<{ label: string; items: MenuItem[] }> = ({ label, it
                 item.onSelect();
               }}
             >
+              {item.icon}
               {item.label}
             </button>
           ))}
