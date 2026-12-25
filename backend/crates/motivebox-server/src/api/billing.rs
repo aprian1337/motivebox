@@ -202,12 +202,6 @@ pub(super) async fn stage_quote(
             custom_scene_quote(state, plan)
         }
         JobStage::SceneFootage | JobStage::Footage => {
-            if state.footage.is_none() {
-                return Err(MotiveboxError::Validation(
-                    "camera footage is not set up on this server".to_string(),
-                )
-                .into());
-            }
             check_limit(state, plan, Resource::File).await?;
             let seconds = episode_seconds(state, org, video_id, &video).await?;
             let mut quote = footage_quote(state, plan, seconds);

@@ -3,7 +3,7 @@ import { DownloadSimple } from "@phosphor-icons/react";
 import type { AssetOrigin, ProductionResponse } from "../../lib/api.js";
 import { sourcesOf } from "../../lib/description.js";
 import { csvText, downloadText, fileName } from "../../lib/download.js";
-import { LIBRARIES } from "../../lib/footage.js";
+import { licenceName, LIBRARIES } from "../../lib/footage.js";
 import { Step } from "../Step.js";
 
 const FIRST_ROWS = 8;
@@ -37,16 +37,27 @@ function proofText(origins: AssetOrigin[], production: ProductionResponse | null
     FROM[o.origin],
     o.credit?.author ?? o.name ?? "",
     o.credit?.page_url ?? "",
+    o.credit ? licenceName(o.credit) : "",
     o.credit?.licence_url ?? "",
     o.added_at,
     String(o.scene_ids.length || ""),
     o.sha256,
   ]);
   const sources = production
-    ? sourcesOf(production).map((s) => ["Source of facts", "Web", s.title, s.url, "", "", "", ""])
+    ? sourcesOf(production).map((s) => [
+        "Source of facts",
+        "Web",
+        s.title,
+        s.url,
+        "",
+        "",
+        "",
+        "",
+        "",
+      ])
     : [];
   return csvText([
-    ["What", "From", "Who", "Link", "Licence", "Added", "Scenes", "SHA-256 of the file"],
+    ["What", "From", "Who", "Link", "Licence", "Terms", "Added", "Scenes", "SHA-256 of the file"],
     ...files,
     ...sources,
   ]);
@@ -129,7 +140,8 @@ export const OriginsSection: React.FC<{
                 rel="noreferrer"
                 className="font-semibold text-accent-text hover:underline"
               >
-                Licence
+                {licenceName(origin.credit)}
+                <span className="sr-only"> licence</span>
               </a>
             ) : null}
           </li>

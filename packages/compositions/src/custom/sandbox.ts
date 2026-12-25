@@ -23,7 +23,11 @@ export interface SceneFacts {
 
 export class CustomSceneError extends Error {}
 
-const MEMORY_BYTES = 16 * 1024 * 1024;
+/**
+ * What all scenes share, in WebAssembly pages of 64 KB. The memory itself has this end, because the
+ * limit that the engine offers per scene counts nothing in this build.
+ */
+const MEMORY_PAGES = { initial: 256, maximum: 1024 };
 const STACK_BYTES = 256 * 1024;
 /** The engine asks to go on after every ten thousand steps or so. */
 const STEPS_TO_START = 1500;
@@ -38,7 +42,11 @@ export function loadSandbox(): Promise<QuickJSWASMModule> {
     import("quickjs-emscripten-core"),
     import("@jitl/quickjs-singlefile-browser-release-sync"),
   ])
-    .then(([core, variant]) => core.newQuickJSWASMModuleFromVariant(variant.default))
+    .then(([core, variant]) =>
+      core.newQuickJSWASMModuleFromVariant(
+        core.newVariant(variant.default, { wasmMemory: new WebAssembly.Memory(MEMORY_PAGES) })
+      )
+    )
     .catch((err: unknown) => {
       engine = null;
       throw err;
@@ -53,7 +61,6 @@ export class CustomSceneProgram {
 
   constructor(module: QuickJSWASMModule, code: string, facts: SceneFacts) {
     this.runtime = module.newRuntime();
-    this.runtime.setMemoryLimit(MEMORY_BYTES);
     this.runtime.setMaxStackSize(STACK_BYTES);
     this.runtime.setInterruptHandler(() => --this.stepsLeft < 0);
     this.vm = this.runtime.newContext();

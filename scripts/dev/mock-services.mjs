@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stand-ins for Midtrans and Dodo (payments), Resend (email), YouTube, Pexels and Pixabay, so that buying, signing up and
+// Stand-ins for Midtrans and Dodo (payments), Resend (email), YouTube and the footage libraries, so that buying, signing up and
 // uploading can be tried on this computer. Open http://127.0.0.1:4030 to read the emails and to pay or expire an order.
 //
 //   PORT=4030 WEBHOOK_URL=http://127.0.0.1:8080/api/v1/webhooks/midtrans node scripts/dev/mock-services.mjs

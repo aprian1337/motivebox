@@ -5003,80 +5003,95 @@ components:
       - look
       - tip
     FootageClip:
-      type: object
+      allOf:
+      - $ref: '#/components/schemas/FootageLicence'
+      - type: object
+        required:
+        - source
+        - source_id
+        - title
+        - page_url
+        - author
+        - author_url
+        - width
+        - height
+        - duration_ms
+        - still
+        - poster_url
+        - preview_url
+        properties:
+          author:
+            type: string
+          author_url:
+            type: string
+          duration_ms:
+            type: integer
+            format: int32
+            description: Zero for a photo.
+            minimum: 0
+          height:
+            type: integer
+            format: int32
+            minimum: 0
+          page_url:
+            type: string
+          poster_url:
+            type: string
+            description: A still of the clip, or a small version of the photo.
+          preview_url:
+            type: string
+            description: A small file to watch it before choosing. A photo repeats its small version here.
+          source:
+            $ref: '#/components/schemas/FootageSource'
+          source_id:
+            type: string
+            description: The id within the library.
+          still:
+            type: boolean
+            description: A photo instead of a clip.
+          title:
+            type: string
+            description: What the library says it shows.
+          width:
+            type: integer
+            format: int32
+            minimum: 0
       description: A clip or a photo in a stock library.
-      required:
-      - source
-      - source_id
-      - title
-      - page_url
-      - author
-      - author_url
-      - width
-      - height
-      - duration_ms
-      - still
-      - poster_url
-      - preview_url
-      properties:
-        author:
-          type: string
-        author_url:
-          type: string
-        duration_ms:
-          type: integer
-          format: int32
-          description: Zero for a photo.
-          minimum: 0
-        height:
-          type: integer
-          format: int32
-          minimum: 0
-        page_url:
-          type: string
-        poster_url:
-          type: string
-          description: A still of the clip, or a small version of the photo.
-        preview_url:
-          type: string
-          description: A small file to watch it before choosing. A photo repeats its small version here.
-        source:
-          $ref: '#/components/schemas/FootageSource'
-        source_id:
-          type: string
-          description: The id within the library.
-        still:
-          type: boolean
-          description: A photo instead of a clip.
-        title:
-          type: string
-          description: What the library says it shows.
-        width:
-          type: integer
-          format: int32
-          minimum: 0
     FootageCredit:
-      type: object
+      allOf:
+      - $ref: '#/components/schemas/FootageLicence'
+      - type: object
+        required:
+        - source
+        - source_id
+        - page_url
+        - author
+        - author_url
+        properties:
+          author:
+            type: string
+          author_url:
+            type: string
+          page_url:
+            type: string
+          source:
+            $ref: '#/components/schemas/FootageSource'
+          source_id:
+            type: string
       description: Where a clip in an episode came from. Kept with the file as proof of its licence.
+    FootageLicence:
+      type: object
+      description: On what terms a clip may be used. Only those that allow earning money and changes get this far.
       required:
-      - source
-      - source_id
-      - page_url
-      - author
-      - author_url
       - licence_url
       properties:
-        author:
+        credit_needed:
+          type: boolean
+          description: The author has to be named where the video is published.
+        licence_name:
           type: string
-        author_url:
-          type: string
+          description: Such as "CC BY 4.0". Empty in proof from before this was kept.
         licence_url:
-          type: string
-        page_url:
-          type: string
-        source:
-          $ref: '#/components/schemas/FootageSource'
-        source_id:
           type: string
     FootageResults:
       type: object
@@ -5098,6 +5113,8 @@ components:
       enum:
       - pexels
       - pixabay
+      - commons
+      - nasa
     FullEpisode:
       type: object
       description: The longer episode a Short is a part of.

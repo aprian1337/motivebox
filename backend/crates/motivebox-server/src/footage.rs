@@ -1,4 +1,7 @@
-//! Camera footage and photos from Pexels and Pixabay: searching, and fetching one chosen find.
+//! Camera footage and photos: searching, and fetching one chosen find. Wikimedia Commons and NASA
+//! need no key, so there is always something to search. Pexels and Pixabay join when they have one.
+
+mod archives;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -35,56 +38,73 @@ pub struct Footage {
     http: Client,
     mode: DeploymentMode,
     libraries: Vec<Library>,
+    /// How the archives know who asks.
+    agent: String,
     kept: Arc<Mutex<HashMap<String, (Instant, Found)>>>,
 }
 
 #[derive(Clone)]
 struct Library {
     source: FootageSource,
-    key: SecretString,
+    /// The open archives have none.
+    key: Option<SecretString>,
     base_url: String,
 }
 
+impl Library {
+    fn secret(&self) -> &str {
+        self.key.as_ref().map_or("", |key| key.expose_secret())
+    }
+}
+
 impl Footage {
-    /// None until at least one library has a key.
-    pub fn from_config(config: &AppConfig) -> Result<Option<Self>> {
-        let library = |source, key: &Option<SecretString>, real: &str| {
-            key.clone().map(|key| Library {
-                source,
-                key,
-                base_url: match &config.footage_base_url {
-                    Some(stand_in) => {
-                        format!("{}/{}", stand_in.trim_end_matches('/'), source.as_str())
-                    }
-                    None => real.to_string(),
-                },
-            })
+    pub fn from_config(config: &AppConfig) -> Result<Self> {
+        let library = |source: FootageSource, key: Option<SecretString>, real: &str| Library {
+            source,
+            key,
+            base_url: match &config.footage_base_url {
+                Some(stand_in) => format!("{}/{}", stand_in.trim_end_matches('/'), source.as_str()),
+                None => real.to_string(),
+            },
         };
-        let libraries: Vec<Library> = [
-            library(
+        let stock = [
+            (
                 FootageSource::Pexels,
                 &config.pexels_api_key,
                 "https://api.pexels.com",
             ),
-            library(
+            (
                 FootageSource::Pixabay,
                 &config.pixabay_api_key,
                 "https://pixabay.com",
             ),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if libraries.is_empty() {
-            return Ok(None);
-        }
+        ];
+        let mut libraries: Vec<Library> = stock
+            .into_iter()
+            .filter(|(_, key, _)| key.is_some())
+            .map(|(source, key, real)| library(source, key.clone(), real))
+            .collect();
+        libraries.push(library(
+            FootageSource::Commons,
+            None,
+            "https://commons.wikimedia.org",
+        ));
+        libraries.push(library(
+            FootageSource::Nasa,
+            None,
+            "https://images-api.nasa.gov",
+        ));
         let mode = config.provider_network();
-        Ok(Some(Self {
+        Ok(Self {
             http: build_http_client(mode, Duration::from_secs(120))?,
             mode,
             libraries,
+            agent: match &config.footage_contact {
+                Some(contact) => format!("Motivebox/1.0 ({contact})"),
+                None => "Motivebox/1.0".to_string(),
+            },
             kept: Arc::default(),
-        }))
+        })
     }
 
     pub fn sources(&self) -> Vec<FootageSource> {
@@ -101,7 +121,14 @@ impl Footage {
         page: u32,
     ) -> Result<Vec<FootageClip>> {
         let query: String = query.trim().chars().take(MAX_QUERY_CHARS).collect();
-        let answers = join_all(self.libraries.iter().map(|library| {
+        let asked: Vec<&Library> = self
+            .libraries
+            .iter()
+            .filter(|l| {
+                l.source != FootageSource::Nasa || (photos && archives::is_about_space(&query))
+            })
+            .collect();
+        let answers = join_all(asked.iter().map(|library| {
             let ask = Ask::Search {
                 words: &query,
                 wide,
@@ -110,11 +137,13 @@ impl Footage {
             self.ask(library, photos, ask)
         }))
         .await;
-        let mut lists = Vec::new();
+        // What was filmed as stock comes first, the archives fill in.
+        let (mut stock, mut open) = (Vec::new(), Vec::new());
         let mut problem = None;
-        for answer in answers {
+        for (library, answer) in asked.iter().zip(answers) {
             match answer {
-                Ok(found) => lists.push(found.as_ref().clone()),
+                Ok(found) if library.key.is_some() => stock.push(found.as_ref().clone()),
+                Ok(found) => open.push(found.as_ref().clone()),
                 Err(err) => {
                     warn!(error = %err, "a footage library did not answer");
                     problem = Some(err);
@@ -122,8 +151,8 @@ impl Footage {
             }
         }
         match problem {
-            Some(err) if lists.is_empty() => Err(err),
-            _ => Ok(interleave(lists)),
+            Some(err) if stock.is_empty() && open.is_empty() => Err(err),
+            _ => Ok([interleave(stock), interleave(open)].concat()),
         }
     }
 
@@ -138,10 +167,13 @@ impl Footage {
             let what = if photo { "photo" } else { "clip" };
             MotiveboxError::Validation(format!("this {what} is no longer available"))
         };
-        if source_id.is_empty()
-            || source_id.len() > 20
-            || !source_id.bytes().all(|b| b.is_ascii_digit())
-        {
+        let known = match source {
+            FootageSource::Nasa => archives::is_nasa_id(source_id),
+            _ => {
+                (1..=20).contains(&source_id.len()) && source_id.bytes().all(|b| b.is_ascii_digit())
+            }
+        };
+        if !known {
             return Err(gone());
         }
         let library = self
@@ -163,6 +195,8 @@ impl Footage {
         let found = Arc::new(match library.source {
             FootageSource::Pexels => self.ask_pexels(library, photos, ask).await?,
             FootageSource::Pixabay => self.ask_pixabay(library, photos, ask).await?,
+            FootageSource::Commons => self.ask_commons(library, photos, ask).await?,
+            FootageSource::Nasa => self.ask_nasa(library, ask).await?,
         });
         let mut kept = self.kept();
         if kept.len() >= KEEP_ENTRIES {
@@ -194,7 +228,7 @@ impl Footage {
         let request = |path: &str| {
             self.http
                 .get(format!("{}/v1/{path}", library.base_url))
-                .header(header::AUTHORIZATION, library.key.expose_secret())
+                .header(header::AUTHORIZATION, library.secret())
         };
         match ask {
             Ask::One(id) if photos => {
@@ -237,7 +271,7 @@ impl Footage {
         ask: Ask<'_>,
     ) -> Result<Vec<FootageClip>> {
         let mut params = vec![
-            ("key", library.key.expose_secret().to_string()),
+            ("key", library.secret().to_string()),
             ("safesearch", "true".to_string()),
         ];
         // Drawings are what Motivebox makes by itself.
@@ -277,10 +311,16 @@ impl Footage {
 
     /// Downloads the lightest sharp file, or a smaller one when that is too heavy.
     pub async fn download(&self, clip: &FootageClip) -> Result<Vec<u8>> {
+        let mut lost = None;
         for file in clip.files_to_try() {
-            if let Some(bytes) = self.fetch_file(clip, file).await? {
-                return Ok(bytes);
+            match self.fetch_file(clip, file).await {
+                Ok(Some(bytes)) => return Ok(bytes),
+                Ok(None) => {}
+                Err(err) => lost = Some(err),
             }
+        }
+        if let Some(err) = lost {
+            return Err(err);
         }
         Err(MotiveboxError::Validation(
             if clip.still {
@@ -304,7 +344,11 @@ impl Footage {
         let mut url = validate_external_base_url(&file.url, self.mode)?;
         // The shared client follows no redirects, so that each new address can be checked first.
         for _ in 0..4 {
-            let mut resp = self.http.get(url.clone()).send().await.map_err(lost)?;
+            let mut request = self.http.get(url.clone());
+            if clip.source == FootageSource::Commons {
+                request = request.header(header::USER_AGENT, &self.agent);
+            }
+            let mut resp = request.send().await.map_err(lost)?;
             let status = resp.status();
             if status.is_redirection() {
                 url = resp
@@ -334,7 +378,7 @@ impl Footage {
             let expected = if clip.still {
                 photo_type(&bytes).is_some()
             } else {
-                bytes.get(4..8) == Some(b"ftyp")
+                bytes.get(4..8) == Some(b"ftyp") || is_webm(&bytes)
             };
             if !expected {
                 return Err(MotiveboxError::provider_permanent(
@@ -359,6 +403,11 @@ pub fn photo_type(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
         imagesize::ImageType::Webp => Some(("image/webp", "webp")),
         _ => None,
     }
+}
+
+/// Wikimedia Commons keeps its clips as WebM, which has to be converted before an export.
+pub fn is_webm(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
 }
 
 /// How long an MP4 plays, from its movie header.
@@ -496,6 +545,7 @@ impl From<PexelsPhoto> for FootageClip {
             page_url: photo.url,
             author: photo.photographer,
             author_url: photo.photographer_url,
+            licence: FootageSource::Pexels.stock_licence(),
             width: photo.width,
             height: photo.height,
             duration_ms: 0,
@@ -560,6 +610,7 @@ impl From<PexelsVideo> for FootageClip {
             page_url: video.url,
             author: video.user.name,
             author_url: video.user.url,
+            licence: FootageSource::Pexels.stock_licence(),
             width: video.width,
             height: video.height,
             duration_ms: video.duration.saturating_mul(1000),
@@ -635,6 +686,7 @@ impl From<PixabayPhoto> for FootageClip {
             page_url: photo.page_url,
             author_url: format!("https://pixabay.com/users/{}/", photo.user_id),
             author: photo.user,
+            licence: FootageSource::Pixabay.stock_licence(),
             width,
             height,
             duration_ms: 0,
@@ -714,6 +766,7 @@ impl From<PixabayVideo> for FootageClip {
             page_url: video.page_url,
             author_url: format!("https://pixabay.com/users/{}/", video.user_id),
             author: video.user,
+            licence: FootageSource::Pixabay.stock_licence(),
             width,
             height,
             duration_ms: video.duration.saturating_mul(1000),

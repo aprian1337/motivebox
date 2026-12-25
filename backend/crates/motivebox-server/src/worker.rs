@@ -87,7 +87,7 @@ pub struct WorkerContext {
     pub http: Client,
     pub vault: Option<Vault>,
     pub youtube: Option<YouTube>,
-    pub footage: Option<Footage>,
+    pub footage: Footage,
 }
 
 /// One job's view of the worker: the shared parts, and the providers its organization may use.
@@ -2852,10 +2852,89 @@ async fn run_clip_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stage
     })))
 }
 
-fn footage_library<'a>(ctx: &'a StageContext<'_>) -> Result<&'a Footage> {
-    ctx.footage.as_ref().ok_or_else(|| {
-        MotiveboxError::Validation("camera footage is not set up on this server".to_string())
-    })
+/// The renderer converts one clip at a time.
+const CONVERT_TRIES: u32 = 40;
+const CONVERT_WAIT: Duration = Duration::from_secs(5);
+
+/// The file of a found clip or photo, on its way into the project.
+struct NewClipFile<'a> {
+    ctx: &'a StageContext<'a>,
+    org: Uuid,
+    project_id: Uuid,
+    asset_id: Uuid,
+    /// Its origin and licence, and the scene it is for.
+    about: serde_json::Value,
+}
+
+impl NewClipFile<'_> {
+    /// Saves the file, in place of an earlier one of the same clip.
+    async fn save(
+        &self,
+        kind: AssetKind,
+        bytes: Vec<u8>,
+        folder: &str,
+        mime: &str,
+        extension: &str,
+    ) -> Result<()> {
+        let key = format!("{}/{folder}/{}.{extension}", self.org, self.asset_id);
+        let stored = self.ctx.storage.put_bytes(&key, bytes).await?;
+        sqlx::query(
+            r#"
+            INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (id) DO UPDATE SET storage_key = $5, mime_type = $6, sha256 = $7, bytes = $8
+            "#,
+        )
+        .bind(self.asset_id)
+        .bind(self.org)
+        .bind(self.project_id)
+        .bind(kind.as_str())
+        .bind(&stored.storage_key)
+        .bind(mime)
+        .bind(&stored.sha256)
+        .bind(stored.bytes as i64)
+        .bind(&self.about)
+        .execute(&self.ctx.pool)
+        .await
+        .map_err(|e| MotiveboxError::Internal(format!("failed to save the clip: {e}")))?;
+        Ok(())
+    }
+
+    /// The saved WebM as an MP4. Its own file is gone afterwards, whether it worked or not.
+    async fn convert(&self) -> Result<Vec<u8>> {
+        let source =
+            self.ctx
+                .storage
+                .signed_media_url("GET", self.org, self.asset_id, RENDER_URL_SECONDS);
+        let mut converted = Ok(None);
+        for _ in 0..CONVERT_TRIES {
+            converted = convert_clip(self.ctx, &source, "video/webm").await;
+            if !matches!(converted, Ok(None)) {
+                break;
+            }
+            tokio::time::sleep(CONVERT_WAIT).await;
+        }
+        let webm = format!("{}/clips/{}.webm", self.org, self.asset_id);
+        remove_files(&self.ctx.storage, vec![webm]).await;
+        let failed = match converted {
+            Ok(Some(bytes)) => return Ok(bytes),
+            Ok(None) => MotiveboxError::provider_transient(
+                "renderer",
+                "was busy for too long to convert a clip".to_string(),
+            ),
+            Err(MotiveboxError::Validation(_)) => MotiveboxError::Validation(
+                "this clip cannot be read, choose another one".to_string(),
+            ),
+            Err(err) => err,
+        };
+        sqlx::query("DELETE FROM assets WHERE id = $1 AND organization_id = $2")
+            .bind(self.asset_id)
+            .bind(self.org)
+            .execute(&self.ctx.pool)
+            .await
+            .map_err(|e| MotiveboxError::Internal(format!("failed to remove a clip: {e}")))?;
+        Err(failed)
+    }
 }
 
 /// Saves a clip with its origin and licence, and puts it behind a scene.
@@ -2867,45 +2946,37 @@ async fn place_footage(
     found: &FootageClip,
 ) -> Result<bool> {
     let video_id = require_video(job)?;
-    let bytes = footage_library(ctx)?.download(found).await?;
-    let (kind, folder, (mime, extension), duration_ms) = if found.still {
-        let file = crate::footage::photo_type(&bytes).unwrap_or(("image/jpeg", "jpg"));
-        (AssetKind::Background, "photos", file, PHOTO_MS)
+    let bytes = ctx.footage.download(found).await?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let asset_id = Uuid::now_v7();
+    let file = NewClipFile {
+        ctx,
+        org: job.organization_id,
+        project_id: video.project_id,
+        asset_id,
+        about: json!({ "video_id": video_id, "scene_id": scene_id, "footage": found.credit() }),
+    };
+    let duration_ms = if found.still {
+        let (mime, extension) = crate::footage::photo_type(&bytes).unwrap_or(("image/jpeg", "jpg"));
+        file.save(AssetKind::Background, bytes, "photos", mime, extension)
+            .await?;
+        PHOTO_MS
     } else {
+        let bytes = if crate::footage::is_webm(&bytes) {
+            file.save(AssetKind::SceneClip, bytes, "clips", "video/webm", "webm")
+                .await?;
+            file.convert().await?
+        } else {
+            bytes
+        };
         // The library rounds to whole seconds, and past its end a clip would stand still.
         let duration_ms = crate::footage::mp4_length_ms(&bytes)
             .map_or(found.duration_ms, |ms| ms.min(found.duration_ms + 1000))
             .clamp(500, footage::MAX_CLIP_MS);
-        let file = ("video/mp4", "mp4");
-        (AssetKind::SceneClip, "clips", file, duration_ms)
+        file.save(AssetKind::SceneClip, bytes, "clips", "video/mp4", "mp4")
+            .await?;
+        duration_ms
     };
-    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
-    let asset_id = Uuid::now_v7();
-    let stored = ctx
-        .storage
-        .put_bytes(
-            &format!("{}/{folder}/{asset_id}.{extension}", job.organization_id),
-            bytes,
-        )
-        .await?;
-    sqlx::query(
-        r#"
-        INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        "#,
-    )
-    .bind(asset_id)
-    .bind(job.organization_id)
-    .bind(video.project_id)
-    .bind(kind.as_str())
-    .bind(&stored.storage_key)
-    .bind(mime)
-    .bind(&stored.sha256)
-    .bind(stored.bytes as i64)
-    .bind(json!({ "video_id": video_id, "scene_id": scene_id, "footage": found.credit() }))
-    .execute(&ctx.pool)
-    .await
-    .map_err(|e| MotiveboxError::Internal(format!("failed to save the clip: {e}")))?;
     let clip = BackgroundClip {
         asset_id,
         duration_ms,
@@ -2940,7 +3011,8 @@ async fn run_scene_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Res
     }
     let picked: Picked = serde_json::from_value(job.payload_json.clone())
         .map_err(|_| MotiveboxError::Validation("choose a clip and a scene".to_string()))?;
-    let found = footage_library(ctx)?
+    let found = ctx
+        .footage
         .clip(picked.source, &picked.source_id, picked.photo)
         .await?;
     let used = place_footage(ctx, job, &picked.scene_id, picked.shot, &found).await?;
@@ -3107,7 +3179,6 @@ const FOOTAGE_CHOICES: usize = 6;
 /// Decides which scenes camera footage suits, looks for it, looks at the finds and places the best.
 /// A scene where nothing fits keeps its drawing.
 async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
-    let library = footage_library(ctx)?;
     let video_id = require_video(job)?;
     let document = || async {
         latest_version(&ctx.pool, job.organization_id, video_id)
@@ -3181,7 +3252,7 @@ async fn run_footage_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<St
         };
         let mut choices: Vec<FootageClip> = Vec::new();
         for query in &wish.queries {
-            let found = library.search(query, wish.photo, wide, 1).await?;
+            let found = ctx.footage.search(query, wish.photo, wide, 1).await?;
             for clip in footage::rank(found, wide, scene.duration_ms) {
                 if choices.len() < FOOTAGE_CHOICES
                     && !taken.contains(&clip.page_url)
@@ -3239,7 +3310,7 @@ fn footage_plan_request(
         model: model.to_string(),
         system_prompt: format!(
             "You direct a short factual video that mixes camera footage with drawings. \
-             Choose the scenes that become camera footage from a free stock library, and write what \
+             Choose the scenes that become camera footage from free libraries, and write what \
              to search for. Rules:\n\
              - Footage suits things a camera can film: people doing something, places, nature, \
              objects, weather, cities, hands at work. Leave out scenes about data, comparisons, \
@@ -3251,7 +3322,7 @@ fn footage_plan_request(
              - photo: true when a photograph says it better than a moving clip, because the \
              subject stands still or the detail matters: a building, an old object, a document, a \
              landscape. Otherwise false. A few photographs between clips are welcome.\n\
-             - Never search for a named person, a brand, a film or a news event. Stock footage of \
+             - Never search for a named person, a brand, a film or a news event. Footage of \
              somebody else would mislead.\n\
              - Neighbouring scenes need different subjects or distances, so the cut is visible.",
             doc.direction.unwrap_or_default().footage_rule()

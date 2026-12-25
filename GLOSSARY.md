@@ -71,7 +71,7 @@ A strict, versioned, declarative JSON specification describing canvas geometry, 
 Motivebox's prepaid platform access (Editor, Pro, or Studio Pass) for a month or a year. It never renews by itself, and it unlocks BYOK credentials, multi-project workspaces, permanent storage quotas, included monthly cloud render minutes, and bonus credits on Managed packs.
 
 ### Camera Footage
-A clip or a photo made by somebody else, from the free libraries Pexels and Pixabay, behind a scene. The server keeps a copy with its Footage Credit. Different from a Scene Clip, which AI makes.
+A clip or a photo made by somebody else, from a free library, behind a scene. Wikimedia Commons and NASA always work, Pexels and Pixabay when the server has their keys. The server keeps a copy with its Footage Credit. Different from a Scene Clip, which AI makes.
 
 ### Direction
 The way an episode is directed: how long pictures stay, what they are, how they change and what the captions look like. There are six, and without a choice the scene planner takes one that the last episodes did not use. Different from a Look, which sets colors and fonts.

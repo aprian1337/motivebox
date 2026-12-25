@@ -21,6 +21,8 @@ const USABLE_PX: u32 = 720;
 pub enum FootageSource {
     Pexels,
     Pixabay,
+    Commons,
+    Nasa,
 }
 
 impl FootageSource {
@@ -28,6 +30,8 @@ impl FootageSource {
         match self {
             Self::Pexels => "Pexels",
             Self::Pixabay => "Pixabay",
+            Self::Commons => "Wikimedia Commons",
+            Self::Nasa => "NASA",
         }
     }
 
@@ -35,15 +39,35 @@ impl FootageSource {
         match self {
             Self::Pexels => "pexels",
             Self::Pixabay => "pixabay",
+            Self::Commons => "commons",
+            Self::Nasa => "nasa",
         }
     }
 
-    pub fn licence_url(self) -> &'static str {
-        match self {
-            Self::Pexels => "https://www.pexels.com/license/",
-            Self::Pixabay => "https://pixabay.com/service/license-summary/",
+    /// The one licence of a stock library.
+    pub fn stock_licence(self) -> FootageLicence {
+        let (name, url) = match self {
+            Self::Pixabay => ("Pixabay", "https://pixabay.com/service/license-summary/"),
+            _ => ("Pexels", "https://www.pexels.com/license/"),
+        };
+        FootageLicence {
+            licence_name: name.to_string(),
+            licence_url: url.to_string(),
+            credit_needed: false,
         }
     }
+}
+
+/// On what terms a clip may be used. Only those that allow earning money and changes get this far.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct FootageLicence {
+    /// Such as "CC BY 4.0". Empty in proof from before this was kept.
+    #[serde(default)]
+    pub licence_name: String,
+    pub licence_url: String,
+    /// The author has to be named where the video is published.
+    #[serde(default)]
+    pub credit_needed: bool,
 }
 
 /// One size a clip can be downloaded in.
@@ -71,6 +95,8 @@ pub struct FootageClip {
     pub page_url: String,
     pub author: String,
     pub author_url: String,
+    #[serde(flatten)]
+    pub licence: FootageLicence,
     pub width: u32,
     pub height: u32,
     /// Zero for a photo.
@@ -112,7 +138,7 @@ impl FootageClip {
             page_url: self.page_url.clone(),
             author: self.author.clone(),
             author_url: self.author_url.clone(),
-            licence_url: self.source.licence_url().to_string(),
+            licence: self.licence.clone(),
         }
     }
 }
@@ -129,7 +155,8 @@ pub struct FootageCredit {
     pub page_url: String,
     pub author: String,
     pub author_url: String,
-    pub licence_url: String,
+    #[serde(flatten)]
+    pub licence: FootageLicence,
 }
 
 /// How many shots the automatic search gives a scene.
@@ -247,6 +274,7 @@ mod tests {
             page_url: String::new(),
             author: String::new(),
             author_url: String::new(),
+            licence: FootageSource::Pexels.stock_licence(),
             width,
             height,
             duration_ms,

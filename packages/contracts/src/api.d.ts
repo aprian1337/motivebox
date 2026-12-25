@@ -2382,7 +2382,7 @@ export interface components {
         /** @enum {string} */
         FindingLevel: "fix" | "look" | "tip";
         /** @description A clip or a photo in a stock library. */
-        FootageClip: {
+        FootageClip: components["schemas"]["FootageLicence"] & {
             author: string;
             author_url: string;
             /**
@@ -2408,13 +2408,20 @@ export interface components {
             width: number;
         };
         /** @description Where a clip in an episode came from. Kept with the file as proof of its licence. */
-        FootageCredit: {
+        FootageCredit: components["schemas"]["FootageLicence"] & {
             author: string;
             author_url: string;
-            licence_url: string;
             page_url: string;
             source: components["schemas"]["FootageSource"];
             source_id: string;
+        };
+        /** @description On what terms a clip may be used. Only those that allow earning money and changes get this far. */
+        FootageLicence: {
+            /** @description The author has to be named where the video is published. */
+            credit_needed?: boolean;
+            /** @description Such as "CC BY 4.0". Empty in proof from before this was kept. */
+            licence_name?: string;
+            licence_url: string;
         };
         FootageResults: {
             clips: components["schemas"]["FootageClip"][];
@@ -2422,7 +2429,7 @@ export interface components {
             sources: components["schemas"]["FootageSource"][];
         };
         /** @enum {string} */
-        FootageSource: "pexels" | "pixabay";
+        FootageSource: "pexels" | "pixabay" | "commons" | "nasa";
         /** @description The longer episode a Short is a part of. */
         FullEpisode: {
             /** Format: uuid */

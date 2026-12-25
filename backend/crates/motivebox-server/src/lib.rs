@@ -62,7 +62,7 @@ pub struct AppState {
     /// Present when uploads to YouTube are set up.
     pub youtube: Option<YouTube>,
     /// Present when a stock library has a key.
-    pub footage: Option<Footage>,
+    pub footage: Footage,
     pub media_signer: HmacSigner,
     pub renderer_signer: HmacSigner,
     pub job_events_tx: broadcast::Sender<JobProgressEvent>,

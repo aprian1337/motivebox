@@ -84,9 +84,11 @@ pub struct AppConfig {
     pub google_client_secret: Option<SecretString>,
     /// Overrides Google's addresses, e.g. for `scripts/dev/mock-services.mjs`.
     pub google_base_url: Option<String>,
-    /// Free stock libraries for camera footage. Each works on its own.
+    /// Free stock libraries for camera footage, beside the open archives that need no key.
     pub pexels_api_key: Option<SecretString>,
     pub pixabay_api_key: Option<SecretString>,
+    /// An address or a page that Wikimedia can turn to when this server asks too much.
+    pub footage_contact: Option<String>,
     /// Overrides both addresses, e.g. for `scripts/dev/mock-services.mjs`.
     pub footage_base_url: Option<String>,
     /// Lets a debug build in cloud mode talk to a provider stand-in on this machine.
@@ -203,6 +205,7 @@ impl AppConfig {
             google_base_url: non_empty_env("GOOGLE_BASE_URL"),
             pexels_api_key: non_empty_env("PEXELS_API_KEY").map(SecretString::from),
             pixabay_api_key: non_empty_env("PIXABAY_API_KEY").map(SecretString::from),
+            footage_contact: non_empty_env("FOOTAGE_CONTACT"),
             footage_base_url: non_empty_env("FOOTAGE_BASE_URL"),
             allow_private_providers: cfg!(debug_assertions)
                 && non_empty_env("MOTIVEBOX_ALLOW_PRIVATE_PROVIDERS").is_some(),

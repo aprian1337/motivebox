@@ -10,7 +10,7 @@ import {
   type Price,
   type ProductionResponse,
 } from "../../lib/api.js";
-import { creditLines, creditsInOrder, LIBRARIES } from "../../lib/footage.js";
+import { creditLines, creditsInOrder, licenceName, LIBRARIES } from "../../lib/footage.js";
 import { Cost } from "../billing/Cost.js";
 import type { Studio } from "../../lib/useStudio.js";
 import { CopyButton } from "../CopyButton.js";
@@ -51,7 +51,8 @@ const Tile: React.FC<{
       disabled={disabled}
       aria-label={`Use ${clip.title || (clip.still ? "this photo" : "this clip")}, ${
         clip.still ? "photo" : `${seconds} seconds`
-      }, by ${clip.author}`}
+      }, by ${clip.author}${clip.credit_needed ? ", needs a credit" : ""}`}
+      title={`${clip.title}\n${clip.author}, ${LIBRARIES[clip.source].name}, ${clip.licence_name}`}
       onClick={onPick}
       onPointerEnter={() => setPlaying(!calm)}
       onPointerLeave={() => setPlaying(false)}
@@ -71,6 +72,11 @@ const Tile: React.FC<{
           `${seconds} s`
         )}
       </span>
+      {clip.credit_needed ? (
+        <span className="mb-take-credit" aria-hidden="true">
+          Credit
+        </span>
+      ) : null}
     </button>
   );
 };
@@ -159,14 +165,6 @@ const FreeFootage: React.FC<{
       <p className="text-[15px] leading-relaxed text-ink-secondary">
         In your own episodes you search free camera footage here, or let Motivebox find clips for
         the whole episode. This demo has no connection to the libraries.
-      </p>
-    );
-  }
-  if (sources.length === 0) {
-    return (
-      <p className="text-[15px] leading-relaxed text-ink-secondary">
-        The free libraries are not set up on this server yet. They need a free key from{" "}
-        <Library source="pexels" /> or <Library source="pixabay" />.
       </p>
     );
   }
@@ -298,11 +296,14 @@ const FreeFootage: React.FC<{
         Free clips and photos from{" "}
         {sources.map((source, i) => (
           <React.Fragment key={source}>
-            {i > 0 ? " and " : ""}
+            {i === 0 ? "" : i === sources.length - 1 ? " and " : ", "}
             <Library source={source} />
           </React.Fragment>
         ))}
-        .
+        , only with licences that let you earn money.
+        {clips?.some((clip) => clip.credit_needed)
+          ? " Where it says Credit, the author has to be named. Your description does that by itself."
+          : ""}
       </p>
 
       {credits.length > 0 ? (
@@ -335,7 +336,7 @@ const FreeFootage: React.FC<{
                   rel="noreferrer"
                   className="inline-flex min-h-11 shrink-0 items-center text-sm text-ink-secondary hover:text-ink hover:underline"
                 >
-                  {LIBRARIES[credit.source].name} license
+                  {licenceName(credit)} license
                 </a>
               </li>
             ))}
@@ -361,7 +362,7 @@ export const FootagePanel: React.FC<
   }
 > = ({ studio, number, shot, onSelectShot, onAdd, onUse, ...free }) => {
   const { assetUrls, production, readOnly, videoId } = studio;
-  const [own, setOwn] = useState(production?.footage_sources.length === 0);
+  const [own, setOwn] = useState(false);
   const several = shotsOf(free.scene).length > 0;
   return (
     <div>

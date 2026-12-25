@@ -173,7 +173,7 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 | **Scene Image / Regen** (1 image) | fal.ai FLUX.2 / FLUX 3.1 Multi-Ref (est.) | USD 0.035 / Rp 648 | **8 cr** | Rp 1,600 | **60%** |
 | **Character Turnaround Sheet** (1 char) | Multi-view sheet + BG removal (once/char) | USD 0.100 / Rp 1,850 | **20 cr** | Rp 4,000 | **54%** |
 | **Scene Clip** (4, 6 or 8 s, silent, 720p) | Google Veo 3.1 Lite via OpenRouter | USD 0.12 to 0.24 / Rp 2,220 to 4,440 | **28, 42 or 56 cr** | Rp 5,600 to 11,200 | **60%** |
-| **Camera Footage** (a whole episode; one clip by hand is free) | Haiku search plan and one look at up to 6 stills per scene (est. USD 0.05). The clips from Pexels and Pixabay cost nothing | USD 0.05 / Rp 925 | **12 cr**, +8 a minute after 2:00 | Rp 2,400 | **61%** |
+| **Camera Footage** (a whole episode; one clip by hand is free) | Haiku search plan and one look at up to 6 stills per scene (est. USD 0.05). The clips from the free libraries cost nothing | USD 0.05 / Rp 925 | **12 cr**, +8 a minute after 2:00 | Rp 2,400 | **61%** |
 | **Own Scene** (one scene drawn from scratch, or one change to it) | Claude Sonnet 5.5 writes it, looks at 4 pictures of it and corrects it, up to 4 times (est. USD 0.13) | USD 0.13 / Rp 2,405 | **30 cr** | Rp 6,000 | **60%** |
 | **Titles and Description** (4 titles, intro, tags, thumbnail lines) | Claude Sonnet 5.5, one pass over the script (est.) | USD 0.026 / Rp 481 | **6 cr** | Rp 1,200 | **60%** |
 | **Moments for Shorts** (3 to 5 parts of a long episode) | Claude Sonnet 5.5, one pass over the scenes (est.) | USD 0.026 / Rp 481 | **6 cr** | Rp 1,200 | **60%** |

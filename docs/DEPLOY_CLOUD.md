@@ -120,7 +120,15 @@ Google allows 100 uploads per day for one Google Cloud project, all workspaces t
 
 ## 7. Camera footage
 
-Optional. Without a key the editor says that footage is not set up. One key is enough, both find more.
+Works without any key: clips and photos come from Wikimedia Commons, and photos of space and the Earth from
+NASA. Creators are never asked for a key. Only files that may be used to earn money and may be changed are
+shown (public domain, CC0, CC BY and NASA's own pictures).
+
+Wikimedia asks programs to say who runs them, and slows down or blocks those that don't. Put an email address
+or a page of yours into `FOOTAGE_CONTACT` (with GitHub Actions a variable, not a secret). It is sent with
+each request to Wikimedia, and to nobody else.
+
+Two stock libraries find more, each with a free key for the whole server:
 
 1. Create a free account at https://www.pexels.com/api/ and copy the key into `PEXELS_API_KEY`.
 2. Create a free account at https://pixabay.com/api/docs/ and copy the key shown there into

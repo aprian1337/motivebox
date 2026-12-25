@@ -1,4 +1,4 @@
-//! Searching free stock libraries for a scene. Choosing a clip is the `scene_footage` stage.
+//! Searching the free libraries for a scene. Choosing a clip is the `scene_footage` stage.
 
 use std::collections::BTreeMap;
 
@@ -59,20 +59,18 @@ pub(super) async fn search_footage(
     Query(query): Query<FootageQuery>,
 ) -> Result<Json<FootageResults>, ApiError> {
     let video = load_context(&state.pool, current_org()?, video_id).await?;
-    let library = state.footage.as_ref().ok_or_else(|| {
-        MotiveboxError::Validation("camera footage is not set up on this server".to_string())
-    })?;
     let words = query.q.trim();
     if words.is_empty() {
         return Err(MotiveboxError::Validation("say what to look for".to_string()).into());
     }
     let wide = video.aspect_ratio == AspectRatio::Horizontal16x9.as_str();
     let page = query.page.unwrap_or(1).clamp(1, MAX_PAGE);
-    let found = library
+    let found = state
+        .footage
         .search(words, query.photos.unwrap_or(false), wide, page)
         .await?;
     Ok(Json(FootageResults {
-        sources: library.sources(),
+        sources: state.footage.sources(),
         clips: rank(found, wide, query.scene_ms.unwrap_or(0)),
     }))
 }

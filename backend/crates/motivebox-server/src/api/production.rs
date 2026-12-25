@@ -459,11 +459,7 @@ pub(super) async fn get_production(
         scene_document: None,
         scene_revision: 0,
         asset_urls: BTreeMap::new(),
-        footage_sources: state
-            .footage
-            .as_ref()
-            .map(|f| f.sources())
-            .unwrap_or_default(),
+        footage_sources: state.footage.sources(),
         footage_credits: BTreeMap::new(),
         jobs,
         exports,

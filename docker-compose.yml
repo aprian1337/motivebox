@@ -48,6 +48,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       PEXELS_API_KEY: ${PEXELS_API_KEY:-}
       PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
+      FOOTAGE_CONTACT: ${FOOTAGE_CONTACT:-}
       VAULT_KEY: ${VAULT_KEY:-}
       RUST_LOG: ${RUST_LOG:-info,motivebox_server=debug}
     ports:

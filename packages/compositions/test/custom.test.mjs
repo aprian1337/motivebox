@@ -42,6 +42,7 @@ test("Code that does not end, eats memory or is broken is stopped", () => {
     "a loop": "function draw() { for (;;) {} }",
     "a loop at the start": "while (true) {}",
     memory: "function draw() { const a = []; for (;;) a.push(new Array(1e5).fill(7)); }",
+    "many long texts": 'function draw() { const a = []; for (;;) a.push("x".repeat(1e5) + a.length); }',
     "a long text": 'function draw() { return "a".repeat(2e7); }',
     recursion: "function draw() { return draw(); }",
     "a slow pattern": 'function draw() { return /^(a+)+$/.test("a".repeat(40) + "b"); }',
@@ -55,6 +56,7 @@ test("Code that does not end, eats memory or is broken is stopped", () => {
     assert.throws(() => play(code), CustomSceneError, name);
     assert.ok(performance.now() - start < 4000, `${name} took too long`);
   }
+  assert.ok(engine.getWasmMemory().buffer.byteLength <= 64 * 1024 * 1024, "memory has an end");
   assert.deepEqual(play("function draw() { return []; }"), [], "the engine goes on after that");
 });
 

@@ -1,4 +1,4 @@
-// Stand-ins for the Pexels and Pixabay libraries. The clips are drawn by FFmpeg when they are first
+// Stand-ins for Pexels, Pixabay, Wikimedia Commons and NASA. The clips are drawn by FFmpeg when they are first
 // asked for. Put MP4 files in MOCK_FOOTAGE_DIR to browse those instead.
 import { execFile } from "node:child_process";
 import { createReadStream, existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
@@ -18,10 +18,12 @@ function file(name) {
   const at = path.join(dir, name);
   if (!making.has(name)) {
     making.set(name, (async () => {
-      const [, shape, n, photo, kind] = /^(tall|wide)-(\d+)(-photo)?\.(mp4|jpg)$/.exec(name);
+      const [, shape, n, photo, kind] = /^(tall|wide)-(\d+)(-photo)?\.(mp4|jpg|webm)$/.exec(name);
       const source = files.length ? path.join(own, files[n % files.length]) : null;
       if (kind === "jpg") {
         await run("ffmpeg", ["-v", "error", "-y", "-ss", "1", "-i", await file(`${shape}-${n}.mp4`), "-frames:v", "1", ...(photo ? [] : ["-vf", "scale=360:-2"]), at]);
+      } else if (kind === "webm") {
+        await run("ffmpeg", ["-v", "error", "-y", "-i", await file(`${shape}-${n}.mp4`), "-t", "3", "-vf", "scale=960:-2", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", at]);
       } else if (source) {
         return source;
       } else {
@@ -40,7 +42,17 @@ const found = (query, offset) => (/nothing/.test(query) ? [] : TITLES.map((_, i)
 
 const PEOPLE = ["Ana Reyes", "Tomas Lind", "Mei Sato"];
 
-/** Answers for both libraries. Returns false for anything else. */
+/** The terms that files on Commons come with. Only some of them let a creator earn money. */
+const TERMS = [
+  { License: "cc0", LicenseShortName: "CC0", LicenseUrl: "http://creativecommons.org/publicdomain/zero/1.0/deed.en" },
+  { License: "cc-by-sa-4.0", LicenseShortName: "CC BY-SA 4.0", LicenseUrl: "https://creativecommons.org/licenses/by-sa/4.0" },
+  { License: "cc-by-4.0", LicenseShortName: "CC BY 4.0", LicenseUrl: "https://creativecommons.org/licenses/by/4.0" },
+  { License: "pd", LicenseShortName: "Public domain" },
+  { LicenseShortName: "See the description" },
+  { License: "cc-by-4.0", LicenseShortName: "CC BY 4.0", LicenseUrl: "https://creativecommons.org/licenses/by/4.0", Restrictions: "personality" },
+];
+
+/** Answers for the libraries. Returns false for anything else. */
 export async function answerFootage(req, res, url) {
   const json = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
   const here = `http://${req.headers.host}/_footage`;
@@ -49,14 +61,16 @@ export async function answerFootage(req, res, url) {
     const name = path.basename(url.pathname);
     // Pexels has sent downloads through another address before.
     if (name.startsWith("moved-")) return res.writeHead(302, { location: `/_footage/${name.slice(6)}` }).end();
-    if (!/^(tall|wide)-\d+(-photo)?\.(mp4|jpg)$/.test(name)) return json(404, {});
-    const at = await file(name);
+    // Wikimedia puts the width of a small version in front.
+    const plain = name.replace(/^\d+px-/, "");
+    if (!/^(tall|wide)-\d+(-photo)?\.(mp4|jpg|webm)$/.test(plain)) return json(404, {});
+    const at = await file(plain);
     const { size } = statSync(at);
     const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
     const start = range ? Number(range[1]) : 0;
     const end = range?.[2] ? Number(range[2]) : size - 1;
     res.writeHead(range ? 206 : 200, {
-      "content-type": name.endsWith("jpg") ? "image/jpeg" : "video/mp4",
+      "content-type": name.endsWith("jpg") ? "image/jpeg" : name.endsWith("webm") ? "video/webm" : "video/mp4",
       "content-length": end - start + 1,
       "accept-ranges": "bytes",
       ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
@@ -126,6 +140,47 @@ export async function answerFootage(req, res, url) {
       };
     });
     return json(200, { total: hits.length, totalHits: hits.length, hits });
+  }
+  if (first === "commons") {
+    if (!/^Motivebox\//.test(req.headers["user-agent"] ?? "")) return json(403, { error: "say who you are" });
+    const photo = (url.searchParams.get("gsrsearch") ?? "").includes("filetype:bitmap");
+    const ids = url.searchParams.has("pageids")
+      ? [Number(url.searchParams.get("pageids"))]
+      : found(url.searchParams.get("gsrsearch"), (photo ? 1200 : 900) + Math.floor(Number(url.searchParams.get("gsroffset")) / 50) * 6);
+    const pages = ids.map((n, i) => {
+      const still = n >= 1200;
+      const kind = still ? "jpg" : "webm";
+      const name = `wide-${n % 100}${still ? "-photo" : ""}.${kind}`;
+      const title = `File:${TITLES[n % 6]} ${n}.${kind}`;
+      const page = `https://commons.wikimedia.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}`;
+      const words = { ...TERMS[n % 6], Artist: `<a href="//commons.wikimedia.org/wiki/User:Stand-in">${PEOPLE[n % 3]}</a>` };
+      return {
+        pageid: n, ns: 6, title, index: i + 1,
+        videoinfo: [{
+          url: `${here}/${name}`, descriptionurl: page, size: 1,
+          thumburl: `${here}/500px-${name.replace(".webm", ".jpg")}`,
+          mime: still ? "image/jpeg" : "video/webm", width: still ? 6000 : 1920, height: still ? 4000 : 1080,
+          ...(still ? {} : { duration: 3 }),
+          extmetadata: Object.fromEntries(Object.entries(words).map(([key, value]) => [key, { value, source: "commons-desc-page" }])),
+          derivatives: still ? [] : [{ src: `${here}/${name}`, type: 'video/webm; codecs="vp8"', transcodekey: "1080p.vp9.webm", width: 1920, height: 1080 }],
+        }],
+      };
+    });
+    // The real one answers in the order of the ids.
+    return json(200, ids.length ? { batchcomplete: true, query: { pages: pages.reverse() } } : { batchcomplete: true });
+  }
+  if (first === "nasa") {
+    const one = url.searchParams.get("nasa_id");
+    const ids = one ? [Number(one.slice(3))] : found(url.searchParams.get("q"), (Number(url.searchParams.get("page") ?? 1) - 1) * 6);
+    const items = ids.map((n) => {
+      const link = (rel, width, height) => ({ href: `${here}/wide-${n % 100}-photo.jpg`, rel, render: "image", width, height });
+      return {
+        href: `${here}/collection.json`,
+        data: [{ center: "JPL", nasa_id: `PIA${String(n).padStart(5, "0")}`, media_type: "image", title: n % 6 === 1 ? "Crew portrait" : `The Moon ${n}`, description: "A stand-in.", secondary_creator: "NASA/JPL" }],
+        links: [link("canonical", 6000, 4000), link("alternate", 1920, 1280), link("preview", 640, 427)],
+      };
+    });
+    return json(200, { collection: { version: "1.1", href: "", items, metadata: { total_hits: items.length } } });
   }
   return false;
 }

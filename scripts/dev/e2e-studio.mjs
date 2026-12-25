@@ -212,7 +212,7 @@ assert.deepEqual(await shownNow(), beforeFailure, "a failed try changes nothing"
 step("a scene drawn from a request, corrected by looking at it, changed, and its first version kept");
 
 const looked = await call("GET", `${on}/footage?q=waves&scene_ms=4000`);
-assert.deepEqual(looked.sources, ["pexels", "pixabay"]);
+assert.deepEqual(looked.sources, ["pexels", "pixabay", "commons", "nasa"]);
 assert.ok(looked.clips[0].height > looked.clips[0].width && looked.clips[0].duration_ms >= 4000, "a clip that fits comes first");
 assert.equal(looked.clips[0].files, undefined, "download addresses stay on the server");
 await call("GET", `${on}/footage?q=%20`, undefined, 400);
@@ -226,7 +226,27 @@ assert.deepEqual([background.filmed, background.duration_ms <= chosen.duration_m
 assert.equal(filmed.footage_credits[background.asset_id].page_url, chosen.page_url);
 assert.equal((await fetch(base + filmed.asset_urls[background.asset_id])).headers.get("content-type"), "video/mp4");
 const photos = await call("GET", `${on}/footage?q=waves&photos=true`);
-assert.ok(photos.clips.length > 6 && photos.clips.every((c) => c.still && c.duration_ms === 0), "photos from both libraries");
+assert.ok(photos.clips.length > 6 && photos.clips.every((c) => c.still && c.duration_ms === 0), "photos from the libraries");
+assert.ok(!photos.clips.some((c) => c.source === "nasa"), "NASA is asked about space only");
+
+// The archives need no key, and each of their files has terms of its own.
+const open = looked.clips.filter((c) => c.source === "commons");
+assert.deepEqual(open.map((c) => c.licence_name).sort(), ["CC BY 4.0", "CC0", "Public domain"], "only what may earn money and be changed");
+assert.ok(open.every((c) => c.credit_needed === (c.licence_name === "CC BY 4.0") && c.licence_url.startsWith("https://")));
+const third = filmed.scene_document.scenes.filter((s) => s.template !== "split_compare")[2];
+const attributed = open.find((c) => c.credit_needed);
+await finish(await place({ scene_id: third.scene_id, source: "commons", source_id: attributed.source_id }));
+const converted = await call("GET", `${on}/production`);
+const fromCommons = converted.scene_document.scenes.find((s) => s.scene_id === third.scene_id).background_clip;
+assert.deepEqual([converted.footage_credits[fromCommons.asset_id].credit_needed, fromCommons.filmed], [true, true]);
+const mp4 = await fetch(base + converted.asset_urls[fromCommons.asset_id]);
+assert.equal(mp4.headers.get("content-type"), "video/mp4");
+assert.equal(Buffer.from(await mp4.arrayBuffer()).toString("latin1", 4, 8), "ftyp", "WebM was turned into MP4");
+await finish(await place({ scene_id: third.scene_id, source: "commons", source_id: "901" })).then(() => assert.fail("a BY-SA clip was accepted"), (err) => assert.match(err.message, /no longer available/));
+const moon = await call("GET", `${on}/footage?q=the%20moon&photos=true`);
+const fromNasa = moon.clips.filter((c) => c.source === "nasa");
+assert.ok(fromNasa.length > 0 && fromNasa.every((c) => c.credit_needed && !/portrait/i.test(c.title)));
+await finish(await place({ scene_id: third.scene_id, source: "nasa", source_id: fromNasa[0].source_id, photo: true }));
 const second = filmed.scene_document.scenes.find((s) => s.scene_id !== first.scene_id && s.template !== "split_compare");
 await finish(await place({ scene_id: second.scene_id, source: photos.clips[0].source, source_id: photos.clips[0].source_id, photo: true }));
 filmed = await call("GET", `${on}/production`);
@@ -243,8 +263,8 @@ const pages = Object.values(filmed.footage_credits).map((c) => c.page_url);
 const shots = withClips.flatMap((s) => [s.background_clip, ...(s.more_shots ?? [])]);
 assert.equal(new Set(pages).size, shots.length, "no clip comes twice");
 const count = (s) => 1 + (s.more_shots?.length ?? 0);
-assert.ok(withClips.slice(1).every((s) => count(s) === (s.duration_ms >= 7000 ? 2 : 1)), "a long scene gets a second shot");
-step(`footage found, one clip placed by hand and ${shots.length - 1} by themselves, each with its licence`);
+assert.ok(withClips.slice(1).every((s) => s.scene_id === third.scene_id || count(s) === (s.duration_ms >= 7000 ? 2 : 1)), "a long scene gets a second shot");
+step(`footage found, one clip placed by hand and ${shots.length - 1} by themselves, each with its licence, also without any key`);
 
 // Own clips and photos. The clip is made here, the way a phone saves it: HEVC with sound.
 const scratch = await mkdtemp(path.join(tmpdir(), "motivebox-media-"));
