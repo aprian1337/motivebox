@@ -49,6 +49,25 @@ ask R2_SECRET_ACCESS_KEY "R2 secret access key (not shown)" secret
 make POSTGRES_PASSWORD 32 hex
 make MEDIA_SIGNING_SECRET 32 hex
 make RENDERER_HMAC_SECRET 32 hex
+
+# The key can come back from a copy, but never replaces the one in use: everything that creators saved is
+# locked with it. The messages are for GitHub Actions, and none of them shows a key.
+given="$(tr -d '[:space:]' <<< "${VAULT_KEY:-}")"
+given="${given#VAULT_KEY=}"
+current="$(saved VAULT_KEY)"
+if [ -z "$given" ]; then
+  [ -z "${GITHUB_DEPLOY:-}" ] || echo "::warning::There is no secret VAULT_KEY yet. Copy the key of the server there, so that a new server can open what creators saved."
+elif [ -n "$current" ] && [ "$given" != "$current" ]; then
+  echo "::warning::The VAULT_KEY that was given is not the one of this server. The server keeps its own. Copy it again."
+elif [ -n "$current" ]; then
+  echo "::notice::The copy of VAULT_KEY matches the one of this server."
+elif [ "$(base64 -d <<< "$given" 2>/dev/null | wc -c)" != 32 ]; then
+  echo "The VAULT_KEY that was given is not a complete key: 32 bytes in base64 are needed." >&2
+  exit 1
+else
+  save VAULT_KEY "$given"
+  echo "::notice::This server took over the VAULT_KEY that was given."
+fi
 make VAULT_KEY 32 base64
 
 # An export needs about 3 GB when it draws with several tabs. A small server draws with one, and swaps.
@@ -102,10 +121,11 @@ mkdir -p backups
 backup="cd $PWD && bash scripts/backup-offsite.sh > backups/last-run.log 2>&1"
 { crontab -l 2>/dev/null | grep -v "cd $PWD && bash scripts/backup-" || true; echo "17 20 * * * $backup"; } | crontab -
 
-bash scripts/backup-offsite.sh > backups/last-run.log 2>&1 || {
+# A new server has nothing to save yet, and must not replace the copy that it may be restored from.
+if [ -n "$(saved INSTALLED)" ] && ! bash scripts/backup-offsite.sh > backups/last-run.log 2>&1; then
   cat backups/last-run.log >&2
   echo "::warning::Motivebox runs, but the database could not be copied to the bucket."
-}
+fi
 
 echo
 echo "Studio:  https://$(saved APP_DOMAIN)"

@@ -43,8 +43,10 @@ the bucket, so the timeline can draw the voice:
 4. Run the workflow "Package and deploy" on `main`. From then on every push does it.
 
 The server makes the other secrets itself and keeps them in `/opt/motivebox/.env.cloud`. Other settings, such as
-Resend and payments, go into that file too. Keep a copy of `VAULT_KEY` somewhere safe and apart from the database
-backups. Without it nobody can open the provider keys that creators saved.
+Resend and payments, go into that file too. `VAULT_KEY` locks the provider keys that creators saved, so keep a copy:
+on the server, `sed -n 's/^VAULT_KEY=//p' /opt/motivebox/.env.cloud` shows it, and it goes into a GitHub secret named
+`VAULT_KEY`. Each deployment says whether the copy matches. A new server takes it over; a server that has a key always
+keeps its own.
 
 Visitors arrive through a Cloudflare Tunnel (`docker-compose.tunnel.yml`), so other programs can keep the ports 80 and
 443. The tunnel sends both domains to `http://web:80`. Without `TUNNEL_TOKEN` the web container takes the ports
@@ -158,9 +160,12 @@ the last one went, and the console says so when there is no copy from the last t
 To make one now, run `bash scripts/backup-offsite.sh`.
 
 To go back, run `bash scripts/restore-offsite.sh <day>`, for example `07`. It saves what is there now, stops the
-server, puts the copy in place and starts the server again. After losing a server, install a new one with the same
-bucket and **the same `VAULT_KEY`** first. Without that key everything comes back except the provider keys that
-creators saved, which they then enter again.
+server, puts the copy in place and starts the server again. 
+After losing a server, prepare a new one as in part 3, replace the secrets `SERVER_SSH_KEY` and `SERVER_KNOWN_HOSTS`,
+and run "Package and deploy". Then run the workflow "Restore the database" with the day you want. Do both on the same
+day: from the next night on the new server saves its own copies. The secret `VAULT_KEY` has to be there before the
+first deployment. Without it everything comes back except the provider keys that creators saved, which they then enter
+again.
 
 Keep the bucket private: no public address and no domain of its own. The copies hold the email addresses of everybody
 who signed up. The media files are only in R2 and are not copied anywhere else.

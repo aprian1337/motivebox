@@ -103,6 +103,9 @@ jobs:
           rm key known prepared.txt
       - name: Install
         run: |
+          # A new server takes over the key it is given.
+          export VAULT_KEY=$(openssl rand -base64 32)
+          echo "VAULT_KEY=$VAULT_KEY" >> "$GITHUB_ENV"
           docker compose -f docker-compose.cloud.yml -f scripts/dev/compose.test.yml config --no-interpolate > merged.yml
           mv merged.yml docker-compose.cloud.yml
           bash scripts/install-server.sh
@@ -133,8 +136,10 @@ jobs:
           docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
       - name: Installing again keeps the secrets, and the backup works
         run: |
+          grep -qx "VAULT_KEY=$VAULT_KEY" .env.cloud
           before=$(sha256sum .env.cloud)
-          bash scripts/install-server.sh
+          bash scripts/install-server.sh | grep "matches the one of this server"
+          VAULT_KEY=$(openssl rand -base64 32) bash scripts/install-server.sh | grep "keeps its own" | sed 's/^::/  /'
           test "$before" = "$(sha256sum .env.cloud)"
           bash scripts/backup-local.sh --database-only
           # The daily backup may have run meanwhile, so there can be several.
@@ -175,6 +180,9 @@ jobs:
       R2_BUCKET: motivebox
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      # Only for a new server, and to check that the copy is right.
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      GITHUB_DEPLOY: "yes"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
       # Optional. Camera footage works without them, and finds more with them.
@@ -207,7 +215,7 @@ jobs:
             echo 'set -euo pipefail; cd /opt/motivebox; export DOCKER_CONFIG="$(mktemp -d)"; trap "rm -rf $DOCKER_CONFIG" EXIT'
             for name in REGISTRY_TOKEN REGISTRY_USER MOTIVEBOX_IMAGES MOTIVEBOX_VERSION APP_DOMAIN ADMIN_DOMAIN \
               R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY TUNNEL_TOKEN \
-              PEXELS_API_KEY PIXABAY_API_KEY FOOTAGE_CONTACT; do
+              PEXELS_API_KEY PIXABAY_API_KEY FOOTAGE_CONTACT VAULT_KEY GITHUB_DEPLOY; do
               printf 'export %s=%q\n' "$name" "${!name}"
             done
             echo 'docker login ghcr.io -u "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" >/dev/null 2>&1'
