@@ -267,5 +267,6 @@ OpenRouter excels as an LLM, Vision, Search, and **now also Speech (TTS + STT)**
 
 ### 10.2 Observability, Backups & CI/CD
 - **Observability:** Structured JSON `tracing` spans (`request_id`, `org_id`, `video_id`, `job_id`). Local Mode logs to stdout + built-in `/costs` view; Cloud Mode ships OTLP traces/metrics to **Grafana Cloud Free Tier**, exceptions to **Sentry**, and high-priority operational alerts via Email/Telegram bot.
+- **Security checks:** `.github/workflows/security.yml` looks for secrets in every commit (gitleaks) and for known holes in packages and crates (`pnpm audit`, `cargo audit`), on every push and every Monday.
 - **Backups & DR:** Local Mode uses `scripts/backup-local.sh` (`pg_dump` + `/data/media` archive). Cloud Mode runs `scripts/backup-offsite.sh` every day: a dump in `backups/` for two weeks and a copy in R2 for a month, one name per day of the month (`backups.rs`), read back and compared. `scripts/restore-offsite.sh` brings one back, and the package test does so on every push. The console says when there is no copy from the last two days.
 - **GitHub Actions CI:** `cargo fmt --check`, `cargo clippy -D warnings`, `cargo nextest run` (including real-Postgres RLS & concurrent credit-hold tests), `pnpm typecheck`, contract drift gate (`scripts/gen-contracts.sh`), 3-second golden Remotion smoke render, `cargo audit`, and `gitleaks`.

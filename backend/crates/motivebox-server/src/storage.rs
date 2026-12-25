@@ -11,7 +11,7 @@ use motivebox_core::error::{MotiveboxError, Result};
 use object_store::aws::AmazonS3Builder;
 use object_store::local::LocalFileSystem;
 use object_store::path::Path as ObjectPath;
-use object_store::{GetOptions, GetRange, ObjectStore, PutPayload, WriteMultipart};
+use object_store::{GetOptions, GetRange, ObjectStore, ObjectStoreExt, PutPayload, WriteMultipart};
 use secrecy::ExposeSecret;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -70,6 +70,8 @@ impl MediaStorage {
                     .with_endpoint(endpoint)
                     .with_bucket_name(bucket)
                     .with_region("auto")
+                    // One request for each file, which every S3-compatible storage understands.
+                    .with_disable_bulk_delete(true)
                     // Only a stand-in on this machine is served without TLS.
                     .with_allow_http(endpoint.starts_with("http://127.0.0.1"))
                     .with_access_key_id(access_key)

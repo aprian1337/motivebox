@@ -5,3 +5,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+# Fixes GHSA-rfgr-cjwv-66j6 until Remotion takes the new version itself.
+overrides:
+  semver@>=7.0.0 <7.8.6: ^7.8.6
