@@ -2575,6 +2575,8 @@ export interface components {
             code: string;
             /** @description What the creator can change without asking anybody. */
             controls?: components["schemas"]["SceneControl"][];
+            /** @description Drawn on top of the footage of the scene, which stays visible behind it. */
+            over?: boolean;
             /** @description What the creator asked for. */
             request: string;
         };
@@ -2707,7 +2709,7 @@ export interface components {
             subject?: null | components["schemas"]["Subject"];
         };
         /** @enum {string} */
-        FindingKind: "same_words" | "same_opening" | "same_shape" | "reused_shots" | "repeated_shot" | "silent_footage" | "mostly_footage" | "held_picture" | "no_licence" | "own_media" | "no_sources" | "unchecked_figures" | "sensitive" | "expert_claim" | "near_ad_breaks";
+        FindingKind: "same_words" | "same_opening" | "slow_opening" | "still_opening" | "same_shape" | "reused_shots" | "repeated_shot" | "silent_footage" | "mostly_footage" | "held_picture" | "no_licence" | "own_media" | "no_sources" | "unchecked_figures" | "sensitive" | "expert_claim" | "near_ad_breaks";
         /** @enum {string} */
         FindingLevel: "fix" | "look" | "tip";
         /** @description A clip or a photo in a stock library. */
@@ -3122,6 +3124,11 @@ export interface components {
             /** @description Why it works without the rest. */
             why: string;
         };
+        /**
+         * @description What the picture does on the word that matters.
+         * @enum {string}
+         */
+        MomentEffect: "freeze" | "drain" | "punch";
         MoneyMonth: {
             /**
              * Format: int64
@@ -3796,6 +3803,16 @@ export interface components {
             /** Format: date-time */
             made_at: string;
         };
+        SceneMoment: {
+            effect: components["schemas"]["MomentEffect"];
+            /** @description Without the sound that belongs to the effect. */
+            quiet?: boolean;
+            /**
+             * Format: int32
+             * @description Which word of the scene, counted from 0. A new recording moves the moment along with it.
+             */
+            word: number;
+        };
         SceneOverlay: {
             badge?: string | null;
             headline?: string | null;
@@ -3830,6 +3847,7 @@ export interface components {
             hide_captions?: boolean;
             /** @description Swaps the background and the text color, for a scene that should stand out. */
             inverted?: boolean;
+            moment?: null | components["schemas"]["SceneMoment"];
             /** @description Up to 4 shots after `background_clip`. All of them share the time of the scene evenly. */
             more_shots?: components["schemas"]["BackgroundClip"][];
             motion_elements?: components["schemas"]["MotionElement"][];
@@ -3838,6 +3856,7 @@ export interface components {
             /** @description Leaves without the sound that belongs to `transition_out`. */
             quiet_exit?: boolean;
             scene_id: string;
+            shown_as?: null | components["schemas"]["ShownAs"];
             /** @description Up to 4 sounds of its own. */
             sounds?: components["schemas"]["SceneSound"][];
             /** Format: int32 */
@@ -3928,6 +3947,11 @@ export interface components {
             /** @description Whether dollars can be paid, by card. */
             usd_open: boolean;
         };
+        /**
+         * @description How the scene planner meant a scene to be seen, before anybody made it.
+         * @enum {string}
+         */
+        ShownAs: "camera" | "drawing";
         SignUpRequest: {
             /** @description The code in the link that led here, if an affiliate shared it. */
             affiliate_code?: string | null;

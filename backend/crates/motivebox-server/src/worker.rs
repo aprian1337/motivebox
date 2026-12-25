@@ -12,7 +12,10 @@ use futures_util::{StreamExt, TryStreamExt};
 use motivebox_core::chapters::{
     LONG_SCRIPT_SEC, Section, chapter_count, chapters, join_plans, sections, spoken, takes,
 };
-use motivebox_core::custom_scene::{CUSTOM_SCENE_GUIDE, CustomScene, SceneControl};
+use motivebox_core::craft;
+use motivebox_core::custom_scene::{
+    CUSTOM_SCENE_GUIDE, CustomScene, OVER_FOOTAGE_GUIDE, SceneControl,
+};
 use motivebox_core::director::{Direction, directing_rules};
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
@@ -856,8 +859,9 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         .unwrap_or_default();
     // Conversational narration runs at roughly 150 words per minute.
     let word_target = (video.target_duration_sec * 150 / 60).max(20);
+    let seconds = video.target_duration_sec.unsigned_abs();
     let language = video.language_name();
-    if video.target_duration_sec.unsigned_abs() >= LONG_SCRIPT_SEC {
+    if seconds >= LONG_SCRIPT_SEC {
         let (hooks, script) = write_long_script(ctx, job, &video, &research, &hook).await?;
         save_new_script(ctx, job, video_id, &script, json!(hooks)).await?;
         return Ok(StageOutcome::Completed(
@@ -888,36 +892,87 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
             model: routing.model.clone(),
             system_prompt: format!(
                 "You write narration for short animated explainer videos. Write in {language}, the way \
-                 a person talks, not the way an article reads. Editorial rules for this channel: {}{}",
+                 a person talks, not the way an article reads. {}\nEditorial rules for this channel, \
+                 which win over the ones above: {}{}",
+                craft::script_rules(seconds),
                 video.tone_rules(),
                 video.content_rules()
             ),
             user_prompt: format!(
-                "Topic: {}\n\n{research}\n\nWrite 3 alternative opening hooks (one sentence each) and \
+                "Topic: {}\n\n{research}\n\nWrite 3 alternative opening hooks (one sentence each, \
+                 from three different sides of the topic, the strongest first) and \
                  one narration script of about {word_target} words for a {} second video. The script is \
                  spoken aloud, so return plain sentences only: no headings, stage directions, \
                  emoji or markdown. The script must open with the first hook.{hook}",
                 video.topic_brief, video.target_duration_sec
             ),
             json_schema_name: "ScriptDraftV1".to_string(),
-            json_schema: schema,
+            json_schema: schema.clone(),
             temperature: Some(0.6),
             images: vec![],
         },
     )
     .await?;
-
-    let script = draft.selected_script.trim();
-    if script.is_empty() {
+    if draft.selected_script.trim().is_empty() {
         return Err(MotiveboxError::provider_transient(
             "script",
             "the model returned an empty script",
         ));
     }
+
+    ctx.jobs
+        .mark_progress(job.id, job.attempt, 60, Some("reading_again"), None)
+        .await?;
+    let second: Result<Draft> = ask(
+        ctx,
+        job,
+        "edit",
+        StructuredLlmRequest {
+            model: routing.model.clone(),
+            system_prompt: format!(
+                "{}\nWrite in {language}. Rules of this channel, which win over the ones above: {}{}",
+                craft::editor_rules(seconds),
+                video.tone_rules(),
+                video.content_rules()
+            ),
+            user_prompt: format!(
+                "Topic: {}\n\n{research}\n\nThe draft, for {} seconds or about {word_target} \
+                 words:\n{}\n\nIts hooks:\n- {}\n\nReturn the finished script as plain spoken \
+                 sentences and the 3 best hooks. The script opens with the first hook.{hook}",
+                video.topic_brief,
+                video.target_duration_sec,
+                draft.selected_script.trim(),
+                draft.hook_options.join("\n- "),
+            ),
+            json_schema_name: "ScriptDraftV1".to_string(),
+            json_schema: schema,
+            temperature: Some(0.3),
+            images: vec![],
+        },
+    )
+    .await;
+    let draft = match second {
+        // An editor that cuts half of it has misunderstood the job.
+        Ok(edited)
+            if words_in(&edited.selected_script) * 3 >= words_in(&draft.selected_script) * 2 =>
+        {
+            edited
+        }
+        Ok(_) => draft,
+        Err(err) => {
+            warn!(job_id = %job.id, error = %err, "keeping the first draft of the script");
+            draft
+        }
+    };
+    let script = draft.selected_script.trim();
     save_new_script(ctx, job, video_id, script, json!(draft.hook_options)).await?;
     Ok(StageOutcome::Completed(
         json!({ "words": script.split_whitespace().count() }),
     ))
+}
+
+fn words_in(text: &str) -> usize {
+    text.split_whitespace().count()
 }
 
 async fn save_new_script(
@@ -980,9 +1035,10 @@ async fn write_long_script(
         "You write narration for factual videos of several minutes that people watch to the end. \
          Write in {}, the way a person talks, not the way an article reads. The script is spoken \
          aloud, so return plain sentences only: no headings, stage directions, emoji or markdown. \
-         Editorial rules for this channel, where a rule about the ending is only for the last \
+         {}\nEditorial rules for this channel, which win over the ones above and where a rule about the ending is only for the last \
          chapter: {}{}",
         video.language_name(),
+        craft::script_rules(seconds),
         video.tone_rules(),
         video.content_rules()
     );
@@ -1775,6 +1831,13 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                 i + 1
             )
         };
+        let opening = if i == 0 {
+            "The first scene ends with the first sentence, or in its middle when that takes longer \
+             than 4 seconds. Its picture shows the strange thing itself, close and moving, and its \
+             headline is the hook in at most 5 words. The next 2 scenes are short as well.\n"
+        } else {
+            ""
+        };
         let chapters = if titles.is_empty() {
             String::new()
         } else {
@@ -1796,6 +1859,18 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  - visual_prompt: one concrete image a vector illustrator could draw with simple \
                  shapes. Name the objects and how they move.\n\
                  - expression: only for character_explain, otherwise null. {expressions}\n\
+                 - shown_as: camera when real footage says it best: animals, people, places, \
+                 objects, weather. drawing when no camera can show it: the inside of a thing, a \
+                 process, a cause, a scale, an idea. null when a headline or a figure is enough. Use \
+                 both in one episode, let them take turns, and choose drawing for at most one scene \
+                 in four, where it explains the most. The best cut goes from the real thing to the \
+                 drawing of what happens inside it, so give both scenes the same subject.\n\
+                 - {opening}\
+                 - moment_word_index and moment_effect: the word on which the picture reacts. freeze \
+                 stops the picture dead and takes its color, for what stops, ends or dies. drain \
+                 takes the color and goes on, for a loss or a doubt. punch jumps closer, for a \
+                 surprise. Use it for at most one scene in four, on the one decisive word, never in \
+                 two scenes in a row. Otherwise both are null.\n\
                  - emphasis_word_indices: the few words worth stressing in captions.{}",
                 video.language_name(),
                 directing_rules(chosen, &recent, length_ms),
@@ -2466,6 +2541,9 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
         request: String,
         /// The drawing to change. Absent when a new one is wanted.
         base: Option<CustomScene>,
+        /// Draw on top of the footage instead of in its place.
+        #[serde(default)]
+        over: bool,
     }
     let wanted: Wanted = serde_json::from_value(job.payload_json.clone())
         .map_err(|_| MotiveboxError::Validation("say what the scene shows".to_string()))?;
@@ -2474,10 +2552,22 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
         .await?
         .and_then(|v| v.scene_dsl_json)
         .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
-        .and_then(|doc| doc.only_scene(&wanted.scene_id))
+        .and_then(|doc| doc.scene_alone(&wanted.scene_id))
         .ok_or_else(|| MotiveboxError::Validation("this scene is gone".to_string()))?;
+    let over = wanted.over && doc.scenes[0].background_clip.is_some();
+    let doc = if over {
+        doc
+    } else {
+        // Nothing of the layout is seen behind the drawing.
+        doc.only_scene(&wanted.scene_id)
+            .ok_or_else(|| MotiveboxError::Validation("this scene is gone".to_string()))?
+    };
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
-    let task = custom_scene_task(&doc, &video, &wanted.request, wanted.base.as_ref());
+    let mut task = custom_scene_task(&doc, &video, &wanted.request, wanted.base.as_ref());
+    if over {
+        task.push_str("\n\n");
+        task.push_str(OVER_FOOTAGE_GUIDE);
+    }
 
     let mut latest: Option<(CustomScene, SceneCheck)> = None;
     let mut good: Option<CustomScene> = None;
@@ -2517,6 +2607,7 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
             request: wanted.request.clone(),
             code: drawing.code,
             controls: drawing.controls,
+            over,
         };
         let check = match custom.problem() {
             Some(problem) => SceneCheck {
@@ -2526,7 +2617,7 @@ async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Resu
             None => {
                 let mut alone = doc.clone();
                 alone.scenes[0].custom = Some(custom.clone());
-                match check_custom_scene(ctx, &alone).await? {
+                match check_custom_scene(ctx, job.organization_id, &alone).await? {
                     Some(check) => check,
                     None => {
                         return Ok(StageOutcome::TryLater {
@@ -2690,12 +2781,26 @@ fn custom_scene_request(
 /// Has the renderer play a document with one custom scene. Absent while it has others to look at.
 async fn check_custom_scene(
     ctx: &StageContext<'_>,
+    org: Uuid,
     doc: &SceneDocumentV1,
 ) -> Result<Option<SceneCheck>> {
+    // Only a drawing over footage shows any file.
+    let asset_urls: serde_json::Map<String, serde_json::Value> = doc
+        .scenes
+        .iter()
+        .filter(|s| s.custom.as_ref().is_some_and(|c| c.over))
+        .flat_map(SceneSpec::shots)
+        .map(|clip| {
+            let url = ctx
+                .storage
+                .signed_media_url("GET", org, clip.asset_id, RENDER_URL_SECONDS);
+            (clip.asset_id.to_string(), json!(url))
+        })
+        .collect();
     let resp = ask_renderer(
         ctx,
         "check",
-        &json!({ "scene_document": doc, "asset_urls": {} }),
+        &json!({ "scene_document": doc, "asset_urls": asset_urls }),
         Duration::from_secs(3 * 60),
     )
     .await?;
@@ -3306,6 +3411,7 @@ fn footage_plan_request(
                 "seconds": f64::from(s.duration_ms) / 1000.0,
                 "narration": s.narration_segment,
                 "drawing": s.visual_prompt,
+                "planned_as": s.shown_as,
                 "has_host": s.character_layer.is_some(),
             })
         })
@@ -3320,6 +3426,8 @@ fn footage_plan_request(
              objects, weather, cities, hands at work. Leave out scenes about data, comparisons, \
              inner workings, history without pictures, or anything that needs a diagram.\n\
              - {}\n\
+             - planned_as says how the scene was planned. Choose every scene planned as camera that a \
+             free library can have, and leave out those planned as drawing.\n\
              - queries: two English searches of 2 to 5 words. The first names the exact subject, \
              action and light, such as 'surgeon washing hands close up'. The second is simpler, \
              such as 'washing hands'. Name what the lens sees, never an idea such as 'success'.\n\

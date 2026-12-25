@@ -264,6 +264,12 @@ const shots = withClips.flatMap((s) => [s.background_clip, ...(s.more_shots ?? [
 assert.equal(new Set(pages).size, shots.length, "no clip comes twice");
 const count = (s) => 1 + (s.more_shots?.length ?? 0);
 assert.ok(withClips.slice(1).every((s) => s.scene_id === third.scene_id || count(s) === (s.duration_ms >= 7000 ? 2 : 1)), "a long scene gets a second shot");
+await finish(await sketch({ request: "A pulse on the real thing", over: true }));
+assert.equal((await shownNow()).over, true, "the drawing lies over the footage");
+await finish(await sketch({ request: "Slower", change: true }));
+assert.equal((await shownNow()).over, true, "a change leaves it there");
+assert.equal(filmed.scene_document.scenes[0].moment.effect, "punch", "the picture reacts on a planned word");
+assert.ok(filmed.scene_document.scenes.some((s) => s.shown_as === "camera"), "the plan says what a camera shows");
 step(`footage found, one clip placed by hand and ${shots.length - 1} by themselves, each with its licence, also without any key`);
 
 // Own clips and photos. The clip is made here, the way a phone saves it: HEVC with sound.

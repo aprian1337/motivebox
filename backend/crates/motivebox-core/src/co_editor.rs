@@ -537,6 +537,8 @@ mod tests {
                     framed: false,
                     motion_elements: vec![],
                     custom: None,
+                    moment: None,
+                    shown_as: None,
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
@@ -564,6 +566,8 @@ mod tests {
                     framed: false,
                     motion_elements: vec![],
                     custom: None,
+                    moment: None,
+                    shown_as: None,
                 },
             ],
         }

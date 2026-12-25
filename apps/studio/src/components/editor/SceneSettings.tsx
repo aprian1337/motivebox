@@ -153,6 +153,8 @@ export const SceneSettings: React.FC<{
   /** The shot that is being changed. */
   shot: number;
   onSelectShot: (shot: number) => void;
+  /** What happens on a word of this scene. */
+  moment: React.ReactNode;
 }> = ({
   scene,
   number,
@@ -179,6 +181,7 @@ export const SceneSettings: React.FC<{
   readOnly,
   shot,
   onSelectShot,
+  moment,
 }) => {
   const clip = scene.background_clip;
   const shots = shotsOf(scene);
@@ -508,6 +511,7 @@ export const SceneSettings: React.FC<{
           </div>
         )}
       </div>
+      {moment}
       {chapters ? (
         <div className="mb-field">
           <label className="mb-label" htmlFor="scene-chapter">

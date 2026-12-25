@@ -13,6 +13,20 @@ pub const MAX_CONTROL_CHARS: usize = 200;
 /// Everything somebody needs to know to write a scene. `prelude.ts` holds what it describes.
 pub const CUSTOM_SCENE_GUIDE: &str = include_str!("custom_scene_guide.md");
 
+/// What changes when the footage of the scene stays visible behind the drawing.
+pub const OVER_FOOTAGE_GUIDE: &str = "\
+This scene is drawn over real footage, which plays behind it and is not yours to draw. Leave the \
+background out: no full-size rectangle, no sky, no floor. Everything you do not paint shows the \
+film.\n\
+- Add what the camera cannot see: a pulse, a path, a measure, a glow inside a thing, a line that \
+goes flat. The film shows that it is real and the drawing shows what happens.\n\
+- The pictures you get back show both together. Put each mark on the thing it is about, and move it \
+when it misses. Footage moves, so prefer marks that are right in the whole area of a thing to ones \
+that must hit a point.\n\
+- Keep at least two thirds of the film free. Type goes where the film is calm, in a color that is \
+light, with a `glow` of a dark color behind it.\n\
+- One decisive change, on its word.";
+
 /// Takes the place of the layout of a scene while it is set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +40,9 @@ pub struct CustomScene {
     /// What the creator can change without asking anybody.
     #[serde(default)]
     pub controls: Vec<SceneControl>,
+    /// Drawn on top of the footage of the scene, which stays visible behind it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -127,6 +144,7 @@ mod tests {
                     value: value.to_string(),
                 })
                 .collect(),
+            over: false,
         }
     }
 

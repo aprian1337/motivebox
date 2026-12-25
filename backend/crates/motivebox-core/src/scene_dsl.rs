@@ -396,6 +396,40 @@ pub enum CameraMotion {
     PanRight,
 }
 
+/// What the picture does on the word that matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MomentEffect {
+    /// Stops dead and loses its color.
+    Freeze,
+    /// Goes on, without its color.
+    Drain,
+    /// Jumps closer.
+    Punch,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SceneMoment {
+    /// Which word of the scene, counted from 0. A new recording moves the moment along with it.
+    #[schemars(range(max = 200))]
+    pub word: u16,
+    pub effect: MomentEffect,
+    /// Without the sound that belongs to the effect.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
+}
+
+/// How the scene planner meant a scene to be seen, before anybody made it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ShownAs {
+    /// Real footage.
+    Camera,
+    /// A drawing made for this scene alone.
+    Drawing,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TransitionKind {
@@ -451,6 +485,12 @@ pub struct SceneSpec {
     /// Drawn for this scene alone, in place of its template and its character.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom: Option<CustomScene>,
+    /// The word on which the picture reacts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moment: Option<SceneMoment>,
+    /// Absent when the layout with its words is enough.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_as: Option<ShownAs>,
 }
 
 impl SceneSpec {
@@ -988,6 +1028,8 @@ mod tests {
                         duration_ms: 700,
                     }],
                     custom: None,
+                    moment: None,
+                    shown_as: None,
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
@@ -1011,6 +1053,8 @@ mod tests {
                     framed: false,
                     motion_elements: vec![],
                     custom: None,
+                    moment: None,
+                    shown_as: None,
                 },
             ],
         };

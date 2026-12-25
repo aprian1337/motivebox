@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::chapters::spoken;
+use crate::craft::{first_sentence, opens_slowly};
 use crate::scene_dsl::{
     BackgroundClip, SceneDocumentV1, SceneSpec, SceneTemplate, VisualStylePreset,
 };
@@ -24,6 +25,8 @@ const HELD_MS: u32 = 12_000;
 /// From this length YouTube allows ad breaks inside a video.
 const AD_BREAK_MS: u32 = 480_000;
 const NEAR_AD_BREAK_MS: u32 = 390_000;
+/// People decide in the first seconds. Something has to change by then.
+const FIRST_CHANGE_MS: u32 = 4_500;
 const MAX_QUOTES: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
@@ -33,6 +36,10 @@ pub enum FindingKind {
     SameWords,
     /// It opens like another episode.
     SameOpening,
+    /// The first sentence takes long or says nothing yet.
+    SlowOpening,
+    /// Nothing changes on the screen in the first seconds.
+    StillOpening,
     /// The same kinds of scenes in the same order as another episode.
     SameShape,
     /// Shots that other episodes show too.
@@ -259,7 +266,9 @@ pub struct Earlier<'a> {
 pub fn check(episode: &Episode, earlier: &[Earlier], accepted: &[String]) -> Readiness {
     let mut findings = Vec::from_iter(same_words(episode, earlier));
     findings.extend(same_opening(episode, earlier));
+    findings.extend(slow_opening(episode.script));
     if let Some(doc) = episode.document {
+        findings.extend(still_opening(doc));
         findings.extend(same_shape(doc, earlier));
         findings.extend(shots(episode, doc, earlier));
         findings.extend(pictures(doc));
@@ -406,6 +415,27 @@ fn same_opening(episode: &Episode, earlier: &[Earlier]) -> Option<Finding> {
         other: other(found),
         quotes: vec![own.join(" ")],
         ..Finding::new(FindingKind::SameOpening, FindingLevel::Look)
+    })
+}
+
+fn slow_opening(script: &str) -> Option<Finding> {
+    let first = first_sentence(script);
+    opens_slowly(&first).then(|| Finding {
+        quotes: vec![first.chars().take(160).collect()],
+        ..Finding::new(FindingKind::SlowOpening, FindingLevel::Look)
+    })
+}
+
+/// A drawing of its own and a reaction on a word count as change, and so does the next shot.
+fn still_opening(doc: &SceneDocumentV1) -> Option<Finding> {
+    let first = doc.scenes.first()?;
+    let shots = u32::try_from(first.shots().count()).unwrap_or(1).max(1);
+    let still = first.duration_ms / shots > FIRST_CHANGE_MS
+        && first.custom.is_none()
+        && first.moment.is_none();
+    still.then(|| Finding {
+        scene_ids: vec![first.scene_id.clone()],
+        ..Finding::new(FindingKind::StillOpening, FindingLevel::Look)
     })
 }
 
@@ -802,7 +832,8 @@ mod tests {
                     "scene_id": format!("s{i}"), "template": template, "start_ms": i * 10_000,
                     "duration_ms": 10_000, "narration_segment": text, "visual_prompt": "",
                     "background_asset_id": null, "character_layer": null, "overlay": null,
-                    "camera_motion": "static", "transition_out": "cut"
+                    "camera_motion": "static", "transition_out": "cut",
+                    "moment": { "word": 1, "effect": "punch" }
                 })
             })
             .collect();
@@ -1027,6 +1058,25 @@ mod tests {
             kinds(&found),
             [FindingKind::ExpertClaim, FindingKind::Sensitive]
         );
+    }
+
+    #[test]
+    fn the_first_seconds_need_a_quick_sentence_and_a_change() {
+        let none = Origins::new();
+        let mut doc = document(&[("hook_title_card", ""), ("motion_canvas", "")]);
+        let quick = "An octopus has three hearts. One of them stops.";
+        assert!(!kinds(&look(quick, Some(&doc), &none)).contains(&FindingKind::StillOpening));
+        doc.scenes[0].moment = None;
+        let slow = look(
+            "In this video we look at octopuses. They have three hearts.",
+            Some(&doc),
+            &none,
+        );
+        let found = kinds(&slow);
+        assert!(found.contains(&FindingKind::SlowOpening));
+        assert!(found.contains(&FindingKind::StillOpening));
+        doc.scenes[0].duration_ms = 3_000;
+        assert!(!kinds(&look(quick, Some(&doc), &none)).contains(&FindingKind::StillOpening));
     }
 
     #[test]

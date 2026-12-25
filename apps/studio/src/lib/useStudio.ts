@@ -483,9 +483,9 @@ export function useStudio(enabled: boolean) {
   );
 
   const run = useCallback(
-    async (stage: JobStage, payload: Record<string, unknown> = {}) => {
+    async (stage: JobStage, payload: Record<string, unknown> = {}): Promise<boolean> => {
       const id = current.current.videoId;
-      if (!id) return;
+      if (!id) return false;
       setError(null);
       try {
         // Every stage reads what is stored, so store the latest edits first.
@@ -493,9 +493,11 @@ export function useStudio(enabled: boolean) {
         const job = await studioApi.enqueueStage(id, stage, payload);
         track(job, typeof payload.scene_id === "string" ? payload.scene_id : null);
         await reloadBilling();
+        return true;
       } catch (err) {
         // A missing payment has a dialog of its own.
         if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
+        return false;
       }
     },
     [flush, reloadBilling, track]

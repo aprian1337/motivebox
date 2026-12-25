@@ -106,6 +106,9 @@ function scenePlan(prompt, { system, schema }) {
         expression,
         camera_motion: n % 2 ? "slow_push_in" : "static",
         transition_out: ["soft_wipe_left", "crossfade", "soft_wipe_up"][n % 3],
+        shown_as: [null, null, "camera", null, "drawing"][n % 5],
+        moment_word_index: n === 0 ? last : null,
+        moment_effect: n === 0 ? "punch" : null,
       };
     }),
   };

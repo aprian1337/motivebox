@@ -146,7 +146,11 @@ export function totp(base32, at = Date.now()) {
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
-export const objects = async () => (await fetch(`http://127.0.0.1:${s3Port}/_objects`)).json();
+export const objects = async () => {
+  // psql blocks this process. A connection that closed meanwhile has to be noticed before it is used.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return (await fetch(`http://127.0.0.1:${s3Port}/_objects`)).json();
+};
 /** Ask the stand-in for Midtrans, Resend and YouTube. */
 export const services = async (route, options) => (await fetch(`http://127.0.0.1:${servicesPort}${route}`, options)).json();
 export const calls = async () => (await fetch(`http://127.0.0.1:${mockPort}/calls`)).json();

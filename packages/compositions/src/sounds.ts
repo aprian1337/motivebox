@@ -1,4 +1,5 @@
-import type { SceneDocumentV1, SoundEffect, TransitionKind } from "@motivebox/contracts";
+import type { SceneDocumentV1, SceneSpec, SoundEffect, TransitionKind } from "@motivebox/contracts";
+import { momentMs } from "./moments.js";
 import { shotsOf } from "./motion.js";
 
 /** The files of `assets/audio/sfx`. The Studio and the exporter both take them from here. */
@@ -32,6 +33,13 @@ const TRANSITION_SOUNDS: Partial<Record<TransitionKind, SoundEffect>> = {
   crossfade: "swell",
 };
 
+const MOMENT_SOUNDS: Partial<Record<NonNullable<SceneSpec["moment"]>["effect"], SoundEffect>> = {
+  freeze: "impact",
+  punch: "impact",
+};
+/** A sound this close to a moment is already the one for it. */
+const SAME_MOMENT_MS = 250;
+
 export interface SoundCue {
   sound: SoundEffect;
   file: string;
@@ -53,6 +61,14 @@ export function soundCues(doc: SceneDocumentV1): SoundCue[] {
           at_ms: scene.start_ms + (s.at_ms ?? 0),
           level_db: s.level_db ?? SOUND_LEVEL_DB,
         }));
+      const hit = scene.moment && !scene.moment.quiet && MOMENT_SOUNDS[scene.moment.effect];
+      const reacts = hit ? momentMs(scene, doc.captions.words) : null;
+      if (hit && reacts !== null) {
+        const at_ms = scene.start_ms + reacts;
+        if (!cues.some((cue) => Math.abs(cue.at_ms - at_ms) < SAME_MOMENT_MS)) {
+          cues.push({ sound: hit, at_ms, level_db: SOUND_LEVEL_DB });
+        }
+      }
       const leaving = TRANSITION_SOUNDS[scene.transition_out];
       if (leaving && i < last && !scene.quiet_exit) {
         cues.push({

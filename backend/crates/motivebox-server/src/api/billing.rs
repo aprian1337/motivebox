@@ -229,7 +229,16 @@ pub(super) async fn stage_quote(
             let base = scene
                 .custom
                 .filter(|_| payload["change"].as_bool() == Some(true));
-            *payload = json!({ "scene_id": scene.scene_id, "request": request, "base": base });
+            // A change keeps the drawing where it is.
+            let over = base
+                .as_ref()
+                .map_or(payload["over"].as_bool() == Some(true), |custom| {
+                    custom.over
+                })
+                && scene.background_clip.is_some();
+            *payload = json!({
+                "scene_id": scene.scene_id, "request": request, "base": base, "over": over,
+            });
             custom_scene_quote(state, plan)
         }
         JobStage::SceneFootage | JobStage::Footage => {

@@ -2,6 +2,7 @@ pub mod alignment;
 pub mod chapters;
 pub mod co_editor;
 pub mod commerce;
+pub mod craft;
 pub mod credits;
 pub mod custom_scene;
 pub mod director;

@@ -13,8 +13,8 @@ export interface SceneVoiceProps {
   minutePrice?: Price;
   working: boolean;
   problem: string | null;
-  onSay: (text: string) => Promise<void>;
-  onUpload: (recording: Blob) => Promise<void>;
+  onSay: (text: string) => Promise<unknown>;
+  onUpload: (recording: Blob) => Promise<unknown>;
 }
 
 /** Records the words of one scene again: with the project's voice, a microphone or a file. */
@@ -56,7 +56,7 @@ const Recorder: React.FC<SceneVoiceProps & { onClose: () => void }> = ({
   const [sending, setSending] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const mic = useMicrophone();
-  const send = (task: Promise<void>) => {
+  const send = (task: Promise<unknown>) => {
     setSending(true);
     void task.finally(() => {
       setSending(false);

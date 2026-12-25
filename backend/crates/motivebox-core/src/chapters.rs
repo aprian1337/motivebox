@@ -356,6 +356,9 @@ mod tests {
             expression: None,
             camera_motion: CameraMotion::Static,
             transition_out: TransitionKind::Crossfade,
+            shown_as: None,
+            moment_word_index: None,
+            moment_effect: None,
         };
         let plan = |ends: &[usize], stressed: &[usize]| ScenePlan {
             direction: Direction::Story,

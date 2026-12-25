@@ -14,9 +14,17 @@ export type LogoCorner = "top_left" | "top_right";
 export type CameraMotion = "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";
 export type CharacterPosition = "bottom_center" | "bottom_left" | "bottom_right" | "center_stage";
 export type ControlKind = ("text" | "number") | "color";
+/**
+ * What the picture does on the word that matters.
+ */
+export type MomentEffect = "freeze" | "drain" | "punch";
 export type MotionEnterKind = "fade" | "pop" | "slide_up" | "slide_left" | "draw_stroke" | "scale_in";
 export type MotionElementKind = "rect" | "circle" | "ellipse" | "line" | "path" | "text" | "progress_ring";
 export type MotionLoopKind = "none" | "float" | "pulse" | "breathe" | "spin";
+/**
+ * How the scene planner meant a scene to be seen, before anybody made it.
+ */
+export type ShownAs = "camera" | "drawing";
 /**
  * A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
  */
@@ -142,6 +150,10 @@ export interface SceneSpec {
    */
   inverted?: boolean;
   /**
+   * The word on which the picture reacts.
+   */
+  moment?: SceneMoment | null;
+  /**
    * Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.
    */
   more_shots?: BackgroundClip[];
@@ -156,6 +168,10 @@ export interface SceneSpec {
    */
   quiet_exit?: boolean;
   scene_id: string;
+  /**
+   * Absent when the layout with its words is enough.
+   */
+  shown_as?: ShownAs | null;
   /**
    * Up to 4 sounds of its own.
    */
@@ -203,6 +219,10 @@ export interface CustomScene {
    */
   controls?: SceneControl[];
   /**
+   * Drawn on top of the footage of the scene, which stays visible behind it.
+   */
+  over?: boolean;
+  /**
    * What the creator asked for.
    */
   request: string;
@@ -215,6 +235,17 @@ export interface SceneControl {
   kind: ControlKind;
   label: string;
   value: string;
+}
+export interface SceneMoment {
+  effect: MomentEffect;
+  /**
+   * Without the sound that belongs to the effect.
+   */
+  quiet?: boolean;
+  /**
+   * Which word of the scene, counted from 0. A new recording moves the moment along with it.
+   */
+  word: number;
 }
 /**
  * Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.

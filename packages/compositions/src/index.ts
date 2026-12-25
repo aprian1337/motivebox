@@ -46,6 +46,7 @@ export {
 } from "./motion.js";
 export { hasFootage, SOUND_FILES, SOUND_LEVEL_DB, soundCues, type SoundCue } from "./sounds.js";
 export { FOOTAGE_LOOKS } from "./footageLook.js";
+export { momentLook, momentMs, wordsOfScene, type MomentEffect } from "./moments.js";
 export { factsOf } from "./custom/facts.js";
 export { inspectCustomScene, momentOfText } from "./custom/inspect.js";
 export { paintedShapes } from "./custom/CustomSceneLayer.js";

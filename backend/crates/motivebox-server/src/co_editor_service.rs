@@ -264,6 +264,8 @@ mod tests {
                     framed: false,
                     motion_elements: vec![],
                     custom: None,
+                    moment: None,
+                    shown_as: None,
                 }],
             },
             selected_scene_id: Some("sc_01".to_string()),

@@ -792,6 +792,119 @@
     color: var(--mb-accent-text);
   }
 
+  .mb-moments {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .mb-moments button {
+    display: flex;
+    min-height: 64px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 4px;
+    border-radius: 12px;
+    background: var(--mb-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+    transition: background-color 120ms;
+  }
+
+  .mb-moments button:hover:not(:disabled),
+  .mb-moments button[aria-pressed="true"] {
+    background: var(--mb-accent-soft);
+    color: var(--mb-accent-text);
+  }
+
+  .mb-moment-words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-top: 10px;
+  }
+
+  .mb-moment-words button {
+    min-height: 30px;
+    padding: 2px 7px;
+    border-radius: 8px;
+    font-size: 15px;
+    transition: background-color 120ms;
+  }
+
+  .mb-moment-words button:hover:not(:disabled) {
+    background: var(--mb-muted);
+  }
+
+  .mb-moment-words button[aria-pressed="true"] {
+    background: var(--mb-accent-soft);
+    color: var(--mb-accent-text);
+    font-weight: 700;
+  }
+
+  .mb-plan {
+    margin-bottom: 20px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--mb-muted);
+  }
+
+  .mb-plan h3 {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .mb-plan ul {
+    display: grid;
+    gap: 12px;
+    margin: 14px 0 16px;
+  }
+
+  .mb-plan li {
+    display: flex;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .mb-plan li > svg {
+    flex-shrink: 0;
+    color: var(--mb-accent-text);
+  }
+
+  .mb-plan-scenes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+
+  .mb-plan-scenes button {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--mb-surface);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mb-plan-scenes button:hover {
+    background: var(--mb-accent-soft);
+    color: var(--mb-accent-text);
+  }
+
+  .mb-plan > p {
+    margin-top: 10px;
+    color: var(--mb-ink-2);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
   .mb-swatches {
     display: flex;
     gap: 10px;

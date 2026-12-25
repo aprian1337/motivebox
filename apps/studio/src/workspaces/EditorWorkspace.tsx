@@ -15,7 +15,6 @@ import {
   MotiveboxComposition,
   calculateDurationInFrames,
   shotsOf,
-  templateUsesArt,
   AUDIO_TAGS,
 } from "@motivebox/compositions";
 import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
@@ -25,7 +24,9 @@ import { CaptionsPanel } from "../components/editor/CaptionsPanel.js";
 import { DrawPanel } from "../components/editor/DrawPanel.js";
 import { PointLayer, shapesOn, useThings } from "../components/editor/PointLayer.js";
 import { FootagePanel } from "../components/editor/FootagePanel.js";
+import { MomentPicker } from "../components/editor/MomentPicker.js";
 import { MusicPanel } from "../components/editor/MusicPanel.js";
+import { PicturePlanCard } from "../components/editor/PicturePlanCard.js";
 import { ReviewPanel } from "../components/editor/ReviewPanel.js";
 import { SceneSettings, type Host } from "../components/editor/SceneSettings.js";
 import { SceneVoice } from "../components/editor/SceneVoice.js";
@@ -41,6 +42,7 @@ import { LONG_EPISODE_SEC } from "../lib/chapters.js";
 import { episodeDefaults, finishOf } from "../lib/episodeDefaults.js";
 import { proposeLocalCoEditorEdit } from "../lib/localCoEditor.js";
 import { STARTER_SPRITES } from "../lib/sampleProject.js";
+import { picturePlan } from "../lib/picturePlan.js";
 import { MAX_SHOTS, patchScene, placeShot, totalMs, type SceneEdit } from "../lib/sceneEdits.js";
 import { useMedia } from "../lib/useMedia.js";
 import { useReview } from "../lib/useReview.js";
@@ -178,16 +180,21 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
     [studio.activeJobs]
   );
   const drawing = useCallback((sceneId: string) => working("scene_regen", sceneId), [working]);
-  const undrawn = demo
-    ? []
-    : document.scenes.filter(
-        (s) =>
-          templateUsesArt(s.template) &&
-          !s.motion_elements?.length &&
-          !s.background_asset_id &&
-          !s.background_clip &&
-          !drawing(s.scene_id)
-      );
+  const plan = picturePlan(demo || studio.readOnly ? [] : document.scenes);
+  const pictureJobs = studio.activeJobs.filter(({ stage }) =>
+    ["scene_regen", "custom_scene", "footage"].includes(stage)
+  ).length;
+  const planned = plan.camera.length + plan.drawing.length + plan.layout.length > 0;
+  const makePictures = async () => {
+    // A run that is refused, for want of credits for example, ends the rest as well.
+    if (plan.camera.length > 0 && !(await studio.run("footage"))) return;
+    for (const target of plan.drawing) {
+      const { scene_id, visual_prompt } = target;
+      const request = visual_prompt.slice(0, 600);
+      if (!(await studio.run("custom_scene", { scene_id, request, change: false }))) return;
+    }
+    for (const target of plan.layout) if (!(await draw(target))) return;
+  };
 
   const seek = useCallback(
     (ms: number) =>
@@ -349,6 +356,18 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       readOnly={studio.readOnly}
       shot={shot}
       onSelectShot={selectShot}
+      moment={
+        <MomentPicker
+          scene={scene}
+          words={document.captions.words}
+          readOnly={studio.readOnly}
+          onChange={(patch) => push(patchScene(document, selectedIndex, patch))}
+          onTry={(ms) => {
+            seek(ms);
+            player?.play();
+          }}
+        />
+      }
       onFindFootage={() => setPanel("footage")}
       onOpenDrawing={() => setPanel("draw")}
       onFilm={() =>
@@ -362,6 +381,16 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       case "script":
         return (
           <>
+            {planned ? (
+              <PicturePlanCard
+                plan={plan}
+                prices={studio.prices}
+                running={pictureJobs}
+                numberOf={(s) => document.scenes.indexOf(s) + 1}
+                onSelect={select}
+                onMake={() => void makePictures()}
+              />
+            ) : null}
             <ScriptPanel
               document={shown}
               player={player}
@@ -388,23 +417,6 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
                 seek(ms);
               }}
             />
-            {undrawn.length > 0 ? (
-              <button
-                type="button"
-                className="mb-btn mt-4 w-full"
-                onClick={() => {
-                  void (async () => {
-                    for (const target of undrawn) await draw(target);
-                  })();
-                }}
-              >
-                {tx("Draw {undrawn} missing {v}", {
-                  undrawn: undrawn.length,
-                  v: undrawn.length === 1 ? t("picture") : t("pictures"),
-                })}
-                <Cost price={studio.prices?.scene_visual} times={undrawn.length} />
-              </button>
-            ) : null}
           </>
         );
       case "scene":
@@ -428,8 +440,8 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             onSeek={(ms) => {
               if (!player?.isPlaying()) seek(ms);
             }}
-            onAsk={(request, change) =>
-              void studio.run("custom_scene", { scene_id: scene.scene_id, request, change })
+            onAsk={(request, change, over) =>
+              void studio.run("custom_scene", { scene_id: scene.scene_id, request, change, over })
             }
             onChange={(next) => push(patchScene(document, selectedIndex, { custom: next }))}
           />

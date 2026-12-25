@@ -53,6 +53,25 @@ export function adviceFor(finding: Finding): Advice {
         fix: "script",
         action: t("Change the opening"),
       };
+    case "slow_opening":
+      return {
+        title: t("The first sentence takes its time"),
+        why: t(
+          "People decide in the first seconds. Start with the strangest true thing, in at most 14 words and without a greeting. Now it says: “{quote}”",
+          { quote: quotes[0] ?? "" }
+        ),
+        fix: "script",
+        action: t("Change the opening"),
+      };
+    case "still_opening":
+      return {
+        title: t("Nothing changes in the first seconds"),
+        why: t(
+          "Cut the first scene shorter, give it a second shot, or let the picture react on its strongest word."
+        ),
+        fix: "scene",
+        action: t("Open the scene"),
+      };
     case "same_shape":
       return {
         title: t("It is built like {them}", { them }),
@@ -183,6 +202,7 @@ export interface Area {
 }
 
 const KINDS: Array<{ name: string; kinds: Kind[]; needsScenes?: boolean }> = [
+  { name: t("The first seconds"), kinds: ["slow_opening", "still_opening"] },
   { name: t("Its own story"), kinds: ["same_words", "same_opening", "same_shape"] },
   {
     name: t("Pictures"),
@@ -205,19 +225,20 @@ const KINDS: Array<{ name: string; kinds: Kind[]; needsScenes?: boolean }> = [
 export function areasOf(readiness: Readiness): Area[] {
   const { compared_with: others, source_count: sources, has_scenes } = readiness;
   const clear: Record<string, string> = {
-    "Its own story":
+    [t("The first seconds")]: t("It opens quickly, and something happens early."),
+    [t("Its own story")]:
       others === 0
         ? t("This is the only episode here, so there is nothing to compare it with yet.")
         : t("Different from the {v} in this project.", {
             v: others === 1 ? t("other episode") : t("{others} other episodes", { others }),
           }),
-    Pictures: t("Every shot has something to say, and none is overused."),
-    Rights: t("There is a licence or an origin on file for everything on screen."),
-    Facts:
+    [t("Pictures")]: t("Every shot has something to say, and none is overused."),
+    [t("Rights")]: t("There is a licence or an origin on file for everything on screen."),
+    [t("Facts")]:
       sources === 0
         ? t("There is no script yet to check.")
         : t("Every figure in the script is in the sources that were found."),
-    Subject: t("Nothing here that YouTube treats with extra care."),
+    [t("Subject")]: t("Nothing here that YouTube treats with extra care."),
   };
   return KINDS.filter(({ needsScenes }) => has_scenes || !needsScenes).map(({ name, kinds }) => ({
     name,

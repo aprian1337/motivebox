@@ -16,8 +16,8 @@ use crate::error::{MotiveboxError, Result};
 use crate::scene_dsl::{
     AudioSpec, CameraMotion, CanvasSpec, CaptionPosition, CaptionStyle, CaptionTrack,
     CharacterLayer, CharacterPosition, FootageLook, Logo, MAX_SCENES_PER_DOCUMENT,
-    MIN_SCENE_DURATION_MS, SCENE_DOCUMENT_V1_SCHEMA_VERSION, SceneDocumentV1, SceneOverlay,
-    SceneSpec, SceneTemplate, StyleTokens, TransitionKind,
+    MIN_SCENE_DURATION_MS, MomentEffect, SCENE_DOCUMENT_V1_SCHEMA_VERSION, SceneDocumentV1,
+    SceneMoment, SceneOverlay, SceneSpec, SceneTemplate, ShownAs, StyleTokens, TransitionKind,
 };
 
 pub const CHARACTER_EXPRESSIONS: [&str; 4] = ["neutral", "curious", "explaining", "surprised"];
@@ -37,6 +37,13 @@ pub struct PlannedScene {
     pub expression: Option<String>,
     pub camera_motion: CameraMotion,
     pub transition_out: TransitionKind,
+    #[serde(default)]
+    pub shown_as: Option<ShownAs>,
+    /// The word of the narration on which the picture reacts, and how.
+    #[serde(default)]
+    pub moment_word_index: Option<usize>,
+    #[serde(default)]
+    pub moment_effect: Option<MomentEffect>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,7 +164,8 @@ impl ScenePlan {
                         "additionalProperties": false,
                         "required": [
                             "last_word_index", "template", "headline", "stat_value", "badge",
-                            "visual_prompt", "expression", "camera_motion", "transition_out"
+                            "visual_prompt", "expression", "camera_motion", "transition_out",
+                            "shown_as", "moment_word_index", "moment_effect"
                         ],
                         "properties": {
                             "last_word_index": { "type": "integer" },
@@ -175,7 +183,14 @@ impl ScenePlan {
                             ] },
                             "transition_out": { "type": "string", "enum": [
                                 "cut", "crossfade", "soft_wipe_left", "soft_wipe_up"
-                            ] }
+                            ] },
+                            "shown_as": {
+                                "type": ["string", "null"], "enum": ["camera", "drawing", null]
+                            },
+                            "moment_word_index": { "type": ["integer", "null"] },
+                            "moment_effect": {
+                                "type": ["string", "null"], "enum": ["freeze", "drain", "punch", null]
+                            }
                         }
                     }
                 }
@@ -240,6 +255,7 @@ impl ScenePlan {
                     .then(|| host_layer(host, plan.expression.as_deref()))
                     .flatten()
             });
+            let character_kept = character_layer.is_none();
             // Without a host sprite the character template would show an empty stage.
             let template =
                 if plan.template == SceneTemplate::CharacterExplain && character_layer.is_none() {
@@ -247,6 +263,21 @@ impl ScenePlan {
                 } else {
                     plan.template
                 };
+
+            // Two in a row and neither is one.
+            let after_one = scenes.last().is_some_and(|s| s.moment.is_some());
+            let moment = plan
+                .moment_effect
+                .zip(plan.moment_word_index)
+                .filter(|(_, word)| !after_one && (first_word..=last_word).contains(word))
+                .and_then(|(effect, word)| {
+                    let word = u16::try_from(word - first_word).ok()?;
+                    Some(SceneMoment {
+                        word,
+                        effect,
+                        quiet: false,
+                    })
+                });
 
             scenes.push(SceneSpec {
                 scene_id: format!("sc_{:02}", scenes.len() + 1),
@@ -278,6 +309,8 @@ impl ScenePlan {
                 framed: false,
                 motion_elements: Vec::new(),
                 custom: None,
+                moment,
+                shown_as: plan.shown_as.filter(|_| character_kept),
             });
             first_word = last_word + 1;
             start_ms = end_ms;
@@ -428,6 +461,9 @@ pub(crate) mod tests {
             expression: Some("curious".into()),
             camera_motion: CameraMotion::Static,
             transition_out: TransitionKind::Crossfade,
+            shown_as: None,
+            moment_word_index: None,
+            moment_effect: None,
         }
     }
 
@@ -517,6 +553,37 @@ pub(crate) mod tests {
             .join(" ");
         assert_eq!(spoken.split(' ').count(), 12);
         assert_valid(&doc, duration);
+    }
+
+    #[test]
+    fn a_moment_counts_from_the_start_of_its_scene_and_never_follows_another() {
+        let mut scenes: Vec<_> = [9, 19, 29, 39]
+            .into_iter()
+            .map(|last| scene(last, SceneTemplate::IllustratedPan))
+            .collect();
+        for (scene, word) in scenes.iter_mut().zip([3, 14, 29, 5]) {
+            scene.moment_word_index = Some(word);
+            scene.moment_effect = Some(MomentEffect::Freeze);
+            scene.shown_as = Some(ShownAs::Camera);
+        }
+        let plan = ScenePlan {
+            direction: Direction::Explainer,
+            scenes,
+            emphasis_word_indices: vec![],
+        };
+        let doc = plan.into_document(ctx(40, None)).unwrap();
+        let words: Vec<_> = doc
+            .scenes
+            .iter()
+            .map(|s| s.moment.as_ref().map(|m| m.word))
+            .collect();
+        // The second comes right after the first, and the last one names a word of another scene.
+        assert_eq!(words, [Some(3), None, Some(9), None]);
+        assert!(
+            doc.scenes
+                .iter()
+                .all(|s| s.shown_as == Some(ShownAs::Camera))
+        );
     }
 
     #[test]

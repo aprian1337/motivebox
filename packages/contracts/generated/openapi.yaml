@@ -5325,6 +5325,9 @@ components:
           items:
             $ref: '#/components/schemas/SceneControl'
           description: What the creator can change without asking anybody.
+        over:
+          type: boolean
+          description: Drawn on top of the footage of the scene, which stays visible behind it.
         request:
           type: string
           description: What the creator asked for.
@@ -5620,6 +5623,8 @@ components:
       enum:
       - same_words
       - same_opening
+      - slow_opening
+      - still_opening
       - same_shape
       - reused_shots
       - repeated_shot
@@ -6551,6 +6556,13 @@ components:
         why:
           type: string
           description: Why it works without the rest.
+    MomentEffect:
+      type: string
+      description: What the picture does on the word that matters.
+      enum:
+      - freeze
+      - drain
+      - punch
     MoneyMonth:
       type: object
       required:
@@ -8063,6 +8075,23 @@ components:
         made_at:
           type: string
           format: date-time
+    SceneMoment:
+      type: object
+      required:
+      - word
+      - effect
+      properties:
+        effect:
+          $ref: '#/components/schemas/MomentEffect'
+        quiet:
+          type: boolean
+          description: Without the sound that belongs to the effect.
+        word:
+          type: integer
+          format: int32
+          description: Which word of the scene, counted from 0. A new recording moves the moment along with it.
+          minimum: 0
+      additionalProperties: false
     SceneOverlay:
       type: object
       properties:
@@ -8147,6 +8176,11 @@ components:
         inverted:
           type: boolean
           description: Swaps the background and the text color, for a scene that should stand out.
+        moment:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/SceneMoment'
+            description: The word on which the picture reacts.
         more_shots:
           type: array
           items:
@@ -8167,6 +8201,11 @@ components:
           description: Leaves without the sound that belongs to `transition_out`.
         scene_id:
           type: string
+        shown_as:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/ShownAs'
+            description: Absent when the layout with its words is enough.
         sounds:
           type: array
           items:
@@ -8397,6 +8436,12 @@ components:
         usd_open:
           type: boolean
           description: Whether dollars can be paid, by card.
+    ShownAs:
+      type: string
+      description: How the scene planner meant a scene to be seen, before anybody made it.
+      enum:
+      - camera
+      - drawing
     SignUpRequest:
       type: object
       required:

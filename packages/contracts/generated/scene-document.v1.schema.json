@@ -364,6 +364,10 @@
             "$ref": "#/definitions/SceneControl"
           }
         },
+        "over": {
+          "description": "Drawn on top of the footage of the scene, which stays visible behind it.",
+          "type": "boolean"
+        },
         "request": {
           "description": "What the creator asked for.",
           "type": "string",
@@ -436,6 +440,32 @@
       "enum": [
         "top_left",
         "top_right"
+      ]
+    },
+    "MomentEffect": {
+      "description": "What the picture does on the word that matters.",
+      "oneOf": [
+        {
+          "description": "Stops dead and loses its color.",
+          "type": "string",
+          "enum": [
+            "freeze"
+          ]
+        },
+        {
+          "description": "Goes on, without its color.",
+          "type": "string",
+          "enum": [
+            "drain"
+          ]
+        },
+        {
+          "description": "Jumps closer.",
+          "type": "string",
+          "enum": [
+            "punch"
+          ]
+        }
       ]
     },
     "MotionElement": {
@@ -659,6 +689,30 @@
       },
       "additionalProperties": false
     },
+    "SceneMoment": {
+      "type": "object",
+      "required": [
+        "effect",
+        "word"
+      ],
+      "properties": {
+        "effect": {
+          "$ref": "#/definitions/MomentEffect"
+        },
+        "quiet": {
+          "description": "Without the sound that belongs to the effect.",
+          "type": "boolean"
+        },
+        "word": {
+          "description": "Which word of the scene, counted from 0. A new recording moves the moment along with it.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 200.0,
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
     "SceneOverlay": {
       "type": "object",
       "properties": {
@@ -790,6 +844,17 @@
           "description": "Swaps the background and the text color, for a scene that should stand out.",
           "type": "boolean"
         },
+        "moment": {
+          "description": "The word on which the picture reacts.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SceneMoment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "more_shots": {
           "description": "Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.",
           "type": "array",
@@ -825,6 +890,17 @@
         "scene_id": {
           "type": "string"
         },
+        "shown_as": {
+          "description": "Absent when the layout with its words is enough.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ShownAs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "sounds": {
           "description": "Up to 4 sounds of its own.",
           "type": "array",
@@ -859,6 +935,25 @@
         "illustrated_pan",
         "outro_cta",
         "motion_canvas"
+      ]
+    },
+    "ShownAs": {
+      "description": "How the scene planner meant a scene to be seen, before anybody made it.",
+      "oneOf": [
+        {
+          "description": "Real footage.",
+          "type": "string",
+          "enum": [
+            "camera"
+          ]
+        },
+        {
+          "description": "A drawing made for this scene alone.",
+          "type": "string",
+          "enum": [
+            "drawing"
+          ]
+        }
       ]
     },
     "SoundEffect": {
