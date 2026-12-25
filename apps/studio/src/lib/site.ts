@@ -9,3 +9,5 @@ export const isPublicSite = REAL_STUDIO !== "";
 export const STUDIO_URL = `${REAL_STUDIO}/studio`;
 /** The server that programs call. */
 export const API_ORIGIN = REAL_STUDIO || window.location.origin;
+/** The page that explains Motivebox. Only the public site has it. */
+export const HOME_URL = isPublicSite ? "/" : "https://motivebox.aprian1337.dev/";
