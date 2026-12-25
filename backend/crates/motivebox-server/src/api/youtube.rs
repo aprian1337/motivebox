@@ -350,6 +350,9 @@ pub(super) async fn disconnect_channel(
 pub struct UploadToYoutubeRequest {
     /// The export to send.
     pub asset_id: Uuid,
+    /// Whether the thumbnail of the episode goes along. A Short gets its picture on YouTube.
+    #[serde(default)]
+    pub thumbnail: bool,
     #[serde(flatten)]
     pub details: YoutubeDetails,
 }
@@ -372,12 +375,13 @@ pub(super) async fn upload_video(
     Json(req): Json<UploadToYoutubeRequest>,
 ) -> Result<(StatusCode, Json<JobRecord>), ApiError> {
     let org = current_org()?;
-    let found: Option<(bool, bool, bool)> = sqlx::query_as(
+    let found: Option<(bool, bool, Option<Uuid>, bool)> = sqlx::query_as(
         r#"
         SELECT
             EXISTS (SELECT 1 FROM render_artifacts r WHERE r.video_id = v.id AND r.asset_id = $3),
             EXISTS (SELECT 1 FROM youtube_channels c
                     WHERE c.project_id = v.project_id AND NOT c.needs_reconnect),
+            CASE WHEN v.aspect_ratio = '16:9' THEN v.thumbnail_asset_id END,
             EXISTS (SELECT 1 FROM jobs j WHERE j.video_id = v.id AND j.stage = 'youtube_upload'
                     AND j.status IN ('queued', 'running'))
         FROM videos v WHERE v.id = $1 AND v.organization_id = $2
@@ -392,17 +396,18 @@ pub(super) async fn upload_video(
     let refused = match found {
         None => MotiveboxError::NotFound(format!("video {video_id} not found")),
         Some((false, ..)) => MotiveboxError::Validation("export the episode first".to_string()),
-        Some((_, false, _)) => {
+        Some((_, false, ..)) => {
             MotiveboxError::Validation("connect a YouTube channel first".to_string())
         }
         Some((.., true)) => {
             MotiveboxError::Conflict("this episode is already on its way to YouTube".to_string())
         }
-        Some((true, true, false)) => {
+        Some((true, true, thumbnail, false)) => {
             req.details.check()?;
             let payload = YoutubeUploadPayload {
                 asset_id: req.asset_id,
                 details: req.details,
+                thumbnail_asset_id: thumbnail.filter(|_| req.thumbnail),
             };
             let job = state
                 .jobs

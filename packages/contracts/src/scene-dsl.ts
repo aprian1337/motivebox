@@ -80,6 +80,10 @@ export interface SceneSpec {
    */
   custom?: CustomScene | null;
   duration_ms: number;
+  /**
+   * Shows the picture between the title and the captions, with more of its width, instead of filling an upright screen with its middle.
+   */
+  framed?: boolean;
   hide_captions?: boolean;
   /**
    * Up to 4 shots after `background_clip`. All of them share the time of the scene evenly.

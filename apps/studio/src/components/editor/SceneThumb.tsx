@@ -12,7 +12,7 @@ interface SceneThumbProps {
 }
 
 /** What a scene of its own hears, counted from its start. */
-const wordsOf = ({ document, scene }: SceneThumbProps) =>
+const wordsOf = ({ document, scene }: Pick<SceneThumbProps, "document" | "scene">) =>
   scene.custom
     ? document.captions.words
         .filter(
@@ -39,15 +39,18 @@ const signature = (props: SceneThumbProps) => {
   ]);
 };
 
+/** An episode with only this scene, without captions. */
+export const sceneAlone = (document: SceneDocumentV1, scene: SceneSpec): SceneDocumentV1 => ({
+  ...document,
+  captions: { ...document.captions, words: wordsOf({ document, scene }) },
+  scenes: [{ ...scene, start_ms: 0, transition_out: "cut", hide_captions: true }],
+});
+
 /** A scene on its own, so that editing one scene redraws one picture. */
 export const SceneThumb: React.FC<SceneThumbProps> = React.memo(
   ({ document, scene, assetUrls, atMs }) => (
     <SceneStill
-      document={{
-        ...document,
-        captions: { ...document.captions, words: wordsOf({ document, scene, assetUrls }) },
-        scenes: [{ ...scene, start_ms: 0, transition_out: "cut", hide_captions: true }],
-      }}
+      document={sceneAlone(document, scene)}
       assetUrls={assetUrls}
       atMs={atMs ?? Math.min(2200, scene.duration_ms * 0.7)}
     />

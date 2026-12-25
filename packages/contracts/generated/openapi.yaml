@@ -2504,6 +2504,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/findings:
+    put:
+      operationId: judge_finding
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JudgeFindingRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/footage:
     get:
       summary: Finds camera footage in the shape of the episode.
@@ -2783,6 +2813,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/publishing:
+    get:
+      operationId: get_publishing
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishingResponse'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    put:
+      summary: Keeps what the creator wrote. The suggestions stay.
+      operationId: save_publish_words
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavePublishWordsRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishKit'
         '404':
           description: ''
           content:
@@ -3163,6 +3247,43 @@ paths:
       responses:
         '204':
           description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/shorts:
+    post:
+      summary: Makes an upright episode from some scenes of this one, with their part of the narration.
+      operationId: make_short
+      parameters:
+      - name: video_id
+        in: path
+        description: The longer episode
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MakeShortRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MakeShortResponse'
         '400':
           description: ''
           content:
@@ -3903,6 +4024,44 @@ components:
       enum:
       - 9:16
       - 16:9
+    AssetOrigin:
+      type: object
+      required:
+      - asset_id
+      - what
+      - origin
+      - scene_ids
+      - sha256
+      - added_at
+      properties:
+        added_at:
+          type: string
+          format: date-time
+        asset_id:
+          type: string
+          format: uuid
+        credit:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/FootageCredit'
+        name:
+          type:
+          - string
+          - 'null'
+          description: The name of the creator's own file or of the music, or the model that made it.
+        origin:
+          $ref: '#/components/schemas/OriginKind'
+        scene_ids:
+          type: array
+          items:
+            type: string
+          description: The scenes that show it. Empty for sound, which runs through the whole episode.
+        sha256:
+          type: string
+          description: Fingerprint of the file, to show later that it is the licensed one.
+        what:
+          type: string
+          description: '`scene_clip`, `background`, `sprite`, `narration` or `bgm`.'
     AudioSpec:
       type: object
       required:
@@ -4606,6 +4765,20 @@ components:
       - quick_cuts
       - story
       - numbers
+    Disclosure:
+      type: object
+      description: What to answer when YouTube asks whether realistic things were made or changed with AI.
+      required:
+      - needed
+      - scene_ids
+      properties:
+        needed:
+          type: boolean
+        scene_ids:
+          type: array
+          items:
+            type: string
+          description: The scenes with moving pictures by AI that could pass for real.
     DrawingJob:
       type: object
       required:
@@ -4760,6 +4933,75 @@ components:
           - string
           - 'null'
           description: A topic, a mood or a question to start from. Without it the project decides.
+    Finding:
+      type: object
+      required:
+      - key
+      - kind
+      - level
+      - scene_ids
+      - quotes
+      - accepted
+      properties:
+        accepted:
+          type: boolean
+          description: The creator looked at it and says it is fine.
+        key:
+          type: string
+          description: Names this finding as long as nothing about it changes.
+        kind:
+          $ref: '#/components/schemas/FindingKind'
+        level:
+          $ref: '#/components/schemas/FindingLevel'
+        other:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/OtherEpisode'
+        percent:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: How much of the episode it concerns.
+          minimum: 0
+        quotes:
+          type: array
+          items:
+            type: string
+          description: The words or figures that were found.
+        scene_ids:
+          type: array
+          items:
+            type: string
+          description: Where it is. Empty when it is about the whole episode.
+        subject:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Subject'
+    FindingKind:
+      type: string
+      enum:
+      - same_words
+      - same_opening
+      - same_shape
+      - reused_shots
+      - repeated_shot
+      - silent_footage
+      - mostly_footage
+      - held_picture
+      - no_licence
+      - own_media
+      - no_sources
+      - unchecked_figures
+      - sensitive
+      - expert_claim
+      - near_ad_breaks
+    FindingLevel:
+      type: string
+      enum:
+      - fix
+      - look
+      - tip
     FootageClip:
       type: object
       description: A clip or a photo in a stock library.
@@ -4856,6 +5098,22 @@ components:
       enum:
       - pexels
       - pixabay
+    FullEpisode:
+      type: object
+      description: The longer episode a Short is a part of.
+      required:
+      - id
+      - title
+      properties:
+        id:
+          type: string
+          format: uuid
+        published_url:
+          type:
+          - string
+          - 'null'
+        title:
+          type: string
     HealthResponse:
       type: object
       required:
@@ -5261,6 +5519,10 @@ components:
       - render
       - youtube_upload
       - topic_ideas
+      - publish_kit
+      - thumbnail
+      - short_moments
+      - short
     JsonPatchOp:
       type: object
       required:
@@ -5281,6 +5543,18 @@ components:
       - replace
       - add
       - remove
+    JudgeFindingRequest:
+      type: object
+      required:
+      - key
+      - accepted
+      properties:
+        accepted:
+          type: boolean
+          description: The creator looked at it and says it is fine.
+        key:
+          type: string
+          description: The key of the finding.
     KeepDrawingsRequest:
       type: object
       required:
@@ -5387,6 +5661,55 @@ components:
       - asked
       - new
       - covered
+    MadeShort:
+      type: object
+      required:
+      - id
+      - title
+      - current_stage
+      - status
+      properties:
+        current_stage:
+          type: string
+        id:
+          type: string
+          format: uuid
+        published_url:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          description: 'How making it goes: a job status such as `running`, `succeeded` or `failed`.'
+        title:
+          type: string
+    MakeShortRequest:
+      type: object
+      required:
+      - first_scene_id
+      - last_scene_id
+      - title
+      - hook
+      properties:
+        first_scene_id:
+          type: string
+        hook:
+          type: string
+          description: The line on the screen in the first seconds.
+        last_scene_id:
+          type: string
+        title:
+          type: string
+    MakeShortResponse:
+      type: object
+      required:
+      - video
+      - job
+      properties:
+        job:
+          $ref: '#/components/schemas/JobRecord'
+        video:
+          $ref: '#/components/schemas/VideoResponse'
     MemberInvite:
       type: object
       required:
@@ -5476,6 +5799,38 @@ components:
           type: string
         usd_per_call:
           type: string
+    Moment:
+      type: object
+      description: A part of an episode that stands on its own.
+      required:
+      - first_scene_id
+      - last_scene_id
+      - start_ms
+      - end_ms
+      - title
+      - hook
+      - why
+      properties:
+        end_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        first_scene_id:
+          type: string
+        hook:
+          type: string
+          description: The line on the screen in the first seconds.
+        last_scene_id:
+          type: string
+        start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        title:
+          type: string
+        why:
+          type: string
+          description: Why it works without the rest.
     MoneyMonth:
       type: object
       required:
@@ -5979,6 +6334,27 @@ components:
         videos:
           type: integer
           format: int64
+    OriginKind:
+      type: string
+      description: Who made a file in an episode.
+      enum:
+      - library
+      - own
+      - ai
+      - motivebox
+      - unknown
+    OtherEpisode:
+      type: object
+      description: Another episode the finding is about.
+      required:
+      - id
+      - title
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
     OverviewResponse:
       type: object
       required:
@@ -6442,6 +6818,74 @@ components:
         updated_at:
           type: string
           format: date-time
+    PublishKit:
+      type: object
+      description: |-
+        The words for the page of an episode. Chapters, sources and credits are not in here, because
+        they follow the scenes as they are when the episode goes out.
+      required:
+      - title_options
+      - intro
+      - tags
+      - cover_lines
+      properties:
+        cover_lines:
+          type: array
+          items:
+            type: string
+          description: Short lines for the thumbnail.
+        intro:
+          type: string
+          description: The first sentences under the video.
+        tags:
+          type: array
+          items:
+            type: string
+        title_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleOption'
+    PublishingResponse:
+      type: object
+      required:
+      - readiness
+      - origins
+      - can_make_shorts
+      - moments
+      - shorts
+      properties:
+        can_make_shorts:
+          type: boolean
+          description: Whether the episode is long enough to make Shorts from.
+        kit:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/PublishKit'
+            description: Absent until it is written, by AI or by the creator.
+        moments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Moment'
+          description: What the last search for moments found, as far as those scenes still exist.
+        origins:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetOrigin'
+          description: Where everything in the scenes came from.
+        readiness:
+          $ref: '#/components/schemas/Readiness'
+        short_of:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/FullEpisode'
+        shorts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MadeShort'
+        thumbnail:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/ThumbnailResponse'
     Purchase:
       oneOf:
       - type: object
@@ -6469,6 +6913,32 @@ components:
             $ref: '#/components/schemas/PassPlan'
           term:
             $ref: '#/components/schemas/PassTerm'
+    Readiness:
+      type: object
+      required:
+      - findings
+      - disclosure
+      - compared_with
+      - has_scenes
+      - source_count
+      properties:
+        compared_with:
+          type: integer
+          description: How many other episodes of the project it was compared with.
+          minimum: 0
+        disclosure:
+          $ref: '#/components/schemas/Disclosure'
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+          description: What to change first comes first.
+        has_scenes:
+          type: boolean
+          description: Without scenes only the words are checked.
+        source_count:
+          type: integer
+          minimum: 0
     ReliabilityResponse:
       type: object
       description: How dependable production was over the last 30 days. Canceled jobs are left out.
@@ -6661,6 +7131,18 @@ components:
       properties:
         api_key:
           type: string
+    SavePublishWordsRequest:
+      type: object
+      required:
+      - intro
+      - tags
+      properties:
+        intro:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
     SaveSceneDocumentRequest:
       type: object
       required:
@@ -6817,6 +7299,11 @@ components:
           type: integer
           format: int32
           minimum: 0
+        framed:
+          type: boolean
+          description: |-
+            Shows the picture between the title and the captions, with more of its width, instead of
+            filling an upright screen with its middle.
         hide_captions:
           type: boolean
         more_shots:
@@ -7134,6 +7621,17 @@ components:
         text_primary:
           type: string
       additionalProperties: false
+    Subject:
+      type: string
+      enum:
+      - health
+      - money
+      - law
+      - politics
+      - violence
+      - self_harm
+      - drugs
+      - adult
     SuggestionEvidence:
       type: object
       required:
@@ -7191,6 +7689,65 @@ components:
         workspace_id:
           type: string
           format: uuid
+    ThumbnailDesign:
+      type: object
+      description: A thumbnail made from a frame of the episode.
+      required:
+      - scene_id
+      - at_ms
+      - text
+      - layout
+      properties:
+        accent_words:
+          type: string
+          description: The words of the text that take the accent color.
+        at_ms:
+          type: integer
+          format: int32
+          description: The moment within that scene.
+          minimum: 0
+        layout:
+          $ref: '#/components/schemas/ThumbnailLayout'
+        scene_id:
+          type: string
+        text:
+          type: string
+      additionalProperties: false
+    ThumbnailLayout:
+      type: string
+      enum:
+      - left
+      - right
+      - bottom
+      - bare
+    ThumbnailResponse:
+      type: object
+      required:
+      - design
+      - url
+      - download_url
+      - made_at
+      properties:
+        design:
+          $ref: '#/components/schemas/ThumbnailDesign'
+        download_url:
+          type: string
+        made_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+    TitleOption:
+      type: object
+      required:
+      - text
+      - why
+      properties:
+        text:
+          type: string
+        why:
+          type: string
+          description: What it does to somebody who scrolls past.
     TopicIdea:
       type: object
       required:
@@ -7374,6 +7931,9 @@ components:
             type: string
             format: uuid
             description: The export to send.
+          thumbnail:
+            type: boolean
+            description: Whether the thumbnail of the episode goes along. A Short gets its picture on YouTube.
     VerifyCodeRequest:
       type: object
       required:
@@ -7446,6 +8006,8 @@ components:
       - scene_clips
       - custom_scene
       - footage
+      - publish_kit
+      - short_moments
       - ai_edit
       - whole_episode
       - trial_export
@@ -7463,6 +8025,9 @@ components:
         footage:
           $ref: '#/components/schemas/Price'
           description: Camera footage for a whole episode. Picking a clip by hand is free.
+        publish_kit:
+          $ref: '#/components/schemas/Price'
+          description: Titles, a description, tags and lines for a thumbnail.
         recording_minute:
           $ref: '#/components/schemas/Price'
           description: Every started minute of a recording of one's own.
@@ -7480,6 +8045,9 @@ components:
           description: One scene.
         script:
           $ref: '#/components/schemas/Price'
+        short_moments:
+          $ref: '#/components/schemas/Price'
+          description: Finding the parts of a long episode that work as Shorts. Making them is free.
         translate:
           $ref: '#/components/schemas/Price'
         trial_export:
@@ -7546,6 +8114,12 @@ components:
           type:
           - string
           - 'null'
+        short_of:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The longer episode this Short was made from.
         target_duration_sec:
           type: integer
           format: int32

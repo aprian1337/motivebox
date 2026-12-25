@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { validateSceneDocumentV1, type SceneDocumentV1 } from "@motivebox/contracts";
 import { checkScene, type SceneCheckRequest } from "./check.js";
 import { convertClip, UnreadableClip, type ClipRequest } from "./clip.js";
+import { cutRecording, type CutRequest } from "./cut.js";
+import { drawThumbnail, type StillRequest } from "./still.js";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "./audio-master.js";
 import { Turns } from "./turns.js";
 import { signWebhookHeader, verifyWebhookHeader } from "./hmac.js";
@@ -20,6 +22,7 @@ const PROGRESS_INTERVAL_MS = 5000;
 /** Ten minutes of scenes with their drawings, every word and a link to every file. */
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
+const ROUTES = ["/render", "/clip", "/cut", "/check", "/still"];
 const RENDER_PRESETS = ["1080p_mp4", "720p_watermark"] as const;
 type RenderPreset = (typeof RENDER_PRESETS)[number];
 
@@ -63,7 +66,7 @@ export function createRendererServer(config: RendererServerConfig) {
         return;
       }
 
-      if (req.method === "POST" && ["/render", "/clip", "/check"].includes(req.url ?? "")) {
+      if (req.method === "POST" && ROUTES.includes(req.url ?? "")) {
         const rawBody = await readRequestBody(req, MAX_BODY_BYTES);
         const signature = req.headers["x-motivebox-signature"];
         const sigHeader = Array.isArray(signature) ? signature[0] : signature;
@@ -81,19 +84,19 @@ export function createRendererServer(config: RendererServerConfig) {
           return;
         }
 
-        if (req.url === "/clip") {
+        if (req.url === "/clip" || req.url === "/cut") {
           activeRenders += 1;
           try {
-            await answerClip(rawBody, res, turns);
+            await (req.url === "/clip" ? answerClip : answerCut)(rawBody, res, turns);
           } finally {
             activeRenders = Math.max(0, activeRenders - 1);
           }
           return;
         }
 
-        let payload: RenderJobPayload | SceneCheckRequest;
+        let payload: RenderJobPayload | SceneCheckRequest | StillRequest;
         try {
-          payload = JSON.parse(rawBody.toString("utf8")) as RenderJobPayload | SceneCheckRequest;
+          payload = JSON.parse(rawBody.toString("utf8")) as typeof payload;
         } catch {
           sendJson(res, 400, { code: "validation_error", message: "invalid JSON body" });
           return;
@@ -112,6 +115,15 @@ export function createRendererServer(config: RendererServerConfig) {
           activeRenders += 1;
           try {
             await answerCheck(payload, res, turns);
+          } finally {
+            activeRenders = Math.max(0, activeRenders - 1);
+          }
+          return;
+        }
+        if (req.url === "/still" && "design" in payload) {
+          activeRenders += 1;
+          try {
+            await answerStill(payload, res, turns);
           } finally {
             activeRenders = Math.max(0, activeRenders - 1);
           }
@@ -150,6 +162,42 @@ export function createRendererServer(config: RendererServerConfig) {
   return server;
 }
 
+async function sendFile(res: ServerResponse, type: string, file: string): Promise<void> {
+  const { size } = await stat(file);
+  res.writeHead(200, { "content-type": type, "content-length": size });
+  await pipeline(createReadStream(file), res);
+}
+
+/** Answers with part of a recording. Stops working when the server hangs up. */
+async function answerCut(rawBody: Buffer, res: ServerResponse, turns: Turns): Promise<void> {
+  const gone = new AbortController();
+  res.on("close", () => gone.abort());
+  const workDir = await mkdtemp(path.join(WORK_ROOT, "motivebox-cut-"));
+  try {
+    const request = JSON.parse(rawBody.toString("utf8")) as CutRequest;
+    const part = await turns.take(() => cutRecording(request, workDir, gone.signal), gone.signal);
+    await sendFile(res, "audio/mpeg", part);
+  } catch (err) {
+    if (!gone.signal.aborted) throw err;
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+async function answerStill(
+  request: StillRequest,
+  res: ServerResponse,
+  turns: Turns
+): Promise<void> {
+  const workDir = await mkdtemp(path.join(WORK_ROOT, "motivebox-still-"));
+  try {
+    const picture = await turns.take(() => drawThumbnail(request, workDir));
+    await sendFile(res, "image/jpeg", picture);
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
 /** Answers with the converted file. Stops working when the server hangs up. */
 async function answerClip(rawBody: Buffer, res: ServerResponse, turns: Turns): Promise<void> {
   const gone = new AbortController();
@@ -158,9 +206,7 @@ async function answerClip(rawBody: Buffer, res: ServerResponse, turns: Turns): P
   try {
     const request = JSON.parse(rawBody.toString("utf8")) as ClipRequest;
     const clip = await turns.take(() => convertClip(request, workDir, gone.signal), gone.signal);
-    const { size } = await stat(clip);
-    res.writeHead(200, { "content-type": "video/mp4", "content-length": size });
-    await pipeline(createReadStream(clip), res);
+    await sendFile(res, "video/mp4", clip);
   } catch (err) {
     if (gone.signal.aborted) return;
     if (!(err instanceof UnreadableClip)) throw err;

@@ -175,6 +175,9 @@ Motivebox never holds customer creative work hostage upon subscription lapse:
 | **Scene Clip** (4, 6 or 8 s, silent, 720p) | Google Veo 3.1 Lite via OpenRouter | USD 0.12 to 0.24 / Rp 2,220 to 4,440 | **28, 42 or 56 cr** | Rp 5,600 to 11,200 | **60%** |
 | **Camera Footage** (a whole episode; one clip by hand is free) | Haiku search plan and one look at up to 6 stills per scene (est. USD 0.05). The clips from Pexels and Pixabay cost nothing | USD 0.05 / Rp 925 | **12 cr**, +8 a minute after 2:00 | Rp 2,400 | **61%** |
 | **Own Scene** (one scene drawn from scratch, or one change to it) | Claude Sonnet 5.5 writes it, looks at 4 pictures of it and corrects it, up to 4 times (est. USD 0.13) | USD 0.13 / Rp 2,405 | **30 cr** | Rp 6,000 | **60%** |
+| **Titles and Description** (4 titles, intro, tags, thumbnail lines) | Claude Sonnet 5.5, one pass over the script (est.) | USD 0.026 / Rp 481 | **6 cr** | Rp 1,200 | **60%** |
+| **Moments for Shorts** (3 to 5 parts of a long episode) | Claude Sonnet 5.5, one pass over the scenes (est.) | USD 0.026 / Rp 481 | **6 cr** | Rp 1,200 | **60%** |
+| **The Check, a Thumbnail, a Short from a Moment** | No AI: rules, one browser frame, and a cut of the recording | under USD 0.001 | **0 cr (FREE)** | Rp 0 | N/A |
 | **Image Vision Check** (1 image) | Gemini Flash / Sonnet Vision | USD 0.005 / Rp 93 | **1 cr** | Rp 200 | **54%** |
 | **STT + Alignment** (OpenRouter audio / Phase 3 uploads, /min) | ElevenLabs Scribe v2 on OpenRouter (USD 0.22/hr ≈ USD 0.0037/min) | USD 0.004–0.006 / Rp 74–111 | **2 cr** *(0 cr when bundled w/ OpenRouter TTS)* | Rp 400 | **72%+** |
 | **1080p MP4 Export** (per 30s — PAYG only) | Remotion CPU + FFmpeg + R2 storage slice | USD 0.025 / Rp 463 | **6 cr** | Rp 1,200 | **61%** |

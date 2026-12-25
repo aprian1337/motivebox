@@ -47,6 +47,10 @@ pub enum BillableOperation {
     FootageMatch {
         seconds: u32,
     },
+    /// Titles, a description, tags and lines for a thumbnail.
+    PublishKit,
+    /// The parts of a long episode that stand on their own.
+    ShortMoments,
     CharacterTurnaroundSheet,
     ImageVisionCheck,
     SttAlignment {
@@ -119,6 +123,8 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
         BillableOperation::CustomScene => 30,
         BillableOperation::FootageMatch { seconds } => by_length(12, 8, seconds),
+        BillableOperation::PublishKit => 6,
+        BillableOperation::ShortMoments => 6,
         BillableOperation::CharacterTurnaroundSheet => 20,
         BillableOperation::ImageVisionCheck => 1,
         BillableOperation::SttAlignment { duration_sec } => {

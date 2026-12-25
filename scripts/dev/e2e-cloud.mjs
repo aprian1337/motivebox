@@ -67,7 +67,7 @@ try {
   step("three creators joined by invitation");
 
   // Own keys only.
-  const a = await newEpisode(alice, "Alice's channel");
+  const a = await newEpisode(alice, "Alice's channel", { aspect_ratio: "16:9" });
   const failed = await finish(alice, await alice.call("POST", `/videos/${a.video.id}/stages/research`, { payload_json: {} }));
   assert.equal(failed.status, "failed");
   assert.match(failed.last_error, /no key is set up/);
@@ -114,8 +114,12 @@ try {
   assert.equal((await alice.call("GET", channelOf)).channel.title, "Motion Lab");
   assert.ok(!execFileSync("pg_dump", [ownerDb, "--data-only"], { encoding: "utf8", maxBuffer: 1 << 28 }).includes(Buffer.from("refresh-").toString("hex")), "the token is encrypted at rest");
   await alice.call("POST", `/videos/${a.video.id}/youtube`, { ...details, title: "<b>" }, 400);
+  const { scene_document: planned } = await alice.call("GET", `/videos/${a.video.id}/production`);
+  const drawnFrom = { scene_id: planned.scenes[1].scene_id, at_ms: 900, text: "Not lactic acid", accent_words: "Not", layout: "left" };
+  const picture = await finish(alice, await alice.call("POST", `/videos/${a.video.id}/stages/thumbnail`, { payload_json: { design: drawnFrom } }));
+  assert.equal(picture.status, "succeeded", picture.last_error);
   await services("/_youtube/drop/1");
-  const sending = await alice.call("POST", `/videos/${a.video.id}/youtube`, details);
+  const sending = await alice.call("POST", `/videos/${a.video.id}/youtube`, { ...details, thumbnail: true });
   await alice.call("POST", `/videos/${a.video.id}/youtube`, details, 409);
   const sent = await finish(alice, sending);
   assert.equal(sent.status, "succeeded", sent.last_error);
@@ -123,6 +127,8 @@ try {
   const onYoutube = await services("/_youtube");
   assert.equal(onYoutube.length, 1, "in the same session");
   assert.equal(onYoutube[0].sha256, sql(ownerDb, `SELECT sha256 FROM assets WHERE id = '${made.asset_id}'`), "every byte arrived");
+  assert.equal(onYoutube[0].thumbnail.type, "image/jpeg");
+  assert.equal(onYoutube[0].thumbnail.sha256, sql(ownerDb, `SELECT sha256 FROM assets WHERE kind = 'thumbnail' AND organization_id = '${alice.org}'`), "the thumbnail went along");
   assert.deepEqual(onYoutube[0].status, { privacyStatus: "unlisted", selfDeclaredMadeForKids: false, containsSyntheticMedia: true });
   const state = await alice.call("GET", `/videos/${a.video.id}/production`);
   assert.equal(state.youtube.watch_url, `https://youtu.be/${onYoutube[0].id}`);
@@ -233,6 +239,9 @@ try {
       duration_sec: 60,
     },
     "POST /api/v1/videos/{video_id}/youtube": details,
+    "PUT /api/v1/videos/{video_id}/publishing": { intro: "taken", tags: [] },
+    "PUT /api/v1/videos/{video_id}/findings": { key: "x", accepted: true },
+    "POST /api/v1/videos/{video_id}/shorts": { first_scene_id: "sc_01", last_scene_id: "sc_03", title: "taken", hook: "" },
     "POST /api/v1/videos/{video_id}/translations": { language: "es" },
     "POST /api/v1/videos/{video_id}/review/notes": { body: "hello" },
     "PUT /api/v1/videos/{video_id}/review/notes/{note_id}": { resolved: true },

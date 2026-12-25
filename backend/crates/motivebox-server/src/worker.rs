@@ -1,3 +1,5 @@
+mod publishing;
+
 use std::collections::HashSet;
 use std::ops::Deref;
 use std::sync::Arc;
@@ -62,6 +64,8 @@ use crate::vault::{Sealed, Vault};
 use crate::youtube::{
     PIECE_BYTES, UploadState, YouTube, YoutubeDetails, YoutubePrivacy, token_context, watch_url,
 };
+
+pub use publishing::ShortOrder;
 
 /// In cloud mode, so that one busy workspace leaves room for the others.
 const MAX_RUNNING_JOBS_PER_ORG: i64 = 2;
@@ -323,6 +327,10 @@ async fn execute_stage(
         JobStage::Render => run_render_dispatch_stage(ctx, job).await,
         JobStage::YoutubeUpload => run_youtube_stage(ctx, job, lease_status).await,
         JobStage::TopicIdeas => run_ideas_stage(ctx, job).await,
+        JobStage::PublishKit => publishing::run_kit_stage(ctx, job).await,
+        JobStage::Thumbnail => publishing::run_thumbnail_stage(ctx, job).await,
+        JobStage::ShortMoments => publishing::run_moments_stage(ctx, job).await,
+        JobStage::Short => publishing::run_short_stage(ctx, job).await,
     }
 }
 
@@ -361,11 +369,15 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         // Made from a script that was judged before.
         JobStage::ScenePlan
         | JobStage::Translate
+        | JobStage::PublishKit
+        | JobStage::ShortMoments
+        | JobStage::Short
         // A clip from a library that has its own rules.
         | JobStage::SceneFootage
         | JobStage::Footage
         // No text and no provider.
         | JobStage::OwnClip
+        | JobStage::Thumbnail
         | JobStage::Render
         | JobStage::YoutubeUpload => None,
     };
@@ -1875,6 +1887,9 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
 pub struct YoutubeUploadPayload {
     pub asset_id: Uuid,
     pub details: YoutubeDetails,
+    /// The picture people see before they click.
+    #[serde(default)]
+    pub thumbnail_asset_id: Option<Uuid>,
 }
 
 /// Sends an export to the project's channel. The session is saved, so a retry continues the same
@@ -1995,6 +2010,20 @@ async fn run_youtube_stage(
         };
     };
 
+    let thumbnail = match payload.thumbnail_asset_id {
+        Some(asset_id) => Some(
+            publishing::send_thumbnail(
+                ctx,
+                youtube,
+                &refresh_token,
+                job.organization_id,
+                &uploaded.id,
+                asset_id,
+            )
+            .await,
+        ),
+        None => None,
+    };
     let privacy = uploaded.privacy(payload.details.privacy);
     let is_public = privacy == YoutubePrivacy::Public;
     let mut tx = ctx.pool.begin().await.map_err(db)?;
@@ -2031,7 +2060,7 @@ async fn run_youtube_stage(
     }
     tx.commit().await.map_err(db)?;
     Ok(StageOutcome::Completed(
-        json!({ "youtube_id": uploaded.id }),
+        json!({ "youtube_id": uploaded.id, "thumbnail_sent": thumbnail }),
     ))
 }
 

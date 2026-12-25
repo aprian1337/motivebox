@@ -129,7 +129,7 @@ export async function tidyParts(limit = PARTS_BYTES): Promise<void> {
 /** Clears what a renderer left behind when it was stopped in the middle of an export. */
 export async function clearAbandonedWork(olderThanMs = 12 * 3600 * 1000): Promise<void> {
   for (const name of await readdir(WORK_ROOT).catch(() => [])) {
-    if (!/^motivebox-(render|clip|check)-/.test(name)) continue;
+    if (!/^motivebox-(render|clip|cut|check|still)-/.test(name)) continue;
     const dir = path.join(WORK_ROOT, name);
     const info = await stat(dir).catch(() => null);
     if (info && Date.now() - info.mtimeMs > olderThanMs) {

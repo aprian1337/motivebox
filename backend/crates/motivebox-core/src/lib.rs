@@ -10,9 +10,12 @@ pub mod error;
 pub mod footage;
 pub mod learning;
 pub mod providers;
+pub mod publishing;
+pub mod readiness;
 pub mod retime;
 pub mod scene_dsl;
 pub mod scene_planner;
+pub mod shorts;
 pub mod topic_ideas;
 pub mod translation;
 

@@ -279,10 +279,11 @@ export const shotStart = (total: number, count: number, index: number): number =
 
 /**
  * The colors of a scene. Type on camera footage is white over a dark shade, because no palette is
- * readable on every picture. The accent stays, so the scene still belongs to the episode.
+ * readable on every picture. The accent stays, so the scene still belongs to the episode. A framed
+ * picture has no type on it.
  */
 export function sceneTokens(scene: SceneSpec | undefined, styleTokens: StyleTokens): StyleTokens {
-  if (!scene?.background_clip?.filmed || scene.custom) return styleTokens;
+  if (!scene?.background_clip?.filmed || scene.custom || scene.framed) return styleTokens;
   return { ...styleTokens, surface_color: "#0B0C0E", text_primary: "#FFFFFF" };
 }
 

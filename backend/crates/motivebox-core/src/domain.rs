@@ -102,6 +102,7 @@ pub enum AssetKind {
     Sfx,
     Export,
     SceneClip,
+    Thumbnail,
 }
 
 impl AssetKind {
@@ -116,6 +117,7 @@ impl AssetKind {
             Self::Sfx => "sfx",
             Self::Export => "export",
             Self::SceneClip => "scene_clip",
+            Self::Thumbnail => "thumbnail",
         }
     }
 }
@@ -174,6 +176,14 @@ pub enum JobStage {
     YoutubeUpload,
     /// Looks for topics a project could make next. Belongs to no episode.
     TopicIdeas,
+    /// Writes titles, a description, tags and lines for the thumbnail.
+    PublishKit,
+    /// Draws the picture people see before they click.
+    Thumbnail,
+    /// Finds the parts of a long episode that stand on their own.
+    ShortMoments,
+    /// Makes such a part into an upright episode.
+    Short,
 }
 
 impl JobStage {
@@ -196,6 +206,10 @@ impl JobStage {
             Self::Render => "render",
             Self::YoutubeUpload => "youtube_upload",
             Self::TopicIdeas => "topic_ideas",
+            Self::PublishKit => "publish_kit",
+            Self::Thumbnail => "thumbnail",
+            Self::ShortMoments => "short_moments",
+            Self::Short => "short",
         }
     }
 }

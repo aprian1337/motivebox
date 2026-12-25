@@ -193,7 +193,7 @@ export async function runStage(browser, video, stage, payload = {}) {
   return done;
 }
 
-export async function newEpisode(browser, name) {
+export async function newEpisode(browser, name, more = {}) {
   const project = await browser.call("POST", "/projects", { name, language: "en" });
   const identity = await browser.call("GET", `/projects/${project.id}/identity/latest`);
   const [character] = await browser.call("GET", `/projects/${project.id}/characters`);
@@ -204,6 +204,7 @@ export async function newEpisode(browser, name) {
     title: name,
     topic_brief: "Why muscles ache two days after exercise",
     target_duration_sec: 30,
+    ...more,
   });
   return { project, identity, character, video };
 }

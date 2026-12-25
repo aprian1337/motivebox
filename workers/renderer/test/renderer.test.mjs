@@ -205,7 +205,11 @@ test("Golden FFmpeg mastering smoke test produces valid H.264/AAC MP4 at -14 ± 
 });
 
 test("Deliveries wait out a restarting server but accept a refusal", async () => {
-  const replies = [new Error("ECONNREFUSED"), new Response(null, { status: 503 }), new Response("ok")];
+  const replies = [
+    new Error("ECONNREFUSED"),
+    new Response(null, { status: 503 }),
+    new Response("ok"),
+  ];
   const reply = async () => {
     const next = replies.shift();
     if (next instanceof Error) throw next;
@@ -232,11 +236,28 @@ test("An uploaded phone clip becomes a silent, upright H.264 file, and other fil
   // Lying on its side with a note to turn it, in HDR and with sound, as phones save it.
   await ffmpeg(
     ...["-f", "lavfi", "-i", "testsrc2=s=2560x1440:r=60:d=2", "-f", "lavfi", "-i", "sine=d=2"],
-    ...["-vf", "format=yuv420p10le", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none"],
+    ...[
+      "-vf",
+      "format=yuv420p10le",
+      "-c:v",
+      "libx265",
+      "-preset",
+      "ultrafast",
+      "-x265-params",
+      "log-level=none",
+    ],
     ...["-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-colorspace", "bt2020nc"],
     path.join(dir, "flat.mov")
   );
-  await ffmpeg("-display_rotation", "90", "-i", path.join(dir, "flat.mov"), "-c", "copy", path.join(dir, "phone.mov"));
+  await ffmpeg(
+    "-display_rotation",
+    "90",
+    "-i",
+    path.join(dir, "flat.mov"),
+    "-c",
+    "copy",
+    path.join(dir, "phone.mov")
+  );
   const files = {
     "/phone": await readFile(path.join(dir, "phone.mov")),
     "/list": Buffer.from(`#EXTM3U\n#EXTINF:1,\nfile://${dir}/flat.mov\n`),
@@ -248,10 +269,14 @@ test("An uploaded phone clip becomes a silent, upright H.264 file, and other fil
     hmacSecret: secret,
     audioAssetsDir: AUDIO_ASSETS_DIR,
   });
-  for (const s of [source, server]) await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+  for (const s of [source, server])
+    await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
   const convert = (file, key = secret) => {
     const body = Buffer.from(
-      JSON.stringify({ source_url: `http://127.0.0.1:${source.address().port}${file}`, container: "mov" })
+      JSON.stringify({
+        source_url: `http://127.0.0.1:${source.address().port}${file}`,
+        container: "mov",
+      })
     );
     return fetch(`http://127.0.0.1:${server.address().port}/clip`, {
       method: "POST",
@@ -278,7 +303,13 @@ test("An uploaded phone clip becomes a silent, upright H.264 file, and other fil
     const { streams, format } = JSON.parse(stdout);
     assert.equal(streams.length, 1, "no sound");
     assert.deepEqual(
-      [streams[0].codec_name, streams[0].width, streams[0].height, streams[0].r_frame_rate, streams[0].pix_fmt],
+      [
+        streams[0].codec_name,
+        streams[0].width,
+        streams[0].height,
+        streams[0].r_frame_rate,
+        streams[0].pix_fmt,
+      ],
       ["h264", 1080, 1920, "30/1", "yuv420p"]
     );
     assert.equal(streams[0].color_transfer, "bt709");
@@ -347,7 +378,10 @@ test("A change in one scene leaves the other parts as they were", () => {
   assert.deepEqual(changed(10, { visual_prompt: "not on screen" }), []);
   const said = words.map((w, i) => (i === 20 ? { ...w, emphasis: true } : w));
   const now = keys({ ...doc, captions: { ...doc.captions, words: said } });
-  assert.deepEqual(now.flatMap((key, i) => (key === parts[i].key ? [] : [i])), [3]);
+  assert.deepEqual(
+    now.flatMap((key, i) => (key === parts[i].key ? [] : [i])),
+    [3]
+  );
   assert.notEqual(splitIntoParts(doc, 3600, "v2")[0].key, parts[0].key);
 });
 
@@ -409,6 +443,83 @@ const drawnBy = (code, controls = []) => ({
       custom: { request: "Water", code, controls },
     },
   ],
+});
+
+test("A part of a recording is cut to the millisecond, and a thumbnail has the size of its episode", async () => {
+  const secret = "test-renderer-secret-32-chars-min";
+  const server = createRendererServer({
+    port: 0,
+    maxConcurrentRenders: 1,
+    hmacSecret: secret,
+    audioAssetsDir: AUDIO_ASSETS_DIR,
+  });
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-publish-"));
+  const recording = path.join(dir, "voice.wav");
+  // Silence, then a second of tone from 2 s on.
+  await execFileAsync("ffmpeg", [
+    ...["-y", "-loglevel", "error", "-f", "lavfi"],
+    ...["-i", "aevalsrc=if(between(t\\,2\\,3)\\,0.5*sin(2764*t)\\,0):d=5:s=24000", recording],
+  ]);
+  const files = http.createServer(async (_, res) => res.end(await readFile(recording)));
+  await Promise.all(
+    [server, files].map((s) => new Promise((resolve) => s.listen(0, "127.0.0.1", resolve)))
+  );
+  const ask = async (route, content, key = secret) => {
+    const body = Buffer.from(JSON.stringify(content));
+    return fetch(`http://127.0.0.1:${server.address().port}${route}`, {
+      method: "POST",
+      headers: { "x-motivebox-signature": signWebhookHeader(body, key) },
+      body,
+    });
+  };
+  const probe = async (file, entries) =>
+    (
+      await execFileAsync("ffprobe", [
+        ...["-v", "error", "-show_entries", entries, "-of", "csv=p=0:nk=1", file],
+      ])
+    ).stdout.trim();
+  try {
+    const source_url = `http://127.0.0.1:${files.address().port}/`;
+    const cut = { source_url, from_ms: 2000, to_ms: 3000 };
+    assert.equal((await ask("/cut", cut, "another-secret-of-32-characters-")).status, 401);
+    const part = path.join(dir, "part.mp3");
+    const reply = await ask("/cut", cut);
+    assert.equal(reply.status, 200);
+    await writeFile(part, Buffer.from(await reply.arrayBuffer()));
+    assert.ok(Math.abs(Number(await probe(part, "format=duration")) - 1) < 0.06);
+    const { stderr } = await execFileAsync("ffmpeg", [
+      ...["-hide_banner", "-i", part, "-af", "silencedetect=noise=-30dB:d=0.1", "-f", "null", "-"],
+    ]);
+    assert.ok(!stderr.includes("silence_start"), "the cut starts and ends with the tone");
+
+    const scene_document = drawnBy(
+      "function draw(t) { return [rect(0, 0, scene.w, scene.h, { fill: 'accent' })]; }"
+    );
+    const design = {
+      scene_id: scene_document.scenes[0].scene_id,
+      at_ms: 500,
+      text: "Two days later",
+      accent_words: "Two",
+      layout: "bottom",
+    };
+    const still = await ask("/still", { scene_document, asset_urls: {}, design });
+    assert.equal(
+      still.status,
+      200,
+      await still
+        .clone()
+        .text()
+        .then((t) => t.slice(0, 200))
+    );
+    const picture = path.join(dir, "still.jpeg");
+    await writeFile(picture, Buffer.from(await still.arrayBuffer()));
+    const { width, height } = scene_document.canvas;
+    assert.equal(await probe(picture, "stream=width,height"), `${width},${height}`);
+  } finally {
+    server.close();
+    files.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("A drawn scene is played, looked at and photographed", async () => {

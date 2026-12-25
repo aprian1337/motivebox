@@ -3,11 +3,9 @@ import { Composition, continueRender, delayRender, registerRoot } from "remotion
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import "./fonts.js";
 import { FONT_PAIRINGS } from "./fontPairings.js";
-import {
-  MotiveboxComposition,
-  type MotiveboxCompositionProps,
-} from "./MotiveboxComposition.js";
+import { MotiveboxComposition, type MotiveboxCompositionProps } from "./MotiveboxComposition.js";
 import { calculateDurationInFrames } from "./motion.js";
+import { ThumbnailComposition, type ThumbnailProps } from "./ThumbnailComposition.js";
 
 // Text measured or captured before its font arrives would be set in a fallback face.
 const fontsReady = delayRender("Loading fonts");
@@ -66,33 +64,60 @@ const DEFAULT_SAMPLE_DOC: SceneDocumentV1 = {
   ],
 };
 
+const metadataOf = (doc: SceneDocumentV1) => ({
+  durationInFrames: calculateDurationInFrames(doc),
+  fps: doc.canvas.fps,
+  width: doc.canvas.width,
+  height: doc.canvas.height,
+});
+
 const RemotionRoot: React.FC = () => {
   return (
-    <Composition
-      id="MotiveboxVideo"
-      component={MotiveboxComposition as unknown as React.FC<Record<string, unknown>>}
-      durationInFrames={90}
-      fps={30}
-      width={1080}
-      height={1920}
-      defaultProps={
-        {
-          document: DEFAULT_SAMPLE_DOC,
-          assetUrls: {},
-          includeAudioPreview: false,
-        } satisfies MotiveboxCompositionProps
-      }
-      calculateMetadata={({ props }: { props: Record<string, unknown> }) => {
-        const typed = props as unknown as MotiveboxCompositionProps;
-        const doc = typed.document ?? DEFAULT_SAMPLE_DOC;
-        return {
-          durationInFrames: calculateDurationInFrames(doc),
-          fps: doc.canvas.fps,
-          width: doc.canvas.width,
-          height: doc.canvas.height,
-        };
-      }}
-    />
+    <>
+      <Composition
+        id="MotiveboxThumbnail"
+        component={ThumbnailComposition as unknown as React.FC<Record<string, unknown>>}
+        durationInFrames={90}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={
+          {
+            document: DEFAULT_SAMPLE_DOC,
+            assetUrls: {},
+            design: {
+              scene_id: "sc_01",
+              at_ms: 0,
+              text: "Not lactic acid",
+              accent_words: "",
+              layout: "left",
+            },
+          } satisfies ThumbnailProps
+        }
+        calculateMetadata={({ props }: { props: Record<string, unknown> }) =>
+          metadataOf((props as unknown as ThumbnailProps).document)
+        }
+      />
+      <Composition
+        id="MotiveboxVideo"
+        component={MotiveboxComposition as unknown as React.FC<Record<string, unknown>>}
+        durationInFrames={90}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={
+          {
+            document: DEFAULT_SAMPLE_DOC,
+            assetUrls: {},
+            includeAudioPreview: false,
+          } satisfies MotiveboxCompositionProps
+        }
+        calculateMetadata={({ props }: { props: Record<string, unknown> }) => {
+          const typed = props as unknown as MotiveboxCompositionProps;
+          return metadataOf(typed.document ?? DEFAULT_SAMPLE_DOC);
+        }}
+      />
+    </>
   );
 };
 

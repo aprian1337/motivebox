@@ -72,6 +72,12 @@ function answerGoogle(req, res, url, body) {
     upload.sha256 ??= upload.hash.digest("hex");
     upload.id ??= randomUUID().slice(0, 11);
     json(200, { id: upload.id, snippet: upload.snippet, status: upload.status });
+  } else if (url.pathname === "/upload/youtube/v3/thumbnails/set") {
+    if (!bearer) return json(401, {});
+    const upload = [...uploads.values()].find(({ id }) => id === url.searchParams.get("videoId"));
+    if (!upload) return json(404, {});
+    upload.thumbnail = { type: req.headers["content-type"], sha256: createHash("sha256").update(body).digest("hex") };
+    json(200, { items: [] });
   } else {
     return false;
   }

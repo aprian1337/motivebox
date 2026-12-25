@@ -2,7 +2,12 @@ import React from "react";
 import { AbsoluteFill, Audio, Sequence, useVideoConfig } from "remotion";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { CaptionOverlay } from "./CaptionOverlay.js";
-import { bgmDuckDbToPreviewVolume, msToFrames, msToStartFrame, transitionFrames } from "./motion.js";
+import {
+  bgmDuckDbToPreviewVolume,
+  msToFrames,
+  msToStartFrame,
+  transitionFrames,
+} from "./motion.js";
 import { SceneTemplateRenderer } from "./templates/index.js";
 import { Watermark } from "./Watermark.js";
 

@@ -11,6 +11,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import type { BackgroundClip, SceneSpec, StyleTokens } from "@motivebox/contracts";
+import type { Box } from "../layout.js";
 import {
   mixHex,
   msToFrames,
@@ -25,7 +26,11 @@ export interface SceneFrameProps {
   scene: SceneSpec;
   styleTokens: StyleTokens;
   background?: SceneBackground;
-  children: React.ReactNode;
+  /** Where the picture goes. It fills the frame when this is left out. */
+  pictureBox?: Box;
+  /** Darkens the picture so that type can stand on it. */
+  shaded?: boolean;
+  children?: React.ReactNode;
 }
 
 /** A drawn picture, a photo, or a clip that plays again when its time is longer. */
@@ -62,6 +67,8 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
   scene,
   styleTokens,
   background,
+  pictureBox,
+  shaded = true,
   children,
 }) => {
   const frame = useCurrentFrame();
@@ -87,6 +94,25 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
           ? `inset(0 0 ${pct}% 0)`
           : undefined;
 
+  const shots = background?.shots.map((shot, i, { length }) => {
+    const from = shotStart(duration, length, i);
+    const frames = shotStart(duration, length, i + 1) - from;
+    return (
+      // The last shot stays for the transition.
+      <Sequence
+        key={i}
+        from={from}
+        durationInFrames={i < length - 1 ? Math.max(1, frames) : undefined}
+        // Loads the next clip in time, so a cut never shows an empty frame.
+        premountFor={fps}
+      >
+        <Camera motion={scene.camera_motion} frames={frames}>
+          <ShotPicture shot={shot} />
+        </Camera>
+      </Sequence>
+    );
+  });
+
   return (
     <AbsoluteFill
       style={{
@@ -97,34 +123,29 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
         clipPath,
         overflow: "hidden",
         // Holds white type on a bright sky without darkening the whole picture.
-        textShadow: background?.filmed ? `0 2px 28px ${styleTokens.surface_color}A6` : undefined,
+        textShadow:
+          background?.filmed && !pictureBox
+            ? `0 2px 28px ${styleTokens.surface_color}A6`
+            : undefined,
       }}
     >
-      {background ? (
-        background.shots.map((shot, i, { length }) => {
-          const from = shotStart(duration, length, i);
-          const frames = shotStart(duration, length, i + 1) - from;
-          return (
-            // The last shot stays for the transition.
-            <Sequence
-              key={i}
-              from={from}
-              durationInFrames={i < length - 1 ? Math.max(1, frames) : undefined}
-              // Loads the next clip in time, so a cut never shows an empty frame.
-              premountFor={fps}
-            >
-              <Camera motion={scene.camera_motion} frames={frames}>
-                <ShotPicture shot={shot} />
-              </Camera>
-            </Sequence>
-          );
-        })
+      {pictureBox && shots ? (
+        <>
+          <Backdrop styleTokens={styleTokens} seed={scene.scene_id} />
+          <div
+            style={{ position: "absolute", ...pictureBox, overflow: "hidden", borderRadius: 28 }}
+          >
+            {shots}
+          </div>
+        </>
+      ) : shots ? (
+        shots
       ) : scene.custom ? null : (
         <Camera motion={scene.camera_motion} frames={duration}>
           <Backdrop styleTokens={styleTokens} seed={scene.scene_id} />
         </Camera>
       )}
-      {background ? (
+      {background && shaded && !pictureBox ? (
         // Photos and paintings need help holding type; flat backdrops do not. Footage is there to be
         // seen, so its shade is lighter.
         <AbsoluteFill

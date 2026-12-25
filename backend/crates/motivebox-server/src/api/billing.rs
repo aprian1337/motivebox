@@ -9,7 +9,9 @@ use motivebox_core::credits::BillableOperation;
 use motivebox_core::custom_scene::MAX_REQUEST_CHARS;
 use motivebox_core::domain::{JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::publishing::ThumbnailDesign;
 use motivebox_core::scene_dsl::SceneDocumentV1;
+use motivebox_core::shorts;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -215,6 +217,44 @@ pub(super) async fn stage_quote(
             }
             quote
         }
+        JobStage::PublishKit => {
+            if latest_version(&state.pool, org, video_id)
+                .await?
+                .and_then(|v| v.script_text)
+                .is_none_or(|text| text.trim().is_empty())
+            {
+                return Err(MotiveboxError::Validation("write a script first".to_string()).into());
+            }
+            publish_kit_quote(state, plan)
+        }
+        JobStage::ShortMoments => {
+            let doc = stored_scenes(state, org, video_id).await?;
+            if length_ms(&doc) < shorts::MIN_SOURCE_MS {
+                return Err(MotiveboxError::Validation(
+                    "this episode is short already, Shorts are made from longer ones".to_string(),
+                )
+                .into());
+            }
+            short_moments_quote(state, plan)
+        }
+        // Drawn from what is there already.
+        JobStage::Thumbnail => {
+            check_limit(state, plan, Resource::File).await?;
+            let doc = stored_scenes(state, org, video_id).await?;
+            let design: ThumbnailDesign = serde_json::from_value(payload["design"].clone())
+                .map_err(|_| MotiveboxError::Validation("design the thumbnail".to_string()))?;
+            if let Some(problem) = design.problem(&doc) {
+                return Err(MotiveboxError::Validation(problem.to_string()).into());
+            }
+            *payload = json!({ "design": design });
+            plan.free()
+        }
+        JobStage::Short => {
+            return Err(MotiveboxError::Validation(
+                "make the Short from the episode it is a part of".to_string(),
+            )
+            .into());
+        }
         JobStage::OwnClip => {
             return Err(MotiveboxError::Validation(
                 "upload the clip to the media of the episode".to_string(),
@@ -251,6 +291,32 @@ fn check_visual_prompt(payload: &Value) -> Result<(), MotiveboxError> {
         ));
     }
     Ok(())
+}
+
+async fn stored_scenes(
+    state: &AppState,
+    org: Uuid,
+    video_id: Uuid,
+) -> Result<SceneDocumentV1, ApiError> {
+    Ok(latest_version(&state.pool, org, video_id)
+        .await?
+        .and_then(|v| v.scene_dsl_json)
+        .and_then(|doc| serde_json::from_value(doc).ok())
+        .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))?)
+}
+
+fn publish_kit_quote(state: &AppState, plan: &Plan) -> Quote {
+    plan.quote(
+        KeyProvider::of_adapter(&state.config.providers.routing.script_and_scene.provider),
+        BillableOperation::PublishKit,
+    )
+}
+
+fn short_moments_quote(state: &AppState, plan: &Plan) -> Quote {
+    plan.quote(
+        KeyProvider::of_adapter(&state.config.providers.routing.script_and_scene.provider),
+        BillableOperation::ShortMoments,
+    )
 }
 
 fn custom_scene_quote(state: &AppState, plan: &Plan) -> Quote {
@@ -435,6 +501,10 @@ pub struct VideoPrices {
     pub custom_scene: Price,
     /// Camera footage for a whole episode. Picking a clip by hand is free.
     pub footage: Price,
+    /// Titles, a description, tags and lines for a thumbnail.
+    pub publish_kit: Price,
+    /// Finding the parts of a long episode that work as Shorts. Making them is free.
+    pub short_moments: Price,
     pub ai_edit: Price,
     /// Unknown until the scenes are planned.
     pub export: Option<Price>,
@@ -509,6 +579,8 @@ pub(super) async fn get_video_prices(
             .collect(),
         custom_scene: price(custom_scene_quote(&state, &plan)),
         footage: price(footage_quote(&state, &plan, length)),
+        publish_kit: price(publish_kit_quote(&state, &plan)),
+        short_moments: price(short_moments_quote(&state, &plan)),
         ai_edit: llm(
             &routing.co_editor.provider,
             BillableOperation::AiCoEditorPatch,

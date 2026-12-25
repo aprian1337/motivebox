@@ -794,6 +794,24 @@
     color: var(--mb-canvas);
   }
 
+  /* A still that leads somewhere or is one of a choice. */
+  .mb-where {
+    display: grid;
+    gap: 4px;
+    text-align: left;
+  }
+
+  .mb-where .scene-still {
+    overflow: hidden;
+    border-radius: 8px;
+  }
+
+  .mb-where:hover:not(:disabled) .scene-still,
+  .mb-where[aria-pressed="true"] .scene-still {
+    outline: 2px solid var(--mb-accent);
+    outline-offset: 2px;
+  }
+
   .mb-script {
     min-height: 96px;
     padding: 0;

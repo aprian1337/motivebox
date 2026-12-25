@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  ArrowClockwise,
-  ArrowCounterClockwise,
   ArrowLeft,
   CoinVertical,
   FilmStrip,
@@ -20,17 +18,19 @@ import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { ExportMenu } from "./components/ExportMenu.js";
 import { NewEpisodeDialog, NewProjectDialog } from "./components/StudioDialogs.js";
 import { STAGE_LABELS } from "./lib/stages.js";
+import { UndoButtons } from "./components/editor/UndoButtons.js";
 import { SignInPage } from "./pages/SignInPage.js";
 import { shortDate } from "./components/PublishForm.js";
 import { formatCredits, studioApi } from "./lib/api.js";
 import { useStudio, type Studio } from "./lib/useStudio.js";
 import { CreditsWorkspace } from "./workspaces/CreditsWorkspace.js";
 import { CostsWorkspace } from "./workspaces/CostsWorkspace.js";
-import { EditorWorkspace } from "./workspaces/EditorWorkspace.js";
+import { EditorWorkspace, type EditorStart } from "./workspaces/EditorWorkspace.js";
 import { IdeasWorkspace } from "./workspaces/IdeasWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
 import { LabsWorkspace } from "./workspaces/LabsWorkspace.js";
 import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
+import { PublishWorkspace } from "./workspaces/PublishWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
 
@@ -162,12 +162,33 @@ const EpisodeTitle: React.FC<{ studio: Studio }> = ({ studio }) => {
   );
 };
 
-/** One episode, full screen: write it, then edit it. */
+type Mode = "write" | "edit" | "publish";
+
+const MODES: Array<{ id: Mode; label: string }> = [
+  { id: "write", label: "Write" },
+  { id: "edit", label: "Edit" },
+  { id: "publish", label: "Publish" },
+];
+
+/** One episode, full screen: write it, edit it, then get it ready to publish. */
 const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ studio, onClose }) => {
   const { history, hasScenes } = studio;
   // Open where the next piece of work is.
-  const [mode, setMode] = useState<"write" | "edit">(hasScenes ? "edit" : "write");
-  const editing = mode === "edit" && hasScenes;
+  const [mode, setMode] = useState<Mode>(hasScenes ? "edit" : "write");
+  const shown = hasScenes ? mode : "write";
+  const editing = shown === "edit";
+  const [start, setStart] = useState<EditorStart | null>(null);
+
+  const open = (next: Mode, from: EditorStart | null = null) => {
+    setStart(from);
+    setMode(next);
+    if (next !== shown) window.scrollTo({ top: 0 });
+  };
+  /** Opens the page to write on, at one of its parts. */
+  const openWriting = (part: string) => {
+    open("write");
+    window.requestAnimationFrame(() => document.getElementById(part)?.scrollIntoView());
+  };
 
   useEffect(() => {
     if (!editing) return;
@@ -214,51 +235,38 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
             aria-label="Mode"
             className={`mb-segmented ${
               editing
-                ? "max-md:w-fit max-md:[&_button]:!px-3"
+                ? "max-md:w-fit max-md:[&_button]:!px-2.5"
                 : "max-md:order-last max-md:col-span-2 max-md:mt-2"
             }`}
           >
-            <button type="button" aria-pressed={!editing} onClick={() => setMode("write")}>
-              Write
-            </button>
-            <button
-              type="button"
-              aria-pressed={editing}
-              disabled={!hasScenes}
-              title={hasScenes ? undefined : "Plan the scenes first"}
-              className="disabled:opacity-45"
-              onClick={() => setMode("edit")}
-            >
-              Edit
-            </button>
+            {MODES.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={shown === id}
+                disabled={id !== "write" && !hasScenes}
+                title={id === "write" || hasScenes ? undefined : "Plan the scenes first"}
+                className="disabled:opacity-45"
+                onClick={() => open(id)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           <div className="flex items-center justify-end gap-1">
             {editing ? (
-              <>
-                <button
-                  type="button"
-                  className="mb-icon-btn"
-                  aria-label="Undo"
-                  title="Undo (Ctrl or Cmd + Z)"
-                  disabled={!history.canUndo}
-                  onClick={history.undo}
-                >
-                  <ArrowCounterClockwise size={18} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="mb-icon-btn md:mr-2"
-                  aria-label="Redo"
-                  title="Redo (Ctrl or Cmd + Shift + Z)"
-                  disabled={!history.canRedo}
-                  onClick={history.redo}
-                >
-                  <ArrowClockwise size={18} aria-hidden="true" />
-                </button>
-              </>
+              // On phones they stand above the preview.
+              <span className="mr-2 flex max-md:hidden">
+                <UndoButtons history={history} />
+              </span>
             ) : null}
-            {hasScenes ? <ExportMenu studio={studio} /> : null}
+            {hasScenes ? (
+              <ExportMenu
+                studio={studio}
+                onOpenPublish={shown === "publish" ? undefined : () => open("publish")}
+              />
+            ) : null}
           </div>
         </div>
         {studio.error ? (
@@ -274,11 +282,17 @@ const EpisodeScreen: React.FC<{ studio: Studio; onClose: () => void }> = ({ stud
         ) : null}
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
-        <ErrorBoundary resetKey={editing ? "edit" : "write"}>
+        <ErrorBoundary resetKey={shown}>
           {editing ? (
-            <EditorWorkspace studio={studio} />
+            <EditorWorkspace studio={studio} start={start} />
+          ) : shown === "publish" ? (
+            <PublishWorkspace
+              studio={studio}
+              onOpenScene={(sceneId, panel) => open("edit", { sceneId, panel })}
+              onOpenWriting={openWriting}
+            />
           ) : (
-            <WriteWorkspace studio={studio} onOpenEditor={() => setMode("edit")} />
+            <WriteWorkspace studio={studio} onOpenEditor={() => open("edit")} />
           )}
         </ErrorBoundary>
       </main>

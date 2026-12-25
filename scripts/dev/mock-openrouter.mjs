@@ -212,6 +212,33 @@ function structured(name, user, asked) {
     };
   }
   if (name === "FootageChoiceV1") return { numbers: [2, 1, 2, 40] };
+  if (name === "PublishKitV1") {
+    return {
+      title_options: [
+        { text: "Why Your Legs Hurt Two Days Later", why: "It names a pain that viewers know." },
+        { text: "Lactic Acid Is Not the Reason You Are Sore", why: "It takes away something people believe." },
+        { text: "What 48 Hours Do to a Tired Muscle", why: "The figure promises a clear answer." },
+        { text: "You Train on Monday. Why Does It Hurt on Wednesday?", why: "It is the question itself." },
+      ],
+      intro: "Sore legs two days after training are not caused by lactic acid. This video shows what really happens in the muscle, why it peaks around 48 hours, and what helps.",
+      tags: ["muscle soreness", "DOMS", "lactic acid myth", "why muscles hurt", "recovery after training"],
+      cover_lines: ["Not lactic acid", "48 hours later", "It peaks late"],
+    };
+  }
+  if (name === "ShortMomentsV1") {
+    const count = [...user.matchAll(/^(\d+)\. \(/gm)].length;
+    const at = (part) => Math.max(1, Math.round(count * part));
+    const moment = (from, title, hook) => ({ first_scene: at(from), last_scene: at(from) + 7, title, hook, why: "It opens with a claim and closes on its own point." });
+    return {
+      moments: [
+        moment(0.01, "It is not lactic acid", "Your coach was wrong about this"),
+        moment(0.3, "The night in the lab", "12 runners slept in a lab"),
+        moment(0.31, "The same night again", "This repeats the one before"),
+        moment(0.62, "Rest is part of training", "The road crew in your legs"),
+        { first_scene: count + 4, last_scene: count + 9, title: "Scenes that do not exist", hook: "", why: "" },
+      ],
+    };
+  }
   if (name === "TopicIdeasV1") return topicIdeas(user);
   if (name === "ScenePlanV1") return scenePlan(user, asked);
   if (name === "EpisodeWordsV1") return translation(JSON.parse(user));

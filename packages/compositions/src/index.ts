@@ -1,13 +1,11 @@
+export { MotiveboxComposition, type MotiveboxCompositionProps } from "./MotiveboxComposition.js";
 export {
-  MotiveboxComposition,
-  type MotiveboxCompositionProps,
-} from "./MotiveboxComposition.js";
+  ThumbnailComposition,
+  type ThumbnailDesign,
+  type ThumbnailProps,
+} from "./ThumbnailComposition.js";
 export { CaptionOverlay, type CaptionOverlayProps } from "./CaptionOverlay.js";
-export {
-  MotionCanvas,
-  resolveMotionColor,
-  type MotionCanvasProps,
-} from "./MotionCanvas.js";
+export { MotionCanvas, resolveMotionColor, type MotionCanvasProps } from "./MotionCanvas.js";
 export {
   CharacterExplain,
   HookTitleCard,

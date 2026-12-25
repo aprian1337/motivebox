@@ -98,7 +98,7 @@ pub async fn load_channel(pool: &PgPool, org: Uuid, project_id: Uuid) -> Result<
     channel.episodes = sqlx::query_as(
         r#"
         SELECT title, topic_brief FROM videos
-        WHERE project_id = $1 AND organization_id = $2 AND translated_from IS NULL
+        WHERE project_id = $1 AND organization_id = $2 AND translated_from IS NULL AND short_of IS NULL
         ORDER BY created_at DESC LIMIT $3
         "#,
     )

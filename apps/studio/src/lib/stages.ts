@@ -14,5 +14,9 @@ export const STAGE_LABELS: Record<string, { running: string }> = {
   scene_footage: { running: "Fetching footage" },
   footage: { running: "Finding footage" },
   own_clip: { running: "Preparing your clip" },
+  publish_kit: { running: "Writing titles and description" },
+  thumbnail: { running: "Making thumbnail" },
+  short_moments: { running: "Finding moments for Shorts" },
+  short: { running: "Laying out the Short" },
   render: { running: "Exporting video" },
 };

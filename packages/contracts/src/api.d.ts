@@ -1305,6 +1305,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["judge_finding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/footage": {
         parameters: {
             query?: never;
@@ -1415,6 +1431,23 @@ export interface paths {
         get?: never;
         /** Records that an episode went live, or takes that back. */
         put: operations["set_publication"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/publishing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_publishing"];
+        /** Keeps what the creator wrote. The suggestions stay. */
+        put: operations["save_publish_words"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1567,6 +1600,23 @@ export interface paths {
         get?: never;
         put: operations["save_script"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/videos/{video_id}/shorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes an upright episode from some scenes of this one, with their part of the narration. */
+        post: operations["make_short"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1920,6 +1970,22 @@ export interface components {
         };
         /** @enum {string} */
         AspectRatio: "9:16" | "16:9";
+        AssetOrigin: {
+            /** Format: date-time */
+            added_at: string;
+            /** Format: uuid */
+            asset_id: string;
+            credit?: null | components["schemas"]["FootageCredit"];
+            /** @description The name of the creator's own file or of the music, or the model that made it. */
+            name?: string | null;
+            origin: components["schemas"]["OriginKind"];
+            /** @description The scenes that show it. Empty for sound, which runs through the whole episode. */
+            scene_ids: string[];
+            /** @description Fingerprint of the file, to show later that it is the licensed one. */
+            sha256: string;
+            /** @description `scene_clip`, `background`, `sprite`, `narration` or `bgm`. */
+            what: string;
+        };
         AudioSpec: {
             /** Format: uuid */
             bgm_asset_id?: string | null;
@@ -2218,6 +2284,12 @@ export interface components {
         DeferredMediaKind: "scene_regen" | "voice_regen";
         /** @enum {string} */
         Direction: "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
+        /** @description What to answer when YouTube asks whether realistic things were made or changed with AI. */
+        Disclosure: {
+            needed: boolean;
+            /** @description The scenes with moving pictures by AI that could pass for real. */
+            scene_ids: string[];
+        };
         DrawingJob: {
             /** Format: uuid */
             id: string;
@@ -2286,6 +2358,29 @@ export interface components {
             /** @description A topic, a mood or a question to start from. Without it the project decides. */
             wish?: string | null;
         };
+        Finding: {
+            /** @description The creator looked at it and says it is fine. */
+            accepted: boolean;
+            /** @description Names this finding as long as nothing about it changes. */
+            key: string;
+            kind: components["schemas"]["FindingKind"];
+            level: components["schemas"]["FindingLevel"];
+            other?: null | components["schemas"]["OtherEpisode"];
+            /**
+             * Format: int32
+             * @description How much of the episode it concerns.
+             */
+            percent?: number | null;
+            /** @description The words or figures that were found. */
+            quotes: string[];
+            /** @description Where it is. Empty when it is about the whole episode. */
+            scene_ids: string[];
+            subject?: null | components["schemas"]["Subject"];
+        };
+        /** @enum {string} */
+        FindingKind: "same_words" | "same_opening" | "same_shape" | "reused_shots" | "repeated_shot" | "silent_footage" | "mostly_footage" | "held_picture" | "no_licence" | "own_media" | "no_sources" | "unchecked_figures" | "sensitive" | "expert_claim" | "near_ad_breaks";
+        /** @enum {string} */
+        FindingLevel: "fix" | "look" | "tip";
         /** @description A clip or a photo in a stock library. */
         FootageClip: {
             author: string;
@@ -2328,6 +2423,13 @@ export interface components {
         };
         /** @enum {string} */
         FootageSource: "pexels" | "pixabay";
+        /** @description The longer episode a Short is a part of. */
+        FullEpisode: {
+            /** Format: uuid */
+            id: string;
+            published_url?: string | null;
+            title: string;
+        };
         HealthResponse: {
             configured_providers: string[];
             mode: string;
@@ -2513,7 +2615,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -2523,6 +2625,12 @@ export interface components {
         };
         /** @enum {string} */
         JsonPatchOperationKind: "replace" | "add" | "remove";
+        JudgeFindingRequest: {
+            /** @description The creator looked at it and says it is fine. */
+            accepted: boolean;
+            /** @description The key of the finding. */
+            key: string;
+        };
         KeepDrawingsRequest: {
             /** @description Expressions to keep. The other drafts are discarded. */
             keep: string[];
@@ -2579,6 +2687,26 @@ export interface components {
          * @enum {string}
          */
         LookKind: "asked" | "new" | "covered";
+        MadeShort: {
+            current_stage: string;
+            /** Format: uuid */
+            id: string;
+            published_url?: string | null;
+            /** @description How making it goes: a job status such as `running`, `succeeded` or `failed`. */
+            status: string;
+            title: string;
+        };
+        MakeShortRequest: {
+            first_scene_id: string;
+            /** @description The line on the screen in the first seconds. */
+            hook: string;
+            last_scene_id: string;
+            title: string;
+        };
+        MakeShortResponse: {
+            job: components["schemas"]["JobRecord"];
+            video: components["schemas"]["VideoResponse"];
+        };
         MemberInvite: {
             email: string;
             /** Format: date-time */
@@ -2614,6 +2742,20 @@ export interface components {
             provider: string;
             usd_cost: string;
             usd_per_call: string;
+        };
+        /** @description A part of an episode that stands on its own. */
+        Moment: {
+            /** Format: int32 */
+            end_ms: number;
+            first_scene_id: string;
+            /** @description The line on the screen in the first seconds. */
+            hook: string;
+            last_scene_id: string;
+            /** Format: int32 */
+            start_ms: number;
+            title: string;
+            /** @description Why it works without the rest. */
+            why: string;
         };
         MoneyMonth: {
             /** Format: int64 */
@@ -2829,6 +2971,17 @@ export interface components {
             usd_cost: string;
             /** Format: int64 */
             videos: number;
+        };
+        /**
+         * @description Who made a file in an episode.
+         * @enum {string}
+         */
+        OriginKind: "library" | "own" | "ai" | "motivebox" | "unknown";
+        /** @description Another episode the finding is about. */
+        OtherEpisode: {
+            /** Format: uuid */
+            id: string;
+            title: string;
         };
         OverviewResponse: {
             configured_providers: string[];
@@ -3047,6 +3200,31 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description The words for the page of an episode. Chapters, sources and credits are not in here, because
+         *     they follow the scenes as they are when the episode goes out.
+         */
+        PublishKit: {
+            /** @description Short lines for the thumbnail. */
+            cover_lines: string[];
+            /** @description The first sentences under the video. */
+            intro: string;
+            tags: string[];
+            title_options: components["schemas"]["TitleOption"][];
+        };
+        PublishingResponse: {
+            /** @description Whether the episode is long enough to make Shorts from. */
+            can_make_shorts: boolean;
+            kit?: null | components["schemas"]["PublishKit"];
+            /** @description What the last search for moments found, as far as those scenes still exist. */
+            moments: components["schemas"]["Moment"][];
+            /** @description Where everything in the scenes came from. */
+            origins: components["schemas"]["AssetOrigin"][];
+            readiness: components["schemas"]["Readiness"];
+            short_of?: null | components["schemas"]["FullEpisode"];
+            shorts: components["schemas"]["MadeShort"][];
+            thumbnail?: null | components["schemas"]["ThumbnailResponse"];
+        };
         Purchase: {
             /** @enum {string} */
             kind: "pack";
@@ -3056,6 +3234,16 @@ export interface components {
             kind: "pass";
             plan: components["schemas"]["PassPlan"];
             term: components["schemas"]["PassTerm"];
+        };
+        Readiness: {
+            /** @description How many other episodes of the project it was compared with. */
+            compared_with: number;
+            disclosure: components["schemas"]["Disclosure"];
+            /** @description What to change first comes first. */
+            findings: components["schemas"]["Finding"][];
+            /** @description Without scenes only the words are checked. */
+            has_scenes: boolean;
+            source_count: number;
         };
         /** @description How dependable production was over the last 30 days. Canceled jobs are left out. */
         ReliabilityResponse: {
@@ -3148,6 +3336,10 @@ export interface components {
         SaveProviderKeyRequest: {
             api_key: string;
         };
+        SavePublishWordsRequest: {
+            intro: string;
+            tags: string[];
+        };
         SaveSceneDocumentRequest: {
             /** Format: int32 */
             base_revision: number;
@@ -3206,6 +3398,11 @@ export interface components {
             custom?: null | components["schemas"]["CustomScene"];
             /** Format: int32 */
             duration_ms: number;
+            /**
+             * @description Shows the picture between the title and the captions, with more of its width, instead of
+             *     filling an upright screen with its middle.
+             */
+            framed?: boolean;
             hide_captions?: boolean;
             /** @description Up to 4 shots after `background_clip`. All of them share the time of the scene evenly. */
             more_shots?: components["schemas"]["BackgroundClip"][];
@@ -3330,6 +3527,8 @@ export interface components {
             surface_color: string;
             text_primary: string;
         };
+        /** @enum {string} */
+        Subject: "health" | "money" | "law" | "politics" | "violence" | "self_harm" | "drugs" | "adult";
         SuggestionEvidence: {
             after: string;
             before: string;
@@ -3353,6 +3552,33 @@ export interface components {
         SwitchWorkspaceRequest: {
             /** Format: uuid */
             workspace_id: string;
+        };
+        /** @description A thumbnail made from a frame of the episode. */
+        ThumbnailDesign: {
+            /** @description The words of the text that take the accent color. */
+            accent_words?: string;
+            /**
+             * Format: int32
+             * @description The moment within that scene.
+             */
+            at_ms: number;
+            layout: components["schemas"]["ThumbnailLayout"];
+            scene_id: string;
+            text: string;
+        };
+        /** @enum {string} */
+        ThumbnailLayout: "left" | "right" | "bottom" | "bare";
+        ThumbnailResponse: {
+            design: components["schemas"]["ThumbnailDesign"];
+            download_url: string;
+            /** Format: date-time */
+            made_at: string;
+            url: string;
+        };
+        TitleOption: {
+            text: string;
+            /** @description What it does to somebody who scrolls past. */
+            why: string;
         };
         TopicIdea: {
             ad_note: string;
@@ -3427,6 +3653,8 @@ export interface components {
              * @description The export to send.
              */
             asset_id: string;
+            /** @description Whether the thumbnail of the episode goes along. A Short gets its picture on YouTube. */
+            thumbnail?: boolean;
         };
         VerifyCodeRequest: {
             code: string;
@@ -3459,6 +3687,8 @@ export interface components {
             export?: null | components["schemas"]["Price"];
             /** @description Camera footage for a whole episode. Picking a clip by hand is free. */
             footage: components["schemas"]["Price"];
+            /** @description Titles, a description, tags and lines for a thumbnail. */
+            publish_kit: components["schemas"]["Price"];
             /** @description Every started minute of a recording of one's own. */
             recording_minute: components["schemas"]["Price"];
             research: components["schemas"]["Price"];
@@ -3468,6 +3698,8 @@ export interface components {
             /** @description One scene. */
             scene_visual: components["schemas"]["Price"];
             script: components["schemas"]["Price"];
+            /** @description Finding the parts of a long episode that work as Shorts. Making them is free. */
+            short_moments: components["schemas"]["Price"];
             translate: components["schemas"]["Price"];
             /** @description The trial exports once, in 720p with a watermark. */
             trial_export: boolean;
@@ -3494,6 +3726,11 @@ export interface components {
             /** Format: date-time */
             published_at?: string | null;
             published_url?: string | null;
+            /**
+             * Format: uuid
+             * @description The longer episode this Short was made from.
+             */
+            short_of?: string | null;
             /** Format: int32 */
             target_duration_sec: number;
             title: string;
@@ -6773,6 +7010,40 @@ export interface operations {
             };
         };
     };
+    judge_finding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JudgeFindingRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     search_footage: {
         parameters: {
             query: {
@@ -7045,6 +7316,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_publishing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_publish_words: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePublishWordsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishKit"];
                 };
             };
             404: {
@@ -7484,6 +7819,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    make_short: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The longer episode */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MakeShortRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MakeShortResponse"];
+                };
             };
             400: {
                 headers: {

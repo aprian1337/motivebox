@@ -13,6 +13,7 @@ import {
   type IdentityVersionResponse,
   type JobRecord,
   type JobStage,
+  type MakeShortRequest,
   type Language,
   type ProductionResponse,
   type ProjectResponse,
@@ -618,6 +619,18 @@ export function useStudio(enabled: boolean) {
     [flush, openVideo, reloadBilling]
   );
 
+  /** Makes an upright episode from a part of the open one. This one stays open. */
+  const makeShort = useCallback(
+    async (body: MakeShortRequest) => {
+      const id = current.current.videoId;
+      if (!id) return;
+      await flush();
+      const { video } = await studioApi.makeShort(id, body);
+      setVideos((prev) => [video, ...prev]);
+    },
+    [flush]
+  );
+
   const updateEpisode = useCallback(async (body: Parameters<typeof studioApi.updateVideo>[1]) => {
     const id = current.current.videoId;
     if (!id) return;
@@ -818,6 +831,7 @@ export function useStudio(enabled: boolean) {
     createEpisode,
     makeFromIdea,
     translateEpisode,
+    makeShort,
     updateEpisode,
     identity,
     inbox,

@@ -13,6 +13,7 @@ mod media;
 mod members;
 mod orders;
 mod production;
+mod publishing;
 mod recordings;
 mod reviews;
 pub mod runs;
@@ -219,6 +220,12 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(estimate_video_cost))
         .routes(routes!(enqueue_video_stage))
         .routes(routes!(translations::translate_video))
+        .routes(routes!(
+            publishing::get_publishing,
+            publishing::save_publish_words
+        ))
+        .routes(routes!(publishing::judge_finding))
+        .routes(routes!(publishing::make_short))
         .routes(routes!(runs::start_run))
         .routes(routes!(runs::get_run, runs::cancel_run))
         .routes(routes!(labs::list_experiments))
@@ -340,6 +347,8 @@ pub struct VideoResponse {
     pub language: Option<String>,
     /// The episode this one says in another language.
     pub translated_from: Option<Uuid>,
+    /// The longer episode this Short was made from.
+    pub short_of: Option<Uuid>,
     /// How the scenes should be directed. Absent when the scene planner chooses.
     #[schema(value_type = Option<Direction>)]
     pub direction: Option<String>,

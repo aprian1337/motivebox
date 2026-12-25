@@ -633,6 +633,10 @@
           "format": "uint32",
           "minimum": 500.0
         },
+        "framed": {
+          "description": "Shows the picture between the title and the captions, with more of its width, instead of filling an upright screen with its middle.",
+          "type": "boolean"
+        },
         "hide_captions": {
           "default": false,
           "type": "boolean"

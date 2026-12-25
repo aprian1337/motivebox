@@ -263,6 +263,7 @@ impl ScenePlan {
                 camera_motion: direction.camera(plan.camera_motion),
                 transition_out: direction.transition(plan.transition_out),
                 hide_captions: false,
+                framed: false,
                 motion_elements: Vec::new(),
                 custom: None,
             });

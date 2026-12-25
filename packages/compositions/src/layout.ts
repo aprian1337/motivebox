@@ -43,6 +43,25 @@ export function resolveStage(width: number, height: number): Stage {
   };
 }
 
+/** Above the captions of an upright episode, which take up to two lines. */
+const PICTURE_END = 0.695;
+
+/**
+ * Where a framed picture goes: under the type, which is `textHeight` high, and above the captions.
+ * Without type it stands a little higher than the middle.
+ */
+export function framedPicture(width: number, height: number, textHeight: number): Box {
+  const { safe } = resolveStage(width, height);
+  const inset = Math.round(width * 0.034);
+  const top = Math.round(textHeight > 0 ? safe.top + textHeight + height * 0.026 : height * 0.13);
+  return {
+    left: inset,
+    top,
+    width: width - 2 * inset,
+    height: Math.round(height * PICTURE_END) - top,
+  };
+}
+
 /** Approximate advance width per character, in em, for the bundled sans faces at weight 600. */
 function charWidth(ch: string): number {
   if (/[ilI1.,:;'!|]/.test(ch)) return 0.28;

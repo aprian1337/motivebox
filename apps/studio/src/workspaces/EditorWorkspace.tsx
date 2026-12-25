@@ -30,6 +30,7 @@ import { SceneSettings, type Host } from "../components/editor/SceneSettings.js"
 import { ScriptPanel } from "../components/editor/ScriptPanel.js";
 import { StylePanel } from "../components/editor/StylePanel.js";
 import { Timeline } from "../components/editor/Timeline.js";
+import { UndoButtons } from "../components/editor/UndoButtons.js";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { SafeZoneOverlay, type SafeZonePlatform } from "../components/SafeZoneOverlay.js";
 import { studioApi, type CoEditorProposeResponse, type OwnMedia } from "../lib/api.js";
@@ -71,15 +72,24 @@ const DEMO_HOST: Host = {
 const FIRST_FRAME = 45;
 const EDIT_RULES = { enforce_palette: true, require_character_reference: true };
 
-export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
+/** Where the editor opens: at a scene, with a panel. */
+export interface EditorStart {
+  sceneId: string;
+  panel: "script" | "draw" | "footage";
+}
+
+export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | null }> = ({
+  studio,
+  start,
+}) => {
   const { assetUrls, characters, demo, identity, production, videoId } = studio;
   const { document, push } = studio.history;
   const latest = useRef(document);
   latest.current = document;
   const wide = useMedia("(min-width: 960px)");
   const [player, setPlayer] = useState<PlayerRef | null>(null);
-  const [selectedId, setSelectedId] = useState(document.scenes[0].scene_id);
-  const [panel, setPanel] = useState<Panel>("script");
+  const [selectedId, setSelectedId] = useState(start?.sceneId ?? document.scenes[0].scene_id);
+  const [panel, setPanel] = useState<Panel>(start?.panel ?? "script");
   const [guides, setGuides] = useState<SafeZonePlatform>("off");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -179,6 +189,14 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       player?.seekTo(Math.round((Math.max(0, Math.min(totalMs(shown) - 1, ms)) / 1000) * fps)),
     [fps, player, shown]
   );
+
+  const opened = useRef(start?.sceneId ?? null);
+  useEffect(() => {
+    if (!player || !opened.current) return;
+    const target = latest.current.scenes.find((s) => s.scene_id === opened.current);
+    opened.current = null;
+    if (target) seek(target.start_ms + Math.min(1500, target.duration_ms * 0.6));
+  }, [player, seek]);
 
   const select = (next: SceneSpec) => {
     setSelectedId(next.scene_id);
@@ -296,6 +314,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     <SceneSettings
       scene={scene}
       number={selectedIndex + 1}
+      upright={!horizontal}
       chapters={
         totalMs(shown) >= LONG_EPISODE_SEC * 1000 || shown.scenes.some((s) => Boolean(s.chapter))
       }
@@ -565,6 +584,9 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
             <option value="reels">Reels guide</option>
             <option value="shorts">Shorts guide</option>
           </select>
+          <span className="ml-auto flex md:hidden">
+            <UndoButtons history={studio.history} />
+          </span>
           <div role="group" aria-label="Format" className="flex" inert={Boolean(proposal)}>
             {(["9:16", "16:9"] as const).map((ratio) => {
               const on = horizontal === (ratio === "16:9");

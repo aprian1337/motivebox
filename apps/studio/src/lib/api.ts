@@ -11,6 +11,14 @@ export type IdentityVersionResponse = ApiComponents["schemas"]["IdentityVersionR
 export type YoutubeStatus = ApiComponents["schemas"]["YoutubeStatus"];
 export type YoutubeDetails = ApiComponents["schemas"]["YoutubeDetails"];
 export type YoutubeUploadRequest = ApiComponents["schemas"]["UploadToYoutubeRequest"];
+export type PublishingResponse = ApiComponents["schemas"]["PublishingResponse"];
+export type PublishKit = ApiComponents["schemas"]["PublishKit"];
+export type Readiness = ApiComponents["schemas"]["Readiness"];
+export type Finding = ApiComponents["schemas"]["Finding"];
+export type Moment = ApiComponents["schemas"]["Moment"];
+export type AssetOrigin = ApiComponents["schemas"]["AssetOrigin"];
+export type MakeShortRequest = ApiComponents["schemas"]["MakeShortRequest"];
+export type MakeShortResponse = ApiComponents["schemas"]["MakeShortResponse"];
 export type ReviewResponse = ApiComponents["schemas"]["ReviewResponse"];
 export type ReviewNote = ApiComponents["schemas"]["ReviewNote"];
 export type SharedEpisode = Omit<ApiComponents["schemas"]["SharedEpisode"], "scene_document"> & {
@@ -602,6 +610,27 @@ export const studioApi = {
     requestJson<TranslateVideoResponse>(`/api/v1/videos/${videoId}/translations`, {
       method: "POST",
       body: JSON.stringify({ language }),
+    }),
+
+  getPublishing: (videoId: string) =>
+    requestJson<PublishingResponse>(`/api/v1/videos/${videoId}/publishing`),
+
+  savePublishWords: (videoId: string, body: { intro: string; tags: string[] }) =>
+    requestJson<PublishKit>(`/api/v1/videos/${videoId}/publishing`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  judgeFinding: (videoId: string, key: string, accepted: boolean) =>
+    requestJson<Readiness>(`/api/v1/videos/${videoId}/findings`, {
+      method: "PUT",
+      body: JSON.stringify({ key, accepted }),
+    }),
+
+  makeShort: (videoId: string, body: MakeShortRequest) =>
+    requestJson<MakeShortResponse>(`/api/v1/videos/${videoId}/shorts`, {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 
   startRun: (videoId: string) =>

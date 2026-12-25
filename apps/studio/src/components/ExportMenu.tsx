@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DownloadSimple, Export, YoutubeLogo } from "@phosphor-icons/react";
 import { Modal, useDismiss } from "@motivebox/ui";
-import { studioApi, type YoutubeStatus } from "../lib/api.js";
+import { studioApi, type PublishingResponse, type YoutubeStatus } from "../lib/api.js";
 import { exportBlocker } from "../lib/sceneEdits.js";
 import type { Studio } from "../lib/useStudio.js";
 import { Cost } from "./billing/Cost.js";
@@ -29,7 +29,10 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 /** Export button with everything about exports behind it: what stops one, progress, downloads. */
-export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
+export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }> = ({
+  studio,
+  onOpenPublish,
+}) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const { demo, production, history } = studio;
@@ -60,6 +63,22 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
       active = false;
     };
   }, [open, projectId, uploading]);
+
+  // What the form starts with has to be there before it opens.
+  const videoId = production?.video.id;
+  const [publishing, setPublishing] = useState<PublishingResponse | null>(null);
+  useEffect(() => {
+    if (!uploading || !videoId) return;
+    let active = true;
+    studioApi
+      .getPublishing(videoId)
+      .then((next) => active && setPublishing(next))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      setPublishing(null);
+    };
+  }, [uploading, videoId]);
 
   const close = useCallback(() => setOpen(false), []);
   useDismiss(root, open, close);
@@ -146,6 +165,18 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
               </button>
             </>
           )}
+          {onOpenPublish ? (
+            <button
+              type="button"
+              className="mb-text-btn mt-2 block"
+              onClick={() => {
+                setOpen(false);
+                onOpenPublish();
+              }}
+            >
+              Check it before it goes out
+            </button>
+          ) : null}
           {exports.length > 0 ? (
             <ul className="mt-5 border-t border-line pt-2">
               {exports.slice(0, 3).map((item) => (
@@ -216,17 +247,18 @@ export const ExportMenu: React.FC<{ studio: Studio }> = ({ studio }) => {
         </div>
       ) : null}
       <Modal
-        open={uploading && Boolean(youtube?.available) && Boolean(production)}
+        open={uploading && Boolean(youtube?.available && production && publishing)}
         onOpenChange={() => {
           setUploading(false);
           setConnected(null);
         }}
         title="Upload to YouTube"
       >
-        {production && youtube ? (
+        {production && youtube && publishing ? (
           <YoutubeUpload
             studio={studio}
             production={production}
+            publishing={publishing}
             status={youtube}
             problem={connected ? (CONNECT_PROBLEMS[connected] ?? null) : null}
             onStatus={setYoutube}

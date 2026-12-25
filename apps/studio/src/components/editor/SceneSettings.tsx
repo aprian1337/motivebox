@@ -132,6 +132,7 @@ export const SceneSettings: React.FC<{
   onChange: (patch: Partial<SceneSpec>) => void;
   onDraw: () => void;
   filming: boolean;
+  upright: boolean;
   clipPrice?: Price;
   clipError: string | null;
   onFilm: () => void;
@@ -156,6 +157,7 @@ export const SceneSettings: React.FC<{
   onChange,
   onDraw,
   filming,
+  upright,
   clipPrice,
   clipError,
   onFilm,
@@ -328,6 +330,17 @@ export const SceneSettings: React.FC<{
               </button>
             ) : null}
           </div>
+
+          {upright && !scene.custom && (clip || scene.background_asset_id) ? (
+            <label className="mb-check">
+              <input
+                type="checkbox"
+                checked={Boolean(scene.framed)}
+                onChange={(e) => onChange({ framed: e.target.checked || undefined })}
+              />
+              Show the whole picture
+            </label>
+          ) : null}
 
           {usesArt && !clip?.filmed ? (
             <div className="mb-field">

@@ -16,6 +16,7 @@ pub mod payments;
 pub mod productions;
 pub mod progress;
 pub mod providers;
+pub mod publishing;
 pub mod security;
 pub mod storage;
 pub mod tenancy;

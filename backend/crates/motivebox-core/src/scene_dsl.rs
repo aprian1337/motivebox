@@ -124,7 +124,7 @@ pub const MAX_MOTION_ELEMENTS_PER_SCENE: usize = 24;
 /// Shots a scene can have after its first one.
 pub const MAX_MORE_SHOTS: usize = 4;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SceneTemplate {
     HookTitleCard,
@@ -328,6 +328,10 @@ pub struct SceneSpec {
     pub transition_out: TransitionKind,
     #[serde(default)]
     pub hide_captions: bool,
+    /// Shows the picture between the title and the captions, with more of its width, instead of
+    /// filling an upright screen with its middle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub framed: bool,
     #[serde(default)]
     #[schemars(length(max = 24))]
     pub motion_elements: Vec<MotionElement>,
@@ -497,7 +501,19 @@ impl SceneDocumentV1 {
     }
 
     /// An episode of just this scene, starting at 0, without the pictures and clips behind it.
-    pub fn only_scene(mut self, scene_id: &str) -> Option<Self> {
+    pub fn only_scene(self, scene_id: &str) -> Option<Self> {
+        let mut alone = self.scene_alone(scene_id)?;
+        for scene in &mut alone.scenes {
+            scene.background_asset_id = None;
+            scene.background_clip = None;
+            scene.more_shots.clear();
+            scene.character_layer = None;
+        }
+        Some(alone)
+    }
+
+    /// One scene as an episode of its own that starts at zero.
+    pub fn scene_alone(mut self, scene_id: &str) -> Option<Self> {
         let mut scene = self
             .scenes
             .into_iter()
@@ -511,10 +527,6 @@ impl SceneDocumentV1 {
             cue.end_ms = cue.end_ms.saturating_sub(start);
         }
         scene.start_ms = 0;
-        scene.background_asset_id = None;
-        scene.background_clip = None;
-        scene.more_shots.clear();
-        scene.character_layer = None;
         self.scenes = vec![scene];
         Some(self)
     }
@@ -802,6 +814,7 @@ mod tests {
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::SoftWipeLeft,
                     hide_captions: false,
+                    framed: false,
                     motion_elements: vec![MotionElement {
                         id: "el_ring".to_string(),
                         kind: MotionElementKind::ProgressRing,
@@ -843,6 +856,7 @@ mod tests {
                     camera_motion: CameraMotion::Static,
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
+                    framed: false,
                     motion_elements: vec![],
                     custom: None,
                 },

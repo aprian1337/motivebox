@@ -359,6 +359,25 @@ impl YouTube {
             })
     }
 
+    pub async fn set_thumbnail(
+        &self,
+        access_token: &str,
+        youtube_id: &str,
+        jpeg: Vec<u8>,
+    ) -> Result<()> {
+        let resp = self
+            .http
+            .post(format!("{}/upload/youtube/v3/thumbnails/set", self.api_url))
+            .query(&[("videoId", youtube_id), ("uploadType", "media")])
+            .bearer_auth(access_token)
+            .header(header::CONTENT_TYPE, "image/jpeg")
+            .body(jpeg)
+            .send()
+            .await
+            .map_err(unreachable)?;
+        accepted(resp).await.map(|_| ())
+    }
+
     /// Asks how much of the file has arrived.
     pub async fn upload_state(&self, session: &str, total: u64) -> Result<UploadState> {
         self.put(session, format!("bytes */{total}"), Bytes::new())

@@ -45,6 +45,7 @@ pub struct VideoContext {
     pub target_duration_sec: i32,
     pub language: String,
     pub translated_from: Option<Uuid>,
+    pub short_of: Option<Uuid>,
     /// Absent when the scene planner may choose.
     pub direction: Option<String>,
     pub style_bible_json: serde_json::Value,
@@ -138,7 +139,7 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
         r#"
         SELECT v.project_id, v.identity_version_id, v.title, v.topic_brief, v.aspect_ratio,
                v.target_duration_sec, COALESCE(v.language, p.language) AS language,
-               v.translated_from, v.direction,
+               v.translated_from, v.short_of, v.direction,
                i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json,
                i.content_rules_json
         FROM videos v
@@ -169,7 +170,7 @@ pub async fn recent_directions(
             FROM videos v
             JOIN video_versions x ON x.video_id = v.id AND x.organization_id = v.organization_id
             WHERE v.organization_id = $1 AND v.project_id = $2 AND v.id <> $3
-                AND v.translated_from IS NULL
+                AND v.translated_from IS NULL AND v.short_of IS NULL
             ORDER BY v.id, x.version_num DESC
         ) latest
         WHERE direction IS NOT NULL

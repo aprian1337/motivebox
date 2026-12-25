@@ -3,20 +3,17 @@ import { ArrowSquareOut, YoutubeLogo } from "@phosphor-icons/react";
 import {
   studioApi,
   type ProductionResponse,
+  type PublishingResponse,
   type YoutubeDetails,
   type YoutubeStatus,
 } from "../lib/api.js";
-import { chapterLines, readChapters } from "../lib/chapters.js";
-import { creditLines } from "../lib/footage.js";
+import { descriptionOf, plain } from "../lib/description.js";
 import type { Studio } from "../lib/useStudio.js";
 
 type Visibility = YoutubeDetails["privacy"] | "scheduled";
 
 const MAX_TITLE = 100;
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
-/** YouTube refuses these two in titles and descriptions. */
-const plain = (text: string) => text.replace(/[<>]/g, "");
-
 /** What `datetime-local` wants: local time without a zone. */
 const localInput = (date: Date) =>
   new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -28,45 +25,31 @@ const tomorrowEvening = () => {
   return localInput(date);
 };
 
-/** The opening of the script, the chapters, then the sources, so viewers can check the claims. */
-function draftDescription(production: ProductionResponse): string {
-  const { script_text, research, scene_document, video } = production;
-  const footage = creditLines(production).join("\n");
-  const chapters = scene_document ? chapterLines(scene_document, video.title).join("\n") : "";
-  const opening = readChapters(script_text ?? "")[0]
-    .text.split(/(?<=[.!?])\s+/)
-    .slice(0, 2)
-    .join(" ");
-  const sources = (
-    (research as { sources?: Array<{ title?: string; url: string }> } | null)?.sources ?? []
-  )
-    .map((source) => `${source.title || source.url}\n${source.url}`)
-    .join("\n\n");
-  return plain(
-    [opening, chapters, sources && `Sources\n\n${sources}`, footage && `Footage\n\n${footage}`]
-      .filter(Boolean)
-      .join("\n\n")
-  );
-}
-
 /** The channel this project uploads to, and the page of the next video. */
 export const YoutubeUpload: React.FC<{
   studio: Studio;
   production: ProductionResponse;
+  /** What the Publish page has for it. */
+  publishing: PublishingResponse;
   status: YoutubeStatus;
   /** Why Google sent the creator back without a channel. */
   problem: string | null;
   onStatus: (status: YoutubeStatus) => void;
   onDone: () => void;
-}> = ({ studio, production, status, problem, onStatus, onDone }) => {
+}> = ({ studio, production, publishing, status, problem, onStatus, onDone }) => {
   const { video, exports } = production;
   const [title, setTitle] = useState(() => plain(video.title).slice(0, MAX_TITLE));
-  const [description, setDescription] = useState(() => draftDescription(production));
-  const [tags, setTags] = useState("");
+  const [description, setDescription] = useState(() => descriptionOf(production, publishing));
+  const [tags, setTags] = useState(() => (publishing.kit?.tags ?? []).join(", "));
   const [visibility, setVisibility] = useState<Visibility>("private");
   const [publishAt, setPublishAt] = useState(tomorrowEvening);
   const [forKids, setForKids] = useState(false);
-  const [synthetic, setSynthetic] = useState(false);
+  const { disclosure, findings } = publishing.readiness;
+  const [synthetic, setSynthetic] = useState(disclosure.needed);
+  const wide = production.video.aspect_ratio === "16:9";
+  const thumbnail = wide ? publishing.thumbnail : null;
+  const [withThumbnail, setWithThumbnail] = useState(true);
+  const open = findings.filter((f) => f.level === "fix" && !f.accepted).length;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(problem);
   useEffect(() => setError(problem), [problem]);
@@ -134,6 +117,7 @@ export const YoutubeUpload: React.FC<{
         publish_at: visibility === "scheduled" ? new Date(publishAt).toISOString() : null,
         made_for_kids: forKids,
         synthetic_media: synthetic,
+        thumbnail: Boolean(thumbnail) && withThumbnail,
       });
       onDone();
     });
@@ -246,6 +230,17 @@ export const YoutubeUpload: React.FC<{
           </div>
         ) : null}
       </div>
+      {thumbnail ? (
+        <label className="mb-check mb-field gap-4">
+          <input
+            type="checkbox"
+            checked={withThumbnail}
+            onChange={(e) => setWithThumbnail(e.target.checked)}
+          />
+          <img src={thumbnail.url} alt="" className="w-32 rounded-sm" />
+          Send this thumbnail along
+        </label>
+      ) : null}
       <div className="mb-field">
         <label className="mb-check">
           <input type="checkbox" checked={forKids} onChange={(e) => setForKids(e.target.checked)} />
@@ -259,8 +254,21 @@ export const YoutubeUpload: React.FC<{
           />
           It shows realistic people, places or events made with AI
         </label>
+        <p className="text-sm text-ink-secondary">
+          {disclosure.needed
+            ? `Ticked, because AI made the moving pictures in ${disclosure.scene_ids.length} ${
+                disclosure.scene_ids.length === 1 ? "scene" : "scenes"
+              }.`
+            : "Drawings and real footage do not need this. Tick it if you added something that does."}
+        </p>
       </div>
       <div className="mt-5 grid gap-3">
+        {open > 0 ? (
+          <p className="text-sm text-warn">
+            The check on the Publish page still has {open} {open === 1 ? "thing" : "things"} to
+            change.
+          </p>
+        ) : null}
         {alert}
         <button type="submit" className="mb-btn mb-btn-primary" disabled={busy || studio.readOnly}>
           {visibility === "public" ? "Upload and publish" : "Upload"}

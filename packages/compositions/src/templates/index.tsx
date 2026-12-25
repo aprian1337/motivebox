@@ -9,7 +9,7 @@ import type {
 } from "@motivebox/contracts";
 import { CustomSceneLayer } from "../custom/CustomSceneLayer.js";
 import { MotionCanvas } from "../MotionCanvas.js";
-import { countLines, fitFontSize, resolveStage, type Box } from "../layout.js";
+import { countLines, fitFontSize, framedPicture, resolveStage, type Box } from "../layout.js";
 import {
   formatAnimatedStat,
   getReadableInk,
@@ -564,6 +564,51 @@ export const OutroCta: React.FC<TemplateSceneProps> = (props) => {
   );
 };
 
+/**
+ * An upright scene around a wide picture: the type on top, then the picture with most of its width,
+ * then the captions. Filling the screen would leave a third of the picture.
+ */
+const FramedScene: React.FC<TemplateSceneProps> = (props) => {
+  const { scene, styleTokens } = props;
+  const { safe, width, height, background, headline, badge } = useScene(props);
+  const stat = scene.overlay?.stat_value?.trim() || "";
+  const statSize = stat
+    ? fitFontSize(stat, { width: safe.width, height: 210 }, { min: 96, max: 200 })
+    : 0;
+  const size = headline
+    ? fitFontSize(
+        headline,
+        { width: safe.width, height: height * (stat ? 0.08 : 0.15) },
+        { min: 52, max: stat ? 64 : 100 }
+      )
+    : 0;
+  const badgeSize = badge && !stat ? 40 : 0;
+  const lines = headline ? countLines(headline, size, safe.width) : 0;
+  // A kicker is 1.2 of its size high, with 0.6 below it.
+  const textHeight = badgeSize * 1.8 + statSize * LINE_HEIGHT + lines * size * LINE_HEIGHT;
+  return (
+    <SceneFrame
+      scene={scene}
+      styleTokens={styleTokens}
+      background={background}
+      pictureBox={framedPicture(width, height, textHeight)}
+    >
+      <At box={{ ...safe, height: textHeight }}>
+        {badgeSize ? <Kicker text={badge} styleTokens={styleTokens} size={badgeSize} /> : null}
+        {stat ? (
+          <Headline
+            text={stat}
+            size={statSize}
+            styleTokens={styleTokens}
+            color={styleTokens.highlight_accent}
+          />
+        ) : null}
+        {headline ? <Headline text={headline} size={size} styleTokens={styleTokens} /> : null}
+      </At>
+    </SceneFrame>
+  );
+};
+
 const centerColumn: React.CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -604,6 +649,11 @@ const CustomSceneFrame: React.FC<TemplateSceneProps & { custom: CustomScene }> =
 };
 
 const TemplateRenderer: React.FC<TemplateSceneProps> = (props) => {
+  const { width, height } = useVideoConfig();
+  const { scene, assetUrls } = props;
+  if (scene.framed && height > width && resolveBackground(scene, assetUrls)) {
+    return <FramedScene {...props} />;
+  }
   switch (props.scene.template) {
     case "hook_title_card":
       return <HookTitleCard {...props} />;

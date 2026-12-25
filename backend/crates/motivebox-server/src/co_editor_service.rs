@@ -251,6 +251,7 @@ mod tests {
                     camera_motion: CameraMotion::SlowPushIn,
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
+                    framed: false,
                     motion_elements: vec![],
                     custom: None,
                 }],
