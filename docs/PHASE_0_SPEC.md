@@ -156,7 +156,7 @@ Exported from `motivebox-core` via `schemars` to `packages/contracts/scene-docum
 2. `scenes.len()` between `1` and `40`; every `scene_id` unique; `duration_ms >= 500`.
 3. `sum(scenes.duration_ms)` must align with `narration` audio duration within `±250ms`.
 4. Every `*_asset_id` must resolve to an existing row in `assets` owned by the video's `organization_id`.
-5. `template`, `camera_motion`, `transition_out`, and `captions.style` must match strict allowlisted enums—zero arbitrary CSS/JS strings.
+5. `template`, `camera_motion`, `transition_out`, and `captions.style` must match strict allowlisted enums—zero arbitrary CSS/JS strings. (Since then `scene.custom.code` may hold a drawing program, see ARCHITECTURE.md, principle 6.)
 
 ---
 

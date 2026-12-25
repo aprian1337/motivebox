@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowsClockwise, FilmStrip, VideoCamera } from "@phosphor-icons/react";
+import { ArrowsClockwise, FilmStrip, MagicWand, VideoCamera } from "@phosphor-icons/react";
 import { shotsOf, templateUsesArt } from "@motivebox/compositions";
 import type { FootageCredit, Price } from "../../lib/api.js";
 import { MAX_CHAPTER_TITLE } from "../../lib/chapters.js";
@@ -138,6 +138,7 @@ export const SceneSettings: React.FC<{
   /** Where the footage behind the scene comes from. */
   credit?: FootageCredit;
   onFindFootage: () => void;
+  onOpenDrawing: () => void;
   assetUrls: Record<string, string>;
   readOnly: boolean;
   /** The shot that is being changed. */
@@ -160,6 +161,7 @@ export const SceneSettings: React.FC<{
   onFilm,
   credit,
   onFindFootage,
+  onOpenDrawing,
   assetUrls,
   readOnly,
   shot,
@@ -198,223 +200,251 @@ export const SceneSettings: React.FC<{
     <div>
       <h2 className="ed-title">Scene {number}</h2>
 
-      <Pick
-        id="scene-template"
-        label="Layout"
-        value={scene.template}
-        options={TEMPLATES}
-        onChange={(template) => onChange({ template })}
-      />
-      <div className="mb-field">
-        <label className="mb-label" htmlFor="scene-headline">
-          Headline
-        </label>
-        <textarea
-          id="scene-headline"
-          className="mb-textarea !min-h-16"
-          rows={2}
-          value={scene.overlay?.headline ?? ""}
-          onChange={(e) => overlay({ headline: e.target.value.replace(/\n/g, " ") || null })}
-        />
-      </div>
-      {scene.template === "kinetic_stat_callout" || scene.overlay?.stat_value ? (
+      {scene.custom ? (
         <div className="mb-field">
-          <label className="mb-label" htmlFor="scene-stat">
-            Number
-          </label>
-          <input
-            id="scene-stat"
-            className="mb-input"
-            placeholder="48 hours"
-            value={scene.overlay?.stat_value ?? ""}
-            onChange={(e) => overlay({ stat_value: e.target.value || null })}
-          />
-        </div>
-      ) : null}
-
-      <div className="mb-field">
-        <div className="mb-label">
-          <span>Footage</span>
-          {credit ? (
-            <a
-              href={credit.page_url}
-              target="_blank"
-              rel="noreferrer"
-              className="truncate hover:text-ink hover:underline"
-            >
-              {credit.author}, {LIBRARIES[credit.source].name}
-            </a>
-          ) : null}
-        </div>
-        {clip?.filmed ? (
-          <div className="mb-3">
-            <ShotStrip
-              scene={scene}
-              assetUrls={assetUrls}
-              selected={shot}
-              readOnly={readOnly}
-              onSelect={(next) => {
-                onSelectShot(next);
-                if (next === shots.length) onFindFootage();
-              }}
-            />
-          </div>
-        ) : null}
-        <button type="button" className="mb-btn w-full" onClick={onFindFootage}>
-          <VideoCamera size={16} aria-hidden="true" />
-          {!clip?.filmed
-            ? "Use a clip or photo"
-            : open
-              ? "Replace this shot"
-              : "Choose the new shot"}
-        </button>
-        {open?.filmed && lastStart > 0 ? (
-          <div className="mt-3">
-            <label className="mb-label" htmlFor="clip-start">
-              <span>Starts at</span>
-              <span className="mb-mono">{((open.start_ms ?? 0) / 1000).toFixed(1)} s</span>
-            </label>
-            <input
-              id="clip-start"
-              type="range"
-              min={0}
-              max={lastStart}
-              step={100}
-              value={Math.min(open.start_ms ?? 0, lastStart)}
-              onChange={(e) =>
-                onChange(placeShot(scene, shot, { ...open, start_ms: Number(e.target.value) }))
-              }
-            />
-          </div>
-        ) : null}
-        {open?.filmed ? (
+          <p className="mb-3 text-sm leading-relaxed text-ink-secondary">
+            This scene has a drawing of its own. Its layout, headline and footage wait behind it.
+          </p>
+          <button type="button" className="mb-btn w-full" onClick={onOpenDrawing}>
+            <MagicWand size={16} aria-hidden="true" />
+            Change the drawing
+          </button>
           <button
             type="button"
             className="mb-text-btn mt-1"
-            onClick={() => {
-              onSelectShot(Math.max(0, shot - 1));
-              onChange(removeShot(scene, shot));
-            }}
+            disabled={readOnly}
+            onClick={() => onChange({ custom: undefined })}
           >
-            {shots.length === 1 && scene.motion_elements?.length
-              ? "Use the drawing instead"
-              : `Remove this ${open.still ? "photo" : "clip"}`}
+            Back to the layout
           </button>
-        ) : null}
-      </div>
-
-      {usesArt && !clip?.filmed ? (
-        <div className="mb-field">
-          <label className="mb-label" htmlFor="scene-prompt">
-            What to show
-          </label>
-          <textarea
-            id="scene-prompt"
-            className="mb-textarea"
-            value={scene.visual_prompt}
-            onChange={(e) => onChange({ visual_prompt: e.target.value })}
-          />
-          <button
-            type="button"
-            className="mb-btn mt-2 w-full"
-            disabled={!canDraw || !scene.visual_prompt.trim() || drawing}
-            onClick={onDraw}
-          >
-            <ArrowsClockwise
-              size={16}
-              className={drawing ? "animate-spin" : ""}
-              aria-hidden="true"
-            />
-            {drawing ? "Drawing..." : scene.motion_elements?.length ? "Draw again" : "Draw it"}
-            {drawing ? null : <Cost price={price} />}
-          </button>
-          <button
-            type="button"
-            className="mb-btn mt-2 w-full"
-            disabled={!canDraw || !scene.visual_prompt.trim() || filming}
-            onClick={onFilm}
-          >
-            <FilmStrip size={16} aria-hidden="true" />
-            {filming
-              ? "Making the clip..."
-              : scene.background_clip
-                ? "New AI clip"
-                : "Make a clip with AI"}
-            {filming ? null : <Cost price={clipPrice} />}
-          </button>
-          {filming ? (
-            <p role="status" className="mt-2 text-sm text-ink-secondary">
-              This takes a few minutes. You can keep working.
-            </p>
-          ) : scene.background_clip ? (
-            <button
-              type="button"
-              className="mb-text-btn mt-1"
-              onClick={() => onChange({ background_clip: undefined })}
-            >
-              {scene.motion_elements?.length ? "Use the drawing instead" : "Remove the clip"}
-            </button>
-          ) : null}
-          {(drawError ?? clipError) ? (
-            <p role="alert" className="mt-2 text-sm text-err">
-              {drawError ?? clipError}
-            </p>
-          ) : null}
         </div>
-      ) : null}
-
-      {host || layer ? (
-        <div className="mb-field">
-          <label className="mb-check">
-            <input
-              type="checkbox"
-              checked={Boolean(layer)}
-              onChange={(e) => showHost(e.target.checked)}
+      ) : (
+        <>
+          <Pick
+            id="scene-template"
+            label="Layout"
+            value={scene.template}
+            options={TEMPLATES}
+            onChange={(template) => onChange({ template })}
+          />
+          <button type="button" className="mb-btn mb-field w-full" onClick={onOpenDrawing}>
+            <MagicWand size={16} aria-hidden="true" />
+            Draw a scene of its own
+          </button>
+          <div className="mb-field">
+            <label className="mb-label" htmlFor="scene-headline">
+              Headline
+            </label>
+            <textarea
+              id="scene-headline"
+              className="mb-textarea !min-h-16"
+              rows={2}
+              value={scene.overlay?.headline ?? ""}
+              onChange={(e) => overlay({ headline: e.target.value.replace(/\n/g, " ") || null })}
             />
-            Show {host?.name ?? "the host"}
-          </label>
-          {layer && host ? (
-            <div className="mt-2 grid grid-cols-2 gap-3 [&>*]:!mb-0">
-              <Pick
-                id="host-expression"
-                label="Expression"
-                value={layer.expression}
-                options={Object.fromEntries(
-                  Object.keys(host.sprites).map((name) => [
-                    name,
-                    name.charAt(0).toUpperCase() + name.slice(1),
-                  ])
-                )}
-                onChange={(expression) =>
-                  onChange({
-                    character_layer: {
-                      ...layer,
-                      expression,
-                      sprite_asset_id: host.sprites[expression] ?? layer.sprite_asset_id,
-                    },
-                  })
-                }
-              />
-              <Pick
-                id="host-position"
-                label="Position"
-                value={layer.position}
-                options={POSITIONS}
-                onChange={(position) => onChange({ character_layer: { ...layer, position } })}
+          </div>
+          {scene.template === "kinetic_stat_callout" || scene.overlay?.stat_value ? (
+            <div className="mb-field">
+              <label className="mb-label" htmlFor="scene-stat">
+                Number
+              </label>
+              <input
+                id="scene-stat"
+                className="mb-input"
+                placeholder="48 hours"
+                value={scene.overlay?.stat_value ?? ""}
+                onChange={(e) => overlay({ stat_value: e.target.value || null })}
               />
             </div>
           ) : null}
-        </div>
-      ) : null}
+
+          <div className="mb-field">
+            <div className="mb-label">
+              <span>Footage</span>
+              {credit ? (
+                <a
+                  href={credit.page_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="truncate hover:text-ink hover:underline"
+                >
+                  {credit.author}, {LIBRARIES[credit.source].name}
+                </a>
+              ) : null}
+            </div>
+            {clip?.filmed ? (
+              <div className="mb-3">
+                <ShotStrip
+                  scene={scene}
+                  assetUrls={assetUrls}
+                  selected={shot}
+                  readOnly={readOnly}
+                  onSelect={(next) => {
+                    onSelectShot(next);
+                    if (next === shots.length) onFindFootage();
+                  }}
+                />
+              </div>
+            ) : null}
+            <button type="button" className="mb-btn w-full" onClick={onFindFootage}>
+              <VideoCamera size={16} aria-hidden="true" />
+              {!clip?.filmed
+                ? "Use a clip or photo"
+                : open
+                  ? "Replace this shot"
+                  : "Choose the new shot"}
+            </button>
+            {open?.filmed && lastStart > 0 ? (
+              <div className="mt-3">
+                <label className="mb-label" htmlFor="clip-start">
+                  <span>Starts at</span>
+                  <span className="mb-mono">{((open.start_ms ?? 0) / 1000).toFixed(1)} s</span>
+                </label>
+                <input
+                  id="clip-start"
+                  type="range"
+                  min={0}
+                  max={lastStart}
+                  step={100}
+                  value={Math.min(open.start_ms ?? 0, lastStart)}
+                  onChange={(e) =>
+                    onChange(placeShot(scene, shot, { ...open, start_ms: Number(e.target.value) }))
+                  }
+                />
+              </div>
+            ) : null}
+            {open?.filmed ? (
+              <button
+                type="button"
+                className="mb-text-btn mt-1"
+                onClick={() => {
+                  onSelectShot(Math.max(0, shot - 1));
+                  onChange(removeShot(scene, shot));
+                }}
+              >
+                {shots.length === 1 && scene.motion_elements?.length
+                  ? "Use the drawing instead"
+                  : `Remove this ${open.still ? "photo" : "clip"}`}
+              </button>
+            ) : null}
+          </div>
+
+          {usesArt && !clip?.filmed ? (
+            <div className="mb-field">
+              <label className="mb-label" htmlFor="scene-prompt">
+                What to show
+              </label>
+              <textarea
+                id="scene-prompt"
+                className="mb-textarea"
+                value={scene.visual_prompt}
+                onChange={(e) => onChange({ visual_prompt: e.target.value })}
+              />
+              <button
+                type="button"
+                className="mb-btn mt-2 w-full"
+                disabled={!canDraw || !scene.visual_prompt.trim() || drawing}
+                onClick={onDraw}
+              >
+                <ArrowsClockwise
+                  size={16}
+                  className={drawing ? "animate-spin" : ""}
+                  aria-hidden="true"
+                />
+                {drawing ? "Drawing..." : scene.motion_elements?.length ? "Draw again" : "Draw it"}
+                {drawing ? null : <Cost price={price} />}
+              </button>
+              <button
+                type="button"
+                className="mb-btn mt-2 w-full"
+                disabled={!canDraw || !scene.visual_prompt.trim() || filming}
+                onClick={onFilm}
+              >
+                <FilmStrip size={16} aria-hidden="true" />
+                {filming
+                  ? "Making the clip..."
+                  : scene.background_clip
+                    ? "New AI clip"
+                    : "Make a clip with AI"}
+                {filming ? null : <Cost price={clipPrice} />}
+              </button>
+              {filming ? (
+                <p role="status" className="mt-2 text-sm text-ink-secondary">
+                  This takes a few minutes. You can keep working.
+                </p>
+              ) : scene.background_clip ? (
+                <button
+                  type="button"
+                  className="mb-text-btn mt-1"
+                  onClick={() => onChange({ background_clip: undefined })}
+                >
+                  {scene.motion_elements?.length ? "Use the drawing instead" : "Remove the clip"}
+                </button>
+              ) : null}
+              {(drawError ?? clipError) ? (
+                <p role="alert" className="mt-2 text-sm text-err">
+                  {drawError ?? clipError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {host || layer ? (
+            <div className="mb-field">
+              <label className="mb-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(layer)}
+                  onChange={(e) => showHost(e.target.checked)}
+                />
+                Show {host?.name ?? "the host"}
+              </label>
+              {layer && host ? (
+                <div className="mt-2 grid grid-cols-2 gap-3 [&>*]:!mb-0">
+                  <Pick
+                    id="host-expression"
+                    label="Expression"
+                    value={layer.expression}
+                    options={Object.fromEntries(
+                      Object.keys(host.sprites).map((name) => [
+                        name,
+                        name.charAt(0).toUpperCase() + name.slice(1),
+                      ])
+                    )}
+                    onChange={(expression) =>
+                      onChange({
+                        character_layer: {
+                          ...layer,
+                          expression,
+                          sprite_asset_id: host.sprites[expression] ?? layer.sprite_asset_id,
+                        },
+                      })
+                    }
+                  />
+                  <Pick
+                    id="host-position"
+                    label="Position"
+                    value={layer.position}
+                    options={POSITIONS}
+                    onChange={(position) => onChange({ character_layer: { ...layer, position } })}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      )}
 
       <div className="grid grid-cols-2 gap-x-3">
-        <Pick
-          id="scene-camera"
-          label="Camera"
-          value={scene.camera_motion}
-          options={CAMERAS}
-          onChange={(camera_motion) => onChange({ camera_motion })}
-        />
+        {scene.custom ? null : (
+          <Pick
+            id="scene-camera"
+            label="Camera"
+            value={scene.camera_motion}
+            options={CAMERAS}
+            onChange={(camera_motion) => onChange({ camera_motion })}
+          />
+        )}
         <Pick
           id="scene-transition"
           label="Goes out with"
@@ -432,17 +462,19 @@ export const SceneSettings: React.FC<{
             onCommit={(duration_ms) => onChange({ duration_ms })}
           />
         </div>
-        <div className="mb-field">
-          <label className="mb-label" htmlFor="scene-badge">
-            Small label
-          </label>
-          <input
-            id="scene-badge"
-            className="mb-input"
-            value={scene.overlay?.badge ?? ""}
-            onChange={(e) => overlay({ badge: e.target.value || null })}
-          />
-        </div>
+        {scene.custom ? null : (
+          <div className="mb-field">
+            <label className="mb-label" htmlFor="scene-badge">
+              Small label
+            </label>
+            <input
+              id="scene-badge"
+              className="mb-input"
+              value={scene.overlay?.badge ?? ""}
+              onChange={(e) => overlay({ badge: e.target.value || null })}
+            />
+          </div>
+        )}
       </div>
       {chapters ? (
         <div className="mb-field">

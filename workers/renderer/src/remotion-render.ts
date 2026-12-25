@@ -37,7 +37,7 @@ export function detectBrowserExecutable(): string | undefined {
   return undefined;
 }
 
-async function getBundle(): Promise<Bundle> {
+export async function getBundle(): Promise<Bundle> {
   // Share one bundle between concurrent renders, but let a failed attempt be retried.
   bundling ??= bundleComposition().catch((err: unknown) => {
     bundling = null;

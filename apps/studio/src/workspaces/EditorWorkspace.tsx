@@ -5,6 +5,7 @@ import {
   ChatsCircle,
   FilmStrip,
   MusicNote,
+  MagicWand,
   Palette,
   SlidersHorizontal,
   Subtitles,
@@ -20,6 +21,8 @@ import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
 import { Cost } from "../components/billing/Cost.js";
 import { AskPanel } from "../components/editor/AskPanel.js";
 import { CaptionsPanel } from "../components/editor/CaptionsPanel.js";
+import { DrawPanel } from "../components/editor/DrawPanel.js";
+import { PointLayer, shapesOn, useThings } from "../components/editor/PointLayer.js";
 import { FootagePanel } from "../components/editor/FootagePanel.js";
 import { MusicPanel } from "../components/editor/MusicPanel.js";
 import { ReviewPanel } from "../components/editor/ReviewPanel.js";
@@ -38,7 +41,8 @@ import { useMedia } from "../lib/useMedia.js";
 import { useReview } from "../lib/useReview.js";
 import type { Studio } from "../lib/useStudio.js";
 
-type Panel = "script" | "scene" | "footage" | "style" | "captions" | "music" | "ask" | "review";
+type Panel =
+  "script" | "scene" | "draw" | "footage" | "style" | "captions" | "music" | "ask" | "review";
 
 const PANELS: Array<{
   id: Panel;
@@ -48,6 +52,7 @@ const PANELS: Array<{
 }> = [
   { id: "script", label: "Script", title: "Script", icon: TextAlignLeft },
   { id: "scene", label: "Scene", title: "Scene", icon: SlidersHorizontal },
+  { id: "draw", label: "Draw", title: "Draw a scene", icon: MagicWand },
   { id: "footage", label: "Footage", title: "Footage", icon: FilmStrip },
   { id: "style", label: "Style", title: "Style", icon: Palette },
   { id: "captions", label: "Captions", title: "Captions", icon: Subtitles },
@@ -98,6 +103,11 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     shown.scenes.findIndex((s) => s.scene_id === selectedId)
   );
   const scene = shown.scenes[selectedIndex];
+
+  const stage = useRef<HTMLDivElement>(null);
+  const [pointed, setPointed] = useState<string | null>(null);
+  const things = useThings(stage, openPanel === "draw" && scene.custom ? scene.scene_id : null);
+  useEffect(() => setPointed(null), [scene.scene_id, scene.custom?.code, openPanel]);
 
   // One past the last shot stands for a new one.
   const [openShot, setOpenShot] = useState({ sceneId: "", shot: 0 });
@@ -265,6 +275,23 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
     }
   };
 
+  const drawingJob = studio.activeJobs.find(
+    (job) => job.stage === "custom_scene" && job.sceneId === scene.scene_id
+  );
+  const { custom } = scene;
+  const pointAt = ({ name, ...box }: { name: string; left: number; top: number }) => {
+    player?.pause();
+    setPointed(name);
+    // Words are quicker to type than to ask for.
+    const words = shapesOn(stage.current, scene.scene_id)?.texts.find(
+      (text) => text.name === name && text.left === box.left && text.top === box.top
+    )?.words;
+    const control = custom?.controls?.find((c) => c.kind === "text" && c.value === words);
+    if (control) {
+      window.document.querySelector<HTMLInputElement>(`[data-control="${control.key}"]`)?.focus();
+    }
+  };
+
   const settings = (
     <SceneSettings
       scene={scene}
@@ -293,6 +320,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
       shot={shot}
       onSelectShot={selectShot}
       onFindFootage={() => setPanel("footage")}
+      onOpenDrawing={() => setPanel("draw")}
       onFilm={() =>
         void studio.run("scene_clip", { scene_id: scene.scene_id, prompt: scene.visual_prompt })
       }
@@ -334,6 +362,31 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         );
       case "scene":
         return settings;
+      case "draw":
+        return (
+          <DrawPanel
+            key={scene.scene_id}
+            document={document}
+            scene={scene}
+            number={selectedIndex + 1}
+            videoId={videoId}
+            canAsk={!demo && !studio.readOnly}
+            readOnly={studio.readOnly}
+            price={studio.prices?.custom_scene}
+            progress={drawingJob ? drawingJob.progressPct : null}
+            problem={studio.failureOf("custom_scene")}
+            things={things}
+            pointed={pointed}
+            onPoint={setPointed}
+            onSeek={(ms) => {
+              if (!player?.isPlaying()) seek(ms);
+            }}
+            onAsk={(request, change) =>
+              void studio.run("custom_scene", { scene_id: scene.scene_id, request, change })
+            }
+            onChange={(next) => push(patchScene(document, selectedIndex, { custom: next }))}
+          />
+        );
       case "footage":
         return (
           <FootagePanel
@@ -533,7 +586,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
         </div>
 
         <div className="ed-viewport">
-          <div className="ed-frame" data-aspect={horizontal ? "16:9" : "9:16"}>
+          <div ref={stage} className="ed-frame" data-aspect={horizontal ? "16:9" : "9:16"}>
             <ErrorBoundary title="The preview could not be shown.">
               <Player
                 ref={setPlayer}
@@ -554,6 +607,16 @@ export const EditorWorkspace: React.FC<{ studio: Studio }> = ({ studio }) => {
                 loop
               />
             </ErrorBoundary>
+            {openPanel === "draw" && custom ? (
+              <PointLayer
+                sceneId={scene.scene_id}
+                width={width}
+                height={height}
+                pointed={pointed}
+                onPoint={pointAt}
+                onMiss={() => player?.toggle()}
+              />
+            ) : null}
             <SafeZoneOverlay platform={guides} isHorizontal={horizontal} />
           </div>
         </div>

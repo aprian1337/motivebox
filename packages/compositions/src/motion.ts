@@ -282,7 +282,7 @@ export const shotStart = (total: number, count: number, index: number): number =
  * readable on every picture. The accent stays, so the scene still belongs to the episode.
  */
 export function sceneTokens(scene: SceneSpec | undefined, styleTokens: StyleTokens): StyleTokens {
-  if (!scene?.background_clip?.filmed) return styleTokens;
+  if (!scene?.background_clip?.filmed || scene.custom) return styleTokens;
   return { ...styleTokens, surface_color: "#0B0C0E", text_primary: "#FFFFFF" };
 }
 

@@ -326,6 +326,22 @@ test("A change in one scene leaves the other parts as they were", () => {
     return now.flatMap((key, i) => (key === parts[i].key ? [] : [i]));
   };
   assert.deepEqual(changed(10, { overlay: { headline: "New" } }), [3]);
+  // The code of a drawn scene hears its own words, and only those.
+  const drawnScene = { custom: { request: "x", code: "x", controls: [] } };
+  const withDrawing = (said) =>
+    keys({
+      ...doc,
+      scenes: scenes.map((s, i) => (i === 10 ? { ...s, ...drawnScene } : s)),
+      captions: {
+        ...doc.captions,
+        words: words.map((w) => (w.start_ms === said ? { ...w, end_ms: w.end_ms - 1 } : w)),
+      },
+    });
+  const before = withDrawing(-1);
+  assert.deepEqual(
+    withDrawing(50_100).flatMap((key, i) => (key === before[i] ? [] : [i])),
+    [3]
+  );
   // The last scene of a part is still leaving when the next part starts.
   assert.deepEqual(changed(11, { overlay: { headline: "New" } }), [3, 4]);
   assert.deepEqual(changed(10, { visual_prompt: "not on screen" }), []);
@@ -352,4 +368,89 @@ test("A short export gets its turn between the parts of a long one", async () =>
   const gone = AbortSignal.abort();
   await assert.rejects(turns.take(async () => "never", gone));
   assert.equal(await turns.take(async () => "next"), "next");
+});
+
+/** A scene of three seconds, drawn by this code. */
+const drawnBy = (code, controls = []) => ({
+  schema_version: "1.0",
+  video_id: "01950100-0000-7000-8000-000000000001",
+  identity_version_id: "01950100-0000-7000-8000-000000000002",
+  canvas: { width: 1080, height: 1920, fps: 30 },
+  style_tokens: {
+    preset: "editorial_2d",
+    surface_color: "#0E1015",
+    brand_accent: "#3DA9F4",
+    highlight_accent: "#E88B28",
+    text_primary: "#F4F5F7",
+    font_display: "'Instrument Sans Variable', sans-serif",
+    font_body: "'Geist Variable', sans-serif",
+  },
+  audio: {
+    narration_asset_id: "01950100-0000-7000-8000-000000000003",
+    bgm_asset_id: null,
+    bgm_duck_db: -22,
+    target_lufs: -14,
+  },
+  captions: {
+    style: "word_highlight_pill",
+    safe_bottom_px: 300,
+    words: [{ word: "Water", start_ms: 1000, end_ms: 1600 }],
+  },
+  scenes: [
+    {
+      scene_id: "sc_01",
+      template: "motion_canvas",
+      start_ms: 0,
+      duration_ms: 3000,
+      narration_segment: "Water",
+      visual_prompt: "",
+      camera_motion: "static",
+      transition_out: "cut",
+      custom: { request: "Water", code, controls },
+    },
+  ],
+});
+
+test("A drawn scene is played, looked at and photographed", async () => {
+  const secret = "test-renderer-secret-32-chars-min";
+  const server = createRendererServer({
+    port: 0,
+    maxConcurrentRenders: 1,
+    hmacSecret: secret,
+    audioAssetsDir: AUDIO_ASSETS_DIR,
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const check = async (scene_document, key = secret) => {
+    const body = Buffer.from(JSON.stringify({ scene_document, asset_urls: {} }));
+    const reply = await fetch(`http://127.0.0.1:${server.address().port}/check`, {
+      method: "POST",
+      headers: { "x-motivebox-signature": signWebhookHeader(body, key) },
+      body,
+    });
+    return { status: reply.status, ...(await reply.json()) };
+  };
+  const water =
+    'const s = scene.safe; function draw(t) { const k = step(t, 0.2, 2.6); return [rect(0, scene.h * (1 - k * 0.5), scene.w, scene.h, { fill: "accent" }), text(scene.set.a, s.x + s.w / 2, s.y + 200, { size: 90, align: "center", fill: "ink", max: s.w }), ';
+  const label = [{ key: "a", label: "Words", kind: "text", value: "Rising water" }];
+  try {
+    assert.equal((await check(drawnBy("x"), "another-secret-of-32-characters-")).status, 401);
+    assert.equal((await check({})).status, 400);
+    const good = await check(drawnBy(`${water}]; }`, label));
+    assert.deepEqual(good.problems, []);
+    assert.equal(good.pictures.length, 4);
+    assert.equal(new Set(good.pictures).size, 4, "the scene moves");
+    assert.deepEqual([...Buffer.from(good.pictures[0], "base64").subarray(0, 2)], [0xff, 0xd8]);
+
+    const wrong = await check(
+      drawnBy(`${water} text("Hidden", 20, scene.h - 60, { size: 20, fill: "bg" })]; }`, label)
+    );
+    const said = wrong.problems.join("\n");
+    for (const expected of [/safe area|captions/, /too small/, /text control/]) {
+      assert.match(said, expected);
+    }
+    const broken = await check(drawnBy("function draw(t) { return [nothing(t)]; }"));
+    assert.match(broken.problems.join(), /nothing/);
+  } finally {
+    server.close();
+  }
 });

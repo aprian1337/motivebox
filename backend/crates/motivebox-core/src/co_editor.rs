@@ -529,6 +529,7 @@ mod tests {
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
                     motion_elements: vec![],
+                    custom: None,
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
@@ -551,6 +552,7 @@ mod tests {
                     transition_out: TransitionKind::Cut,
                     hide_captions: false,
                     motion_elements: vec![],
+                    custom: None,
                 },
             ],
         }

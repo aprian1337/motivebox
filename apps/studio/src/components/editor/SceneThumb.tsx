@@ -7,36 +7,58 @@ interface SceneThumbProps {
   document: SceneDocumentV1;
   scene: SceneSpec;
   assetUrls: Record<string, string>;
+  /** The moment to show, from the start of the scene. */
+  atMs?: number;
 }
 
-const signature = ({ document, scene, assetUrls }: SceneThumbProps) =>
-  JSON.stringify([
+/** What a scene of its own hears, counted from its start. */
+const wordsOf = ({ document, scene }: SceneThumbProps) =>
+  scene.custom
+    ? document.captions.words
+        .filter(
+          ({ start_ms }) =>
+            start_ms >= scene.start_ms && start_ms < scene.start_ms + scene.duration_ms
+        )
+        .map((cue) => ({
+          ...cue,
+          start_ms: cue.start_ms - scene.start_ms,
+          end_ms: cue.end_ms - scene.start_ms,
+        }))
+    : [];
+
+const signature = (props: SceneThumbProps) => {
+  const { document, scene, assetUrls } = props;
+  return JSON.stringify([
     { ...scene, start_ms: 0 },
     document.style_tokens,
     document.canvas,
     scene.background_asset_id ? assetUrls[scene.background_asset_id] : null,
     shotsOf(scene).map((shot) => assetUrls[shot.asset_id]),
     scene.character_layer ? assetUrls[scene.character_layer.sprite_asset_id] : null,
+    wordsOf(props),
   ]);
+};
 
 /** A scene on its own, so that editing one scene redraws one picture. */
 export const SceneThumb: React.FC<SceneThumbProps> = React.memo(
-  ({ document, scene, assetUrls }) => (
+  ({ document, scene, assetUrls, atMs }) => (
     <SceneStill
       document={{
         ...document,
-        captions: { ...document.captions, words: [] },
-        scenes: [{ ...scene, start_ms: 0, transition_out: "cut" }],
+        captions: { ...document.captions, words: wordsOf({ document, scene, assetUrls }) },
+        scenes: [{ ...scene, start_ms: 0, transition_out: "cut", hide_captions: true }],
       }}
       assetUrls={assetUrls}
-      atMs={Math.min(2200, scene.duration_ms * 0.7)}
+      atMs={atMs ?? Math.min(2200, scene.duration_ms * 0.7)}
     />
   ),
   (prev, next) =>
-    (prev.scene === next.scene &&
+    prev.atMs === next.atMs &&
+    ((prev.scene === next.scene &&
       prev.assetUrls === next.assetUrls &&
       prev.document.style_tokens === next.document.style_tokens &&
-      prev.document.canvas === next.document.canvas) ||
-    signature(prev) === signature(next)
+      prev.document.canvas === next.document.canvas &&
+      prev.document.captions.words === next.document.captions.words) ||
+      signature(prev) === signature(next))
 );
 SceneThumb.displayName = "SceneThumb";

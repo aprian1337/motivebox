@@ -14,7 +14,7 @@
 3. **Local-First Dual-Mode Parity:** The exact same codebase runs locally via Docker Compose (`MOTIVEBOX_MODE=local`, zero mandatory paid cloud infrastructure) and in production Cloud SaaS mode (`MOTIVEBOX_MODE=cloud`, managed PostgreSQL + Cloudflare R2 + multi-tenant RLS).
 4. **Isolated Rendering Process:** Node.js + Remotion + FFmpeg runs in a separate OS process/container (`workers/renderer`) with zero database credentials and zero AI API keys.
 5. **AI Provider Agnosticism & Compliance Firewall:** Capability-based provider traits supporting OpenRouter, native APIs, OpenAI-compatible endpoints, and BYOK, with a hard **compile-time firewall** separating the founder's Personal Development Runtime from the Commercial Customer Runtime.
-6. **Declarative Scene Boundary:** AI emits validated `SceneDocumentV1` JSON—never arbitrary executable React/Remotion code.
+6. **Declarative Scene Boundary:** AI emits validated `SceneDocumentV1` JSON, never React or Remotion code. The one exception is `scene.custom`: a drawing program for one scene. The server only stores it. The preview and the renderer run it in QuickJS compiled to WebAssembly (`packages/compositions/src/custom`), with a limit on steps, memory and stack, and draw the list of shapes it returns. If it fails, the template of the scene stands in. `POST /check` on the renderer plays it, lists what is wrong and takes four pictures, which the `custom_scene` stage shows to the model until nothing is wrong. `custom_scene_guide.md` tells the model what `prelude.ts` offers, so change both together.
 
 ---
 

@@ -9,6 +9,7 @@ use futures_util::{StreamExt, TryStreamExt};
 use motivebox_core::chapters::{
     LONG_SCRIPT_SEC, Section, chapter_count, chapters, join_plans, sections, spoken, takes,
 };
+use motivebox_core::custom_scene::{CUSTOM_SCENE_GUIDE, CustomScene, SceneControl};
 use motivebox_core::director::{Direction, directing_rules};
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
@@ -51,7 +52,7 @@ use crate::learning;
 use crate::productions::{
     VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
     load_host, recent_directions, remove_files, replace_document, script_hash, set_scene_clip,
-    set_scene_motion, validate_document,
+    set_scene_custom, set_scene_motion, validate_document,
 };
 use crate::providers::{ProviderAccess, ProviderRegistry};
 use crate::security::HmacSigner;
@@ -315,6 +316,7 @@ async fn execute_stage(
         JobStage::CharacterSheet => run_character_sheet_stage(ctx, job).await,
         JobStage::SceneVisuals | JobStage::SceneRegen => run_image_stage(ctx, job).await,
         JobStage::SceneClip => run_clip_stage(ctx, job).await,
+        JobStage::CustomScene => run_custom_scene_stage(ctx, job).await,
         JobStage::SceneFootage => run_scene_footage_stage(ctx, job).await,
         JobStage::Footage => run_footage_stage(ctx, job).await,
         JobStage::OwnClip => run_own_clip_stage(ctx, job).await,
@@ -352,6 +354,7 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .await
         .map_err(db)?
         .flatten(),
+        JobStage::CustomScene => from_payload("request"),
         JobStage::TopicIdeas => from_payload("wish"),
         // Judged once the words are known.
         JobStage::Transcribe => None,
@@ -2398,6 +2401,285 @@ async fn run_image_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
     })))
 }
 
+/// How often a drawing may be written: once, once more after looking at it, and twice to fix what is
+/// still wrong.
+const DRAWING_ROUNDS: usize = 4;
+/// When to come back to a renderer that has other scenes to look at.
+const BUSY_RENDERER_SECONDS: i64 = 5;
+
+/// What the model answers when it writes a scene, and when it looks at one.
+#[derive(Debug, Deserialize)]
+struct Drawing {
+    /// The scene is good as it was. The rest is empty then.
+    done: bool,
+    code: String,
+    controls: Vec<SceneControl>,
+}
+
+/// What the renderer saw when it played a scene.
+#[derive(Debug, Deserialize)]
+struct SceneCheck {
+    problems: Vec<String>,
+    /// JPEG in base64, from the start of the scene to its end.
+    pictures: Vec<String>,
+}
+
+/// Has a scene written in code, plays it, shows the model what it looks like and lets it correct
+/// itself. Only a scene without a problem reaches the episode.
+async fn run_custom_scene_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
+    #[derive(Deserialize)]
+    struct Wanted {
+        scene_id: String,
+        request: String,
+        /// The drawing to change. Absent when a new one is wanted.
+        base: Option<CustomScene>,
+    }
+    let wanted: Wanted = serde_json::from_value(job.payload_json.clone())
+        .map_err(|_| MotiveboxError::Validation("say what the scene shows".to_string()))?;
+    let video_id = require_video(job)?;
+    let doc = latest_version(&ctx.pool, job.organization_id, video_id)
+        .await?
+        .and_then(|v| v.scene_dsl_json)
+        .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
+        .and_then(|doc| doc.only_scene(&wanted.scene_id))
+        .ok_or_else(|| MotiveboxError::Validation("this scene is gone".to_string()))?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    let task = custom_scene_task(&doc, &video, &wanted.request, wanted.base.as_ref());
+
+    let mut latest: Option<(CustomScene, SceneCheck)> = None;
+    let mut good: Option<CustomScene> = None;
+    for round in 0..DRAWING_ROUNDS {
+        let doing = match &latest {
+            None => "Writing the scene",
+            Some((_, check)) if check.problems.is_empty() => "Looking at the result",
+            Some(_) => "Fixing what it saw",
+        };
+        ctx.jobs
+            .mark_progress(
+                job.id,
+                job.attempt,
+                [10, 40, 60, 80][round],
+                Some(doing),
+                None,
+            )
+            .await?;
+        let request = custom_scene_request(ctx, &task, latest.as_ref());
+        let step = format!("drawing-{round}");
+        let drawing: Drawing = match ask(ctx, job, &step, request.clone()).await {
+            Err(err) if !request.images.is_empty() => {
+                // The model may not take pictures. The list of problems is worth something too.
+                warn!(job_id = %job.id, error = %err, "correcting a scene without its pictures");
+                let blind = StructuredLlmRequest {
+                    images: vec![],
+                    ..request
+                };
+                ask(ctx, job, &step, blind).await?
+            }
+            answer => answer?,
+        };
+        if drawing.done && good.is_some() {
+            break;
+        }
+        let custom = CustomScene {
+            request: wanted.request.clone(),
+            code: drawing.code,
+            controls: drawing.controls,
+        };
+        let check = match custom.problem() {
+            Some(problem) => SceneCheck {
+                problems: vec![problem],
+                pictures: vec![],
+            },
+            None => {
+                let mut alone = doc.clone();
+                alone.scenes[0].custom = Some(custom.clone());
+                match check_custom_scene(ctx, &alone).await? {
+                    Some(check) => check,
+                    None => {
+                        return Ok(StageOutcome::TryLater {
+                            seconds: BUSY_RENDERER_SECONDS,
+                        });
+                    }
+                }
+            }
+        };
+        let passed = check.problems.is_empty();
+        if passed {
+            good = Some(custom.clone());
+        }
+        // The first one is always looked at. A later one has been.
+        if passed && round > 0 {
+            break;
+        }
+        latest = Some((custom, check));
+    }
+    let Some(custom) = good else {
+        let problems = latest.map(|(_, check)| check.problems).unwrap_or_default();
+        warn!(job_id = %job.id, ?problems, "no custom scene passed");
+        return Err(MotiveboxError::Validation(
+            "none of the drawings came out right, so the scene stays as it was; ask for one simpler picture"
+                .to_string(),
+        ));
+    };
+    let used = set_scene_custom(
+        &ctx.pool,
+        job.organization_id,
+        video_id,
+        &wanted.scene_id,
+        &custom,
+    )
+    .await?;
+    Ok(StageOutcome::Completed(json!({
+        "scene_id": wanted.scene_id,
+        "custom": custom,
+        "used": used,
+    })))
+}
+
+/// What the scene is about, as the model reads it.
+fn custom_scene_task(
+    doc: &SceneDocumentV1,
+    video: &VideoContext,
+    request: &str,
+    base: Option<&CustomScene>,
+) -> String {
+    let scene = &doc.scenes[0];
+    let words: String = doc
+        .captions
+        .words
+        .iter()
+        .map(|cue| format!("{:.2} {}\n", f64::from(cue.start_ms) / 1000.0, cue.word))
+        .collect();
+    let style = &doc.style_tokens;
+    let wish = match base {
+        None => format!("What the creator wants to see: {request}"),
+        Some(base) => format!(
+            "The scene exists already. What the creator wants changed: {request}\nChange that and \
+             keep the rest, with the same keys for the same controls and the values they have now.\n\
+             Its code:\n{}\nIts controls:\n{}",
+            base.code,
+            json!(base.controls)
+        ),
+    };
+    format!(
+        "Episode: {}\nLanguage of the narration, and of every word on the screen: {}\n\
+         Size: {} x {} ({})\nLength: {:.2} seconds\n\
+         Colors: bg {}, ink {}, accent {}, highlight {}\n\
+         Narration: {}\nWhen each word starts, in seconds:\n{words}\n{wish}",
+        video.title,
+        video.language_name(),
+        doc.canvas.width,
+        doc.canvas.height,
+        if doc.canvas.width > doc.canvas.height {
+            "wide"
+        } else {
+            "upright, watched on a phone"
+        },
+        f64::from(scene.duration_ms) / 1000.0,
+        style.surface_color,
+        style.text_primary,
+        style.brand_accent,
+        style.highlight_accent,
+        scene.narration_segment,
+    )
+}
+
+/// The question for the first drawing, or about the one that was just played.
+fn custom_scene_request(
+    ctx: &StageContext<'_>,
+    task: &str,
+    latest: Option<&(CustomScene, SceneCheck)>,
+) -> StructuredLlmRequest {
+    let mut user_prompt = task.to_string();
+    let mut images = vec![];
+    if let Some((custom, check)) = latest {
+        user_prompt += &format!(
+            "\n\nYou wrote this:\n{}\nwith these controls:\n{}\n",
+            custom.code,
+            json!(custom.controls)
+        );
+        if !check.pictures.is_empty() {
+            user_prompt += "\nThe pictures show it at the start, at a third, at two thirds and at \
+                            the end.\n";
+        }
+        user_prompt += &if check.problems.is_empty() {
+            "\nNo rule is broken. Look at the pictures the way the creator will. Would somebody \
+             without sound see what was asked for? Is it composed, or only correct? Answer with \
+             done: true, empty code and no controls when you would be proud of it. Else answer with \
+             the whole improved scene."
+                .to_string()
+        } else {
+            format!(
+                "\nThis is wrong with it:\n- {}\n\nFix all of it and whatever else the pictures \
+                 show, and answer with the whole scene.",
+                check.problems.join("\n- ")
+            )
+        };
+        images = check
+            .pictures
+            .iter()
+            .map(|picture| format!("data:image/jpeg;base64,{picture}"))
+            .collect();
+    }
+    StructuredLlmRequest {
+        model: ctx.config.providers.routing.script_and_scene.model.clone(),
+        system_prompt: CUSTOM_SCENE_GUIDE.to_string(),
+        user_prompt,
+        images,
+        json_schema_name: "CustomSceneV1".to_string(),
+        json_schema: json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["done", "code", "controls"],
+            "properties": {
+                "done": { "type": "boolean" },
+                "code": { "type": "string" },
+                "controls": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["key", "label", "kind", "value"],
+                        "properties": {
+                            "key": { "type": "string" },
+                            "label": { "type": "string" },
+                            "kind": { "type": "string", "enum": ["text", "number", "color"] },
+                            "value": { "type": "string" }
+                        }
+                    }
+                }
+            }
+        }),
+        temperature: Some(0.6),
+    }
+}
+
+/// Has the renderer play a document with one custom scene. Absent while it has others to look at.
+async fn check_custom_scene(
+    ctx: &StageContext<'_>,
+    doc: &SceneDocumentV1,
+) -> Result<Option<SceneCheck>> {
+    let resp = ask_renderer(
+        ctx,
+        "check",
+        &json!({ "scene_document": doc, "asset_urls": {} }),
+        Duration::from_secs(3 * 60),
+    )
+    .await?;
+    match resp.status() {
+        status if status.is_success() => resp
+            .json()
+            .await
+            .map(Some)
+            .map_err(|err| lost_renderer(&err)),
+        reqwest::StatusCode::TOO_MANY_REQUESTS => Ok(None),
+        status => Err(MotiveboxError::provider_transient(
+            "renderer",
+            format!("checking a scene answered HTTP {status}"),
+        )),
+    }
+}
+
 /// How often to ask for a clip, and when to give up on it.
 const CLIP_POLL_SECONDS: i64 = 8;
 const CLIP_PATIENCE_MINUTES: i64 = 20;
@@ -2728,32 +3010,23 @@ async fn convert_clip(
     source_url: &str,
     mime_type: &str,
 ) -> Result<Option<Vec<u8>>> {
-    let body = serde_json::to_vec(&json!({
-        "source_url": source_url,
-        "container": if mime_type == "video/webm" { "matroska" } else { "mov" },
-    }))
-    .map_err(|err| MotiveboxError::Internal(format!("clip request: {err}")))?;
-    let lost = |err: reqwest::Error| {
-        MotiveboxError::provider_transient("renderer", err.without_url().to_string())
-    };
-    let resp = ctx
-        .http
-        .post(format!(
-            "{}/clip",
-            ctx.config.renderer_base_url.trim_end_matches('/')
-        ))
-        .header("content-type", "application/json")
-        .header(
-            "x-motivebox-signature",
-            ctx.renderer_signer.sign_webhook_header(&body),
-        )
-        .timeout(Duration::from_secs(10 * 60))
-        .body(body)
-        .send()
-        .await
-        .map_err(lost)?;
+    let resp = ask_renderer(
+        ctx,
+        "clip",
+        &json!({
+            "source_url": source_url,
+            "container": if mime_type == "video/webm" { "matroska" } else { "mov" },
+        }),
+        Duration::from_secs(10 * 60),
+    )
+    .await?;
     match resp.status() {
-        status if status.is_success() => Ok(Some(resp.bytes().await.map_err(lost)?.to_vec())),
+        status if status.is_success() => Ok(Some(
+            resp.bytes()
+                .await
+                .map_err(|err| lost_renderer(&err))?
+                .to_vec(),
+        )),
         reqwest::StatusCode::TOO_MANY_REQUESTS => Ok(None),
         reqwest::StatusCode::UNPROCESSABLE_ENTITY => Err(MotiveboxError::Validation(
             "this clip cannot be read, save it as an MP4 and upload it again".to_string(),
@@ -2763,6 +3036,40 @@ async fn convert_clip(
             format!("converting a clip answered HTTP {status}"),
         )),
     }
+}
+
+/// Sends the renderer a signed question that it answers right away.
+async fn ask_renderer(
+    ctx: &StageContext<'_>,
+    path: &str,
+    question: &serde_json::Value,
+    patience: Duration,
+) -> Result<reqwest::Response> {
+    let body = question.to_string().into_bytes();
+    ctx.http
+        .post(format!(
+            "{}/{path}",
+            ctx.config.renderer_base_url.trim_end_matches('/')
+        ))
+        .header("content-type", "application/json")
+        .header(
+            "x-motivebox-signature",
+            ctx.renderer_signer.sign_webhook_header(&body),
+        )
+        .timeout(patience)
+        .body(body)
+        .send()
+        .await
+        .map_err(|err| lost_renderer(&err))
+}
+
+fn lost_renderer(err: &reqwest::Error) -> MotiveboxError {
+    let reason = if err.is_timeout() {
+        "took too long"
+    } else {
+        "could not be reached"
+    };
+    MotiveboxError::provider_transient("renderer", reason.to_string())
 }
 
 /// How many finds the model looks at for one scene.

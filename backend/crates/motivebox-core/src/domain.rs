@@ -162,6 +162,8 @@ pub enum JobStage {
     SceneRegen,
     /// A short video behind one scene.
     SceneClip,
+    /// Draws one scene from scratch, in code that AI writes and corrects.
+    CustomScene,
     /// Puts one chosen clip from a stock library behind a scene.
     SceneFootage,
     /// Looks for camera footage for every scene of an episode that it suits.
@@ -187,6 +189,7 @@ impl JobStage {
             Self::SceneVisuals => "scene_visuals",
             Self::SceneRegen => "scene_regen",
             Self::SceneClip => "scene_clip",
+            Self::CustomScene => "custom_scene",
             Self::SceneFootage => "scene_footage",
             Self::Footage => "footage",
             Self::OwnClip => "own_clip",

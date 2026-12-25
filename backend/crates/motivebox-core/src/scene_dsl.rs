@@ -6,6 +6,7 @@ use thiserror::Error;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::custom_scene::CustomScene;
 use crate::director::Direction;
 use crate::domain::WordCue;
 
@@ -330,6 +331,9 @@ pub struct SceneSpec {
     #[serde(default)]
     #[schemars(length(max = 24))]
     pub motion_elements: Vec<MotionElement>,
+    /// Drawn for this scene alone, in place of its template and its character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<CustomScene>,
 }
 
 impl SceneSpec {
@@ -370,6 +374,9 @@ pub enum SceneValidationError {
         start_ms: u32,
         previous_end_ms: u64,
     },
+
+    #[error("custom scene '{scene_id}': {reason}")]
+    InvalidCustomScene { scene_id: String, reason: String },
 
     #[error("caption word '{word}' has invalid range {start_ms}ms..{end_ms}ms")]
     InvalidWordCue {
@@ -487,6 +494,29 @@ impl SceneDocumentV1 {
             scene.start_ms = cursor;
             cursor = cursor.saturating_add(scene.duration_ms);
         }
+    }
+
+    /// An episode of just this scene, starting at 0, without the pictures and clips behind it.
+    pub fn only_scene(mut self, scene_id: &str) -> Option<Self> {
+        let mut scene = self
+            .scenes
+            .into_iter()
+            .find(|scene| scene.scene_id == scene_id)?;
+        let (start, end) = (scene.start_ms, scene.start_ms + scene.duration_ms);
+        self.captions
+            .words
+            .retain(|cue| (start..end).contains(&cue.start_ms));
+        for cue in &mut self.captions.words {
+            cue.start_ms -= start;
+            cue.end_ms = cue.end_ms.saturating_sub(start);
+        }
+        scene.start_ms = 0;
+        scene.background_asset_id = None;
+        scene.background_clip = None;
+        scene.more_shots.clear();
+        scene.character_layer = None;
+        self.scenes = vec![scene];
+        Some(self)
     }
 
     /// Collect all asset UUIDs referenced anywhere in this Scene Document.
@@ -617,6 +647,12 @@ impl SceneDocumentV1 {
             if scene.shots().any(|c| !c.check()) {
                 errors.push(SceneValidationError::InvalidClipStart {
                     scene_id: scene.scene_id.clone(),
+                });
+            }
+            if let Some(reason) = scene.custom.as_ref().and_then(CustomScene::problem) {
+                errors.push(SceneValidationError::InvalidCustomScene {
+                    scene_id: scene.scene_id.clone(),
+                    reason,
                 });
             }
             for el in &scene.motion_elements {
@@ -789,6 +825,7 @@ mod tests {
                         delay_ms: 150,
                         duration_ms: 700,
                     }],
+                    custom: None,
                 },
                 SceneSpec {
                     scene_id: "sc_02".to_string(),
@@ -807,6 +844,7 @@ mod tests {
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
                     motion_elements: vec![],
+                    custom: None,
                 },
             ],
         };

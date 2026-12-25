@@ -264,6 +264,7 @@ impl ScenePlan {
                 transition_out: direction.transition(plan.transition_out),
                 hide_captions: false,
                 motion_elements: Vec::new(),
+                custom: None,
             });
             first_word = last_word + 1;
             start_ms = end_ms;

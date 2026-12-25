@@ -41,3 +41,7 @@ export {
   type ActiveCaptionWindow,
   type ParsedStatValue,
 } from "./motion.js";
+export { factsOf } from "./custom/facts.js";
+export { inspectCustomScene, momentOfText } from "./custom/inspect.js";
+export { paintedShapes } from "./custom/CustomSceneLayer.js";
+export { SCENE_GALLERY, type GalleryScene } from "./custom/gallery/index.js";

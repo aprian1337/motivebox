@@ -1540,6 +1540,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/scenes/{scene_id}/drawings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What AI has drawn for one scene, the newest first. */
+        get: operations["list_drawings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/script": {
         parameters: {
             query?: never;
@@ -2070,6 +2087,8 @@ export interface components {
             /** @description Google's page where the creator picks the channel. */
             url: string;
         };
+        /** @enum {string} */
+        ControlKind: "text" | "number" | "color";
         CostSummaryResponse: {
             breakdown: components["schemas"]["ProviderCostRow"][];
             total_usd_cost: string;
@@ -2164,6 +2183,15 @@ export interface components {
         };
         /** @enum {string} */
         CreditPack: "starter" | "creator" | "pro" | "studio";
+        /** @description Takes the place of the layout of a scene while it is set. */
+        CustomScene: {
+            /** @description JavaScript with a function `draw(t)`. */
+            code: string;
+            /** @description What the creator can change without asking anybody. */
+            controls?: components["schemas"]["SceneControl"][];
+            /** @description What the creator asked for. */
+            request: string;
+        };
         DailyActivity: {
             /** Format: date-time */
             day: string;
@@ -2485,7 +2513,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -3132,6 +3160,13 @@ export interface components {
         SaveScriptRequest: {
             script_text: string;
         };
+        SceneControl: {
+            /** @description The name the code reads it by, as `scene.set.key`. */
+            key: string;
+            kind: components["schemas"]["ControlKind"];
+            label: string;
+            value: string;
+        };
         SceneDocumentV1: {
             audio: components["schemas"]["AudioSpec"];
             canvas: components["schemas"]["CanvasSpec"];
@@ -3144,6 +3179,16 @@ export interface components {
             style_tokens: components["schemas"]["StyleTokens"];
             /** Format: uuid */
             video_id: string;
+        };
+        SceneDrawing: {
+            custom: components["schemas"]["CustomScene"];
+            /**
+             * Format: uuid
+             * @description The job that made it.
+             */
+            id: string;
+            /** Format: date-time */
+            made_at: string;
         };
         SceneOverlay: {
             badge?: string | null;
@@ -3158,6 +3203,7 @@ export interface components {
             /** @description The title of the chapter that starts with this scene. */
             chapter?: string | null;
             character_layer?: null | components["schemas"]["CharacterLayer"];
+            custom?: null | components["schemas"]["CustomScene"];
             /** Format: int32 */
             duration_ms: number;
             hide_captions?: boolean;
@@ -3408,6 +3454,8 @@ export interface components {
         /** @description What each step of an episode costs this workspace now. All zero when it pays nothing. */
         VideoPrices: {
             ai_edit: components["schemas"]["Price"];
+            /** @description One scene drawn from scratch, or one change to such a drawing. */
+            custom_scene: components["schemas"]["Price"];
             export?: null | components["schemas"]["Price"];
             /** @description Camera footage for a whole episode. Picking a clip by hand is free. */
             footage: components["schemas"]["Price"];
@@ -7374,6 +7422,38 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_drawings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+                /** @description Scene of the video */
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneDrawing"][];
+                };
+            };
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

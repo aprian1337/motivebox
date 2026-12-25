@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use motivebox_core::chapters::spoken;
+use motivebox_core::custom_scene::CustomScene;
 use motivebox_core::director::Direction;
 use motivebox_core::domain::{Language, ProviderVoiceRef};
 use motivebox_core::error::{MotiveboxError, Result};
@@ -368,6 +369,20 @@ pub async fn set_scene_motion(
 ) -> Result<bool> {
     change_scene(pool, org, video_id, scene_id, |scene| {
         scene["motion_elements"] = json!(elements);
+    })
+    .await
+}
+
+/// Lets a scene be drawn by code of its own. Same rules as [`set_scene_motion`].
+pub async fn set_scene_custom(
+    pool: &PgPool,
+    org: Uuid,
+    video_id: Uuid,
+    scene_id: &str,
+    custom: &CustomScene,
+) -> Result<bool> {
+    change_scene(pool, org, video_id, scene_id, |scene| {
+        scene["custom"] = json!(custom);
     })
     .await
 }

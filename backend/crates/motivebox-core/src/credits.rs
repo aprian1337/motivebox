@@ -41,6 +41,8 @@ pub enum BillableOperation {
     SceneClip {
         seconds: u32,
     },
+    /// A scene drawn from scratch: written, looked at and corrected.
+    CustomScene,
     /// Camera footage for a whole episode: what to look for, and a look at the finds for each scene.
     FootageMatch {
         seconds: u32,
@@ -115,6 +117,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         },
         BillableOperation::SceneImage => 8,
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
+        BillableOperation::CustomScene => 30,
         BillableOperation::FootageMatch { seconds } => by_length(12, 8, seconds),
         BillableOperation::CharacterTurnaroundSheet => 20,
         BillableOperation::ImageVisionCheck => 1,

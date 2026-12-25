@@ -53,6 +53,7 @@ export const STAGES: Record<string, string> = {
   scene_clip: "Video clips",
   footage: "Camera footage",
   scene_footage: "Camera footage",
+  custom_scene: "Own scenes",
   own_clip: "Own clips",
   youtube_upload: "YouTube uploads",
   character_sheet: "Character drawings",

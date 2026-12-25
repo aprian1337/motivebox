@@ -3,6 +3,7 @@ pub mod chapters;
 pub mod co_editor;
 pub mod commerce;
 pub mod credits;
+pub mod custom_scene;
 pub mod director;
 pub mod domain;
 pub mod error;

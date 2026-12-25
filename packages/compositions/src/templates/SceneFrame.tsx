@@ -119,7 +119,7 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({
             </Sequence>
           );
         })
-      ) : (
+      ) : scene.custom ? null : (
         <Camera motion={scene.camera_motion} frames={duration}>
           <Backdrop styleTokens={styleTokens} seed={scene.scene_id} />
         </Camera>

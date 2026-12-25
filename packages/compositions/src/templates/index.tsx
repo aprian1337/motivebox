@@ -1,6 +1,13 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
 import { Easing, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import type { CharacterPosition, SceneSpec, StyleTokens } from "@motivebox/contracts";
+import type {
+  CharacterPosition,
+  CustomScene,
+  SceneSpec,
+  StyleTokens,
+  WordCue,
+} from "@motivebox/contracts";
+import { CustomSceneLayer } from "../custom/CustomSceneLayer.js";
 import { MotionCanvas } from "../MotionCanvas.js";
 import { countLines, fitFontSize, resolveStage, type Box } from "../layout.js";
 import {
@@ -17,6 +24,10 @@ export interface TemplateSceneProps {
   scene: SceneSpec;
   styleTokens: StyleTokens;
   assetUrls: Record<string, string>;
+  /** The narration of the episode, for scenes that move with it. */
+  words?: readonly WordCue[];
+  /** Has a custom scene say what is wrong with it. */
+  checkCustom?: boolean;
 }
 
 const TRACKING = "-0.035em";
@@ -561,6 +572,38 @@ const centerColumn: React.CSSProperties = {
 
 export const SceneTemplateRenderer: React.FC<TemplateSceneProps> = (given) => {
   const props = { ...given, styleTokens: sceneTokens(given.scene, given.styleTokens) };
+  const { custom } = props.scene;
+  if (custom) return <CustomSceneFrame key={custom.code} {...props} custom={custom} />;
+  return <TemplateRenderer {...props} />;
+};
+
+const NO_WORDS: readonly WordCue[] = [];
+
+/** A scene drawn by its own code. When that fails, its template stands in for it. */
+const CustomSceneFrame: React.FC<TemplateSceneProps & { custom: CustomScene }> = ({
+  custom,
+  ...props
+}) => {
+  const { scene, styleTokens, words = NO_WORDS, checkCustom } = props;
+  const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
+  if (failed && !checkCustom) return <TemplateRenderer {...props} />;
+  return (
+    // The clips of the scene wait behind it, for when the drawing goes.
+    <SceneFrame scene={scene} styleTokens={styleTokens}>
+      <CustomSceneLayer
+        scene={scene}
+        custom={custom}
+        styleTokens={styleTokens}
+        words={words}
+        check={checkCustom}
+        onError={fail}
+      />
+    </SceneFrame>
+  );
+};
+
+const TemplateRenderer: React.FC<TemplateSceneProps> = (props) => {
   switch (props.scene.template) {
     case "hook_title_card":
       return <HookTitleCard {...props} />;

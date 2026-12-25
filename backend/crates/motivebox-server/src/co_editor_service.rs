@@ -252,6 +252,7 @@ mod tests {
                     transition_out: TransitionKind::Crossfade,
                     hide_captions: false,
                     motion_elements: vec![],
+                    custom: None,
                 }],
             },
             selected_scene_id: Some("sc_01".to_string()),

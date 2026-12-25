@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use motivebox_core::chapters::spoken;
 use motivebox_core::commerce::{Limits, PassPlan, PassState};
 use motivebox_core::credits::BillableOperation;
+use motivebox_core::custom_scene::MAX_REQUEST_CHARS;
 use motivebox_core::domain::{JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::scene_dsl::SceneDocumentV1;
@@ -172,6 +173,32 @@ pub(super) async fn stage_quote(
             payload["aspect_ratio"] = json!(if wide { "16:9" } else { "9:16" });
             clip_quote(state, plan, seconds)
         }
+        JobStage::CustomScene => {
+            let request = payload["request"].as_str().unwrap_or("").trim().to_string();
+            if !(1..=MAX_REQUEST_CHARS).contains(&request.chars().count()) {
+                return Err(MotiveboxError::Validation(format!(
+                    "say what the scene shows, in at most {MAX_REQUEST_CHARS} characters"
+                ))
+                .into());
+            }
+            let scene = latest_version(&state.pool, org, video_id)
+                .await?
+                .and_then(|v| v.scene_dsl_json)
+                .and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok())
+                .and_then(|doc| {
+                    let wanted = payload["scene_id"].as_str();
+                    doc.scenes
+                        .into_iter()
+                        .find(|s| Some(s.scene_id.as_str()) == wanted)
+                })
+                .ok_or_else(|| MotiveboxError::Validation("choose a scene".to_string()))?;
+            // The drawing that is changed is the one the creator sees now.
+            let base = scene
+                .custom
+                .filter(|_| payload["change"].as_bool() == Some(true));
+            *payload = json!({ "scene_id": scene.scene_id, "request": request, "base": base });
+            custom_scene_quote(state, plan)
+        }
         JobStage::SceneFootage | JobStage::Footage => {
             if state.footage.is_none() {
                 return Err(MotiveboxError::Validation(
@@ -224,6 +251,13 @@ fn check_visual_prompt(payload: &Value) -> Result<(), MotiveboxError> {
         ));
     }
     Ok(())
+}
+
+fn custom_scene_quote(state: &AppState, plan: &Plan) -> Quote {
+    plan.quote(
+        KeyProvider::of_adapter(&state.config.providers.routing.script_and_scene.provider),
+        BillableOperation::CustomScene,
+    )
 }
 
 fn clip_quote(state: &AppState, plan: &Plan, seconds: u32) -> Quote {
@@ -397,6 +431,8 @@ pub struct VideoPrices {
     pub scene_visual: Price,
     /// One per length, shortest first. A scene gets the shortest that covers it, or else the longest.
     pub scene_clips: Vec<ClipPrice>,
+    /// One scene drawn from scratch, or one change to such a drawing.
+    pub custom_scene: Price,
     /// Camera footage for a whole episode. Picking a clip by hand is free.
     pub footage: Price,
     pub ai_edit: Price,
@@ -471,6 +507,7 @@ pub(super) async fn get_video_prices(
                 price: price(clip_quote(&state, &plan, seconds)),
             })
             .collect(),
+        custom_scene: price(custom_scene_quote(&state, &plan)),
         footage: price(footage_quote(&state, &plan, length)),
         ai_edit: llm(
             &routing.co_editor.provider,

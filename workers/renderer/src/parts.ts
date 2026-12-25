@@ -60,7 +60,13 @@ function partKey(
     const leaves = scene.start_ms + scene.duration_ms + (scene.transition_out === "cut" ? 0 : 1000);
     if (leaves <= startMs || scene.start_ms >= endMs) return [];
     const { start_ms, visual_prompt: _drawn, chapter: _title, ...seen } = scene;
-    return [{ ...seen, at: start_ms - startMs, last: i === last }];
+    // The code of a scene may follow every word in it, also of a scene that is on its way out.
+    const heard = scene.custom
+      ? doc.captions.words
+          .filter((w) => w.start_ms >= start_ms && w.start_ms < start_ms + scene.duration_ms)
+          .map((w) => [w.word, w.start_ms - start_ms, w.end_ms - start_ms])
+      : undefined;
+    return [{ ...seen, at: start_ms - startMs, last: i === last, heard }];
   });
   const { words, ...captions } = doc.captions;
   let first = words.findIndex((word) => word.end_ms + CAPTION_HOLD_MS >= startMs);
@@ -123,7 +129,7 @@ export async function tidyParts(limit = PARTS_BYTES): Promise<void> {
 /** Clears what a renderer left behind when it was stopped in the middle of an export. */
 export async function clearAbandonedWork(olderThanMs = 12 * 3600 * 1000): Promise<void> {
   for (const name of await readdir(WORK_ROOT).catch(() => [])) {
-    if (!name.startsWith("motivebox-render-") && !name.startsWith("motivebox-clip-")) continue;
+    if (!/^motivebox-(render|clip|check)-/.test(name)) continue;
     const dir = path.join(WORK_ROOT, name);
     const info = await stat(dir).catch(() => null);
     if (info && Date.now() - info.mtimeMs > olderThanMs) {

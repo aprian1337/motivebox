@@ -4,9 +4,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::chapters::MAX_TITLE_CHARS;
+use crate::custom_scene::ControlKind;
 use crate::error::{MotiveboxError, Result};
 use crate::retime::estimated_words;
-use crate::scene_dsl::SceneDocumentV1;
+use crate::scene_dsl::{SceneDocumentV1, SceneSpec};
 
 /// Everything that is said or written in one scene.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +47,7 @@ impl EpisodeWords {
                             .motion_elements
                             .iter()
                             .filter_map(|element| element.text.clone())
+                            .chain(custom_texts(scene).map(|text| text.to_string()))
                             .collect(),
                     }
                 })
@@ -130,13 +132,29 @@ impl EpisodeWords {
             let labels = scene
                 .motion_elements
                 .iter_mut()
-                .filter_map(|element| element.text.as_mut());
+                .filter_map(|element| element.text.as_mut())
+                .chain(
+                    scene
+                        .custom
+                        .iter_mut()
+                        .flat_map(|custom| &mut custom.controls)
+                        .filter(|control| control.kind == ControlKind::Text)
+                        .map(|control| &mut control.value),
+                );
             for (label, translated) in labels.zip(words.labels) {
                 *label = translated;
             }
         }
         Ok(document)
     }
+}
+
+/// What a custom scene writes on the screen.
+fn custom_texts(scene: &SceneSpec) -> impl Iterator<Item = &str> {
+    let controls = scene.custom.iter().flat_map(|custom| &custom.controls);
+    controls
+        .filter(|control| control.kind == ControlKind::Text)
+        .map(|control| control.value.as_str())
 }
 
 fn replaced(source: Option<String>, translated: Option<String>) -> Option<String> {

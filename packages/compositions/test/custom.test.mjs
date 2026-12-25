@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SCENE_GALLERY } from "../dist/custom/gallery/index.js";
+import { factsOf } from "../dist/custom/facts.js";
+import { CustomSceneError, CustomSceneProgram, loadSandbox } from "../dist/custom/sandbox.js";
+
+const engine = await loadSandbox();
+const style = {
+  surface_color: "#0C0E12",
+  text_primary: "#FFFFFF",
+  brand_accent: "#3DA9F4",
+  highlight_accent: "#FFB648",
+};
+const facts = factsOf(
+  { controls: [{ key: "n", label: "N", kind: "number", value: "3" }] },
+  { start_ms: 4000, duration_ms: 5000 },
+  [
+    { word: "Before", start_ms: 3000, end_ms: 3900 },
+    { word: "Stars,", start_ms: 5200, end_ms: 5600 },
+  ],
+  style,
+  { width: 1920, height: 1080 }
+);
+const play = (code, t = 1) => {
+  const program = new CustomSceneProgram(engine, code, facts);
+  try {
+    return program.frame(t);
+  } finally {
+    program.dispose();
+  }
+};
+
+test("A scene knows its size, its colors, its controls and when a word is said", () => {
+  const [seen] = play(
+    'function draw(t) { return [{ w: scene.w, bg: scene.color.bg, n: scene.set.n, said: at("stars", 9), never: at("moon", 9), words: scene.words.length, t }] }'
+  );
+  assert.deepEqual(seen, { w: 1920, bg: "#0C0E12", n: 3, said: 1.2, never: 9, words: 1, t: 1 });
+});
+
+test("Code that does not end, eats memory or is broken is stopped", () => {
+  const bad = {
+    "a loop": "function draw() { for (;;) {} }",
+    "a loop at the start": "while (true) {}",
+    memory: "function draw() { const a = []; for (;;) a.push(new Array(1e5).fill(7)); }",
+    "a long text": 'function draw() { return "a".repeat(2e7); }',
+    recursion: "function draw() { return draw(); }",
+    "a slow pattern": 'function draw() { return /^(a+)+$/.test("a".repeat(40) + "b"); }',
+    "an import": 'import x from "fs"; function draw() {}',
+    chance: "function draw() { return [Math.random()]; }",
+    syntax: "function draw() { return [ }",
+    "no draw": "const x = 1;",
+  };
+  for (const [name, code] of Object.entries(bad)) {
+    const start = performance.now();
+    assert.throws(() => play(code), CustomSceneError, name);
+    assert.ok(performance.now() - start < 4000, `${name} took too long`);
+  }
+  assert.deepEqual(play("function draw() { return []; }"), [], "the engine goes on after that");
+});
+
+test("Code reaches nothing outside of it", () => {
+  const names = [
+    ...["fetch", "window", "document", "self", "process", "require", "XMLHttpRequest", "WebSocket"],
+    ...["WebAssembly", "setTimeout", "importScripts", "localStorage", "navigator", "std", "os"],
+  ];
+  assert.deepEqual(
+    play(
+      `function draw() { return [${names.map((n) => `typeof ${n}`)}, typeof Function("return this")().fetch]; }`
+    ),
+    Array(names.length + 1).fill("undefined")
+  );
+  play('Object.prototype.hacked = "yes"; Array.prototype.map = null; function draw() { return []; }');
+  assert.equal({}.hacked, undefined);
+  assert.equal(typeof [].map, "function");
+  assert.deepEqual(
+    play("function draw() { return [typeof hacked, typeof [].map]; }"),
+    ["undefined", "function"],
+    "one scene leaves nothing for the next"
+  );
+});
+
+test("Every scene of the gallery plays from start to end, the same way each time", () => {
+  assert.equal(SCENE_GALLERY.length, 10);
+  for (const { id, code, controls } of SCENE_GALLERY) {
+    const at = factsOf({ controls }, { start_ms: 0, duration_ms: 5000 }, [], style, {
+      width: 1080,
+      height: 1920,
+    });
+    const program = new CustomSceneProgram(engine, code, at);
+    for (const t of [0, 2.5, 5.4]) {
+      const shapes = program.frame(t);
+      assert.ok(shapes.length > 0, `${id} is empty at ${t}`);
+      assert.deepEqual(program.frame(t), shapes, `${id} changes at ${t}`);
+    }
+    program.dispose();
+  }
+});

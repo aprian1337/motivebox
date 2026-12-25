@@ -5,6 +5,7 @@ export type CaptionStyle = "word_highlight_pill" | "clean_subtitle_bar" | "kinet
 export type Direction = "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
 export type CameraMotion = "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";
 export type CharacterPosition = "bottom_center" | "bottom_left" | "bottom_right" | "center_stage";
+export type ControlKind = ("text" | "number") | "color";
 export type MotionEnterKind = "fade" | "pop" | "slide_up" | "slide_left" | "draw_stroke" | "scale_in";
 export type MotionElementKind = "rect" | "circle" | "ellipse" | "line" | "path" | "text" | "progress_ring";
 export type MotionLoopKind = "none" | "float" | "pulse" | "breathe" | "spin";
@@ -74,6 +75,10 @@ export interface SceneSpec {
    */
   chapter?: string | null;
   character_layer?: CharacterLayer | null;
+  /**
+   * Drawn for this scene alone, in place of its template and its character.
+   */
+  custom?: CustomScene | null;
   duration_ms: number;
   hide_captions?: boolean;
   /**
@@ -116,6 +121,32 @@ export interface CharacterLayer {
   expression: string;
   position: CharacterPosition;
   sprite_asset_id: string;
+}
+/**
+ * Takes the place of the layout of a scene while it is set.
+ */
+export interface CustomScene {
+  /**
+   * JavaScript with a function `draw(t)`.
+   */
+  code: string;
+  /**
+   * What the creator can change without asking anybody.
+   */
+  controls?: SceneControl[];
+  /**
+   * What the creator asked for.
+   */
+  request: string;
+}
+export interface SceneControl {
+  /**
+   * The name the code reads it by, as `scene.set.key`.
+   */
+  key: string;
+  kind: ControlKind;
+  label: string;
+  value: string;
 }
 /**
  * Safe, LLM-authored declarative vector & motion graphic primitive evaluated deterministically by Remotion (`useCurrentFrame()` / `spring()` / `interpolate()`) in a normalized 0..1000 stage.

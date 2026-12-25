@@ -259,6 +259,55 @@
         "center_stage"
       ]
     },
+    "ControlKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "text",
+            "number"
+          ]
+        },
+        {
+          "description": "`#RRGGBB`, or `bg`, `ink`, `accent` or `highlight` for a color of the episode.",
+          "type": "string",
+          "enum": [
+            "color"
+          ]
+        }
+      ]
+    },
+    "CustomScene": {
+      "description": "Takes the place of the layout of a scene while it is set.",
+      "type": "object",
+      "required": [
+        "code",
+        "request"
+      ],
+      "properties": {
+        "code": {
+          "description": "JavaScript with a function `draw(t)`.",
+          "type": "string",
+          "maxLength": 20000,
+          "minLength": 1
+        },
+        "controls": {
+          "description": "What the creator can change without asking anybody.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SceneControl"
+          }
+        },
+        "request": {
+          "description": "What the creator asked for.",
+          "type": "string",
+          "maxLength": 600,
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
     "Direction": {
       "type": "string",
       "enum": [
@@ -465,6 +514,32 @@
         "spin"
       ]
     },
+    "SceneControl": {
+      "type": "object",
+      "required": [
+        "key",
+        "kind",
+        "label",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "description": "The name the code reads it by, as `scene.set.key`.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ControlKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "additionalProperties": false
+    },
     "SceneOverlay": {
       "type": "object",
       "properties": {
@@ -536,6 +611,17 @@
           "anyOf": [
             {
               "$ref": "#/definitions/CharacterLayer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "custom": {
+          "description": "Drawn for this scene alone, in place of its template and its character.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CustomScene"
             },
             {
               "type": "null"

@@ -3,6 +3,7 @@ mod admin;
 mod admin_money;
 mod billing;
 mod developers;
+mod drawings;
 mod footage;
 mod ideas;
 mod identity;
@@ -182,6 +183,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(ideas::list_ideas, ideas::find_ideas))
         .routes(routes!(ideas::answer_idea))
         .routes(routes!(ideas::make_episode))
+        .routes(routes!(drawings::list_drawings))
         .routes(routes!(footage::search_footage))
         .routes(routes!(learning::list_suggestions))
         .routes(routes!(learning::answer_suggestions))

@@ -5,6 +5,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { validateSceneDocumentV1, type SceneDocumentV1 } from "@motivebox/contracts";
+import { checkScene, type SceneCheckRequest } from "./check.js";
 import { convertClip, UnreadableClip, type ClipRequest } from "./clip.js";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "./audio-master.js";
 import { Turns } from "./turns.js";
@@ -62,7 +63,7 @@ export function createRendererServer(config: RendererServerConfig) {
         return;
       }
 
-      if (req.method === "POST" && (req.url === "/render" || req.url === "/clip")) {
+      if (req.method === "POST" && ["/render", "/clip", "/check"].includes(req.url ?? "")) {
         const rawBody = await readRequestBody(req, MAX_BODY_BYTES);
         const signature = req.headers["x-motivebox-signature"];
         const sigHeader = Array.isArray(signature) ? signature[0] : signature;
@@ -90,9 +91,9 @@ export function createRendererServer(config: RendererServerConfig) {
           return;
         }
 
-        let payload: RenderJobPayload;
+        let payload: RenderJobPayload | SceneCheckRequest;
         try {
-          payload = JSON.parse(rawBody.toString("utf8")) as RenderJobPayload;
+          payload = JSON.parse(rawBody.toString("utf8")) as RenderJobPayload | SceneCheckRequest;
         } catch {
           sendJson(res, 400, { code: "validation_error", message: "invalid JSON body" });
           return;
@@ -104,6 +105,20 @@ export function createRendererServer(config: RendererServerConfig) {
             code: "validation_error",
             message: `invalid SceneDocumentV1: ${validation.errors.join("; ")}`,
           });
+          return;
+        }
+
+        if (req.url === "/check") {
+          activeRenders += 1;
+          try {
+            await answerCheck(payload, res, turns);
+          } finally {
+            activeRenders = Math.max(0, activeRenders - 1);
+          }
+          return;
+        }
+        if (!("job_id" in payload)) {
+          sendJson(res, 400, { code: "validation_error", message: "job_id is missing" });
           return;
         }
 
@@ -150,6 +165,19 @@ async function answerClip(rawBody: Buffer, res: ServerResponse, turns: Turns): P
     if (gone.signal.aborted) return;
     if (!(err instanceof UnreadableClip)) throw err;
     sendJson(res, 422, { code: "unreadable_clip", message: err.message });
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+async function answerCheck(
+  request: SceneCheckRequest,
+  res: ServerResponse,
+  turns: Turns
+): Promise<void> {
+  const workDir = await mkdtemp(path.join(WORK_ROOT, "motivebox-check-"));
+  try {
+    sendJson(res, 200, await turns.take(() => checkScene(request, workDir)));
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }

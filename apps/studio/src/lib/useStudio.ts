@@ -454,14 +454,17 @@ export function useStudio(enabled: boolean) {
   const track = useCallback((job: JobRecord, sceneId: string | null = null) => {
     setJobs((prev) => ({
       ...prev,
-      [job.id]: prev[job.id] ?? {
-        id: job.id,
-        stage: job.stage,
-        status: job.status,
-        progressPct: job.progress_pct,
-        sceneId,
-        error: null,
-      },
+      // An event may have come first. It does not say which scene the job is for.
+      [job.id]: prev[job.id]
+        ? { ...prev[job.id], sceneId }
+        : {
+            id: job.id,
+            stage: job.stage,
+            status: job.status,
+            progressPct: job.progress_pct,
+            sceneId,
+            error: null,
+          },
     }));
   }, []);
 

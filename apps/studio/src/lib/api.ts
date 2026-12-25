@@ -27,6 +27,7 @@ export type FootageCredit = ApiComponents["schemas"]["FootageCredit"];
 export type FootageSource = ApiComponents["schemas"]["FootageSource"];
 export type OwnMedia = ApiComponents["schemas"]["OwnMedia"];
 export type AddedMedia = ApiComponents["schemas"]["AddedMedia"];
+export type SceneDrawing = ApiComponents["schemas"]["SceneDrawing"];
 export type FootageResults = ApiComponents["schemas"]["FootageResults"];
 export type CharacterResponse = ApiComponents["schemas"]["CharacterResponse"];
 export type VideoResponse = ApiComponents["schemas"]["VideoResponse"];
@@ -216,6 +217,11 @@ export const studioApi = {
   searchFootage: (videoId: string, q: string, photos: boolean, sceneMs: number, page: number) =>
     requestJson<FootageResults>(
       `/api/v1/videos/${videoId}/footage?${new URLSearchParams({ q, photos: String(photos), scene_ms: String(sceneMs), page: String(page) })}`
+    ),
+
+  listDrawings: (videoId: string, sceneId: string) =>
+    requestJson<SceneDrawing[]>(
+      `/api/v1/videos/${videoId}/scenes/${encodeURIComponent(sceneId)}/drawings`
     ),
 
   listMedia: (projectId: string) => requestJson<OwnMedia[]>(`/api/v1/projects/${projectId}/media`),

@@ -16,6 +16,8 @@ export interface MotiveboxCompositionProps {
   includeAudioPreview?: boolean;
   /** Marks a trial export. */
   watermark?: boolean;
+  /** Has custom scenes report their problems to the console, for the renderer. */
+  checkCustom?: boolean;
 }
 
 export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
@@ -23,6 +25,7 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
   assetUrls,
   includeAudioPreview = false,
   watermark = false,
+  checkCustom = false,
 }) => {
   const { fps } = useVideoConfig();
   const narrationUrl = assetUrls[document.audio.narration_asset_id];
@@ -49,6 +52,8 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
               scene={scene}
               styleTokens={document.style_tokens}
               assetUrls={assetUrls}
+              words={document.captions.words}
+              checkCustom={checkCustom}
             />
           </Sequence>
         );

@@ -19,6 +19,26 @@ const failRate = Number(process.env.MOCK_FAIL_RATE ?? 0);
 const calls = {};
 let lastSpeech = "";
 
+/** Draws an example from the gallery: first with a mistake, then right, as a real model may do. */
+async function customScene(prompt) {
+  const { SCENE_GALLERY } = await import("../../packages/compositions/dist/custom/gallery/index.js");
+  if (prompt.includes("No rule is broken")) return { done: true, code: "", controls: [] };
+  const asked = /(?:wants to see|wants changed): (.*)/.exec(prompt)[1];
+  const change = /The scene exists already\.[\s\S]*?Its code:\n([\s\S]*?)\nIts controls:\n(.*)/.exec(prompt);
+  const shows = (scene) => asked.toLowerCase().split(/\W+/).filter((w) => w.length > 3 && scene.request.toLowerCase().includes(w)).length;
+  const picked = [...SCENE_GALLERY].sort((a, b) => shows(b) - shows(a))[0];
+  const code = change ? change[1] : picked.code;
+  const controls = change
+    ? JSON.parse(change[2]).map((c, i) => (i === 0 && c.kind === "text" ? { ...c, value: "Changed" } : c))
+    : picked.controls;
+  if (prompt.includes("This is wrong with it") && !asked.includes("FAIL THIS")) return { done: false, code, controls };
+  return {
+    done: false,
+    code: `${code}\nconst right = draw;\ndraw = (t) => [...right(t), text("Outside", scene.w - 10, 30, { size: 60, fill: "ink" })];`,
+    controls,
+  };
+}
+
 const SCRIPT =
   "Your muscles do not hurt from lactic acid. That is gone within an hour. " +
   "The ache comes from tiny tears in the fibre, and from the repair that follows. " +
@@ -358,7 +378,9 @@ http
         const schema = body.response_format?.json_schema?.name;
         calls[schema ?? "search"] = (calls[schema ?? "search"] ?? 0) + 1;
         const user = body.messages.at(-1).content;
-        const message = schema
+        const message = schema === "CustomSceneV1"
+          ? { content: JSON.stringify(await customScene(typeof user === "string" ? user : user[0].text)) }
+          : schema
           ? { content: JSON.stringify(structured(schema, typeof user === "string" ? user : user[0].text, { system: body.messages[0].content, schema: body.response_format.json_schema.schema })) }
           : {
               content: "Soreness after exercise follows small tears in muscle fibre and usually peaks one to three days later. (Mock research, not a real source.)",

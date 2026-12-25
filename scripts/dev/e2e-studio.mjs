@@ -189,6 +189,28 @@ assert.equal(dubbed.scene_document.scenes[0].background_clip.asset_id, backgroun
 assert.equal(dubbed.video.current_stage, "timeline_ready");
 step("translated over the same scenes, which followed the new narration");
 
+const sketch = (body, expected) => call("POST", `${on}/stages/custom_scene`, { payload_json: { scene_id: first.scene_id, ...body } }, expected);
+const versions = () => call("GET", `${on}/scenes/${first.scene_id}/drawings`);
+const shownNow = async () => (await call("GET", `${on}/production`)).scene_document.scenes[0].custom;
+assert.ok((await call("GET", `${on}/prices`)).custom_scene, "the price is known before the button is pressed");
+await sketch({ request: "  " }, 400);
+await sketch({ request: "x".repeat(601) }, 400);
+await sketch({ request: "Water", scene_id: "nope" }, 400);
+await finish(await sketch({ request: "A glass that fills with water" }));
+const glass = await shownNow();
+assert.match(glass.code, /draw/);
+assert.ok(!glass.code.includes("Outside"), "the mistake of the first try was seen and fixed");
+await finish(await sketch({ request: "Make it night", change: true }));
+assert.equal((await versions()).length, 2, "the first drawing is kept");
+assert.equal((await versions())[1].custom.code, glass.code);
+const beforeFailure = await shownNow();
+await finish(await sketch({ request: "FAIL THIS" })).then(
+  () => assert.fail("a drawing with mistakes was accepted"),
+  (err) => assert.match(err.message, /none of the drawings came out right/)
+);
+assert.deepEqual(await shownNow(), beforeFailure, "a failed try changes nothing");
+step("a scene drawn from a request, corrected by looking at it, changed, and its first version kept");
+
 const looked = await call("GET", `${on}/footage?q=waves&scene_ms=4000`);
 assert.deepEqual(looked.sources, ["pexels", "pixabay"]);
 assert.ok(looked.clips[0].height > looked.clips[0].width && looked.clips[0].duration_ms >= 4000, "a clip that fits comes first");
