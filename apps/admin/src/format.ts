@@ -34,6 +34,11 @@ export function ago(iso: string | null | undefined): string {
   return `${Math.round(minutes / 1440)} days ago`;
 }
 
+export const count = (value: number) => value.toLocaleString("en-US");
+/** "1 day", "30 days". */
+export const plural = (value: number, one: string, many = `${one}s`) =>
+  `${count(value)} ${value === 1 ? one : many}`;
+
 export const usd = (value: string | number) =>
   Number(value).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -85,6 +90,13 @@ export const ACTIONS: Record<string, string> = {
   "pass.set": "Changed a pass",
   "payment.resolve": "Solved a payment",
   "payout.settle": "Settled a payout",
+  "promotion.create": "Planned a promotion",
+  "promotion.update": "Changed a promotion",
+  "promotion.delete": "Deleted a promotion",
+  "promotion.launch": "Launched a promotion",
+  "promotion.pause": "Paused a promotion",
+  "promotion.resume": "Resumed a promotion",
+  "promotion.end": "Ended a promotion",
   "user.password_reset_link": "Made a password link",
   "invite.create": "Invited a creator",
   "invite.revoke": "Withdrew an invitation",

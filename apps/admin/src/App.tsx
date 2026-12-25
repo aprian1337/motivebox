@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Buildings,
   EnvelopeSimple,
+  Gift,
   HandCoins,
   IdentificationBadge,
   ListChecks,
@@ -21,6 +22,7 @@ import { adminApi, onSignedOut, type AdminSession } from "./api.js";
 import { MoneyPage } from "./pages/MoneyPage.js";
 import { PaymentsPage } from "./pages/PaymentsPage.js";
 import { PayoutsPage } from "./pages/PayoutsPage.js";
+import { PromotionsPage } from "./pages/PromotionsPage.js";
 import { RefusedPage } from "./pages/RefusedPage.js";
 import { RoadmapPage } from "./pages/RoadmapPage.js";
 import { ServicesPage } from "./pages/ServicesPage.js";
@@ -44,6 +46,7 @@ const PAGES = [
   { id: "refused", label: "Refused texts", icon: ShieldWarning },
   { id: "payments", label: "Payments", icon: QrCode },
   { id: "payouts", label: "Payouts", icon: HandCoins },
+  { id: "promotions", label: "Promotions", icon: Gift },
   { id: "money", label: "Money", icon: Wallet },
   { id: "services", label: "Services", icon: PlugsConnected },
   { id: "audit", label: "Audit log", icon: Scroll },
@@ -62,7 +65,7 @@ function usePath() {
   }, []);
   const go = useCallback((next: string) => {
     window.history.pushState(null, "", next);
-    setPath(next);
+    setPath(window.location.pathname);
     window.scrollTo({ top: 0 });
   }, []);
   const [, page = "", detail = null] = path.split("/");
@@ -195,6 +198,7 @@ export const App: React.FC = () => {
               role={role}
               openId={detail}
               onOpen={(id) => go(id ? `/workspaces/${id}` : "/workspaces")}
+              onOpenPromotion={(path) => go(`/promotions/${path}`)}
             />
           ) : page === "invitations" ? (
             <InvitesPage canChange={operates || role === "support"} />
@@ -214,6 +218,15 @@ export const App: React.FC = () => {
             />
           ) : page === "payouts" && paysOut ? (
             <PayoutsPage onOpenWorkspace={(id) => go(`/workspaces/${id}`)} />
+          ) : page === "promotions" ? (
+            <PromotionsPage
+              // The address of a copy differs only in what stands after the question mark.
+              key={(detail ?? "") + window.location.search}
+              openId={detail}
+              canChange={paysOut}
+              onOpen={(path) => go(path ? `/promotions/${path}` : "/promotions")}
+              onOpenWorkspace={(id) => go(`/workspaces/${id}`)}
+            />
           ) : page === "money" && seesMoney ? (
             <MoneyPage onOpenWorkspace={(id) => go(`/workspaces/${id}`)} />
           ) : page === "services" ? (

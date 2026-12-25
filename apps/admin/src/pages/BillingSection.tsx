@@ -1,9 +1,11 @@
 import React, { useRef, useState } from "react";
+import { Gift } from "@phosphor-icons/react";
 import { Modal } from "@motivebox/ui";
 import { adminApi, type OrganizationBilling } from "../api.js";
-import { date, idrShort, when } from "../format.js";
+import { count, date, idrShort, when } from "../format.js";
 import { FormError, ListState, useLoad, useSubmit } from "../shared.js";
 import { PaymentTable } from "./PaymentsPage.js";
+import { GIFT_STATUSES } from "../promotions.js";
 
 const PASSES = { editor: "Editor Pass", pro: "Pro Pass", studio: "Studio Pass" };
 const STATES = { active: "Active", grace: "Grace period", ended: "Ended" };
@@ -16,6 +18,9 @@ const KINDS: Record<string, string> = {
   refund: "Returned",
   adjustment: "Adjusted",
   expiry: "Expired",
+  affiliate: "Affiliate earnings",
+  promo: "Promo credits",
+  promo_expiry: "Promo credits ended",
 };
 
 const Reason: React.FC<{ value: string; onChange: (value: string) => void }> = ({
@@ -147,13 +152,18 @@ const PassForm: React.FC<{
 };
 
 /** Credits, pass and payments of one workspace. */
-export const BillingSection: React.FC<{ id: string; role: string }> = ({ id, role }) => {
+export const BillingSection: React.FC<{
+  id: string;
+  role: string;
+  canGetGifts: boolean;
+  onOpenPromotion: (path: string) => void;
+}> = ({ id, role, canGetGifts, onOpenPromotion }) => {
   const { data, setData, error, reload } = useLoad(() => adminApi.organizationBilling(id), id);
   const [open, setOpen] = useState<"credits" | "pass" | null>(null);
   const finance = role === "super_admin" || role === "finance";
   const heading = "font-display text-2xl font-extrabold tracking-[-0.03em]";
   if (!data) return <ListState loading error={error} empty={false} onRetry={reload} />;
-  const { wallet, pass, entries, payments } = data;
+  const { wallet, pass, entries, payments, gifts } = data;
   const done = (next: OrganizationBilling) => {
     setData(next);
     setOpen(null);
@@ -164,7 +174,17 @@ export const BillingSection: React.FC<{ id: string; role: string }> = ({ id, rol
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <h2 className={heading}>Money</h2>
           {finance ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {canGetGifts ? (
+                <button
+                  type="button"
+                  className="mb-btn"
+                  onClick={() => onOpenPromotion(`new?for=${id}`)}
+                >
+                  <Gift size={18} aria-hidden="true" />
+                  Give a gift
+                </button>
+              ) : null}
               <button type="button" className="mb-btn" onClick={() => setOpen("credits")}>
                 Adjust credits
               </button>
@@ -176,13 +196,20 @@ export const BillingSection: React.FC<{ id: string; role: string }> = ({ id, rol
         </div>
         <dl className="con-figures">
           <div>
-            <dt>Credits</dt>
+            <dt>Regular credits</dt>
             <dd>
-              {wallet.balance.toLocaleString("en-US")}
+              {count(wallet.balance)}
               <small>
                 {wallet.reserved ? `${wallet.reserved} held by running jobs, ` : ""}
                 {wallet.expires_at ? `until ${date(wallet.expires_at)}` : "none bought"}
               </small>
+            </dd>
+          </div>
+          <div>
+            <dt>Promo credits</dt>
+            <dd>
+              {count(wallet.promo)}
+              <small>used before regular ones</small>
             </dd>
           </div>
           <div>
@@ -218,6 +245,42 @@ export const BillingSection: React.FC<{ id: string; role: string }> = ({ id, rol
         <section className="mb-14">
           <h2 className={`mb-3 ${heading}`}>Payments</h2>
           <PaymentTable payments={payments} role={role} showWorkspace={false} onChanged={reload} />
+        </section>
+      ) : null}
+
+      {gifts.length ? (
+        <section className="mb-14">
+          <h2 className={`mb-3 ${heading}`}>Gifts and offers</h2>
+          <div className="con-scroll">
+            <table className="mb-table">
+              <tbody>
+                {gifts.map((gift) => (
+                  <tr key={gift.promotion_id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="font-semibold hover:underline"
+                        onClick={() => onOpenPromotion(gift.promotion_id)}
+                      >
+                        {gift.name}
+                      </button>
+                    </td>
+                    <td className={GIFT_STATUSES[gift.status]?.tone}>
+                      {GIFT_STATUSES[gift.status]?.label}
+                    </td>
+                    <td className="text-ink-secondary">
+                      {gift.credits
+                        ? `${count(gift.credits_left)} of ${count(gift.credits)} promo credits left`
+                        : gift.status === "waiting"
+                          ? `until ${date(gift.ends_at)}`
+                          : ""}
+                    </td>
+                    <td className="text-right text-ink-secondary">{when(gift.given_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
 

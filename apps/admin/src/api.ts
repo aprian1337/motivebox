@@ -17,6 +17,13 @@ export type RefusedText = Schemas["RefusedText"];
 export type ServiceName = Schemas["Service"];
 export type ServiceSettings = Schemas["ServiceSettings"];
 export type ModelChoice = Schemas["ModelChoice"];
+export type Promotion = Schemas["PromotionResponse"];
+export type PromotionPlan = Schemas["PromotionPlan"];
+export type PromotionPreview = Schemas["PromotionPreview"];
+export type PromotionPerson = Schemas["PromotionPerson"];
+export type SegmentPreset = Schemas["SegmentPreset"];
+export type Reward = Schemas["Reward"];
+export type Audience = Schemas["Audience"];
 export type OperatorRow = Schemas["OperatorRow"];
 
 let signedOut: (() => void) | null = null;
@@ -73,6 +80,20 @@ export const adminApi = {
   payouts: () => send<AdminPayout[]>("GET", "/payouts"),
   settlePayout: (id: string, body: Schemas["SettlePayoutRequest"]) =>
     send<void>("POST", `/payouts/${id}/settle`, body),
+  promotions: () => send<Promotion[]>("GET", "/promotions"),
+  promotion: (id: string) => send<Promotion>("GET", `/promotions/${id}`),
+  promotionPeople: (id: string, page: number) =>
+    send<PromotionPerson[]>("GET", `/promotions/${id}/people${query({ page })}`),
+  segments: () => send<SegmentPreset[]>("GET", "/promotions/segments"),
+  previewPromotion: (body: Schemas["PreviewRequest"]) =>
+    send<PromotionPreview>("POST", "/promotions/preview", body),
+  savePromotion: (id: string | null, plan: PromotionPlan) =>
+    id
+      ? send<Promotion>("PUT", `/promotions/${id}`, plan)
+      : send<Promotion>("POST", "/promotions", plan),
+  deletePromotion: (id: string) => send<void>("DELETE", `/promotions/${id}`),
+  changePromotion: (id: string, body: Schemas["ChangePromotionRequest"]) =>
+    send<Promotion>("POST", `/promotions/${id}/change`, body),
   money: () => send<Schemas["MoneyResponse"]>("GET", "/money"),
   services: () => send<Schemas["ServicesResponse"]>("GET", "/services"),
   settings: () => send<ServiceSettings[]>("GET", "/settings"),

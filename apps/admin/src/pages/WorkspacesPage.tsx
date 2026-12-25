@@ -44,11 +44,12 @@ const SuspendForm: React.FC<{ onSuspend: (reason: string) => Promise<void> }> = 
   );
 };
 
-const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
-  id,
-  role,
-  onBack,
-}) => {
+const Workspace: React.FC<{
+  id: string;
+  role: string;
+  onBack: () => void;
+  onOpenPromotion: (path: string) => void;
+}> = ({ id, role, onBack, onOpenPromotion }) => {
   const { data, setData, error, reload } = useLoad(() => adminApi.organization(id), id);
   const [suspending, setSuspending] = useState(false);
   const [access, setAccess] = useState<string | null>(null);
@@ -147,7 +148,12 @@ const Workspace: React.FC<{ id: string; role: string; onBack: () => void }> = ({
         </div>
       </dl>
 
-      <BillingSection id={id} role={role} />
+      <BillingSection
+        id={id}
+        role={role}
+        canGetGifts={org.ai_access === "credits" && !suspended}
+        onOpenPromotion={onOpenPromotion}
+      />
 
       <section className="mb-14">
         <h2 className={heading}>People</h2>
@@ -251,7 +257,8 @@ export const WorkspacesPage: React.FC<{
   role: string;
   openId: string | null;
   onOpen: (id: string | null) => void;
-}> = ({ role, openId, onOpen }) => {
+  onOpenPromotion: (path: string) => void;
+}> = ({ role, openId, onOpen, onOpenPromotion }) => {
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -267,7 +274,17 @@ export const WorkspacesPage: React.FC<{
     `${search}/${page}/${openId}`
   );
 
-  if (openId) return <Workspace key={openId} id={openId} role={role} onBack={() => onOpen(null)} />;
+  if (openId) {
+    return (
+      <Workspace
+        key={openId}
+        id={openId}
+        role={role}
+        onBack={() => onOpen(null)}
+        onOpenPromotion={onOpenPromotion}
+      />
+    );
+  }
   return (
     <>
       <PageTitle title="Workspaces">
