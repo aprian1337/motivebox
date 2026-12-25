@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AccountLayout, FormError, PasswordField } from "../components/AccountLayout.js";
+import { GoogleSignIn, takeGoogleProblem } from "../components/GoogleSignIn.js";
 import { ApiError, studioApi, type AccountLinkResponse } from "../lib/api.js";
 import { useSubmit } from "../lib/useSubmit.js";
 import { t, tx } from "../lib/i18n.js";
@@ -8,6 +9,7 @@ import { t, tx } from "../lib/i18n.js";
 export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ token, onDone }) => {
   const [link, setLink] = useState<AccountLinkResponse | null>(null);
   const [problem, setProblem] = useState<Error | null>(null);
+  const [googleProblem] = useState(takeGoogleProblem);
   const [name, setName] = useState("");
   const [workspace, setWorkspace] = useState("");
   const [password, setPassword] = useState("");
@@ -69,9 +71,13 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
       intro={
         joining ? (
           <>
-            {tx("You were invited as {bold}.{v}", {
+            {tx("You were invited as {bold}. {next}", {
               bold: <strong className="text-ink">{link.email}</strong>,
-              v: link.has_account ? " Enter your password to join." : "",
+              next: !link.has_account
+                ? ""
+                : link.google
+                  ? t("Use the account you have.")
+                  : t("Enter your password to join."),
             })}
           </>
         ) : link.kind === "signup" ? (
@@ -97,6 +103,13 @@ export const WelcomePage: React.FC<{ token: string; onDone: () => void }> = ({ t
       color={founding || joining ? "var(--color-film-green)" : "var(--color-film-violet)"}
       expression={form.error ? "surprised" : founding || joining ? "explaining" : "neutral"}
     >
+      {link.google ? (
+        <GoogleSignIn
+          link={token}
+          problem={googleProblem}
+          or={link.has_account ? t("or with your password") : t("or choose a password")}
+        />
+      ) : null}
       <form onSubmit={form.onSubmit}>
         <input type="email" autoComplete="username" value={link.email} readOnly hidden />
         {named ? (

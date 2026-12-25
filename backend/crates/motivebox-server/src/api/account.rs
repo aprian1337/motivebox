@@ -8,11 +8,11 @@ use chrono::{DateTime, Utc};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{db_err, members};
+use super::{db_err, google, members};
 use crate::auth::{
     Account, OrgRole, SESSION_COOKIE, SESSION_DAYS, clear_throttle, hash_password, hash_token,
     new_token, set_cookie, throttle, verify_password,
@@ -34,6 +34,8 @@ pub struct SignedInUser {
     pub id: Uuid,
     pub email: String,
     pub name: String,
+    /// False for someone who only signs in with Google.
+    pub has_password: bool,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -56,6 +58,10 @@ pub struct SessionResponse {
     pub workspaces: Vec<WorkspaceResponse>,
     /// Whether anyone may create an account here.
     pub open_signup: bool,
+    /// Whether people can sign in with Google.
+    pub google: bool,
+    /// This address has an account. Its password joins it to the Google account just used.
+    pub google_confirm: Option<String>,
 }
 
 /// Who is signed in. Answers without an error when nobody is, so the app can show its sign-in page.
@@ -66,6 +72,7 @@ pub struct SessionResponse {
 )]
 pub(super) async fn get_session(
     State(state): State<AppState>,
+    headers: HeaderMap,
     account: Option<Extension<Account>>,
 ) -> Result<Json<SessionResponse>, ApiError> {
     if state.config.mode.is_local() {
@@ -76,6 +83,8 @@ pub(super) async fn get_session(
             role: None,
             workspaces: vec![],
             open_signup: state.config.open_signup,
+            google: false,
+            google_confirm: None,
         }));
     }
     let Some(Extension(account)) = account else {
@@ -86,6 +95,8 @@ pub(super) async fn get_session(
             role: None,
             workspaces: vec![],
             open_signup: state.config.open_signup,
+            google: state.google.client().await?.is_some(),
+            google_confirm: google::waiting_for_password(&state, &headers),
         }));
     };
     Ok(Json(
@@ -93,12 +104,12 @@ pub(super) async fn get_session(
     ))
 }
 
-async fn session_of(
+pub(super) async fn session_of(
     state: &AppState,
     user_id: Uuid,
     organization_id: Uuid,
 ) -> Result<SessionResponse, ApiError> {
-    let user = sqlx::query_as("SELECT id, email, name FROM users WHERE id = $1")
+    let user = sqlx::query_as("SELECT id, email, name, password_hash IS NOT NULL AS has_password FROM users WHERE id = $1")
         .bind(user_id)
         .fetch_one(&state.pool)
         .await
@@ -134,14 +145,17 @@ async fn session_of(
         role: Some(role),
         workspaces,
         open_signup: state.config.open_signup,
+        google: state.google.client().await?.is_some(),
+        google_confirm: None,
     })
 }
 
-pub(super) async fn start_session(
+/// Signs someone in. The cookie is the only copy of the token.
+pub(super) async fn open_session(
     state: &AppState,
     user_id: Uuid,
     organization_id: Uuid,
-) -> Result<CookieResponse<SessionResponse>, ApiError> {
+) -> Result<header::HeaderValue, ApiError> {
     let (token, token_hash) = new_token();
     sqlx::query(
         r#"
@@ -161,7 +175,15 @@ pub(super) async fn start_session(
         .execute(&state.pool)
         .await
         .map_err(db_err)?;
-    let cookie = set_cookie(SESSION_COOKIE, &token, SESSION_DAYS * 86_400)?;
+    Ok(set_cookie(SESSION_COOKIE, &token, SESSION_DAYS * 86_400)?)
+}
+
+pub(super) async fn start_session(
+    state: &AppState,
+    user_id: Uuid,
+    organization_id: Uuid,
+) -> Result<CookieResponse<SessionResponse>, ApiError> {
+    let cookie = open_session(state, user_id, organization_id).await?;
     Ok((
         AppendHeaders([(header::SET_COOKIE, cookie)]),
         Json(session_of(state, user_id, organization_id).await?),
@@ -191,18 +213,25 @@ pub(super) async fn login(
 ) -> Result<CookieResponse<SessionResponse>, ApiError> {
     let email = normalize_email(&req.email)?;
     throttle(&state.pool, &headers, &email).await?;
-    let user: Option<(Uuid, String)> =
+    let user: Option<(Uuid, Option<String>)> =
         sqlx::query_as("SELECT id, password_hash FROM users WHERE email = $1")
             .bind(&email)
             .fetch_optional(&state.pool)
             .await
             .map_err(db_err)?;
     let (user_id, stored) = user.unzip();
-    if !verify_password(&req.password, stored).await? {
+    if !verify_password(&req.password, stored.flatten()).await? {
         return Err(wrong_credentials());
     }
     let user_id = user_id.ok_or_else(wrong_credentials)?;
-    let organization_id: Uuid = sqlx::query_scalar(
+    let organization_id = home_of(&state, user_id).await?;
+    clear_throttle(&state.pool, &headers, &email).await?;
+    start_session(&state, user_id, organization_id).await
+}
+
+/// The workspace someone lands in after signing in.
+pub(super) async fn home_of(state: &AppState, user_id: Uuid) -> Result<Uuid, ApiError> {
+    sqlx::query_scalar(
         r#"
         SELECT m.organization_id FROM organization_members m
         JOIN organizations o ON o.id = m.organization_id
@@ -216,13 +245,11 @@ pub(super) async fn login(
     .await
     .map_err(db_err)?
     .ok_or_else(|| {
-        MotiveboxError::Forbidden("this account has no workspace any more".to_string())
-    })?;
-    clear_throttle(&state.pool, &headers, &email).await?;
-    start_session(&state, user_id, organization_id).await
+        MotiveboxError::Forbidden("this account has no workspace any more".to_string()).into()
+    })
 }
 
-fn wrong_credentials() -> ApiError {
+pub(super) fn wrong_credentials() -> ApiError {
     MotiveboxError::Unauthorized("the email or password is not right".to_string()).into()
 }
 
@@ -259,13 +286,43 @@ pub(super) async fn logout(
 }
 
 #[derive(FromRow)]
-struct AccountLink {
-    kind: String,
-    email: String,
+pub(super) struct AccountLink {
+    pub kind: String,
+    pub email: String,
     user_id: Option<Uuid>,
     ai_access: String,
-    organization_id: Option<Uuid>,
-    role: Option<String>,
+    pub organization_id: Option<Uuid>,
+    pub role: Option<String>,
+}
+
+impl AccountLink {
+    /// For an address that is confirmed without a link.
+    pub fn sign_up(email: &str) -> Self {
+        Self {
+            kind: "signup".to_string(),
+            email: email.to_string(),
+            user_id: None,
+            ai_access: "credits".to_string(),
+            organization_id: None,
+            role: None,
+        }
+    }
+}
+
+/// Takes a link, so that nobody else can. It is free again if the transaction does not commit.
+pub(super) async fn use_link(tx: &mut PgConnection, token: &str) -> Result<AccountLink, ApiError> {
+    sqlx::query_as(
+        r#"
+        UPDATE account_links SET used_at = NOW()
+        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
+        RETURNING kind, email, user_id, ai_access, organization_id, role
+        "#,
+    )
+    .bind(hash_token(token))
+    .fetch_optional(tx)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(dead_link)
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -277,6 +334,8 @@ pub struct AccountLinkResponse {
     pub workspace_name: Option<String>,
     /// The person signs in with the password they have, instead of choosing one.
     pub has_account: bool,
+    /// Whether they can use their Google account instead of a password.
+    pub google: bool,
 }
 
 /// What a one-time link is for, so its page can greet the right person.
@@ -316,6 +375,7 @@ pub(super) async fn get_link(
     .map_err(db_err)?;
     Ok(Json(AccountLinkResponse {
         has_account: has_account && link.kind == "member",
+        google: link.kind != "password_reset" && state.google.client().await?.is_some(),
         kind: link.kind,
         email: link.email,
         workspace_name,
@@ -360,18 +420,7 @@ pub(super) async fn accept_link(
     }
     let password_hash = hash_password(&req.password).await?;
     let mut tx = state.pool.begin().await.map_err(db_err)?;
-    let link: AccountLink = sqlx::query_as(
-        r#"
-        UPDATE account_links SET used_at = NOW()
-        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() AND kind <> 'admin_setup'
-        RETURNING kind, email, user_id, ai_access, organization_id, role
-        "#,
-    )
-    .bind(hash_token(&token))
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(dead_link)?;
+    let link = use_link(&mut tx, &token).await?;
 
     if link.kind == "password_reset" {
         let user_id = link.user_id.ok_or_else(dead_link)?;
@@ -398,28 +447,53 @@ pub(super) async fn accept_link(
         return start_session(&state, user_id, organization_id).await;
     }
 
-    let name = required(req.name.as_deref(), "enter your name")?;
+    let new = NewAccount {
+        name: required(req.name.as_deref(), "enter your name")?,
+        workspace_name: match link.organization_id {
+            Some(_) => "",
+            None => required(req.workspace_name.as_deref(), "name your workspace")?,
+        },
+        password_hash: Some(password_hash),
+    };
+    let (user_id, organization_id) = create_account(&state, &mut tx, &link, new).await?;
+    tx.commit().await.map_err(db_err)?;
+    start_session(&state, user_id, organization_id).await
+}
+
+pub(super) struct NewAccount<'a> {
+    pub name: &'a str,
+    /// Not used when the link leads to an existing workspace.
+    pub workspace_name: &'a str,
+    pub password_hash: Option<String>,
+}
+
+/// Makes the account a link is for, with a workspace of its own or in the one it was invited to.
+pub(super) async fn create_account(
+    state: &AppState,
+    tx: &mut PgConnection,
+    link: &AccountLink,
+    new: NewAccount<'_>,
+) -> Result<(Uuid, Uuid), ApiError> {
     let user_id = Uuid::now_v7();
-    let (organization_id, role) = match (link.organization_id, link.role) {
+    let (organization_id, role) = match (link.organization_id, link.role.as_deref()) {
         (Some(id), Some(role)) => (id, role),
         _ => {
-            let workspace = required(req.workspace_name.as_deref(), "name your workspace")?;
             let id = Uuid::now_v7();
             sqlx::query("INSERT INTO organizations (id, name, ai_access) VALUES ($1, $2, $3)")
                 .bind(id)
-                .bind(workspace)
+                .bind(new.workspace_name)
                 .bind(&link.ai_access)
                 .execute(&mut *tx)
                 .await
                 .map_err(db_err)?;
-            (id, "owner".to_string())
+            (id, "owner")
         }
     };
     sqlx::query("INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4)")
         .bind(user_id)
         .bind(&link.email)
-        .bind(name)
-        .bind(password_hash)
+        .bind(new.name)
+        .bind(new.password_hash)
         .execute(&mut *tx)
         .await
         .map_err(|err| match err {
@@ -430,14 +504,13 @@ pub(super) async fn accept_link(
             err => db_err(err),
         })?;
     if link.organization_id.is_some() {
-        members::check_seat(&state, &mut tx, organization_id).await?;
+        members::check_seat(state, tx, organization_id).await?;
     }
-    members::add(&mut tx, organization_id, user_id, &role).await?;
+    members::add(tx, organization_id, user_id, role).await?;
     if link.kind == "signup" {
-        members::grant_trial(&mut tx, organization_id, &link.email).await?;
+        members::grant_trial(tx, organization_id, &link.email).await?;
     }
-    tx.commit().await.map_err(db_err)?;
-    start_session(&state, user_id, organization_id).await
+    Ok((user_id, organization_id))
 }
 
 pub(super) fn required<'a>(value: Option<&'a str>, message: &str) -> Result<&'a str, ApiError> {
@@ -469,12 +542,13 @@ pub(super) async fn change_password(
     let Extension(account) =
         account.ok_or_else(|| MotiveboxError::Unauthorized("sign in first".to_string()))?;
     throttle(&state.pool, &headers, &account.user_id.to_string()).await?;
-    let stored = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
-        .bind(account.user_id)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(db_err)?;
-    if !verify_password(&req.current_password, stored).await? {
+    let stored: Option<Option<String>> =
+        sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+            .bind(account.user_id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(db_err)?;
+    if !verify_password(&req.current_password, stored.flatten()).await? {
         return Err(
             MotiveboxError::Validation("the current password is not right".to_string()).into(),
         );

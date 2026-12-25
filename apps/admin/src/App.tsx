@@ -21,6 +21,7 @@ import { PaymentsPage } from "./pages/PaymentsPage.js";
 import { RoadmapPage } from "./pages/RoadmapPage.js";
 import { ServicesPage } from "./pages/ServicesPage.js";
 import { AuditPage } from "./pages/AuditPage.js";
+import { GooglePage } from "./pages/GooglePage.js";
 import { InvitesPage } from "./pages/InvitesPage.js";
 import { JobsPage } from "./pages/JobsPage.js";
 import { OperatorsPage } from "./pages/OperatorsPage.js";
@@ -196,7 +197,13 @@ export const App: React.FC = () => {
           ) : page === "money" && seesMoney ? (
             <MoneyPage />
           ) : page === "services" ? (
-            <ServicesPage />
+            detail === "google" && role === "super_admin" ? (
+              <GooglePage onBack={() => go("/services")} />
+            ) : (
+              <ServicesPage
+                onOpenGoogle={role === "super_admin" ? () => go("/services/google") : undefined}
+              />
+            )
           ) : page === "roadmap" ? (
             <RoadmapPage />
           ) : page === "audit" ? (

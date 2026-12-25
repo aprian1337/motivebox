@@ -3,20 +3,17 @@
 use std::time::Duration;
 
 use axum::body::Bytes;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Utc};
 use motivebox_core::error::{MotiveboxError, Result};
-use reqwest::{Client, Response, StatusCode, header};
-use secrecy::{ExposeSecret, SecretString};
+use reqwest::{Client, Response, header};
+use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use url::Url;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::config::AppConfig;
+use crate::google::{Google, google_url};
 use crate::providers::truncate_utf8;
 use crate::security::build_http_client;
 
@@ -30,14 +27,14 @@ const MAX_TAGS_CHARS: usize = 500;
 
 #[derive(Clone)]
 pub struct YouTube {
+    google: Google,
     http: Client,
-    client_id: String,
-    client_secret: SecretString,
     redirect_url: String,
-    consent_url: String,
-    token_url: String,
-    revoke_url: String,
     api_url: String,
+}
+
+pub fn redirect_url(config: &AppConfig) -> String {
+    format!("{}/api/v1/youtube/callback", config.public_base_url)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -170,12 +167,6 @@ pub enum UploadState {
     Gone,
 }
 
-#[derive(Deserialize)]
-struct Tokens {
-    access_token: String,
-    refresh_token: Option<String>,
-}
-
 pub fn watch_url(youtube_id: &str) -> String {
     format!("https://youtu.be/{youtube_id}")
 }
@@ -186,50 +177,21 @@ pub fn token_context(project_id: Uuid) -> String {
 }
 
 impl YouTube {
-    /// None until an OAuth client is set up.
-    pub fn from_config(config: &AppConfig) -> Result<Option<Self>> {
-        let (Some(client_id), Some(client_secret)) = (
-            config.google_client_id.clone(),
-            config.google_client_secret.clone(),
-        ) else {
-            return Ok(None);
-        };
-        let at = |real: &str, path: &str| match &config.google_base_url {
-            Some(stand_in) => format!("{}{path}", stand_in.trim_end_matches('/')),
-            None => format!("{real}{path}"),
-        };
-        Ok(Some(Self {
+    pub fn new(config: &AppConfig, google: Google) -> Result<Self> {
+        Ok(Self {
+            google,
             http: build_http_client(config.provider_network(), Duration::from_secs(300))?,
-            client_id,
-            client_secret,
-            redirect_url: format!("{}/api/v1/youtube/callback", config.public_base_url),
-            consent_url: at("https://accounts.google.com", "/o/oauth2/v2/auth"),
-            token_url: at("https://oauth2.googleapis.com", "/token"),
-            revoke_url: at("https://oauth2.googleapis.com", "/revoke"),
-            api_url: at("https://www.googleapis.com", ""),
-        }))
+            redirect_url: redirect_url(config),
+            api_url: google_url(config, "https://www.googleapis.com", ""),
+        })
     }
 
     /// Google's page where the creator picks a channel and agrees.
     pub fn consent_page(&self, state: &str, code_verifier: &str) -> Result<String> {
-        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes()));
-        Url::parse_with_params(
-            &self.consent_url,
-            [
-                ("client_id", self.client_id.as_str()),
-                ("redirect_uri", &self.redirect_url),
-                ("response_type", "code"),
-                ("scope", SCOPES),
-                ("access_type", "offline"),
-                // Without this a second connection gets no refresh token.
-                ("prompt", "consent"),
-                ("state", state),
-                ("code_challenge", &challenge),
-                ("code_challenge_method", "S256"),
-            ],
-        )
-        .map(String::from)
-        .map_err(|err| MotiveboxError::Internal(format!("consent page address: {err}")))
+        // Without the prompt a second connection gets no refresh token.
+        let lasting = [("access_type", "offline"), ("prompt", "consent")];
+        self.google
+            .consent_page(SCOPES, &self.redirect_url, state, code_verifier, &lasting)
     }
 
     /// Turns the code from Google's page into a lasting permission.
@@ -239,12 +201,8 @@ impl YouTube {
         code_verifier: &str,
     ) -> Result<(String, SecretString)> {
         let tokens = self
-            .token(&[
-                ("grant_type", "authorization_code"),
-                ("code", code),
-                ("code_verifier", code_verifier),
-                ("redirect_uri", &self.redirect_url),
-            ])
+            .google
+            .exchange(code, code_verifier, &self.redirect_url)
             .await?;
         let refresh = tokens.refresh_token.ok_or_else(|| {
             MotiveboxError::provider_permanent(NAME, "Google gave no lasting permission")
@@ -254,56 +212,15 @@ impl YouTube {
 
     /// `Unauthorized` means that the creator has to connect again.
     pub async fn access_token(&self, refresh_token: &str) -> Result<String> {
-        self.token(&[
+        let form = [
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),
-        ])
-        .await
-        .map(|tokens| tokens.access_token)
+        ];
+        Ok(self.google.token(&form).await?.access_token)
     }
 
-    async fn token(&self, form: &[(&str, &str)]) -> Result<Tokens> {
-        let resp = self
-            .http
-            .post(&self.token_url)
-            .form(
-                &form
-                    .iter()
-                    .copied()
-                    .chain([
-                        ("client_id", self.client_id.as_str()),
-                        ("client_secret", self.client_secret.expose_secret()),
-                    ])
-                    .collect::<Vec<_>>(),
-            )
-            .send()
-            .await
-            .map_err(unreachable)?;
-        if resp.status() == StatusCode::BAD_REQUEST {
-            let body: Value = resp.json().await.unwrap_or_default();
-            if body["error"] == "invalid_grant" {
-                return Err(MotiveboxError::Unauthorized(
-                    "YouTube no longer accepts this connection, connect the channel again"
-                        .to_string(),
-                ));
-            }
-            return Err(MotiveboxError::provider_permanent(
-                NAME,
-                format!("sign-in failed: {}", body["error"]),
-            ));
-        }
-        read(resp).await
-    }
-
-    /// Best effort: the creator can also remove the permission in their Google account.
     pub async fn revoke(&self, refresh_token: &str) -> Result<()> {
-        self.http
-            .post(&self.revoke_url)
-            .form(&[("token", refresh_token)])
-            .send()
-            .await
-            .map_err(unreachable)?;
-        Ok(())
+        self.google.revoke(refresh_token).await
     }
 
     pub async fn channel(&self, access_token: &str) -> Result<Channel> {

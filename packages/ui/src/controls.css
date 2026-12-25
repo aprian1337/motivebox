@@ -56,6 +56,25 @@
     background: color-mix(in srgb, var(--mb-err) 88%, var(--mb-ink));
   }
 
+  /* Google decides these colors, in both themes. */
+  .mb-btn-google,
+  .mb-btn-google:hover:not(:disabled) {
+    background: #fff;
+    color: #1f1f1f;
+    box-shadow: inset 0 0 0 1px #747775;
+  }
+
+  .mb-btn-google:hover:not(:disabled) {
+    background: #f2f2f2;
+  }
+
+  [data-theme="dark"] .mb-btn-google,
+  [data-theme="dark"] .mb-btn-google:hover:not(:disabled) {
+    background: #131314;
+    color: #e3e3e3;
+    box-shadow: inset 0 0 0 1px #8e918f;
+  }
+
   .mb-btn-lg {
     min-height: 48px;
     padding: 0 24px;

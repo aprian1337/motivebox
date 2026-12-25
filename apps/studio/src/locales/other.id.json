@@ -1,6 +1,5 @@
 {
   "OpenRouter's permission has expired, connect again": "Izin OpenRouter sudah habis, hubungkan lagi",
-  "YouTube no longer accepts this connection, connect the channel again": "YouTube tidak lagi menerima koneksi ini, hubungkan channelnya lagi",
   "a pass runs for three years at most": "pass berlaku paling lama tiga tahun",
   "already looking for topics": "topiknya sedang dicari",
   "an episode uses this, take it out of the scene first": "masih dipakai sebuah episode, keluarkan dulu dari adegannya",
@@ -143,5 +142,8 @@
   "Second layer": "Lapisan kedua",
   "Third layer": "Lapisan ketiga",
   "Color of the center": "Warna pusat",
-  "Curious": "Penasaran"
+  "Curious": "Penasaran",
+  "YouTube no longer accepts this connection, connect the channel again": "YouTube tidak lagi menerima koneksi ini, hubungkan channelnya lagi",
+  "signing in with Google is not set up": "masuk dengan Google belum disiapkan",
+  "this took too long, continue with Google again": "waktunya habis, lanjutkan dengan Google sekali lagi"
 }

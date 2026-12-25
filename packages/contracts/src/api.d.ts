@@ -118,6 +118,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_google_client"];
+        /** Checks the client with Google and stores its secret encrypted. It works from then on. */
+        put: operations["save_google_client"];
+        post?: never;
+        /** Forgets the client. Whoever only signs in with Google then needs a password link. */
+        delete: operations["delete_google_client"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/invites": {
         parameters: {
             query?: never;
@@ -452,6 +470,56 @@ export interface paths {
         put?: never;
         /** Sends a link to choose a new password, if the address has an account. */
         post: operations["forgot_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start_google"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google sends the person back here. */
+        get: operations["finish_google"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Joins the Google account to the account with the same address, once, with its password. */
+        post: operations["confirm_google"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1824,6 +1892,8 @@ export interface components {
         };
         AccountLinkResponse: {
             email: string;
+            /** @description Whether they can use their Google account instead of a password. */
+            google: boolean;
             /** @description The person signs in with the password they have, instead of choosing one. */
             has_account: boolean;
             /** @description `invite`, `signup`, `member` or `password_reset`. */
@@ -2176,6 +2246,10 @@ export interface components {
             proposed_document: components["schemas"]["SceneDocumentV1"];
             summary_id: string;
         };
+        ConfirmGoogleRequest: {
+            /** @description Of the account that uses the same address. */
+            password: string;
+        };
         ConnectOpenrouterRequest: {
             /** @description What OpenRouter's page added to the address it came back to. */
             code: string;
@@ -2476,6 +2550,18 @@ export interface components {
             id: string;
             published_url?: string | null;
             title: string;
+        };
+        GoogleClientResponse: {
+            /** @description None until one is entered here or in the server's settings. */
+            client_id?: string | null;
+            /** @description It comes from the server's settings, not from the console. */
+            from_server: boolean;
+            /** @description What the client at Google must allow, letter for letter. */
+            sign_in_redirect: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+            updated_by?: string | null;
+            youtube_redirect: string;
         };
         HealthResponse: {
             configured_providers: string[];
@@ -3389,6 +3475,10 @@ export interface components {
          * @enum {string}
          */
         RunUntil: "scenes" | "export";
+        SaveGoogleClientRequest: {
+            client_id: string;
+            client_secret: string;
+        };
         SaveProviderKeyRequest: {
             api_key: string;
         };
@@ -3482,6 +3572,8 @@ export interface components {
             /** Format: int64 */
             emails_waiting: number;
             failed_emails: components["schemas"]["FailedEmail"][];
+            /** @description Sign-in and uploads to YouTube. */
+            google: boolean;
             /** @description What the models cost over the last 30 days, all workspaces. */
             models: components["schemas"]["ModelCost"][];
             open_signup: boolean;
@@ -3491,9 +3583,12 @@ export interface components {
             providers: string[];
             /** @description The last 24 hours. */
             stages: components["schemas"]["StageHealth"][];
-            youtube: boolean;
         };
         SessionResponse: {
+            /** @description Whether people can sign in with Google. */
+            google: boolean;
+            /** @description This address has an account. Its password joins it to the Google account just used. */
+            google_confirm?: string | null;
             /** @description `local` needs no sign-in and has no user. */
             mode: string;
             /** @description Whether anyone may create an account here. */
@@ -3544,6 +3639,8 @@ export interface components {
         };
         SignedInUser: {
             email: string;
+            /** @description False for someone who only signs in with Google. */
+            has_password: boolean;
             /** Format: uuid */
             id: string;
             name: string;
@@ -3570,6 +3667,14 @@ export interface components {
             status: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        StartGoogleRequest: {
+            /** @description The token of an invitation to accept. */
+            link?: string | null;
+        };
+        StartGoogleResponse: {
+            /** @description Google's page. */
+            url: string;
         };
         StartRunRequest: {
             until?: components["schemas"]["RunUntil"];
@@ -4104,6 +4209,97 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_google_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleClientResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_google_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGoogleClientRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleClientResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_google_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4881,6 +5077,106 @@ export interface operations {
                 content?: never;
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_google: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartGoogleRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartGoogleResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    finish_google: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To Studio, signed in or with a reason */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_google: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmGoogleRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

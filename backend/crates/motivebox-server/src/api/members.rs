@@ -261,7 +261,7 @@ pub(super) async fn join_with_account(
     password: &str,
 ) -> Result<Option<(Uuid, Uuid)>, ApiError> {
     let mut tx = state.pool.begin().await.map_err(db_err)?;
-    let found: Option<(Uuid, String, Uuid, String)> = sqlx::query_as(
+    let found: Option<(Uuid, String, Uuid, Option<String>)> = sqlx::query_as(
         r#"
         SELECT l.organization_id, l.role, u.id, u.password_hash
         FROM account_links l JOIN users u ON u.email = l.email
@@ -276,7 +276,7 @@ pub(super) async fn join_with_account(
     let Some((org, role, user_id, stored)) = found else {
         return Ok(None);
     };
-    if !verify_password(password, Some(stored)).await? {
+    if !verify_password(password, stored).await? {
         return Err(MotiveboxError::Unauthorized(
             "this is not the password of your account".to_string(),
         )

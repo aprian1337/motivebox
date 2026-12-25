@@ -5,6 +5,7 @@ mod billing;
 mod developers;
 mod drawings;
 mod footage;
+mod google;
 mod ideas;
 mod identity;
 mod labs;
@@ -174,6 +175,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         ))
         .merge(admin::router())
         .merge(admin_money::router())
+        .merge(google::router())
         .merge(reviews::router())
         .routes(routes!(identity::create_project, identity::list_projects))
         .routes(routes!(identity::update_project, identity::delete_project))

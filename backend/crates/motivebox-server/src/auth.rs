@@ -182,7 +182,7 @@ pub fn set_cookie(name: &str, token: &str, max_age_seconds: i64) -> Result<Heade
     .map_err(|_| MotiveboxError::Internal("invalid cookie".to_string()))
 }
 
-fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
         .get_all(header::COOKIE)
         .iter()

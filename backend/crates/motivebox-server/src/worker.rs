@@ -45,6 +45,7 @@ use crate::audio;
 use crate::bundled_assets::DEFAULT_BGM_ASSET_ID;
 use crate::config::AppConfig;
 use crate::footage::Footage;
+use crate::google::GoogleAccess;
 use crate::ideas::{self, Look, LookPlan};
 use crate::jobs::{
     DEFAULT_LEASE_SECONDS, HEARTBEAT_INTERVAL_SECONDS, JobQueue, JobRecord, LeaseStatus,
@@ -86,7 +87,7 @@ pub struct WorkerContext {
     /// Talks to the renderer.
     pub http: Client,
     pub vault: Option<Vault>,
-    pub youtube: Option<YouTube>,
+    pub google: GoogleAccess,
     pub footage: Footage,
 }
 
@@ -1904,7 +1905,7 @@ async fn run_youtube_stage(
     let video_id = require_video(job)?;
     let payload: YoutubeUploadPayload = serde_json::from_value(job.payload_json.clone())
         .map_err(|err| MotiveboxError::Validation(format!("unreadable upload: {err}")))?;
-    let (Some(youtube), Some(vault)) = (&ctx.youtube, &ctx.vault) else {
+    let (Some(youtube), Some(vault)) = (&ctx.google.youtube().await?, &ctx.vault) else {
         return Err(MotiveboxError::Validation(
             "uploads to YouTube are not set up".to_string(),
         ));

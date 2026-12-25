@@ -143,6 +143,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/admin/google:
+    get:
+      operationId: get_google_client
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleClientResponse'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    put:
+      summary: Checks the client with Google and stores its secret encrypted. It works from then on.
+      operationId: save_google_client
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveGoogleClientRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleClientResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      summary: Forgets the client. Whoever only signs in with Google then needs a password link.
+      operationId: delete_google_client
+      responses:
+        '204':
+          description: ''
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/admin/invites:
     get:
       operationId: list_invites
@@ -747,6 +803,90 @@ paths:
         '202':
           description: ''
         '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/google:
+    post:
+      operationId: start_google
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartGoogleRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartGoogleResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/auth/google/callback:
+    get:
+      summary: Google sends the person back here.
+      operationId: finish_google
+      parameters:
+      - name: state
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: code
+        in: query
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+      - name: error
+        in: query
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+      responses:
+        '303':
+          description: To Studio, signed in or with a reason
+  /api/v1/auth/google/confirm:
+    post:
+      summary: Joins the Google account to the account with the same address, once, with its password.
+      operationId: confirm_google
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmGoogleRequest'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
           description: ''
           content:
             application/json:
@@ -3693,9 +3833,13 @@ components:
       - kind
       - email
       - has_account
+      - google
       properties:
         email:
           type: string
+        google:
+          type: boolean
+          description: Whether they can use their Google account instead of a password.
         has_account:
           type: boolean
           description: The person signs in with the password they have, instead of choosing one.
@@ -4499,6 +4643,14 @@ components:
           $ref: '#/components/schemas/SceneDocumentV1'
         summary_id:
           type: string
+    ConfirmGoogleRequest:
+      type: object
+      required:
+      - password
+      properties:
+        password:
+          type: string
+          description: Of the account that uses the same address.
     ConnectOpenrouterRequest:
       type: object
       required:
@@ -5207,6 +5359,35 @@ components:
           - string
           - 'null'
         title:
+          type: string
+    GoogleClientResponse:
+      type: object
+      required:
+      - from_server
+      - sign_in_redirect
+      - youtube_redirect
+      properties:
+        client_id:
+          type:
+          - string
+          - 'null'
+          description: None until one is entered here or in the server's settings.
+        from_server:
+          type: boolean
+          description: It comes from the server's settings, not from the console.
+        sign_in_redirect:
+          type: string
+          description: What the client at Google must allow, letter for letter.
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_by:
+          type:
+          - string
+          - 'null'
+        youtube_redirect:
           type: string
     HealthResponse:
       type: object
@@ -7232,6 +7413,16 @@ components:
       enum:
       - scenes
       - export
+    SaveGoogleClientRequest:
+      type: object
+      required:
+      - client_id
+      - client_secret
+      properties:
+        client_id:
+          type: string
+        client_secret:
+          type: string
     SaveProviderKeyRequest:
       type: object
       required:
@@ -7461,7 +7652,7 @@ components:
       - dollars
       - dollars_sandbox
       - email
-      - youtube
+      - google
       - open_signup
       - models
       - stages
@@ -7482,6 +7673,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FailedEmail'
+        google:
+          type: boolean
+          description: Sign-in and uploads to YouTube.
         models:
           type: array
           items:
@@ -7503,15 +7697,22 @@ components:
           items:
             $ref: '#/components/schemas/StageHealth'
           description: The last 24 hours.
-        youtube:
-          type: boolean
     SessionResponse:
       type: object
       required:
       - mode
       - workspaces
       - open_signup
+      - google
       properties:
+        google:
+          type: boolean
+          description: Whether people can sign in with Google.
+        google_confirm:
+          type:
+          - string
+          - 'null'
+          description: This address has an account. Its password joins it to the Google account just used.
         mode:
           type: string
           description: '`local` needs no sign-in and has no user.'
@@ -7635,9 +7836,13 @@ components:
       - id
       - email
       - name
+      - has_password
       properties:
         email:
           type: string
+        has_password:
+          type: boolean
+          description: False for someone who only signs in with Google.
         id:
           type: string
           format: uuid
@@ -7698,6 +7903,22 @@ components:
         updated_at:
           type: string
           format: date-time
+    StartGoogleRequest:
+      type: object
+      properties:
+        link:
+          type:
+          - string
+          - 'null'
+          description: The token of an invitation to accept.
+    StartGoogleResponse:
+      type: object
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          description: Google's page.
     StartRunRequest:
       type: object
       properties:

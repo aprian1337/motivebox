@@ -721,7 +721,8 @@ pub struct ServicesResponse {
     /// Dollar payments run in Dodo's test mode.
     pub dollars_sandbox: bool,
     pub email: bool,
-    pub youtube: bool,
+    /// Sign-in and uploads to YouTube.
+    pub google: bool,
     pub open_signup: bool,
     /// What the models cost over the last 30 days, all workspaces.
     pub models: Vec<ModelCost>,
@@ -786,7 +787,7 @@ async fn services(State(state): State<AppState>) -> Result<Json<ServicesResponse
         dollars_sandbox: state.gateways.dodo.is_some() && !state.config.dodo_live,
         payments_sandbox: state.gateways.midtrans.is_some() && !state.config.midtrans_production,
         email: state.config.resend_api_key.is_some(),
-        youtube: state.youtube.is_some(),
+        google: state.google.client().await?.is_some(),
         open_signup: state.config.open_signup,
         models,
         stages,

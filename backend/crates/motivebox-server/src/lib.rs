@@ -8,6 +8,7 @@ pub mod config;
 pub mod dodo;
 pub mod email;
 pub mod footage;
+pub mod google;
 pub mod ideas;
 pub mod jobs;
 pub mod learning;
@@ -41,13 +42,13 @@ use tower_http::trace::TraceLayer;
 
 use crate::config::AppConfig;
 use crate::footage::Footage;
+use crate::google::GoogleAccess;
 use crate::jobs::{JobProgressEvent, JobQueue};
 use crate::payments::Gateways;
 use crate::providers::ProviderAccess;
 use crate::security::HmacSigner;
 use crate::storage::MediaStorage;
 use crate::vault::Vault;
-use crate::youtube::YouTube;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -59,8 +60,7 @@ pub struct AppState {
     /// Present in cloud mode.
     pub vault: Option<Vault>,
     pub gateways: Gateways,
-    /// Present when uploads to YouTube are set up.
-    pub youtube: Option<YouTube>,
+    pub google: GoogleAccess,
     /// Present when a stock library has a key.
     pub footage: Footage,
     pub media_signer: HmacSigner,

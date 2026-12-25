@@ -83,8 +83,8 @@ pub(super) async fn latest_upload(
     }))
 }
 
-fn set_up(state: &AppState) -> Result<(&YouTube, &Vault), ApiError> {
-    match (&state.youtube, &state.vault) {
+async fn set_up(state: &AppState) -> Result<(YouTube, &Vault), ApiError> {
+    match (state.google.youtube().await?, &state.vault) {
         (Some(youtube), Some(vault)) => Ok((youtube, vault)),
         _ => {
             Err(MotiveboxError::Validation("uploads to YouTube are not set up".to_string()).into())
@@ -139,7 +139,7 @@ pub(super) async fn get_channel(
     .await
     .map_err(db_err)?;
     Ok(Json(YoutubeStatus {
-        available: state.youtube.is_some() && state.vault.is_some(),
+        available: state.google.client().await?.is_some(),
         channel,
     }))
 }
@@ -176,7 +176,7 @@ pub(super) async fn connect_channel(
 ) -> Result<Json<ConnectYoutubeResponse>, ApiError> {
     require_project(&state, project_id).await?;
     may_connect(&state, account.as_deref())?;
-    let (youtube, _) = set_up(&state)?;
+    let (youtube, _) = set_up(&state).await?;
     let (token, state_hash) = new_token();
     let (verifier, _) = new_token();
     let org = current_org()?;
@@ -228,7 +228,7 @@ pub(super) async fn finish_connecting(
     account: Option<Extension<Account>>,
     Query(answer): Query<GoogleAnswer>,
 ) -> Result<Redirect, ApiError> {
-    let (youtube, vault) = set_up(&state)?;
+    let (youtube, vault) = set_up(&state).await?;
     let org = current_org()?;
     let user_id = account.as_ref().map(|a| a.user_id);
     let request: Option<(Uuid, Option<Uuid>, String)> = sqlx::query_as(
@@ -327,7 +327,7 @@ pub(super) async fn disconnect_channel(
 ) -> Result<StatusCode, ApiError> {
     require_project(&state, project_id).await?;
     may_connect(&state, account.as_deref())?;
-    let (youtube, vault) = set_up(&state)?;
+    let (youtube, vault) = set_up(&state).await?;
     let removed: Option<(Vec<u8>, Vec<u8>)> = sqlx::query_as(
         "DELETE FROM youtube_channels WHERE project_id = $1 AND organization_id = $2 RETURNING nonce, ciphertext",
     )

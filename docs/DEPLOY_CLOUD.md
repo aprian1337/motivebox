@@ -104,19 +104,18 @@ console. Refunds are made in the Midtrans or Dodo dashboard, then recorded in th
 The Services page of the console shows what is set up and what is missing. The Money page shows the
 margin per month, plan and pack. Look at it before you change a price.
 
-## 6. Upload to YouTube
+## 6. Google: sign-in and YouTube
 
-Optional. Each project connects its own channel. Without this the button does not show.
+Optional. One OAuth client lets people sign in with Google and connect their YouTube channel. Without it
+neither button shows. In the console, open Services, then Google: the page lists the steps with your exact
+addresses, checks the client with Google and stores its secret encrypted. It works at once, without a
+restart. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server's settings do the same, and a client
+from the console comes first.
 
-1. In the Google Cloud console, create a project and turn on "YouTube Data API v3".
-2. Set up the consent screen with your app name, domain and privacy policy, and add the scopes
-   `youtube.upload` and `youtube.readonly`.
-3. Create an OAuth client of the type "Web application" with this redirect URL:
-   `https://studio.example.com/api/v1/youtube/callback`.
-4. Fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and start the server again.
-5. While the consent screen is in testing, only the test users you list can connect, and Google ends
-   their permission after 7 days. Publish it and pass Google's verification before you offer it to
-   customers.
+Signing in asks only for the name and email, which needs no review by Google. For YouTube, turn on "YouTube
+Data API v3" in the same project and pass Google's verification of `youtube.upload` and `youtube.readonly`
+before you offer it to customers. Until then a warning shows and at most 100 people can connect. An app that
+is still in testing also loses each YouTube permission after 7 days, so publish it.
 
 Google allows 100 uploads per day for one Google Cloud project, all workspaces together.
 

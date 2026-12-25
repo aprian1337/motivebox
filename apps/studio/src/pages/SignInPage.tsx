@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { AccountLayout, FormError, PasswordField } from "../components/AccountLayout.js";
+import { GoogleSignIn, takeGoogleProblem } from "../components/GoogleSignIn.js";
 import { studioApi } from "../lib/api.js";
 import { useSubmit } from "../lib/useSubmit.js";
 import { t, tx } from "../lib/i18n.js";
 
-type Mode = "sign_in" | "sign_up" | "forgot";
+type Mode = "sign_in" | "sign_up" | "forgot" | "confirm";
 
 const COPY: Record<Mode, { title: string; intro: string; color: string; action: string }> = {
   sign_in: {
@@ -27,14 +28,28 @@ const COPY: Record<Mode, { title: string; intro: string; color: string; action: 
     color: "var(--color-film-violet)",
     action: t("Send the link"),
   },
+  confirm: {
+    title: t("One quick check"),
+    intro: "",
+    color: "var(--color-film-violet)",
+    action: t("Connect and sign in"),
+  },
 };
 
 export const SignInPage: React.FC<{
   openSignup: boolean;
+  google: boolean;
+  /** The address of an account that Google was used for and that has a password. */
+  googleConfirm: string | null;
   onSignedIn: () => void;
-}> = ({ openSignup, onSignedIn }) => {
+}> = ({ openSignup, google, googleConfirm, onSignedIn }) => {
+  const [problem, setProblem] = useState(takeGoogleProblem);
   const [mode, setMode] = useState<Mode>(
-    openSignup && window.location.search.includes("new") ? "sign_up" : "sign_in"
+    googleConfirm
+      ? "confirm"
+      : openSignup && window.location.search.includes("new")
+        ? "sign_up"
+        : "sign_in"
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,14 +59,18 @@ export const SignInPage: React.FC<{
     () =>
       mode === "sign_in"
         ? studioApi.login(email, password)
-        : mode === "sign_up"
-          ? studioApi.signUp(email)
-          : studioApi.forgotPassword(email),
-    () => (mode === "sign_in" ? onSignedIn() : setSentTo(email))
+        : mode === "confirm"
+          ? studioApi.confirmGoogle(password)
+          : mode === "sign_up"
+            ? studioApi.signUp(email)
+            : studioApi.forgotPassword(email),
+    () => (mode === "sign_in" || mode === "confirm" ? onSignedIn() : setSentTo(email))
   );
   const copy = COPY[mode];
   const go = (next: Mode) => {
     setMode(next);
+    setPassword("");
+    setProblem(null);
     setSentTo(null);
   };
   const switchTo = (next: Mode, label: string) => (
@@ -85,12 +104,26 @@ export const SignInPage: React.FC<{
   return (
     <AccountLayout
       title={copy.title}
-      intro={copy.intro}
+      intro={
+        mode === "confirm" ? (
+          <>
+            {tx(
+              "{bold} has an account with a password. Enter it once, and from then on Google signs you in.",
+              { bold: <strong className="text-ink">{googleConfirm}</strong> }
+            )}
+          </>
+        ) : (
+          copy.intro
+        )
+      }
       color={copy.color}
       expression={form.error ? "surprised" : secret ? "neutral" : "curious"}
     >
+      {google && (mode === "sign_in" || mode === "sign_up") ? (
+        <GoogleSignIn problem={problem} or={t("or with your email")} />
+      ) : null}
       <form onSubmit={form.onSubmit}>
-        <div className="mb-field">
+        <div className="mb-field" hidden={mode === "confirm"}>
           <label className="mb-label" htmlFor="email">
             {t("Email")}
           </label>
@@ -99,12 +132,12 @@ export const SignInPage: React.FC<{
             type="email"
             className="mb-input"
             autoComplete="email"
-            required
-            value={email}
+            required={mode !== "confirm"}
+            value={mode === "confirm" ? (googleConfirm ?? "") : email}
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        {mode === "sign_in" ? (
+        {mode === "sign_in" || mode === "confirm" ? (
           <PasswordField
             id="password"
             label={t("Password")}
@@ -128,6 +161,11 @@ export const SignInPage: React.FC<{
         {mode === "sign_in" ? (
           <>
             {openSignup ? switchTo("sign_up", t("Create an account")) : null}
+            {switchTo("forgot", t("Forgot your password?"))}
+          </>
+        ) : mode === "confirm" ? (
+          <>
+            {switchTo("sign_in", t("Use another account"))}
             {switchTo("forgot", t("Forgot your password?"))}
           </>
         ) : (

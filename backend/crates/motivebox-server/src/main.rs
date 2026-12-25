@@ -7,6 +7,7 @@ use motivebox_server::api::runs::follow_runs;
 use motivebox_server::config::{AppConfig, DeploymentMode};
 use motivebox_server::email::Mailer;
 use motivebox_server::footage::Footage;
+use motivebox_server::google::GoogleAccess;
 use motivebox_server::jobs::JobQueue;
 use motivebox_server::lifecycle::Lifecycle;
 use motivebox_server::payments::Gateways;
@@ -17,7 +18,6 @@ use motivebox_server::storage::MediaStorage;
 use motivebox_server::vault::Vault;
 use motivebox_server::webhooks::Webhooks;
 use motivebox_server::worker::{WorkerContext, run_worker_loop};
-use motivebox_server::youtube::YouTube;
 use motivebox_server::{AppState, build_router, tenancy};
 use secrecy::ExposeSecret;
 use sqlx::{Connection, PgConnection, PgPool};
@@ -138,7 +138,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
         .context("failed to open the key vault")?;
     let providers = ProviderAccess::new(config.clone(), pool.clone(), vault.clone())
         .context("failed to initialize AI provider registry")?;
-    let youtube = YouTube::from_config(&config).context("failed to initialize YouTube")?;
+    let google = GoogleAccess::new(config.clone(), pool.clone(), vault.clone());
     let footage = Footage::from_config(&config).context("failed to initialize camera footage")?;
     let gateways = Gateways::from_config(&config).context("failed to initialize payments")?;
     let mailer = Mailer::from_config(&config).context("failed to initialize email")?;
@@ -169,7 +169,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
                 renderer_signer: renderer_signer.clone(),
                 http,
                 vault: vault.clone(),
-                youtube: youtube.clone(),
+                google: google.clone(),
                 footage: footage.clone(),
             };
             let lifecycle = Lifecycle {
@@ -205,7 +205,7 @@ async fn serve(mode: RunMode, config: Arc<AppConfig>, pool: PgPool) -> anyhow::R
             providers,
             vault,
             gateways,
-            youtube,
+            google,
             footage,
             media_signer,
             renderer_signer,

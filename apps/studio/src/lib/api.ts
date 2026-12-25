@@ -181,6 +181,19 @@ export const studioApi = {
       body: JSON.stringify({ email, password }),
     }),
 
+  /** Google's page, and the way back into Studio. `link` accepts an invitation there. */
+  startGoogle: (link?: string) =>
+    requestJson<{ url: string }>("/api/v1/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ link }),
+    }),
+
+  confirmGoogle: (password: string) =>
+    requestJson<SessionResponse>("/api/v1/auth/google/confirm", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
+
   logout: () => requestJson<void>("/api/v1/auth/logout", { method: "POST" }),
 
   signUp: (email: string) =>

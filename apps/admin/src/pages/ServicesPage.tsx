@@ -17,7 +17,7 @@ const CAPABILITIES: Record<string, string> = {
 };
 
 /** Whether what Motivebox stands on works, and what it costs. */
-export const ServicesPage: React.FC = () => {
+export const ServicesPage: React.FC<{ onOpenGoogle?: () => void }> = ({ onOpenGoogle }) => {
   const { data, error, reload } = useLoad(adminApi.services, "services", 30_000);
   if (!data) {
     return (
@@ -29,7 +29,7 @@ export const ServicesPage: React.FC = () => {
   }
   const heading = "mb-4 font-display text-2xl font-extrabold tracking-[-0.03em]";
   const has = (id: string) => data.providers.includes(id);
-  const parts = [
+  const parts: Array<{ name: string; on: boolean; note: string; open?: () => void }> = [
     { name: "OpenRouter", on: has("openrouter"), note: "Research, writing, drawing and voices" },
     { name: "ElevenLabs", on: has("elevenlabs"), note: "Optional second voice" },
     {
@@ -47,14 +47,19 @@ export const ServicesPage: React.FC = () => {
       on: data.email,
       note: data.emails_waiting ? `${data.emails_waiting} emails waiting` : "Emails go out",
     },
-    { name: "YouTube", on: data.youtube, note: "Uploads to connected channels" },
+    {
+      name: "Google",
+      on: data.google,
+      note: "Sign-in, and uploads to YouTube channels",
+      open: onOpenGoogle,
+    },
     { name: "Open sign-up", on: data.open_signup, note: "Anyone can create a workspace" },
   ];
   return (
     <>
       <PageTitle title="Services" />
       <ul className="mb-14 grid gap-x-12 sm:grid-cols-2">
-        {parts.map(({ name, on, note }) => (
+        {parts.map(({ name, on, note, open }) => (
           <li key={name} className="flex items-start gap-3 border-t border-line py-4">
             {on ? (
               <CheckCircle
@@ -73,6 +78,11 @@ export const ServicesPage: React.FC = () => {
               </p>
               <p className="text-sm text-ink-secondary">{note}</p>
             </div>
+            {open ? (
+              <button type="button" className="mb-btn ml-auto" onClick={open}>
+                {on ? "Change" : "Set up"}
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>

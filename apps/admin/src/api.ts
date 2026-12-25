@@ -68,6 +68,10 @@ export const adminApi = {
     send<AdminPayment>("POST", `/payments/${id}/resolve`, body),
   money: () => send<Schemas["MoneyResponse"]>("GET", "/money"),
   services: () => send<Schemas["ServicesResponse"]>("GET", "/services"),
+  google: () => send<Schemas["GoogleClientResponse"]>("GET", "/google"),
+  saveGoogle: (body: Schemas["SaveGoogleClientRequest"]) =>
+    send<Schemas["GoogleClientResponse"]>("PUT", "/google", body),
+  removeGoogle: () => send<void>("DELETE", "/google"),
   resetPassword: (userId: string) => send<IssuedLink>("POST", `/users/${userId}/password-reset`),
 
   invites: () => send<InviteRow[]>("GET", "/invites"),

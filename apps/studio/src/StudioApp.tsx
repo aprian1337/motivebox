@@ -370,6 +370,8 @@ const Screens: React.FC<
     return (
       <SignInPage
         openSignup={studio.account?.open_signup ?? false}
+        google={studio.account?.google ?? false}
+        googleConfirm={studio.account?.google_confirm ?? null}
         onSignedIn={() => void studio.connect()}
       />
     );

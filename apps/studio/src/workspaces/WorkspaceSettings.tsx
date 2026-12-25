@@ -136,7 +136,11 @@ export const WorkspaceSettings: React.FC<{ studio: Studio }> = ({ studio }) => {
         </Section>
       ) : null}
       <Section title={t("Your account")} note={account.user.email}>
-        <PasswordForm />
+        {account.user.has_password ? (
+          <PasswordForm />
+        ) : (
+          <p className="text-[15px] text-ink-secondary">{t("You sign in with Google.")}</p>
+        )}
         <button type="button" className="mb-btn mt-10" onClick={() => void studio.signOut()}>
           {t("Sign out")}
         </button>

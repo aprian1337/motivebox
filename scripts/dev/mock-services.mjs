@@ -18,7 +18,7 @@ let emailFailures = 0;
 // YouTube: connected accounts by code and refresh token, uploads by session.
 const grants = new Map();
 const uploads = new Map();
-const google = { drops: 0, revoked: new Set() };
+const google = { drops: 0, revoked: new Set(), person: "rani@example.com" };
 
 /** Answers Google's part. Returns false for anything else. */
 function answerGoogle(req, res, url, body) {
@@ -26,23 +26,32 @@ function answerGoogle(req, res, url, body) {
   const bearer = grants.get(req.headers.authorization?.slice(7));
   if (url.pathname === "/o/oauth2/v2/auth") {
     const code = randomUUID();
-    grants.set(code, { challenge: url.searchParams.get("code_challenge") });
+    const asked = Object.fromEntries(url.searchParams);
+    const signingIn = asked.scope.includes("openid");
+    // Whoever Motivebox expects, or the person a test chose with `/_google/<email>`.
+    const email = asked.login_hint ?? google.person;
+    grants.set(code, { challenge: asked.code_challenge, id: signingIn && { aud: asked.client_id, nonce: asked.nonce, email } });
     const back = (answer) => {
       const to = new URL(url.searchParams.get("redirect_uri"));
       for (const [key, value] of Object.entries({ ...answer, state: url.searchParams.get("state") })) to.searchParams.set(key, value);
       return escape(to);
     };
     res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>Google stand-in</title><style>body{font:18px system-ui;margin:48px}a{margin-right:24px}</style>
-      <h1>Allow uploads to YouTube?</h1><a id="allow" href="${back({ code })}">Allow</a><a id="cancel" href="${back({ error: "access_denied" })}">Cancel</a>`);
+      <h1>${signingIn ? `Sign in as ${escape(email)}?` : "Allow uploads to YouTube?"}</h1><a id="allow" href="${back({ code })}">Allow</a><a id="cancel" href="${back({ error: "access_denied" })}">Cancel</a>`);
   } else if (url.pathname === "/token") {
     const form = new URLSearchParams(body.toString());
+    if (form.get("client_secret") === "GOCSPX-wrong-secret") return json(401, { error: "invalid_client" });
     const grant = grants.get(form.get("code") ?? form.get("refresh_token"));
     const proven = form.get("grant_type") === "refresh_token" || (grant?.challenge && grant.challenge === createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url"));
     if (!grant || !proven || google.revoked.has(form.get("refresh_token"))) return json(400, { error: "invalid_grant" });
     const [access_token, refresh_token] = [`access-${randomUUID()}`, form.get("refresh_token") ?? `refresh-${randomUUID()}`];
     grants.set(access_token, {});
     grants.set(refresh_token, {});
-    json(200, { access_token, refresh_token, expires_in: 3599 });
+    const { email, ...claims } = grant.id || {};
+    const person = { ...claims, iss: "https://accounts.google.com", exp: Math.floor(Date.now() / 1000) + 3600, sub: `google-${email}`, email, email_verified: true, name: "Rani Putri" };
+    const id_token = email && `e30.${Buffer.from(JSON.stringify(person)).toString("base64url")}.x`;
+    if (form.has("code")) grants.delete(form.get("code"));
+    json(200, { access_token, refresh_token, id_token, expires_in: 3599 });
   } else if (url.pathname === "/revoke") {
     google.revoked.add(new URLSearchParams(body.toString()).get("token"));
     json(200, {});
@@ -222,6 +231,7 @@ http
     const [, first, second, third] = url.pathname.split("/");
 
     if (first === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page());
+    if (first === "_google") return json(200, (google.person = decodeURIComponent(second)));
     if (first === "_youtube" && second === "drop") return json(200, (google.drops = Number(third)));
     if (first === "_youtube" && second === "revoke") return json(200, [...grants.keys()].filter((k) => k.startsWith("refresh-")).map((k) => google.revoked.add(k)).length);
     if (first === "_youtube") return json(200, [...uploads.values()].map(({ hash, ...rest }) => rest));
