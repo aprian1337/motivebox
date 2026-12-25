@@ -91,7 +91,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
               </a>
             ),
           })
-        : t("This is a demo. To export, run Motivebox on your own machine and open Studio there.")
+        : t("This is a demo, because Studio cannot reach its server. Connect again to export.")
       : production && !production.narration
         ? t("Record the narration first. Until then you hear the original.")
         : exportBlocker(history.document, production?.narration?.duration_ms);

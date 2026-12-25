@@ -1,7 +1,8 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { LEGAL, withLinks, type LegalPage } from "./src/content/legalContent.js";
+import { LEGAL, type LegalPage } from "./src/content/legalContent.js";
+import { withLinks } from "./src/lib/withLinks.js";
 
 const apiTarget = process.env.VITE_API_PROXY_TARGET || "http://127.0.0.1:8080";
 

@@ -2,20 +2,10 @@ import React from "react";
 import { Moon, Sun } from "@phosphor-icons/react";
 import { Lockup, type ResolvedTheme, type ToggleTheme } from "@motivebox/ui";
 import { LanguageSwitch } from "../components/LanguageSwitch.js";
-import { LEGAL, withLinks, type LegalPage as Page } from "../content/legalContent.js";
+import { Words } from "../components/Words.js";
+import { LEGAL, type LegalPage as Page } from "../content/legalContent.js";
 import { language, t } from "../lib/i18n.js";
 import "../styles/docs.css";
-
-const Words: React.FC<{ text: string }> = ({ text }) =>
-  withLinks(text).map((part, i) =>
-    typeof part === "string" ? (
-      part
-    ) : (
-      <a key={i} href={part.href}>
-        {part.words}
-      </a>
-    )
-  );
 
 /** The privacy policy or the terms, at an address of their own that Google can check. */
 export const LegalPage: React.FC<{

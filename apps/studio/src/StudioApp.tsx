@@ -579,7 +579,7 @@ const Screens: React.FC<
           ) : studio.demo ? (
             <p className="mb-8 flex flex-wrap items-center gap-x-4 rounded-md bg-accent-soft px-5 py-3 text-[15px]">
               {t(
-                "This is a demo, nothing is saved. Run Motivebox on your own machine to make episodes."
+                "Studio cannot reach its server, so this is a demo and nothing is saved."
               )}
               <button type="button" className="mb-text-btn" onClick={() => void studio.connect()}>
                 {t("Connect again")}

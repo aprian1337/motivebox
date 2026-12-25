@@ -114,17 +114,36 @@ export const PLANS = [
   },
 ] as const;
 
+/** `[words](address)` in an answer is a link. */
 export const FAQ = [
   {
-    question: t("Can I change a video after it is made?"),
+    question: t("Do I need to install anything?"),
     answer: t(
-      "Yes. Layouts, headlines, caption words, timing, colors, fonts and music stay editable. Only a new drawing or a new recording makes a paid call."
+      "No. Studio runs in your browser, and our server makes the finished video."
     ),
   },
   {
-    question: t("Which AI does it use?"),
+    question: t("How do I get an account?"),
     answer: t(
-      "Your own OpenRouter account covers research, writing, drawing and voice. You can also use ElevenLabs directly for the voice. The Costs page lists every call."
+      "Motivebox is in private beta, so new accounts start with an invitation. Write to [support@aprian1337.dev](mailto:support@aprian1337.dev) and tell us what you want to make. The demo is open to everyone, without an account."
+    ),
+  },
+  {
+    question: t("Which AI does it use, and who pays for it?"),
+    answer: t(
+      "Research, writing and drawing run on AI models at OpenRouter. In the beta you connect your own OpenRouter account, and it bills you directly. The Costs page lists every call. The built-in voice is free. You can also record your own, or connect ElevenLabs."
+    ),
+  },
+  {
+    question: t("Can I use real footage?"),
+    answer: t(
+      "Yes. Search Wikimedia Commons and NASA from the editor, or upload your own clips and photos. Motivebox checks the license of each find, and puts the credit in the video description when one is needed."
+    ),
+  },
+  {
+    question: t("Can I change a video after it is made?"),
+    answer: t(
+      "Yes. Layouts, headlines, captions, timing, colors, fonts and music stay editable, and edits by hand cost nothing. Only steps that use a paid AI cost something, such as a new drawing. Then you export again."
     ),
   },
   {
@@ -134,15 +153,21 @@ export const FAQ = [
     ),
   },
   {
-    question: t("Can I run it on my own computer?"),
+    question: t("What can I export?"),
     answer: t(
-      "Yes. Docker Compose starts the server, database, renderer and Studio. Your files stay on your machine, except for what is sent to the AI providers you configure."
+      "A 1080p MP4 at 30 frames per second, vertical or wide, up to about 10 minutes long. The loudness is set for YouTube, TikTok and Reels. You can download the subtitles as an SRT file too."
     ),
   },
   {
-    question: t("What can I export?"),
+    question: t("Who owns the videos?"),
     answer: t(
-      "1080p MP4 at 30 frames per second, vertical or wide, at the loudness YouTube, TikTok and Reels expect."
+      "You do. Keep the credits that a clip's license asks for, and say that the voice is generated if you use the built-in one. The [terms](/terms) have the details."
+    ),
+  },
+  {
+    question: t("Where is my work kept?"),
+    answer: t(
+      "On our server and in our cloud storage, until you delete it. AI providers get only what a step works with. The [privacy policy](/privacy) says who receives what, and for how long we keep it."
     ),
   },
 ] as const;

@@ -10,6 +10,7 @@ import {
 } from "@motivebox/ui";
 import { ErrorBoundary } from "../components/ErrorBoundary.js";
 import { Raka } from "../components/Raka.js";
+import { Words } from "../components/Words.js";
 import {
   CLIPS,
   FAQ,
@@ -495,10 +496,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <section id="pricing" className="home-wrap pb-28">
           <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
-            <h2 className="max-w-[10ch]">{t("Free on your own machine")}</h2>
+            <h2 className="max-w-[12ch]">{t("Pick a pass, or pay as you go")}</h2>
             <p className="max-w-[48ch] text-lg leading-relaxed text-ink-secondary">
               {tx(
-                "Run Motivebox yourself and you only pay your AI providers. The hosted version is open by invitation for now. These are the monthly prices we plan to open with, and you will also be able to buy credits instead, {v}.",
+                "Motivebox is open by invitation for now. These are the monthly prices we plan to open with. A pass works with your own AI accounts, which bill you separately. You will also be able to buy credits instead, {v}, and those cover the AI.",
                 { v: currency === "USD" ? t("by card") : t("with QRIS") }
               )}
             </p>
@@ -535,7 +536,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                   {item.question}
                   <Plus size={22} weight="bold" aria-hidden="true" />
                 </summary>
-                <p>{item.answer}</p>
+                <p>
+                  <Words text={item.answer} />
+                </p>
               </details>
             ))}
           </div>
