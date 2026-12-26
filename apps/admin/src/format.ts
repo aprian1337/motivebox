@@ -66,6 +66,7 @@ export const STAGES: Record<string, string> = {
   scene_visuals: "Scene drawing",
   scene_regen: "Scene drawing",
   film: "Whole video by AI",
+  soundtrack: "Sound effects by AI",
   publish_kit: "Titles and description",
   thumbnail: "Thumbnail",
   short_moments: "Moments for Shorts",

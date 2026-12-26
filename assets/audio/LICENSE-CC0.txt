@@ -1,11 +1,18 @@
 CC0 1.0 Universal (Public Domain Dedication)
 
-All audio files in this directory (`assets/audio/bgm/` and `assets/audio/sfx/`) are original
-synthesized studio audio assets dedicated to the public domain under CC0 1.0 Universal
-(https://creativecommons.org/publicdomain/zero/1.0/).
+All audio files in this directory (`assets/audio/bgm/` and `assets/audio/sfx/`) are dedicated to the
+public domain under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 
 They are cleared for commercial monetization across YouTube Shorts, TikTok, Instagram Reels,
 and client productions with zero attribution required and zero Content ID claims.
 
 The music in `bgm/` is computed from scratch, without samples, by `scripts/dev/make-music.mjs`.
-So are most of the sounds in `sfx/`, by `scripts/dev/make-sounds.mjs`.
+So are most of the WAV files in `sfx/`, by `scripts/dev/make-sounds.mjs`.
+
+The MP3 files in `sfx/` were brought to the same loudness by `scripts/dev/sounds/make-library.mjs`:
+
+- `real_*` are recordings and game sounds of game-sound-effects 0.2.6
+  (https://github.com/ChrisWu132/game-sfx, the source of each file is in its `more-sounds.json`): by
+  Kenney (https://kenney.nl), by authors on OpenGameArt, and by Freesound authors through FSD50K,
+  where only clips marked CC0 were taken.
+- All others are from SFX Kit 1.0.0 by Wyzowl (https://github.com/wyzowl/sfx-kit), computed by code.

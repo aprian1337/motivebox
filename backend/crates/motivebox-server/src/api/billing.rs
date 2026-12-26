@@ -247,6 +247,12 @@ pub(super) async fn stage_quote(
             }
             work_quote(BillableOperation::Film { scenes })
         }
+        JobStage::Soundtrack => {
+            stored_scenes(state, org, video_id).await?;
+            work_quote(BillableOperation::Soundtrack {
+                seconds: episode_seconds(state, org, video_id, &video).await?,
+            })
+        }
         JobStage::SceneFootage | JobStage::Footage => {
             check_limit(state, plan, Resource::File).await?;
             let seconds = episode_seconds(state, org, video_id, &video).await?;
@@ -590,6 +596,8 @@ pub struct VideoPrices {
     pub custom_scene: Price,
     /// Every scene that is planned and not made yet, made by AI in one go.
     pub film: Price,
+    /// Every sound of the episode, chosen anew by AI.
+    pub soundtrack: Price,
     /// Camera footage for a whole episode. Picking a clip by hand is free.
     pub footage: Price,
     /// Titles, a description, tags and lines for a thumbnail.
@@ -699,6 +707,10 @@ pub(super) async fn get_video_prices(
             BillableOperation::Film {
                 scenes: open_scenes,
             },
+        ),
+        soundtrack: of(
+            Work::Drawing,
+            BillableOperation::Soundtrack { seconds: length },
         ),
         footage: of(Work::Footage, footage_work),
         publish_kit: of(Work::Publishing, BillableOperation::PublishKit),

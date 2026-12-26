@@ -49,6 +49,18 @@ pub struct CustomScene {
     /// The packages that the code imports, together with those of the world.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<SceneTools>,
+    /// What can be heard in it, for whoever lays the sounds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub happens: Vec<Happening>,
+}
+
+/// Something that the picture does at one instant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Happening {
+    pub at_ms: u32,
+    #[schemars(length(max = 200))]
+    pub what: String,
 }
 
 /// npm packages in one file, exactly as they were when the scene was made.
@@ -195,6 +207,7 @@ mod tests {
                 .collect(),
             over: false,
             tools: None,
+            happens: vec![],
         }
     }
 

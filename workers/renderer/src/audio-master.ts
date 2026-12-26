@@ -1,9 +1,18 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { MUSIC_RETURNS_MS, MUSIC_STOPS_MS, silencesOf, soundCues } from "@motivebox/compositions";
+import {
+  makeSound,
+  MUSIC_RETURNS_MS,
+  MUSIC_STOPS_MS,
+  silencesOf,
+  SOUND_LOUDNESS_DB,
+  soundCues,
+  VOICE_LOUDNESS_DB,
+  wavOf,
+} from "@motivebox/compositions";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 
 const execFileAsync = promisify(execFile);
@@ -38,12 +47,34 @@ export async function checkFfmpegAvailable(): Promise<boolean> {
   }
 }
 
-/** The sounds of the episode whose files are there. */
-function soundsOf(doc: SceneDocumentV1, audioAssetsDir?: string) {
-  if (!audioAssetsDir) return [];
-  return soundCues(doc)
-    .map((cue) => ({ ...cue, filePath: path.join(audioAssetsDir, "sfx", cue.file) }))
-    .filter((cue) => existsSync(cue.filePath));
+/** The sounds of the episode, each with its file. Computed ones are written next to the video. */
+async function soundsOf(doc: SceneDocumentV1, audioAssetsDir: string, besides: string) {
+  const made = new Map<string, string>();
+  const cues = [];
+  for (const cue of soundCues(doc)) {
+    if (cue.file) {
+      const filePath = path.join(audioAssetsDir, "sfx", cue.file);
+      if (existsSync(filePath)) cues.push({ ...cue, filePath });
+      continue;
+    }
+    const recipe = JSON.stringify(cue.layers);
+    let filePath = made.get(recipe);
+    if (!filePath) {
+      filePath = `${besides}.sound-${made.size}.wav`;
+      await writeFile(filePath, wavOf(makeSound(cue.layers)));
+      made.set(recipe, filePath);
+    }
+    cues.push({ ...cue, filePath });
+  }
+  return { cues, made: [...made.values()] };
+}
+
+/** How far the voice is from the loudness that the sounds have, so that their levels hold. */
+async function voiceAbove(narrationPath: string, timeout: number): Promise<number> {
+  const lufs = await integratedLoudness(narrationPath, timeout).catch(() => VOICE_LOUDNESS_DB);
+  // A recording that is nearly silent measures far below anything that is meant.
+  const voice = lufs < -45 ? VOICE_LOUDNESS_DB : lufs;
+  return voice - SOUND_LOUDNESS_DB;
 }
 
 /** Filters that stop the music where a scene asks for silence. */
@@ -137,7 +168,12 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
   );
 
   const allowed = 120_000 + durationSec * 1000;
-  const sfxCues = soundsOf(opts.sceneDocument, opts.audioAssetsDir);
+  const { cues: sfxCues, made } = await soundsOf(
+    opts.sceneDocument,
+    opts.audioAssetsDir ?? "",
+    opts.outputMp4Path
+  );
+  const voice = sfxCues.length > 0 ? await voiceAbove(opts.narrationPath, allowed) : 0;
   const premixWavPath = `${opts.outputMp4Path}.premix.wav`;
 
   // Stage 1: Mix narration + sidechain-ducked BGM + delayed sound effects into a stereo WAV premix.
@@ -175,9 +211,15 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
     filterParts.push(
       `[${sfxIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=${cues.length}${copies.join("")}`
     );
-    for (const [i, { at_ms, level_db }] of cues.entries()) {
+    for (const [i, { at_ms, level_db, speed, length_ms, fade_ms }] of cues.entries()) {
       const label = `[cue_${sfxIdx}_${i}]`;
-      filterParts.push(`${copies[i]}volume=${level_db}dB,adelay=${at_ms}|${at_ms}${label}`);
+      const faster = speed === 1 ? "" : `asetrate=${Math.round(44100 * speed)},aresample=44100,`;
+      const [heard, fade] = [length_ms / 1000, fade_ms / 1000];
+      const cut = fade ? `atrim=0:${heard},afade=t=out:st=${heard - fade}:d=${fade},` : "";
+      const level = (level_db + voice).toFixed(1);
+      filterParts.push(
+        `${copies[i]}${faster}${cut}volume=${level}dB,adelay=${at_ms}|${at_ms}${label}`
+      );
       mixLabels.push(label);
     }
   }
@@ -210,6 +252,8 @@ export async function masterVideoWithAudio(opts: AudioMasterOptions): Promise<{
     ],
     { timeout: allowed }
   );
+
+  await Promise.all(made.map((file) => rm(file, { force: true })));
 
   // Stage 2: Pass-1 EBU R128 measurement + Pass-2 linear loudnorm muxed with silent H.264 video.
   const measured = await measureLoudness(premixWavPath, targetLufs, -1.5, 11, allowed);

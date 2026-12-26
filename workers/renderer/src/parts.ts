@@ -66,7 +66,10 @@ function partKey(
       scene.start_ms + scene.duration_ms === startMs && entersByItself(doc.scenes[i + 1]);
     if ((leaves <= startMs && !goesOn) || scene.start_ms >= endMs) return [];
     const { start_ms, visual_prompt: _drawn, chapter: _title, ...looks } = scene;
-    const { sounds: _heard, quiet_exit: _quiet, ...seen } = looks;
+    const { sounds: _sounds, quiet_exit: _quiet, silence: _still, custom, ...rest } = looks;
+    const { happens: _happens, ...drawn } = custom ?? {};
+    const moment = scene.moment && { ...scene.moment, quiet: undefined };
+    const seen = { ...rest, moment, custom: custom && drawn };
     // The code of a scene may follow every word in it, also of a scene that is on its way out.
     const heard = scene.custom
       ? doc.captions.words

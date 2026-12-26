@@ -51,11 +51,16 @@ export {
   MUSIC_RETURNS_MS,
   MUSIC_STOPS_MS,
   silencesOf,
-  SOUND_FILES,
+  librarySound,
   SOUND_LEVEL_DB,
+  soundCue,
   soundCues,
+  type LibrarySound,
   type SoundCue,
 } from "./sounds.js";
+export { SOUND_LIBRARY } from "./soundLibrary.js";
+export { makeSound, SOUND_LOUDNESS_DB, VOICE_LOUDNESS_DB, wavOf } from "./madeSound.js";
+export { letPitchMove, SoundPlayer } from "./SoundPlayer.js";
 export { BackdropPicture, backdropOf } from "./templates/Backdrop.js";
 export { FOOTAGE_LOOKS } from "./footageLook.js";
 export { momentLook, momentMs, wordsOfScene, type MomentEffect } from "./moments.js";

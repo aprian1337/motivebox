@@ -1,6 +1,7 @@
 mod film;
 mod publishing;
 mod scene_voice;
+mod soundtrack;
 mod story;
 
 use std::collections::HashSet;
@@ -366,6 +367,7 @@ async fn execute_stage(
         JobStage::SceneClip => run_clip_stage(ctx, job).await,
         JobStage::CustomScene => film::run_scene(ctx, job, lease_status).await,
         JobStage::Film => film::run(ctx, job, lease_status).await,
+        JobStage::Soundtrack => soundtrack::run(ctx, job).await,
         JobStage::SceneFootage => run_scene_footage_stage(ctx, job).await,
         JobStage::Footage => run_footage_stage(ctx, job).await,
         JobStage::OwnClip => run_own_clip_stage(ctx, job).await,
@@ -422,6 +424,7 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         | JobStage::SceneFootage
         | JobStage::Footage
         | JobStage::Film
+        | JobStage::Soundtrack
         // No text and no provider.
         | JobStage::OwnClip
         | JobStage::Thumbnail

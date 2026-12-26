@@ -33,6 +33,7 @@ import { ReviewPanel } from "../components/editor/ReviewPanel.js";
 import { SceneSettings, type Host } from "../components/editor/SceneSettings.js";
 import { SceneVoice } from "../components/editor/SceneVoice.js";
 import { ScriptPanel } from "../components/editor/ScriptPanel.js";
+import { SoundtrackCard } from "../components/editor/SoundtrackCard.js";
 import { StylePanel } from "../components/editor/StylePanel.js";
 import { Timeline } from "../components/editor/Timeline.js";
 import { UndoButtons } from "../components/editor/UndoButtons.js";
@@ -184,6 +185,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
   const drawing = useCallback((sceneId: string) => working("scene_regen", sceneId), [working]);
   const plan = picturePlan(demo || studio.readOnly ? [] : document.scenes);
   const filmJob = studio.activeJobs.find((job) => job.stage === "film");
+  const soundJob = studio.activeJobs.find((job) => job.stage === "soundtrack");
   const planned = plan.camera.length + plan.mixed.length + plan.drawing.length > 0;
 
   const seek = useCallback(
@@ -546,11 +548,23 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
         );
       case "music":
         return (
-          <MusicPanel
-            audio={document.audio}
-            onChange={(patch) => push({ ...document, audio: { ...document.audio, ...patch } })}
-            onListen={() => player?.pause()}
-          />
+          <>
+            <MusicPanel
+              audio={document.audio}
+              onChange={(patch) => push({ ...document, audio: { ...document.audio, ...patch } })}
+              onListen={() => player?.pause()}
+            />
+            {demo ? null : (
+              <SoundtrackCard
+                scenes={document.scenes}
+                price={studio.prices?.soundtrack}
+                progress={soundJob?.progressPct ?? null}
+                disabled={studio.readOnly || Boolean(proposal) || Boolean(filmJob)}
+                problem={studio.failureOf("soundtrack")}
+                onMake={() => void studio.run("soundtrack")}
+              />
+            )}
+          </>
         );
       case "review":
         return reviewed ? (

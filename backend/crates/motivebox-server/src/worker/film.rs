@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::publishing::stored_scenes;
+use super::soundtrack::lay_sounds;
 use super::*;
 use motivebox_core::custom_scene::{
     CustomScene, OVER_FOOTAGE_GUIDE, SceneTools, ToolPackage, is_open,
@@ -98,7 +99,7 @@ pub(super) async fn run(
                 .mark_progress(
                     job.id,
                     job.attempt,
-                    (35 + 60 * done / total) as i16,
+                    (35 + 55 * done / total) as i16,
                     Some("Editing the scenes"),
                     None,
                 )
@@ -119,8 +120,11 @@ pub(super) async fn run(
             "none of the scenes came out right, so they stay as they were; try again".to_string(),
         ));
     }
+    // Scenes from before may have been worked on by hand.
+    let new = (open.len() < doc.scenes.len()).then_some(open.as_slice());
+    let sounds = lay_sounds(ctx, job, new).await?;
     Ok(StageOutcome::Completed(
-        json!({ "made": made, "left": open.len() - made }),
+        json!({ "sounds": sounds, "made": made, "left": open.len() - made }),
     ))
 }
 
@@ -200,12 +204,12 @@ pub(super) async fn run_scene(
         Some(base) => format!(
             "The scene exists already. What the creator wants changed: {}\nChange that and keep the \
              rest, with the same keys for the same controls and the values they have now.\n\
-             Its code:\n{}\nIts controls:\n{}\nIts sounds:\n{}\nIts silence: {}\nIts captions \
+             Its code:\n{}\nIts controls:\n{}\nWhat happens in it:\n{}\nIts silence: {}\nIts captions \
              are hidden: {}",
             wanted.request,
             base.code,
             json!(base.controls),
-            json!(alone.scenes[0].sounds),
+            json!(base.happens),
             json!(alone.scenes[0].silence),
             alone.scenes[0].hide_captions,
         ),
@@ -235,6 +239,9 @@ pub(super) async fn run_scene(
     };
     let used =
         set_scene_custom(&ctx.pool, org, video_id, &wanted.scene_id, &custom, &draft).await?;
+    if used && !over {
+        lay_sounds(ctx, job, Some(std::slice::from_ref(&wanted.scene_id))).await?;
+    }
     Ok(StageOutcome::Completed(json!({
         "scene_id": wanted.scene_id,
         "custom": custom,
@@ -298,6 +305,7 @@ async fn make_scene(
             controls: draft.controls.clone(),
             over: order.over,
             tools: None,
+            happens: vec![],
         };
         let packed = match custom.problem() {
             Some(problem) => Err(vec![problem]),
@@ -587,12 +595,13 @@ fn sheet_of(
         controls: vec![],
         over: false,
         tools,
+        happens: vec![],
     });
     Some(sheet)
 }
 
 /// [`ask`], again after a hiccup, and without the pictures when the model takes none.
-async fn ask_with_pictures<T: serde::de::DeserializeOwned>(
+pub(super) async fn ask_with_pictures<T: serde::de::DeserializeOwned>(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     step: &str,
@@ -664,7 +673,7 @@ fn verdict(check: &SceneCheck, look: &str, answer: &str) -> String {
 }
 
 /// What everybody who works on the film needs to know about it.
-fn film_facts(doc: &SceneDocumentV1, video: &VideoContext) -> String {
+pub(super) fn film_facts(doc: &SceneDocumentV1, video: &VideoContext) -> String {
     let cast = match video.cast() {
         Some(cast) => format!("\nIts characters:\n{}", cast.described()),
         None => String::new(),
@@ -807,7 +816,7 @@ fn scene_request(
                      change, or do only the words change? Does the subject fill the picture? Is it \
                      composed, or only correct? Would they stop scrolling? {told}"
                 ),
-                "the whole improved scene, its sounds included"
+                "the whole improved scene, what happens in it included"
             )
         );
         images.extend(pictures(check));
@@ -903,6 +912,7 @@ async fn scene_before(
             controls: vec![],
             over: false,
             tools: None,
+            happens: vec![],
         });
     }
     Ok(Some(scene))

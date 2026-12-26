@@ -86,7 +86,8 @@ export function proposeLocalCoEditorEdit(
   // 2. Scene template switching
   let requestedTemplate: SceneTemplate | null = null;
   if (lower.includes("split")) requestedTemplate = "split_compare";
-  else if (lower.includes("stat") || lower.includes("angka")) requestedTemplate = "kinetic_stat_callout";
+  else if (lower.includes("stat") || lower.includes("angka"))
+    requestedTemplate = "kinetic_stat_callout";
   else if (lower.includes("character") || lower.includes("karakter") || lower.includes("raka")) {
     requestedTemplate = "character_explain";
   } else if (lower.includes("hook") && lower.includes("template")) {
@@ -149,7 +150,8 @@ export function proposeLocalCoEditorEdit(
 
   let targetCaptionStyle: CaptionStyle | null = null;
   if (lower.includes("kinetic")) targetCaptionStyle = "kinetic_pop";
-  else if (lower.includes("bar") || lower.includes("clean")) targetCaptionStyle = "clean_subtitle_bar";
+  else if (lower.includes("bar") || lower.includes("clean"))
+    targetCaptionStyle = "clean_subtitle_bar";
   else if (lower.includes("pill")) targetCaptionStyle = "word_highlight_pill";
 
   if (targetCaptionStyle && next.captions.style !== targetCaptionStyle) {
@@ -201,7 +203,11 @@ export function proposeLocalCoEditorEdit(
 
   // Sounds and swapped colors
   if (lower.includes("sound") || lower.includes("suara")) {
-    const sounds = { kinetic_stat_callout: "impact", split_compare: "snap", outro_cta: "chime" } as const;
+    const sounds = {
+      kinetic_stat_callout: "impact",
+      split_compare: "snap",
+      outro_cta: "chime",
+    } as const;
     next.scenes.forEach((scene, i) => {
       if (scene.sounds?.length) return;
       const sound = sounds[scene.template as keyof typeof sounds] ?? "pop";
@@ -250,9 +256,7 @@ export function proposeLocalCoEditorEdit(
         patches.push({ op: "replace", path: `/captions/words/${i}/emphasis`, value: true });
       }
     });
-    notes.push(
-      "Demo edit: shorter, larger captions with key words highlighted"
-    );
+    notes.push("Demo edit: shorter, larger captions with key words highlighted");
   }
 
   next.scenes = recomputeStarts(next.scenes);

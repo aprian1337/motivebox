@@ -296,90 +296,77 @@ pub struct CaptionTrack {
     pub words: Vec<WordCue>,
 }
 
-/// A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SoundEffect {
-    Whoosh,
-    Lift,
-    Swell,
-    Riser,
-    Impact,
-    Pop,
-    Snap,
-    Tick,
-    Chime,
-    Bell,
-    Sparkle,
-    Shutter,
-    Typing,
-    PageTurn,
-    Heartbeat,
-    Glitch,
-    Thump,
-    Flatline,
-    Drop,
-    Rumble,
-    Bubbles,
-    Wind,
-    Zap,
-    Blip,
-    Buzz,
-    Rewind,
-    Swish,
-    Clock,
-}
-
-impl SoundEffect {
-    pub const ALL: [Self; 28] = [
-        Self::Whoosh,
-        Self::Lift,
-        Self::Swell,
-        Self::Riser,
-        Self::Impact,
-        Self::Pop,
-        Self::Snap,
-        Self::Tick,
-        Self::Chime,
-        Self::Bell,
-        Self::Sparkle,
-        Self::Shutter,
-        Self::Typing,
-        Self::PageTurn,
-        Self::Heartbeat,
-        Self::Glitch,
-        Self::Thump,
-        Self::Flatline,
-        Self::Drop,
-        Self::Rumble,
-        Self::Bubbles,
-        Self::Wind,
-        Self::Zap,
-        Self::Blip,
-        Self::Buzz,
-        Self::Rewind,
-        Self::Swish,
-        Self::Clock,
-    ];
-}
-
 fn default_sound_level_db() -> i8 {
     -10
 }
 
+/// A sound that is heard once while a scene plays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SceneSound {
-    pub sound: SoundEffect,
+    /// A sound of the library, or any name when it has `layers`.
+    #[schemars(length(min = 1, max = 60))]
+    pub sound: String,
     /// Counted from the start of the scene. A sound that starts after its end is not heard.
     #[serde(default)]
     pub at_ms: u32,
+    /// At 0 it is as loud as the voice.
     #[serde(default = "default_sound_level_db")]
     #[schemars(range(min = -30, max = 0))]
     pub level_db: i8,
+    /// Higher and shorter above 100, deeper and longer below.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 25, max = 400))]
+    pub speed_pct: Option<u16>,
+    /// Fades out after this time instead of playing to its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 50, max = 60000))]
+    pub length_ms: Option<u32>,
+    /// Computed from these instead of taken from the library.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 12))]
+    pub layers: Vec<SoundLayer>,
 }
 
-pub const MAX_SOUNDS_PER_SCENE: usize = 12;
+/// One voice of a computed sound. It rises for `attack_ms` and dies away until its end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SoundLayer {
+    pub wave: SoundWave,
+    /// It glides from here to `to_hz`. For noise this is where most of it lies.
+    #[schemars(range(min = 20, max = 12000))]
+    pub from_hz: u16,
+    #[schemars(range(min = 20, max = 12000))]
+    pub to_hz: u16,
+    #[serde(default)]
+    #[schemars(range(max = 10000))]
+    pub at_ms: u16,
+    #[schemars(range(min = 5, max = 10000))]
+    pub length_ms: u16,
+    #[serde(default)]
+    pub attack_ms: u16,
+    #[serde(default = "hundred")]
+    #[schemars(range(min = 0, max = 100))]
+    pub level_pct: u8,
+}
+
+fn hundred() -> u8 {
+    100
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundWave {
+    Sine,
+    Triangle,
+    Square,
+    Saw,
+    Noise,
+}
+
+pub const MAX_SOUND_LAYERS: usize = 12;
+/// Far more than anybody wants to hear. It only protects the exporter.
+pub const MAX_SOUNDS_PER_SCENE: usize = 60;
 pub const MAX_MOTION_ELEMENTS_PER_SCENE: usize = 24;
 /// Shots a scene can have after its first one.
 pub const MAX_MORE_SHOTS: usize = 4;
@@ -670,7 +657,7 @@ pub struct SceneSpec {
     /// Swaps the background and the text color, for a scene that should stand out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inverted: bool,
-    /// Up to 12 sounds of its own.
+    /// What is heard besides the voice and the music.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sounds: Vec<SceneSound>,
     /// Where the music holds its breath.
@@ -1057,20 +1044,14 @@ impl SceneDocumentV1 {
                 });
             }
             let sound_problem = if scene.sounds.len() > MAX_SOUNDS_PER_SCENE {
-                Some("a scene has at most 12 sounds")
-            } else if scene
-                .sounds
-                .iter()
-                .any(|s| !(-30..=0).contains(&s.level_db))
-            {
-                Some("its level goes from -30 to 0 dB")
+                Some(format!("a scene has at most {MAX_SOUNDS_PER_SCENE} sounds"))
             } else {
-                None
+                scene.sounds.iter().find_map(crate::sounds::problem)
             };
             if let Some(reason) = sound_problem {
                 errors.push(SceneValidationError::InvalidSound {
                     scene_id: scene.scene_id.clone(),
-                    reason: reason.to_string(),
+                    reason,
                 });
             }
             if scene.shots().any(|c| !c.check()) {
@@ -1158,10 +1139,10 @@ fn normalize_for_llm_strict(node: &mut serde_json::Value) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn sample_doc_and_ctx() -> (SceneDocumentV1, SceneValidationContext) {
+    pub(crate) fn sample_doc_and_ctx() -> (SceneDocumentV1, SceneValidationContext) {
         let narration_id = Uuid::now_v7();
         let bgm_id = Uuid::now_v7();
         let bg_id = Uuid::now_v7();
@@ -1336,9 +1317,12 @@ mod tests {
         };
         doc.logo = Some(logo.clone());
         doc.scenes[0].sounds = vec![SceneSound {
-            sound: SoundEffect::Impact,
+            sound: "impact".to_string(),
             at_ms: 200,
             level_db: -10,
+            speed_pct: None,
+            length_ms: None,
+            layers: vec![],
         }];
         assert!(doc.validate(&ctx).is_err(), "nobody owns this logo");
         ctx.owned_asset_ids.insert(logo.asset_id);

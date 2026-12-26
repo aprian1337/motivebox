@@ -6217,6 +6217,11 @@ components:
           items:
             $ref: '#/components/schemas/SceneControl'
           description: What the creator can change without asking anybody.
+        happens:
+          type: array
+          items:
+            $ref: '#/components/schemas/Happening'
+          description: What can be heard in it, for whoever lays the sounds.
         over:
           type: boolean
           description: Drawn on top of the footage of the scene, which stays visible behind it.
@@ -6752,6 +6757,20 @@ components:
           - 'null'
         youtube_redirect:
           type: string
+    Happening:
+      type: object
+      description: Something that the picture does at one instant.
+      required:
+      - at_ms
+      - what
+      properties:
+        at_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        what:
+          type: string
+      additionalProperties: false
     HealthResponse:
       type: object
       required:
@@ -7165,6 +7184,7 @@ components:
       - scene_plan
       - scene_voice
       - film
+      - soundtrack
       - translate
       - character_sheet
       - scene_visuals
@@ -9882,6 +9902,7 @@ components:
       additionalProperties: false
     SceneSound:
       type: object
+      description: A sound that is heard once while a scene plays.
       required:
       - sound
       properties:
@@ -9890,11 +9911,32 @@ components:
           format: int32
           description: Counted from the start of the scene. A sound that starts after its end is not heard.
           minimum: 0
+        layers:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoundLayer'
+          description: Computed from these instead of taken from the library.
+        length_ms:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Fades out after this time instead of playing to its end.
+          minimum: 0
         level_db:
           type: integer
           format: int32
+          description: At 0 it is as loud as the voice.
         sound:
-          $ref: '#/components/schemas/SoundEffect'
+          type: string
+          description: A sound of the library, or any name when it has `layers`.
+        speed_pct:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Higher and shorter above 100, deeper and longer below.
+          minimum: 0
       additionalProperties: false
     SceneSpec:
       type: object
@@ -9987,7 +10029,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SceneSound'
-          description: Up to 12 sounds of its own.
+          description: What is heard besides the voice and the music.
         start_ms:
           type: integer
           format: int32
@@ -10392,38 +10434,51 @@ components:
           format: int32
           minimum: 0
       additionalProperties: false
-    SoundEffect:
+    SoundLayer:
+      type: object
+      description: One voice of a computed sound. It rises for `attack_ms` and dies away until its end.
+      required:
+      - wave
+      - from_hz
+      - to_hz
+      - length_ms
+      properties:
+        at_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        attack_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        from_hz:
+          type: integer
+          format: int32
+          description: It glides from here to `to_hz`. For noise this is where most of it lies.
+          minimum: 0
+        length_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        level_pct:
+          type: integer
+          format: int32
+          minimum: 0
+        to_hz:
+          type: integer
+          format: int32
+          minimum: 0
+        wave:
+          $ref: '#/components/schemas/SoundWave'
+      additionalProperties: false
+    SoundWave:
       type: string
-      description: A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
       enum:
-      - whoosh
-      - lift
-      - swell
-      - riser
-      - impact
-      - pop
-      - snap
-      - tick
-      - chime
-      - bell
-      - sparkle
-      - shutter
-      - typing
-      - page_turn
-      - heartbeat
-      - glitch
-      - thump
-      - flatline
-      - drop
-      - rumble
-      - bubbles
-      - wind
-      - zap
-      - blip
-      - buzz
-      - rewind
-      - swish
-      - clock
+      - sine
+      - triangle
+      - square
+      - saw
+      - noise
     StageHealth:
       type: object
       required:
@@ -11019,6 +11074,7 @@ components:
       - scene_clips
       - custom_scene
       - film
+      - soundtrack
       - footage
       - publish_kit
       - short_moments
@@ -11075,6 +11131,9 @@ components:
         short_moments:
           $ref: '#/components/schemas/Price'
           description: Finding the parts of a long episode that work as Shorts. Making them is free.
+        soundtrack:
+          $ref: '#/components/schemas/Price'
+          description: Every sound of the episode, chosen anew by AI.
         translate:
           $ref: '#/components/schemas/Price'
         trial_export:
