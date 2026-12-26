@@ -1,4 +1,4 @@
-import type { CustomScene, StyleTokens } from "@motivebox/contracts";
+import type { CustomScene, StyleTokens, World } from "@motivebox/contracts";
 import { calculateWcagContrast } from "../motion.js";
 import {
   paintScene,
@@ -7,11 +7,20 @@ import {
   type PaintedBox,
   type PaintedText,
 } from "./paint.js";
+import { isOpenScene } from "./open/isOpen.js";
+import { inspectOpenScene, playOpenScene } from "./open/inspectOpen.js";
 import { CustomSceneProgram, loadSandbox, type SceneFacts } from "./sandbox.js";
 
 const MOMENTS = 24;
+
+/** What a scene shares with its film. */
+export interface SceneSurroundings {
+  world?: World | null;
+  /** Needed for a scene that brings its own tools. */
+  assetUrls?: Record<string, string>;
+}
 /** The pictures it looks at are this much smaller than the video. */
-const SHRUNK = 4;
+export const SHRUNK = 4;
 
 /**
  * Plays a custom scene without showing it and says what a viewer would trip over. The words go back
@@ -21,12 +30,15 @@ export async function inspectCustomScene(
   custom: CustomScene,
   facts: SceneFacts,
   style: StyleTokens,
-  world = ""
+  { world, assetUrls = {} }: SceneSurroundings = {}
 ): Promise<string[]> {
+  if (isOpenScene(custom, world)) {
+    return inspectOpenScene({ custom, facts, style, world, assetUrls });
+  }
   const engine = await loadSandbox();
   let program: CustomSceneProgram | null = null;
   try {
-    program = new CustomSceneProgram(engine, custom.code, facts, world);
+    program = new CustomSceneProgram(engine, custom.code, facts, world?.code);
     return look(program, custom, facts, style);
   } catch (err) {
     return [`The program fails: ${err instanceof Error ? err.message : String(err)}`];
@@ -41,20 +53,26 @@ export async function momentOfText(
   facts: SceneFacts,
   style: StyleTokens,
   words: string,
-  world = ""
+  { world, assetUrls = {} }: SceneSurroundings = {}
 ): Promise<number | null> {
+  let best = { at: null as number | null, alpha: 0.2 };
+  const look = (at: number, { texts }: Painted) => {
+    const alpha = Math.max(0, ...texts.filter((t) => t.words === words).map((t) => t.alpha));
+    if (alpha > best.alpha + 0.01) best = { at, alpha };
+  };
+  const times = Array.from({ length: MOMENTS }, (_, i) => (facts.dur * i) / MOMENTS);
+  if (isOpenScene(custom, world)) {
+    await playOpenScene({ custom, facts, style, world, assetUrls }, async (draw) => {
+      for (const at of times) look(at, (await draw(at)).painted);
+    });
+    return best.at;
+  }
   const engine = await loadSandbox();
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
-  const program = new CustomSceneProgram(engine, custom.code, facts, world);
+  const program = new CustomSceneProgram(engine, custom.code, facts, world?.code);
   try {
-    let best = { at: null as number | null, alpha: 0.2 };
-    for (let i = 0; i < MOMENTS; i++) {
-      const at = (facts.dur * i) / MOMENTS;
-      const { texts } = paintScene(ctx, program.frame(at), { style });
-      const alpha = Math.max(0, ...texts.filter((t) => t.words === words).map((t) => t.alpha));
-      if (alpha > best.alpha + 0.01) best = { at, alpha };
-    }
+    for (const at of times) look(at, paintScene(ctx, program.frame(at), { style }));
     return best.at;
   } finally {
     program.dispose();
@@ -67,7 +85,7 @@ function look(
   facts: SceneFacts,
   style: StyleTokens
 ): string[] {
-  const { w, h, safe, dur } = facts;
+  const { w, h, dur } = facts;
   const problems = new Set<string>();
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w / SHRUNK);
@@ -114,6 +132,27 @@ function look(
     problems.add("Almost nothing moves. Keep something alive during the whole scene.");
   }
 
+  for (const problem of textProblems(seen, gap, custom, facts)) problems.add(problem);
+
+  for (const share of [0.15, 0.4, 0.6, 0.8, 0.95]) {
+    const i = Math.floor(MOMENTS * share);
+    const texts = seen[i].texts.filter((text) => text.alpha > 0.8);
+    if (texts.length === 0) continue;
+    picture(frames[i], times[i], true);
+    for (const problem of hardToRead(ctx, texts)) problems.add(problem);
+  }
+  return [...problems].slice(0, 12);
+}
+
+/** What is wrong with the type and the controls of a scene. `seen` is it at moments `gap` seconds apart. */
+export function textProblems(
+  seen: readonly Painted[],
+  gap: number,
+  custom: CustomScene,
+  facts: SceneFacts
+): Set<string> {
+  const { w, h, safe, dur } = facts;
+  const problems = new Set<string>();
   const written = new Set(
     (custom.controls ?? []).filter((c) => c.kind === "text").flatMap((c) => wordsOf(c.value))
   );
@@ -171,15 +210,24 @@ function look(
     }
   }
 
-  for (const share of [0.15, 0.4, 0.6, 0.8, 0.95]) {
-    const i = Math.floor(MOMENTS * share);
-    const texts = seen[i].texts.filter((text) => text.alpha > 0.8);
-    if (texts.length === 0) continue;
-    picture(frames[i], times[i], true);
-    for (const text of texts) {
+  for (const control of custom.controls ?? []) {
+    if (!new RegExp(`\\b${control.key}\\b`).test(custom.code)) {
+      problems.add(`The control "${control.key}" changes nothing. Use it or leave it out.`);
+    }
+  }
+  return problems;
+}
+
+/** Which of the texts do not stand out from the picture on `ctx`, which was drawn without them. */
+export function hardToRead(
+  ctx: CanvasRenderingContext2D,
+  texts: readonly PaintedText[]
+): string[] {
+  return texts
+    .filter((text) => {
       const color = sixDigits(text.color);
       // Letters with an outline are read against that.
-      if (text.outline && calculateWcagContrast(color, sixDigits(text.outline)) >= 3) continue;
+      if (text.outline && calculateWcagContrast(color, sixDigits(text.outline)) >= 3) return false;
       // A bright spot behind a few letters hides them just as well.
       const wide = (text.right - text.left) / 6;
       const contrasts = Array.from({ length: 6 }, (_, part) => {
@@ -187,24 +235,13 @@ function look(
         const behind = average(ctx, { ...text, left, right: left + wide });
         return behind ? calculateWcagContrast(color, behind) : 21;
       });
-      if (Math.min(...contrasts) < 1.7 || contrasts.reduce((a, b) => a + b) / 6 < 2.4) {
-        problems.add(
-          `${quoted(text.words)} is hard to read on what is behind it. Change its color.`
-        );
-      }
-    }
-  }
-
-  for (const control of custom.controls ?? []) {
-    if (!new RegExp(`\\b${control.key}\\b`).test(custom.code)) {
-      problems.add(`The control "${control.key}" changes nothing. Use it or leave it out.`);
-    }
-  }
-  return [...problems].slice(0, 12);
+      return Math.min(...contrasts) < 1.7 || contrasts.reduce((a, b) => a + b) / 6 < 2.4;
+    })
+    .map((text) => `${quoted(text.words)} is hard to read on what is behind it. Change its color.`);
 }
 
 /** Something that moves and is neither bright nor dark, in place of the footage. */
-function standIn(): (at: number) => FilmFrame {
+export function standIn(): (at: number) => FilmFrame {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [64, 36];
   const ctx = canvas.getContext("2d");
@@ -246,7 +283,7 @@ function shared(a: PaintedBox, b: PaintedBox): number {
   return (width * height) / Math.max(1, Math.min(area(a), area(b)));
 }
 
-function difference(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
+export function difference(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
   let changed = 0;
   let count = 0;
   for (let i = 0; i < a.length; i += 16) {
@@ -261,7 +298,7 @@ function difference(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
   return changed / count;
 }
 
-function flat(data: Uint8ClampedArray): boolean {
+export function flat(data: Uint8ClampedArray): boolean {
   let other = 0;
   for (let i = 0; i < data.length; i += 16) {
     if (

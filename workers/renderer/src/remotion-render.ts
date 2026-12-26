@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { makeCancelSignal, openBrowser, renderMedia, selectComposition } from "@remotion/renderer";
-import type { SceneDocumentV1 } from "@motivebox/contracts";
+import { isOpenScene } from "@motivebox/compositions";
+import type { SceneDocumentV1, SceneSpec, World } from "@motivebox/contracts";
 import { keepPart, splitIntoParts, takePart } from "./parts.js";
 import type { Turns } from "./turns.js";
 
@@ -66,12 +67,34 @@ async function bundleComposition(): Promise<Bundle> {
       },
     }),
   });
+  await closeFrames(path.join(serveUrl, "index.html"));
   const hash = createHash("sha256");
   for (const name of (await readdir(serveUrl)).sort()) {
     if (name.endsWith(".js")) hash.update(await readFile(path.join(serveUrl, name)));
   }
   return { serveUrl, version: hash.digest("hex") };
 }
+
+/**
+ * The page of an open scene has no address and may load nothing, but a browser would still let it
+ * go to another address. This page forbids that, so nothing can be asked of the network it is in.
+ */
+async function closeFrames(file: string): Promise<void> {
+  const page = await readFile(file, "utf8");
+  const policy = `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">`;
+  const closed = page.replace(/<head[^>]*>/i, (head) => head + policy);
+  if (closed === page) throw new Error("the page that draws the scenes has no head");
+  await writeFile(file, closed);
+}
+
+/** How long one frame may take. A scene in 3D is slow without a graphics card. */
+export const FRAME_MS = 120_000;
+
+/** What the browser draws with. Only 3D needs a graphics card, and software stands in for it. */
+export const browserOptions = (scenes: readonly SceneSpec[], world?: World | null) => ({
+  disableWebSecurity: false,
+  gl: scenes.some(({ custom }) => custom && isOpenScene(custom, world)) ? ("swangle" as const) : null,
+});
 
 /**
  * Renders the picture of a validated `SceneDocumentV1` as silent H.264 files that follow each other.
@@ -91,7 +114,8 @@ export async function renderSilentParts(opts: {
 }): Promise<string[]> {
   const { serveUrl, version } = await getBundle();
   const browserExecutable = detectBrowserExecutable();
-  const chromiumOptions = { disableWebSecurity: false };
+  const { scenes, world } = opts.sceneDocument;
+  const chromiumOptions = browserOptions(scenes, world);
   const inputProps = {
     document: opts.sceneDocument,
     assetUrls: opts.assetUrls,
@@ -142,6 +166,7 @@ export async function renderSilentParts(opts: {
           scale: opts.trial ? 2 / 3 : 1,
           muted: true,
           concurrency: TABS,
+          timeoutInMilliseconds: FRAME_MS,
           offthreadVideoCacheSizeInBytes: CACHE_BYTES,
           outputLocation: files[i],
           inputProps,

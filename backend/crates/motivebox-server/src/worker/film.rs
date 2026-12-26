@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::publishing::stored_scenes;
 use super::*;
-use motivebox_core::custom_scene::{CustomScene, OVER_FOOTAGE_GUIDE};
+use motivebox_core::custom_scene::{
+    CustomScene, OVER_FOOTAGE_GUIDE, SceneTools, ToolPackage, is_open,
+};
 use motivebox_core::director::Part;
 use motivebox_core::film::{
     SceneDraft, WorldDraft, scene_guide, storyboard, unmade, wants_camera, world_guide,
@@ -32,6 +34,16 @@ struct SceneCheck {
     problems: Vec<String>,
     /// JPEG in base64, from the start of the scene to its end.
     pictures: Vec<String>,
+}
+
+/// What the renderer made of the packages that some code imports.
+#[derive(Debug, Deserialize)]
+struct PackedTools {
+    /// Why the code cannot run, for whoever wrote it.
+    problems: Vec<String>,
+    packages: Vec<ToolPackage>,
+    /// Empty when nothing is imported.
+    code: String,
 }
 
 type Lease = watch::Receiver<LeaseStatus>;
@@ -138,6 +150,7 @@ async fn make_planned(
         clips,
         over: false,
         direction: doc.direction,
+        base_tools: None,
         step: format!("{scene_id}-"),
     };
     let Some((custom, draft)) = make_scene(ctx, job, &alone, order, lease, None).await? else {
@@ -210,6 +223,7 @@ pub(super) async fn run_scene(
         clips,
         over,
         direction: doc.direction,
+        base_tools: wanted.base.and_then(|base| base.tools),
         step: String::new(),
     };
     let progress = Some([10, 40, 60, 80]);
@@ -242,6 +256,8 @@ struct Order {
     clips: Vec<ClipLook>,
     over: bool,
     direction: Option<Direction>,
+    /// The packages of the scene that is changed, which keep their versions.
+    base_tools: Option<SceneTools>,
     /// What the names of its saved answers start with.
     step: String,
 }
@@ -276,15 +292,24 @@ async fn make_scene(
         if draft.done && good.is_some() {
             break;
         }
-        let custom = CustomScene {
+        let mut custom = CustomScene {
             request: order.request.clone(),
             code: draft.code.clone(),
             controls: draft.controls.clone(),
             over: order.over,
+            tools: None,
         };
-        let check = match custom.problem() {
-            Some(problem) => refused(problem),
+        let packed = match custom.problem() {
+            Some(problem) => Err(vec![problem]),
             None => {
+                let base = order.base_tools.as_ref();
+                pack_tools(ctx, job, &custom.code, alone.world.as_ref(), base, lease).await?
+            }
+        };
+        let check = match packed {
+            Err(problems) => refused(problems),
+            Ok(tools) => {
+                custom.tools = tools;
                 let mut doc = alone.clone();
                 doc.scenes[0].custom = Some(custom.clone());
                 if !order.over {
@@ -375,10 +400,18 @@ async fn build_world(
         if draft.done && good.is_some() {
             break;
         }
-        let mut check = match draft.problem() {
-            Some(problem) => refused(problem),
-            None => match sheet_of(doc, &draft) {
-                Some(sheet) => play(ctx, job.organization_id, &sheet, None, lease).await?,
+        let packed = match draft.problem() {
+            Some(problem) => Err(vec![problem]),
+            None => pack_world(ctx, job, &draft, lease).await?,
+        };
+        let mut shared = None;
+        let mut check = match packed {
+            Err(problems) => refused(problems),
+            Ok((world_tools, sheet_tools)) => match sheet_of(doc, &draft, sheet_tools) {
+                Some(sheet) => {
+                    shared = world_tools;
+                    play(ctx, job.organization_id, &sheet, None, lease).await?
+                }
                 None => return Ok(None),
             },
         };
@@ -389,6 +422,7 @@ async fn build_world(
             good = Some(World {
                 brief: brief.to_string(),
                 code: draft.code.clone(),
+                tools: shared,
             });
         }
         if passed && round > 0 {
@@ -403,6 +437,125 @@ async fn build_world(
     Ok(good)
 }
 
+/// The packages of a world, and those of the scene that shows it. Both are read with one version.
+type WorldTools = (Option<SceneTools>, Option<SceneTools>);
+
+async fn pack_world(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    draft: &WorldDraft,
+    lease: &Lease,
+) -> Result<Checked<WorldTools>> {
+    let mut world = World {
+        brief: String::new(),
+        code: draft.code.clone(),
+        tools: None,
+    };
+    world.tools = match pack_tools(ctx, job, "", Some(&world), None, lease).await? {
+        Ok(tools) => tools,
+        Err(problems) => return Ok(Err(problems)),
+    };
+    let sheet = pack_tools(ctx, job, &draft.sheet, Some(&world), None, lease).await?;
+    Ok(sheet.map(|sheet| (world.tools, sheet)))
+}
+
+/// Either what was asked for, or what is wrong with the code, for whoever wrote it.
+type Checked<T> = std::result::Result<T, Vec<String>>;
+
+/// Has the renderer fetch what code imports and pack it into one file, which stays the same for as
+/// long as the scene exists. Packages that the world or the older scene has keep their versions.
+async fn pack_tools(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    code: &str,
+    world: Option<&World>,
+    base: Option<&SceneTools>,
+    lease: &Lease,
+) -> Result<Checked<Option<SceneTools>>> {
+    let shared = world.map_or("", |world| world.code.as_str());
+    if !is_open(code) && !is_open(shared) {
+        return Ok(Ok(None));
+    }
+    let of_world = world.and_then(|world| world.tools.as_ref());
+    let versions: serde_json::Map<String, serde_json::Value> = base
+        .into_iter()
+        .chain(of_world)
+        .flat_map(|tools| &tools.packages)
+        .map(|package| (package.name.clone(), json!(package.version)))
+        .collect();
+    let question = json!({ "code": code, "world": shared, "versions": versions });
+    let resp = ask_patiently(ctx, "tools", &question, Duration::from_secs(4 * 60), lease).await?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(MotiveboxError::provider_transient(
+            "renderer",
+            format!("packing the tools of a scene answered HTTP {status}"),
+        ));
+    }
+    let packed: PackedTools = resp.json().await.map_err(|err| lost_renderer(&err))?;
+    if !packed.problems.is_empty() {
+        return Ok(Err(packed.problems));
+    }
+    if packed.code.is_empty() {
+        return Ok(Ok(None));
+    }
+    let asset_id = keep_tools(ctx, job, packed.code.into_bytes(), &packed.packages).await?;
+    Ok(Ok(Some(SceneTools {
+        asset_id,
+        packages: packed.packages,
+    })))
+}
+
+/// Saves packed tools once for a workspace, however many scenes use them.
+async fn keep_tools(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    bytes: Vec<u8>,
+    packages: &[ToolPackage],
+) -> Result<Uuid> {
+    let org = job.organization_id;
+    let failed =
+        |err: sqlx::Error| MotiveboxError::Internal(format!("failed to save tools: {err}"));
+    let digest = hex::encode(Sha256::digest(&bytes));
+    let known: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM assets WHERE organization_id = $1 AND sha256 = $2 AND kind = $3 LIMIT 1",
+    )
+    .bind(org)
+    .bind(&digest)
+    .bind(AssetKind::SceneTools.as_str())
+    .fetch_optional(&ctx.pool)
+    .await
+    .map_err(failed)?;
+    if let Some(id) = known {
+        return Ok(id);
+    }
+    let video = load_context(&ctx.pool, org, require_video(job)?).await?;
+    let asset_id = Uuid::now_v7();
+    let stored = ctx
+        .storage
+        .put_bytes(&format!("{org}/tools/{asset_id}.txt"), bytes)
+        .await?;
+    // Plain text, because nothing outside the page of a scene may run it.
+    sqlx::query(
+        r#"
+        INSERT INTO assets (id, organization_id, project_id, kind, storage_key, mime_type, sha256, bytes, metadata_json)
+        VALUES ($1, $2, $3, $4, $5, 'text/plain; charset=utf-8', $6, $7, $8)
+        "#,
+    )
+    .bind(asset_id)
+    .bind(org)
+    .bind(video.project_id)
+    .bind(AssetKind::SceneTools.as_str())
+    .bind(&stored.storage_key)
+    .bind(&stored.sha256)
+    .bind(stored.bytes as i64)
+    .bind(json!({ "packages": packages }))
+    .execute(&ctx.pool)
+    .await
+    .map_err(failed)?;
+    Ok(asset_id)
+}
+
 /// The renderer says about a text what is wrong with it by its words, in quotes.
 fn about_the_sheet(problem: &str) -> bool {
     problem.starts_with('"')
@@ -411,7 +564,11 @@ fn about_the_sheet(problem: &str) -> bool {
 }
 
 /// An episode of one scene that shows what the shared code can draw.
-fn sheet_of(doc: &SceneDocumentV1, draft: &WorldDraft) -> Option<SceneDocumentV1> {
+fn sheet_of(
+    doc: &SceneDocumentV1,
+    draft: &WorldDraft,
+    tools: Option<SceneTools>,
+) -> Option<SceneDocumentV1> {
     let first = doc.scenes.first()?.scene_id.clone();
     let mut sheet = doc.clone().only_scene(&first)?;
     sheet.captions.words.clear();
@@ -419,6 +576,7 @@ fn sheet_of(doc: &SceneDocumentV1, draft: &WorldDraft) -> Option<SceneDocumentV1
     sheet.world = Some(World {
         brief: String::new(),
         code: draft.code.clone(),
+        tools: None,
     });
     let scene = sheet.scenes.first_mut()?;
     scene.duration_ms = SHEET_MS;
@@ -428,6 +586,7 @@ fn sheet_of(doc: &SceneDocumentV1, draft: &WorldDraft) -> Option<SceneDocumentV1
         code: draft.sheet.clone(),
         controls: vec![],
         over: false,
+        tools,
     });
     Some(sheet)
 }
@@ -463,9 +622,9 @@ async fn ask_with_pictures<T: serde::de::DeserializeOwned>(
     ask(ctx, job, step, blind).await
 }
 
-fn refused(problem: String) -> SceneCheck {
+fn refused(problems: Vec<String>) -> SceneCheck {
     SceneCheck {
-        problems: vec![problem],
+        problems,
         pictures: vec![],
     }
 }
@@ -743,6 +902,7 @@ async fn scene_before(
             code: STAND_IN.to_string(),
             controls: vec![],
             over: false,
+            tools: None,
         });
     }
     Ok(Some(scene))
@@ -756,16 +916,18 @@ async fn play(
     before: Option<&SceneSpec>,
     lease: &Lease,
 ) -> Result<SceneCheck> {
-    let asset_urls: serde_json::Map<String, serde_json::Value> = doc
-        .scenes
-        .iter()
-        .chain(before)
-        .flat_map(SceneSpec::shots)
-        .map(|clip| {
+    let scenes = || doc.scenes.iter().chain(before);
+    let clips = scenes().flat_map(SceneSpec::shots).map(|c| c.asset_id);
+    let of_scenes = scenes().filter_map(|scene| scene.custom.as_ref()?.tools.as_ref());
+    let of_world = doc.world.iter().filter_map(|world| world.tools.as_ref());
+    let tools = of_scenes.chain(of_world).map(|tools| tools.asset_id);
+    let asset_urls: serde_json::Map<String, serde_json::Value> = clips
+        .chain(tools)
+        .map(|id| {
             let url = ctx
                 .storage
-                .signed_media_url("GET", org, clip.asset_id, RENDER_URL_SECONDS);
-            (clip.asset_id.to_string(), json!(url))
+                .signed_media_url("GET", org, id, RENDER_URL_SECONDS);
+            (id.to_string(), json!(url))
         })
         .collect();
     let question = json!({ "scene_document": doc, "asset_urls": asset_urls, "before": before });

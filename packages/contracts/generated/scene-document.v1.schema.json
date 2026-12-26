@@ -382,9 +382,9 @@
       ],
       "properties": {
         "code": {
-          "description": "JavaScript with a function `draw(t)`.",
+          "description": "JavaScript with a function `draw(t)`, or a module that exports a function which returns it.",
           "type": "string",
-          "maxLength": 20000,
+          "maxLength": 40000,
           "minLength": 1
         },
         "controls": {
@@ -404,6 +404,17 @@
           "type": "string",
           "maxLength": 600,
           "minLength": 1
+        },
+        "tools": {
+          "description": "The packages that the code imports, together with those of the world.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SceneTools"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -983,6 +994,28 @@
         "motion_canvas"
       ]
     },
+    "SceneTools": {
+      "description": "npm packages in one file, exactly as they were when the scene was made.",
+      "type": "object",
+      "required": [
+        "asset_id",
+        "packages"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ToolPackage"
+          },
+          "maxItems": 200
+        }
+      },
+      "additionalProperties": false
+    },
     "ShownAs": {
       "description": "How the scene planner meant a scene to be seen, before anybody made it.",
       "oneOf": [
@@ -1144,6 +1177,27 @@
         "vignette"
       ]
     },
+    "ToolPackage": {
+      "type": "object",
+      "required": [
+        "license",
+        "name",
+        "version"
+      ],
+      "properties": {
+        "license": {
+          "description": "As the package states it, such as `MIT`.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "TransitionKind": {
       "oneOf": [
         {
@@ -1272,7 +1326,18 @@
         "code": {
           "description": "JavaScript functions that the code of every scene can call. Empty until it is written.",
           "type": "string",
-          "maxLength": 24000
+          "maxLength": 40000
+        },
+        "tools": {
+          "description": "The packages that the code imports.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SceneTools"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false

@@ -60,6 +60,7 @@ const Picture: React.FC<ThumbnailProps & { scene: SceneSpec }> = ({
       styleTokens={styleTokens}
       assetUrls={assetUrls}
       words={captions.words}
+      world={document.world}
     />
   );
 };

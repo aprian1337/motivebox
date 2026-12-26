@@ -1,5 +1,5 @@
 import type { StyleTokens } from "@motivebox/contracts";
-import { CustomSceneError } from "./sandbox.js";
+import { CustomSceneError } from "./errors.js";
 
 /**
  * Draws what a custom scene asked for. The list comes out of the sandbox, so every value is read as

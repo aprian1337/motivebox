@@ -6211,7 +6211,7 @@ components:
       properties:
         code:
           type: string
-          description: JavaScript with a function `draw(t)`.
+          description: JavaScript with a function `draw(t)`, or a module that exports a function which returns it.
         controls:
           type: array
           items:
@@ -6223,6 +6223,11 @@ components:
         request:
           type: string
           description: What the creator asked for.
+        tools:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/SceneTools'
+            description: The packages that the code imports, together with those of the world.
       additionalProperties: false
     DailyActivity:
       type: object
@@ -9823,7 +9828,16 @@ components:
       - id
       - made_at
       - custom
+      - asset_urls
       properties:
+        asset_urls:
+          type: object
+          description: Links to the files it needs, by asset.
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+            format: uuid
         custom:
           $ref: '#/components/schemas/CustomScene'
         id:
@@ -9995,6 +10009,21 @@ components:
       - illustrated_pan
       - outro_cta
       - motion_canvas
+    SceneTools:
+      type: object
+      description: npm packages in one file, exactly as they were when the scene was made.
+      required:
+      - asset_id
+      - packages
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolPackage'
+      additionalProperties: false
     SegmentPreset:
       type: object
       description: An audience that is ready to use.
@@ -10686,6 +10715,21 @@ components:
         why:
           type: string
           description: What it does to somebody who scrolls past.
+    ToolPackage:
+      type: object
+      required:
+      - name
+      - version
+      - license
+      properties:
+        license:
+          type: string
+          description: As the package states it, such as `MIT`.
+        name:
+          type: string
+        version:
+          type: string
+      additionalProperties: false
     TopicIdea:
       type: object
       required:
@@ -11405,6 +11449,11 @@ components:
         code:
           type: string
           description: JavaScript functions that the code of every scene can call. Empty until it is written.
+        tools:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/SceneTools'
+            description: The packages that the code imports.
       additionalProperties: false
     YoutubeChannel:
       type: object

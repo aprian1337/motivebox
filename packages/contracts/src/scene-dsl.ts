@@ -276,7 +276,7 @@ export interface CharacterLayer {
  */
 export interface CustomScene {
   /**
-   * JavaScript with a function `draw(t)`.
+   * JavaScript with a function `draw(t)`, or a module that exports a function which returns it.
    */
   code: string;
   /**
@@ -291,6 +291,10 @@ export interface CustomScene {
    * What the creator asked for.
    */
   request: string;
+  /**
+   * The packages that the code imports, together with those of the world.
+   */
+  tools?: SceneTools | null;
 }
 export interface SceneControl {
   /**
@@ -300,6 +304,24 @@ export interface SceneControl {
   kind: ControlKind;
   label: string;
   value: string;
+}
+/**
+ * npm packages in one file, exactly as they were when the scene was made.
+ */
+export interface SceneTools {
+  asset_id: string;
+  /**
+   * @maxItems 200
+   */
+  packages: ToolPackage[];
+}
+export interface ToolPackage {
+  /**
+   * As the package states it, such as `MIT`.
+   */
+  license: string;
+  name: string;
+  version: string;
 }
 export interface SceneMoment {
   effect: MomentEffect;
@@ -391,4 +413,8 @@ export interface World {
    * JavaScript functions that the code of every scene can call. Empty until it is written.
    */
   code?: string;
+  /**
+   * The packages that the code imports.
+   */
+  tools?: SceneTools | null;
 }

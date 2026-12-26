@@ -14,7 +14,7 @@
 3. **Local-First Dual-Mode Parity:** The exact same codebase runs locally via Docker Compose (`MOTIVEBOX_MODE=local`, zero mandatory paid cloud infrastructure) and in production Cloud SaaS mode (`MOTIVEBOX_MODE=cloud`, managed PostgreSQL + Cloudflare R2 + multi-tenant RLS).
 4. **Isolated Rendering Process:** Node.js + Remotion + FFmpeg runs in a separate OS process/container (`workers/renderer`) with zero database credentials and zero AI API keys.
 5. **AI Provider Agnosticism & Compliance Firewall:** Capability-based provider traits supporting OpenRouter, native APIs, OpenAI-compatible endpoints, and BYOK, with a hard **compile-time firewall** separating the founder's Personal Development Runtime from the Commercial Customer Runtime.
-6. **Declarative Scene Boundary:** AI emits validated `SceneDocumentV1` JSON, never React or Remotion code. The one exception is `scene.custom`: a drawing program for one scene. The server only stores it. The preview and the renderer run it in QuickJS compiled to WebAssembly (`packages/compositions/src/custom`), with a limit on steps, memory and stack, and draw the list of shapes it returns. If it fails, the template of the scene stands in. `POST /check` on the renderer plays it, lists what is wrong and takes four pictures, which the `custom_scene` stage shows to the model until nothing is wrong. `custom_scene_guide.md` tells the model what `prelude.ts` offers, so change both together.
+6. **Declarative Scene Boundary:** AI emits validated `SceneDocumentV1` JSON, never React or Remotion code. The one exception is `scene.custom`: a drawing program for one scene. The server only stores it. The preview and the renderer run it in QuickJS compiled to WebAssembly (`packages/compositions/src/custom`), with a limit on steps, memory and stack, and draw the list of shapes it returns. If it fails, the template of the scene stands in. `POST /check` on the renderer plays it, lists what is wrong and takes six pictures, which the `custom_scene` stage shows to the model until nothing is wrong. `custom_scene_guide.md` tells the model what `prelude.ts` offers, so change both together. A scene can also bring its own tools: see 4.3.
 
 ---
 
@@ -137,6 +137,16 @@ motivebox/
 - **Studio (`apps/studio`) & Admin (`apps/admin`):** React 19 + TypeScript + Vite + Tailwind CSS v4 + Radix UI primitives + TanStack Query + TanStack Router + Zustand (local timeline editor state) + `openapi-fetch`.
 - **Client-Side Live Preview:** `@remotion/player` inside `apps/studio` importing `packages/compositions` directly—delivers instant interactive timeline scrubbing at **$0 server compute cost** with 100% WYSIWYG parity to final server exports.
 - **Server-Side Renderer (`workers/renderer`):** Node.js 22 + Remotion + headless Chromium + FFmpeg. Performs frame rendering + FFmpeg audio mastering (narration + sidechain-ducked royalty-free BGM + SFX + `loudnorm=I=-14:TP=-1.5:LRA=11`).
+
+### 4.3 Open Scenes: Any Tool, in a Closed Page
+Code that has an `import`, or `export default`, is an *open scene* (`isOpenScene`, `custom_scene::is_open`). It may use everything a browser has and every npm package: Three.js, D3, a physics engine, shaders. Isolation keeps it safe, not a list of allowed tools.
+
+1. **Packing:** `POST /tools` on the renderer installs the packages without their install scripts, bundles them with esbuild and checks the licences of what ended up in the bundle. The server keeps the bundle as an asset (`scene_tools`), and the scene or world names it with the exact versions (`custom.tools`). Playing it later needs no npm.
+2. **Playing:** `OpenProgram` runs the code in an iframe with an opaque origin and a policy without any network. It sees neither Studio, its cookies and storage, nor other scenes, and gets everything through one message port: facts, fonts, packages, and films as bitmaps. The page around it has `frame-src 'none'`, so the iframe cannot go to an address either. Studio and the renderer both set that policy.
+3. **Time:** the clock, animation frames and random numbers of the page follow the `t` that is drawn, so exports and tabs agree.
+4. **Checking:** `inspectOpen.ts` looks for mistakes, movement, the same picture for the same `t`, text and speed, as `inspect.ts` does for shapes.
+
+Not possible, on purpose: loading something while it plays, packages whose licence forbids films that are sold or this product, packages that need Node, and bundles over 12 MB. There is no graphics card: a picture in 3D takes about 0.2 to 1 second on 4 cores.
 
 ---
 
@@ -263,7 +273,7 @@ OpenRouter excels as an LLM, Vision, Search, and **now also Speech (TTS + STT)**
 ### 10.1 Security Invariants (Non-Negotiable from Cloud Beta Day 1)
 - **PostgreSQL Row-Level Security (RLS):** Requests and jobs run inside `tenancy::as_tenant(org, …)`. Every connection they take switches to the role `motivebox_tenant`, which does not own the tables, and sets `app.current_org_id`. Code without a scope gets that role with no workspace, so it sees nothing. Only `tenancy::as_system` (sign-in, the console, the job queue) uses the owner role. A task started with `tokio::spawn` loses its scope and must set it again. `pnpm test:cloud` checks every route and table with two workspaces.
 - **Separate Admin Security Boundary:** `admin.motivebox.*` authenticates against `platform_admins` with distinct `__Host-motivebox_admin` cookies, mandatory TOTP/WebAuthn MFA, 8-hour idle timeout, and immutable `audit_logs` on every privileged mutation.
-- **Renderer Sandbox:** `workers/renderer` runs non-root with read-only rootfs, memory cgroups (`4 GB`), an export is ended when it stands still for 20 minutes, no DB/AI secrets, and egress restricted strictly to storage endpoints. User-uploaded assets are MIME-validated, re-encoded/EXIF-stripped, and stored in Motivebox storage before ever reaching Chromium.
+- **Renderer Sandbox:** `workers/renderer` runs non-root with read-only rootfs, memory cgroups (`4 GB`), an export is ended when it stands still for 20 minutes, no DB/AI secrets. It reaches the storage and, for the tools of open scenes, the npm registry; the scenes it plays reach nothing. User-uploaded assets are MIME-validated, re-encoded/EXIF-stripped, and stored in Motivebox storage before ever reaching Chromium.
 - **SSRF Protection:** Custom `reqwest` DNS resolver in Cloud Mode blocks all loopback, RFC1918 private, link-local (`169.254.169.254`), and ULA IPv6 ranges on custom BYOK base URLs and disables redirects.
 - **Pre-Generation Content Safety:** Lightweight moderation check before calling Motivebox Managed master API keys to protect upstream provider accounts from abusive tenants. Refused texts wait under Refused texts in the console (`refused_texts`, kept for 90 days), where an operator can let one through.
 - **Shared logins:** An account is signed in on five devices at most. A sixth signs out the one that was quiet the longest.

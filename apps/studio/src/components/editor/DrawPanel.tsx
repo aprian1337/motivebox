@@ -167,17 +167,21 @@ const forCreator = (problems: string[]) =>
     .map((text) => text.replace(/([.!?]) (?=[A-Z]).*$/s, "$1"));
 
 /** What a viewer would trip over, looked for again after every change. */
-function useProblems(document: SceneDocumentV1, scene: SceneSpec): string[] {
+function useProblems(
+  document: SceneDocumentV1,
+  scene: SceneSpec,
+  assetUrls: Record<string, string>
+): string[] {
   const [problems, setProblems] = useState<string[]>([]);
   const { custom } = scene;
   const { style_tokens: style, canvas, captions } = document;
-  const world = document.world?.code;
+  const { world } = document;
   useEffect(() => {
     if (!custom) return;
     let gone = false;
     const timer = window.setTimeout(() => {
       const facts = factsOf(custom, scene, captions.words, style, canvas);
-      inspectCustomScene(custom, facts, style, world).then(
+      inspectCustomScene(custom, facts, style, { world, assetUrls }).then(
         (found) => {
           if (!gone) setProblems(forCreator(found));
         },
@@ -188,6 +192,8 @@ function useProblems(document: SceneDocumentV1, scene: SceneSpec): string[] {
       gone = true;
       window.clearTimeout(timer);
     };
+    // Links change with every answer of the server, and the files behind them do not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [custom, scene, captions.words, style, canvas, world]);
   return custom ? problems : [];
 }
@@ -263,7 +269,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
   const filmed = Boolean(scene.background_clip);
   const changing = Boolean(custom) && !fresh;
   const working = progress !== null;
-  const problems = useProblems(document, scene);
+  const problems = useProblems(document, scene, assetUrls);
   const drawings = useDrawings(videoId, scene.scene_id, working);
   const box = useId();
   useEffect(() => setFresh(false), [custom?.code]);
@@ -287,7 +293,10 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
     const { style_tokens: style, canvas, captions } = document;
     try {
       const facts = factsOf(custom, scene, captions.words, style, canvas);
-      const at = await momentOfText(custom, facts, style, value, document.world?.code);
+      const at = await momentOfText(custom, facts, style, value, {
+        world: document.world,
+        assetUrls,
+      });
       if (at !== null) onSeek(scene.start_ms + at * 1000);
     } catch (err) {
       console.warn("[custom scene] no moment found", err);
@@ -504,7 +513,7 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
                   <SceneThumb
                     document={document}
                     scene={{ ...scene, custom: drawing.custom }}
-                    assetUrls={assetUrls}
+                    assetUrls={{ ...assetUrls, ...drawing.asset_urls }}
                   />
                   <span>
                     <strong>{drawing.custom.request}</strong>

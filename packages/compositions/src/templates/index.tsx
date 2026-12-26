@@ -6,6 +6,7 @@ import type {
   SceneSpec,
   StyleTokens,
   WordCue,
+  World,
 } from "@motivebox/contracts";
 import { CustomSceneLayer } from "../custom/CustomSceneLayer.js";
 import { MotionCanvas } from "../MotionCanvas.js";
@@ -26,8 +27,8 @@ export interface TemplateSceneProps {
   assetUrls: Record<string, string>;
   /** The narration of the episode, for scenes that move with it. */
   words?: readonly WordCue[];
-  /** The code that the drawn scenes of the episode share. */
-  world?: string;
+  /** What the drawn scenes of the episode share. */
+  world?: World | null;
   /** The scene before this one. */
   before?: SceneSpec;
   /** Has a custom scene say what is wrong with it. */

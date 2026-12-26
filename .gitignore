@@ -39,3 +39,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Packed from page.ts by every build of the compositions
+packages/compositions/src/custom/open/page.generated.ts

@@ -11,6 +11,8 @@ import {
   playedScenes,
   transitionFrames,
 } from "./motion.js";
+import { isOpenScene } from "./custom/open/isOpen.js";
+import { StillContext } from "./custom/open/OpenSceneLayer.js";
 import { ProgressBar } from "./ProgressBar.js";
 import { musicAt, silencesOf, soundCues } from "./sounds.js";
 import { SceneTemplateRenderer } from "./templates/index.js";
@@ -37,7 +39,12 @@ export interface MotiveboxCompositionProps {
   checkCustom?: boolean;
   /** What comes before the first scene, when `document` is one scene out of a film. */
   sceneBefore?: SceneSpec;
+  /** Shows one moment and not a film. */
+  still?: boolean;
 }
+
+/** A scene with its own tools needs a moment to set them up, so a player begins before its cut. */
+const HEAD_START_SEC = 4;
 
 export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
   document,
@@ -47,6 +54,7 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
   watermark = false,
   checkCustom = false,
   sceneBefore,
+  still = false,
 }) => {
   const { fps } = useVideoConfig();
   const narrationUrl = assetUrls[document.audio.narration_asset_id];
@@ -79,20 +87,27 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
             name={scene.scene_id}
             from={from}
             durationInFrames={durationInFrames}
+            premountFor={
+              scene.custom && !still && isOpenScene(scene.custom, document.world)
+                ? HEAD_START_SEC * fps
+                : undefined
+            }
             // Outgoing scenes leave on top of the one they reveal.
             style={{ zIndex: document.scenes.length - index }}
           >
-            <FootageLookContext value={document.footage_look}>
-              <SceneTemplateRenderer
-                scene={scene}
-                styleTokens={document.style_tokens}
-                assetUrls={assetUrls}
-                words={document.captions.words}
-                world={document.world?.code}
-                before={scenes[index - 1] ?? firstBefore}
-                checkCustom={checkCustom}
-              />
-            </FootageLookContext>
+            <StillContext value={still}>
+              <FootageLookContext value={document.footage_look}>
+                <SceneTemplateRenderer
+                  scene={scene}
+                  styleTokens={document.style_tokens}
+                  assetUrls={assetUrls}
+                  words={document.captions.words}
+                  world={document.world}
+                  before={scenes[index - 1] ?? firstBefore}
+                  checkCustom={checkCustom}
+                />
+              </FootageLookContext>
+            </StillContext>
           </Sequence>
         );
       })}

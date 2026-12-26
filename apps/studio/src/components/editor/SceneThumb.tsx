@@ -32,7 +32,7 @@ const signature = (props: SceneThumbProps) => {
     { ...scene, start_ms: 0 },
     document.style_tokens,
     document.canvas,
-    scene.custom ? document.world?.code : null,
+    scene.custom ? document.world : null,
     scene.background_asset_id ? assetUrls[scene.background_asset_id] : null,
     shotsOf(scene).map((shot) => assetUrls[shot.asset_id]),
     scene.character_layer ? assetUrls[scene.character_layer.sprite_asset_id] : null,

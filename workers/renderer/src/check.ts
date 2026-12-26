@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
 import type { SceneDocumentV1, SceneSpec } from "@motivebox/contracts";
-import { detectBrowserExecutable, getBundle } from "./remotion-render.js";
+import { browserOptions, detectBrowserExecutable, FRAME_MS, getBundle } from "./remotion-render.js";
 
 /** The start of the message in which `CustomSceneLayer` lists what is wrong. */
 const CHECK_MARK = "[motivebox-check]";
@@ -10,6 +10,12 @@ const CHECK_MARK = "[motivebox-check]";
 const MOMENTS = [0.02, 0.2, 0.4, 0.6, 0.8, 0.98];
 /** The long side of the pictures, in pixels. */
 const PICTURE_SIZE = 720;
+/** Code with a loop that never ends would stop the page for good. */
+const STUCK_MS = 170_000;
+const STUCK: SceneCheck = {
+  problems: ["The program fails: it takes too long. Look for a loop that does not end."],
+  pictures: [],
+};
 
 export interface SceneCheckRequest {
   /** An episode with one scene, which has code of its own. */
@@ -30,7 +36,9 @@ export interface SceneCheck {
 export async function checkScene(request: SceneCheckRequest, workDir: string): Promise<SceneCheck> {
   const { serveUrl } = await getBundle();
   const browserExecutable = detectBrowserExecutable();
-  const chromiumOptions = { disableWebSecurity: false };
+  const { scenes, world } = request.scene_document;
+  const all = request.before ? [request.before, ...scenes] : scenes;
+  const chromiumOptions = browserOptions(all, world);
   const inputProps = {
     document: request.scene_document,
     assetUrls: request.asset_urls,
@@ -39,7 +47,7 @@ export async function checkScene(request: SceneCheckRequest, workDir: string): P
   };
   let problems: string[] | null = null;
   const browser = await openBrowser("chrome", { browserExecutable, chromiumOptions });
-  try {
+  const play = async (): Promise<SceneCheck> => {
     const shared = { serveUrl, inputProps, browserExecutable, puppeteerInstance: browser };
     const composition = await selectComposition({ ...shared, id: "MotiveboxVideo" });
     const { width, height, durationInFrames } = composition;
@@ -48,14 +56,14 @@ export async function checkScene(request: SceneCheckRequest, workDir: string): P
       const output = path.join(workDir, `still-${i}.jpeg`);
       await renderStill({
         ...shared,
-        composition,
+        // One look is enough. What the composition was chosen with wins over `inputProps`.
+        composition: { ...composition, props: { ...composition.props, checkCustom: i === 0 } },
         chromiumOptions,
         output,
-        // One look is enough.
-        inputProps: { ...inputProps, checkCustom: i === 0 },
         frame: Math.min(durationInFrames - 1, Math.round(durationInFrames * moment)),
         imageFormat: "jpeg",
         jpegQuality: 80,
+        timeoutInMilliseconds: FRAME_MS,
         scale: PICTURE_SIZE / Math.max(width, height),
         onBrowserLog: ({ text }) => {
           if (text.startsWith(CHECK_MARK)) problems = JSON.parse(text.slice(CHECK_MARK.length));
@@ -65,7 +73,22 @@ export async function checkScene(request: SceneCheckRequest, workDir: string): P
     }
     if (!problems) throw new Error("the scene was drawn but not checked");
     return { problems, pictures };
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const stuck = new Promise<SceneCheck>((resolve) => {
+    timer = setTimeout(() => resolve(STUCK), STUCK_MS);
+  });
+  try {
+    const playing = play().catch((error: Error) => {
+      // A picture that never came, after `FRAME_MS`.
+      if (error.name === "TimeoutError") return STUCK;
+      throw error;
+    });
+    // Once the browser is gone nobody waits for it any more.
+    playing.catch(() => {});
+    return await Promise.race([playing, stuck]);
   } finally {
+    clearTimeout(timer);
     await browser.close({ silent: true });
   }
 }

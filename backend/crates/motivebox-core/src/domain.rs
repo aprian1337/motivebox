@@ -103,6 +103,7 @@ pub enum AssetKind {
     Export,
     SceneClip,
     Thumbnail,
+    SceneTools,
 }
 
 impl AssetKind {
@@ -118,6 +119,7 @@ impl AssetKind {
             Self::Export => "export",
             Self::SceneClip => "scene_clip",
             Self::Thumbnail => "thumbnail",
+            Self::SceneTools => "scene_tools",
         }
     }
 }

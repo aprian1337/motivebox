@@ -17,8 +17,9 @@
     "./remotion-entry": "./src/remotion-entry.tsx"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "page": "node scripts/page.mjs",
+    "build": "pnpm run page && tsc -p tsconfig.json",
+    "typecheck": "pnpm run page && tsc --noEmit -p tsconfig.json",
     "test": "pnpm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
@@ -63,6 +64,7 @@
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "esbuild": "0.28.1",
     "typescript": "^5.8.2"
   }
 }

@@ -6,7 +6,7 @@ use thiserror::Error;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::custom_scene::CustomScene;
+use crate::custom_scene::{CustomScene, SceneTools};
 use crate::director::Direction;
 use crate::domain::WordCue;
 
@@ -59,7 +59,7 @@ pub struct CanvasSpec {
 }
 
 pub const MAX_WORLD_BRIEF_CHARS: usize = 1500;
-pub const MAX_WORLD_CODE_CHARS: usize = 24_000;
+pub const MAX_WORLD_CODE_CHARS: usize = 40_000;
 
 /// The place, the light and the subject that come back in every drawn scene of an episode, so that
 /// they look like one film. The code never runs here, only in the sandbox of the scenes.
@@ -71,8 +71,11 @@ pub struct World {
     pub brief: String,
     /// JavaScript functions that the code of every scene can call. Empty until it is written.
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    #[schemars(length(max = 24000))]
+    #[schemars(length(max = 40000))]
     pub code: String,
+    /// The packages that the code imports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<SceneTools>,
 }
 
 /// What stands behind a layout.
@@ -911,7 +914,16 @@ impl SceneDocumentV1 {
         if let Some(logo) = &self.logo {
             refs.push(("logo.asset_id".to_string(), logo.asset_id));
         }
+        if let Some(tools) = self.world.as_ref().and_then(|world| world.tools.as_ref()) {
+            refs.push(("world.tools.asset_id".to_string(), tools.asset_id));
+        }
         for scene in &self.scenes {
+            if let Some(tools) = scene.custom.as_ref().and_then(|c| c.tools.as_ref()) {
+                refs.push((
+                    format!("scenes.{}.custom.tools.asset_id", scene.scene_id),
+                    tools.asset_id,
+                ));
+            }
             if let Some(bg_id) = scene.background_asset_id {
                 refs.push((
                     format!("scenes.{}.background_asset_id", scene.scene_id),

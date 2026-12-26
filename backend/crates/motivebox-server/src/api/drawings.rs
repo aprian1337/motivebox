@@ -1,5 +1,7 @@
 //! The versions of a scene that was drawn from scratch. Drawing one is the `custom_scene` stage.
 
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::extract::{Path, State};
 use chrono::{DateTime, Utc};
@@ -22,6 +24,8 @@ pub struct SceneDrawing {
     pub id: Uuid,
     pub made_at: DateTime<Utc>,
     pub custom: CustomScene,
+    /// Links to the files it needs, by asset.
+    pub asset_urls: BTreeMap<Uuid, String>,
 }
 
 /// What AI has drawn for one scene, the newest first.
@@ -38,6 +42,7 @@ pub(super) async fn list_drawings(
     State(state): State<AppState>,
     Path((video_id, scene_id)): Path<(Uuid, String)>,
 ) -> Result<Json<Vec<SceneDrawing>>, ApiError> {
+    let org = current_org()?;
     let rows: Vec<(Uuid, DateTime<Utc>, Stored<CustomScene>)> = sqlx::query_as(
         r#"
         SELECT id, updated_at, result_json->'custom' FROM jobs
@@ -46,7 +51,7 @@ pub(super) async fn list_drawings(
         ORDER BY created_at DESC LIMIT $4
         "#,
     )
-    .bind(current_org()?)
+    .bind(org)
     .bind(video_id)
     .bind(scene_id)
     .bind(MOST_DRAWINGS)
@@ -58,6 +63,15 @@ pub(super) async fn list_drawings(
             .map(|(id, made_at, custom)| SceneDrawing {
                 id,
                 made_at,
+                asset_urls: custom
+                    .0
+                    .tools
+                    .iter()
+                    .map(|tools| {
+                        let url = state.storage.signed_media_path(org, tools.asset_id);
+                        (tools.asset_id, url)
+                    })
+                    .collect(),
                 custom: custom.0,
             })
             .collect(),

@@ -32,7 +32,7 @@ export const SceneStill: React.FC<{
         <ErrorBoundary fallback={null}>
           <Thumbnail
             component={MotiveboxComposition}
-            inputProps={{ document, assetUrls, includeAudioPreview: false }}
+            inputProps={{ document, assetUrls, includeAudioPreview: false, still: true }}
             frameToDisplay={Math.min(frames - 1, Math.round((atMs / 1000) * fps))}
             durationInFrames={frames}
             fps={fps}
