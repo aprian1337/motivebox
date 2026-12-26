@@ -89,6 +89,7 @@ pub(super) async fn run(
             let world = asked.world.get_or_insert_with(|| World {
                 brief: String::new(),
                 code: String::new(),
+                tools: None,
             });
             world.brief = brief_with_wish(&world.brief, wish);
         }
