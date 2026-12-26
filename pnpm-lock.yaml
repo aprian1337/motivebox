@@ -323,6 +323,12 @@ importers:
       '@fontsource-variable/caveat':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/cinzel':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/cormorant':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/dm-sans':
         specifier: ^5.3.1
         version: 5.3.1
@@ -350,6 +356,9 @@ importers:
       '@fontsource-variable/nunito':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/orbitron':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/oswald':
         specifier: ^5.3.1
         version: 5.3.1
@@ -362,7 +371,37 @@ importers:
       '@fontsource-variable/syne':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/alfa-slab-one':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/anton':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/bangers':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/limelight':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/permanent-marker':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/pirata-one':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/press-start-2p':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/righteous':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/rye':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/shrikhand':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/special-elite':
         specifier: ^5.3.1
         version: 5.3.1
       '@jitl/quickjs-singlefile-browser-release-sync':
@@ -927,6 +966,12 @@ packages:
   '@fontsource-variable/caveat@5.3.1':
     resolution: {integrity: sha512-8fgFbsdZ9haWtTiHyBpojgjfTp+fKiy6zJYS7dLCFS9eY5gm+qbmBk/+u4V0OhfXHR3mokwuyOq5NLqG88rVHA==}
 
+  '@fontsource-variable/cinzel@5.3.1':
+    resolution: {integrity: sha512-EdOgkXcXp7MlKfFRgZlP3no40zPPrqKqj62BdAgs/Qs/WYbioooIbiRvZABodFpvTUvqmZVTRt61uacaudZHIg==}
+
+  '@fontsource-variable/cormorant@5.3.1':
+    resolution: {integrity: sha512-JN4JU96dew0uqv5uZKGtODJRHbYWGbtAaF34osWnXYy/X4StBTbitNfQbiQtY4HhoRX8W8VhfPUIxZKCYCNneQ==}
+
   '@fontsource-variable/dm-sans@5.3.1':
     resolution: {integrity: sha512-0BcrkzE8zG/6tShi1iXIZ2HXRflTtgtKICxRGOOls/+oxrOhDRbDGdmHvRIe4DY6XcDVP6fukIQJGBSmNEygeg==}
 
@@ -960,6 +1005,9 @@ packages:
   '@fontsource-variable/nunito@5.3.1':
     resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
 
+  '@fontsource-variable/orbitron@5.3.1':
+    resolution: {integrity: sha512-0+QdxEAhUfhdNWCOGPcZSwZWFgpHYfsCMjag+jBUJX0ngq4Hzu8MSjiCv3qBTpVKuci8xIy6UZXNyCGC+RT63g==}
+
   '@fontsource-variable/oswald@5.3.1':
     resolution: {integrity: sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA==}
 
@@ -972,14 +1020,44 @@ packages:
   '@fontsource-variable/syne@5.3.1':
     resolution: {integrity: sha512-vsLN6OSEUqKJ9xHf5SRUeD7Q+3GQGjxoQUFwX2s9ARtQe6yiCayfhITJVFJ+KAINdxcwM1SbFyMhyFTIPuGjmQ==}
 
+  '@fontsource/alfa-slab-one@5.3.1':
+    resolution: {integrity: sha512-AlL+zOtjrykuaWlHPSFcyS3ULHhqc4FzoQCCfz/DqJ7gM9VzgGK16jt3jT8aG48nggLgyg+Ve71jXeQjWxdkdg==}
+
   '@fontsource/anton@5.3.1':
     resolution: {integrity: sha512-pwBxmiujC534yqy9tn2AXtBTavn9tXFADurVOSJmcu6W3QFTNr4A9r+u/BP50dJBDljkByH+neXr7ISteKt0Fg==}
+
+  '@fontsource/bangers@5.3.1':
+    resolution: {integrity: sha512-L1n8Io4bVm2JwEMvjq3wjlkR40faOhC1/LH7A/3aIKVG8+6j/ynoCKjIoWN8riIP2cHdi4oMZ0Z8nvMD/AWIkg==}
 
   '@fontsource/ibm-plex-mono@5.3.2':
     resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
 
   '@fontsource/instrument-serif@5.3.1':
     resolution: {integrity: sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ==}
+
+  '@fontsource/limelight@5.3.1':
+    resolution: {integrity: sha512-nsr/tI8UNq8t8sH2YXugQbYBHXbxJahipi/m6lutxz1CPfBmtEd05X50jAWhJUI1OgZGu6DQHZQ1uxhuq3kNjQ==}
+
+  '@fontsource/permanent-marker@5.3.1':
+    resolution: {integrity: sha512-SFmKIu0K0K5kV1nXKgkQy/xvWv9bxaTu4+Dtylo9tbE0PQZYgyR2L1Q5au0jX8oou+YK81hpwILA9z7/fgSy5w==}
+
+  '@fontsource/pirata-one@5.3.1':
+    resolution: {integrity: sha512-+6+OJsJJefD/NDa2uXmY3/OGv4xRnAytRAwTIGrZPsdfOxKKZg/gY5zX52oQkkvF1sft4amvkfAxgs4FD0QlNA==}
+
+  '@fontsource/press-start-2p@5.3.1':
+    resolution: {integrity: sha512-dyMnUtvCuQsIDrPk77UkTeqzw2YO+7wsmOJcxaGlf3s1WQ6WDXqVO3SBpkBfZZLvUtegLAKkbRoMyUZK7g+OSA==}
+
+  '@fontsource/righteous@5.3.1':
+    resolution: {integrity: sha512-fVbPFYEW2YjmaV2x87wdT42JaC1247ok3FAEi6SiXpJJh32N5gAMIbLQp1ML5wk/4ocmMCychUr9Ht4bFTKSOA==}
+
+  '@fontsource/rye@5.3.1':
+    resolution: {integrity: sha512-/Sk7cj1qK4VjW9l3xpWsY/HWQF9eaCR7kBl3fgDgV/hsECxSdEg0N3UBWw3kpwv08jqH1qb5/+qoWej04FFLlw==}
+
+  '@fontsource/shrikhand@5.3.1':
+    resolution: {integrity: sha512-tla7NqpUaY+IwHzmMsNksON8L8f3UTpcr5MRYxDQxZjd0g7undU801m8SYndk+g9lDUBvkUp5yjDj9iA95BvBw==}
+
+  '@fontsource/special-elite@5.3.1':
+    resolution: {integrity: sha512-FhXVJhNc+h6NCekbrLItM74x7maX1qg0PxCYVjJ9E20a5O6qqXJcH9BMvzoZlt3Cha9+y0Yio7rTsGerK5eTQA==}
 
   '@jitl/quickjs-ffi-types@0.32.0':
     resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
@@ -3194,6 +3272,10 @@ snapshots:
 
   '@fontsource-variable/caveat@5.3.1': {}
 
+  '@fontsource-variable/cinzel@5.3.1': {}
+
+  '@fontsource-variable/cormorant@5.3.1': {}
+
   '@fontsource-variable/dm-sans@5.3.1': {}
 
   '@fontsource-variable/fraunces@5.3.2': {}
@@ -3216,6 +3298,8 @@ snapshots:
 
   '@fontsource-variable/nunito@5.3.1': {}
 
+  '@fontsource-variable/orbitron@5.3.1': {}
+
   '@fontsource-variable/oswald@5.3.1': {}
 
   '@fontsource-variable/playfair-display@5.3.1': {}
@@ -3224,11 +3308,31 @@ snapshots:
 
   '@fontsource-variable/syne@5.3.1': {}
 
+  '@fontsource/alfa-slab-one@5.3.1': {}
+
   '@fontsource/anton@5.3.1': {}
+
+  '@fontsource/bangers@5.3.1': {}
 
   '@fontsource/ibm-plex-mono@5.3.2': {}
 
   '@fontsource/instrument-serif@5.3.1': {}
+
+  '@fontsource/limelight@5.3.1': {}
+
+  '@fontsource/permanent-marker@5.3.1': {}
+
+  '@fontsource/pirata-one@5.3.1': {}
+
+  '@fontsource/press-start-2p@5.3.1': {}
+
+  '@fontsource/righteous@5.3.1': {}
+
+  '@fontsource/rye@5.3.1': {}
+
+  '@fontsource/shrikhand@5.3.1': {}
+
+  '@fontsource/special-elite@5.3.1': {}
 
   '@jitl/quickjs-ffi-types@0.32.0': {}
 

@@ -21,7 +21,7 @@ Strict Rules:
    - `style_tokens.backdrop`, what stands behind everything: BACKDROPS, or null for the usual one of the preset
    - `style_tokens.texture`, what lies over the picture: TEXTURES, or null
    - `style_tokens.art`, up to 600 characters on how things are drawn in this look, for whoever draws scenes, or null
-   - `style_tokens.font_display`: `'Anton', sans-serif` | `'NAME Variable', 'NAME', sans-serif` with NAME one of Instrument Sans, Space Grotesk, DM Sans, Manrope, IBM Plex Sans, Bricolage Grotesque, Fraunces, Playfair Display, Oswald, Archivo, Syne, Baloo 2, JetBrains Mono, Caveat
+   - `style_tokens.font_display`: `'NAME', sans-serif` with NAME one of Anton, Bangers, Righteous, Shrikhand, Limelight, Alfa Slab One, Rye, Pirata One, Permanent Marker, Special Elite, Press Start 2P | `'NAME Variable', 'NAME', sans-serif` with NAME one of Instrument Sans, Space Grotesk, DM Sans, Manrope, IBM Plex Sans, Bricolage Grotesque, Fraunces, Playfair Display, Oswald, Archivo, Syne, Baloo 2, JetBrains Mono, Caveat, Cormorant, Cinzel, Orbitron
    - When a whole look is asked for ("like an old comic"), change the colors, the font, the backdrop, the texture and `art` together, with a text color that is easy to read on `surface_color`
    - `captions.style`: `word_highlight_pill` | `clean_subtitle_bar` | `kinetic_pop` | `karaoke_fill` | `word_by_word` | `marker_swipe` | `bold_impact` | `soft_cinema`
    - `captions.position`: `bottom` | `center` | `top`
