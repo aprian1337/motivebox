@@ -89,7 +89,7 @@ function partKey(
   const spoken = words
     .slice(first, end)
     .map((word) => [word.word, word.start_ms - startMs, word.end_ms - startMs, word.emphasis]);
-  const all = [doc.canvas, doc.style_tokens, doc.logo, doc.footage_look, doc.world?.code];
+  const all = [doc.canvas, doc.style_tokens, doc.logo, doc.footage_look, doc.world?.code, doc.world?.tools?.asset_id];
   const seen = [look, all, captions, spoken, scenes, frames];
   return createHash("sha256").update(JSON.stringify(seen)).digest("hex");
 }
@@ -140,7 +140,7 @@ export async function tidyParts(limit = PARTS_BYTES): Promise<void> {
 /** Clears what a renderer left behind when it was stopped in the middle of an export. */
 export async function clearAbandonedWork(olderThanMs = 12 * 3600 * 1000): Promise<void> {
   for (const name of await readdir(WORK_ROOT).catch(() => [])) {
-    if (!/^motivebox-(render|clip|cut|check|still)-/.test(name)) continue;
+    if (!/^motivebox-(render|clip|cut|check|still|tools)-/.test(name)) continue;
     const dir = path.join(WORK_ROOT, name);
     const info = await stat(dir).catch(() => null);
     if (info && Date.now() - info.mtimeMs > olderThanMs) {

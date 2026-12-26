@@ -2,7 +2,7 @@ import path from "node:path";
 import { renderStill, selectComposition } from "@remotion/renderer";
 import { msToStartFrame, type ThumbnailDesign } from "@motivebox/compositions";
 import type { SceneDocumentV1 } from "@motivebox/contracts";
-import { detectBrowserExecutable, getBundle } from "./remotion-render.js";
+import { browserOptions, detectBrowserExecutable, FRAME_MS, getBundle } from "./remotion-render.js";
 
 export interface StillRequest {
   /** An episode with the one scene that the thumbnail shows. */
@@ -17,7 +17,8 @@ export async function drawThumbnail(request: StillRequest, workDir: string): Pro
   const shared = {
     serveUrl,
     browserExecutable: detectBrowserExecutable(),
-    chromiumOptions: { disableWebSecurity: false },
+    chromiumOptions: browserOptions(request.scene_document.scenes, request.scene_document.world),
+    timeoutInMilliseconds: FRAME_MS,
     inputProps: {
       document: request.scene_document,
       assetUrls: request.asset_urls,

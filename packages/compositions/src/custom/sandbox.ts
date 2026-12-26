@@ -1,8 +1,9 @@
 import type { QuickJSContext, QuickJSRuntime, QuickJSWASMModule } from "quickjs-emscripten-core";
+import { CustomSceneError } from "./errors.js";
 import { PRELUDE } from "./prelude.js";
 
 /**
- * Runs the code of a custom scene. AI writes that code, so it is treated as hostile: it lives in a
+ * Runs the code of a custom scene that only uses our own shapes. AI writes that code, so it is treated as hostile: it lives in a
  * JavaScript engine of its own inside WebAssembly, which has no page, network, clock or files, and
  * only a string comes out. Memory and steps are counted, never timed, so every machine agrees on
  * whether a scene works.
@@ -39,7 +40,7 @@ export interface FilmUse {
 }
 const MAX_FILMS = 12;
 
-export class CustomSceneError extends Error {}
+export { CustomSceneError };
 
 /**
  * What all scenes share, in WebAssembly pages of 64 KB. The memory itself has this end, because the
@@ -149,7 +150,7 @@ export class CustomSceneProgram {
 }
 
 /** Nothing from the sandbox is trusted, so every number gets a place it can be in. */
-function readFilms(json: unknown, facts: SceneFacts): FilmUse[] {
+export function readFilms(json: unknown, facts: SceneFacts): FilmUse[] {
   const given = JSON.parse(typeof json === "string" ? json : "[]") as Array<
     Record<string, unknown>
   >;

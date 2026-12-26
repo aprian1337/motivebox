@@ -66,5 +66,6 @@ export { FOOTAGE_LOOKS } from "./footageLook.js";
 export { momentLook, momentMs, wordsOfScene, type MomentEffect } from "./moments.js";
 export { factsOf } from "./custom/facts.js";
 export { inspectCustomScene, momentOfText } from "./custom/inspect.js";
+export { isOpenScene, toolsOf } from "./custom/open/isOpen.js";
 export { paintedShapes } from "./custom/CustomSceneLayer.js";
 export { SCENE_GALLERY, type GalleryScene } from "./custom/gallery/index.js";

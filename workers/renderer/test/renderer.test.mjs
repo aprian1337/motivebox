@@ -10,7 +10,9 @@ import { promisify } from "node:util";
 import { checkFfmpegAvailable, masterVideoWithAudio } from "../dist/audio-master.js";
 import { signWebhookHeader, verifyWebhookHeader } from "../dist/hmac.js";
 import { splitIntoParts } from "../dist/parts.js";
+import { isFreeLicense, packTools } from "../dist/tools.js";
 import { Turns } from "../dist/turns.js";
+import { checkScene } from "../dist/check.js";
 import { createRendererServer, deliver } from "../dist/server.js";
 import { spellNumbers } from "../dist/voice/indonesian.js";
 import { piecesOf, spell } from "../dist/voice/text.js";
@@ -624,6 +626,115 @@ test("A drawn scene is played, looked at and photographed", async () => {
     assert.match(broken.problems.join(), /nothing/);
   } finally {
     server.close();
+  }
+});
+
+test("A package may be used when its licence allows a film that is sold", () => {
+  for (const free of ["MIT", "ISC", "Apache-2.0", "BSD-3-Clause", "(MIT OR GPL-3.0)", "MIT AND ISC"]) {
+    assert.equal(isFreeLicense(free), true, free);
+  }
+  for (const closed of ["GPL-3.0", "CC-BY-NC-4.0", "none given", "MIT AND AGPL-3.0", "SEE LICENSE IN x"]) {
+    assert.equal(isFreeLicense(closed), false, closed);
+  }
+});
+
+const inDir = async (work) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "motivebox-test-"));
+  try {
+    return await work(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+};
+
+test("A scene brings its own tools, and mistakes in it are told with their line", async () => {
+  const code = `import { geoPath, geoOrthographic } from "d3-geo";
+export default ({ stage }) => {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [scene.w, scene.h];
+  stage.append(canvas);
+  const ctx = canvas.getContext("2d"), gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) throw new Error("no WebGL");
+  return (t) => {
+    ctx.fillStyle = "#123";
+    ctx.fillRect(0, 0, scene.w, scene.h);
+    ctx.fillStyle = "#fa0";
+    ctx.beginPath();
+    geoPath(geoOrthographic().translate([200 + t * 150, 900]), ctx)({ type: "Sphere" });
+    ctx.fill();
+    return [disc(t)];
+  };
+};`;
+  const world = "const disc = (t) => circle(500, 300 + t * 60, 90, { fill: \"accent\" });";
+  const tools = await inDir((dir) => packTools({ code, world, versions: { "d3-geo": "3.1.0" } }, dir));
+  assert.deepEqual(tools.problems, []);
+  assert.deepEqual(
+    tools.packages.find(({ name }) => name === "d3-geo"),
+    { name: "d3-geo", version: "3.1.0", license: "ISC" },
+    "a package that is used already keeps its version"
+  );
+  const asset_id = "0197e6a0-0000-7000-8000-000000000009";
+  const play = (code, packed) => {
+    const scene_document = drawnBy(code);
+    scene_document.world = { brief: "", code: world };
+    if (packed) scene_document.scenes[0].custom.tools = { asset_id, packages: [] };
+    const link = `data:text/plain;base64,${Buffer.from(packed ?? "").toString("base64")}`;
+    return inDir((dir) => checkScene({ scene_document, asset_urls: { [asset_id]: link } }, dir));
+  };
+  const good = await play(code, tools.code);
+  assert.deepEqual(good.problems, []);
+  assert.equal(new Set(good.pictures).size, 6, "the scene moves");
+  const added = await play(
+    'let x = 0;\nexport default () => () => [rect(0, 0, 900, 900, { fill: "ink" }), circle((x += 90), 900, 200, { fill: "accent" })];'
+  );
+  assert.match(added.problems.join(), /different picture for the same t/);
+  const broken = await play("export default () => {\n  return () => nothing();\n};");
+  assert.match(broken.problems.join(), /nothing is not defined \(line 2\)/);
+
+  const refused = async (code) => (await inDir((dir) => packTools({ code, world: "", versions: {} }, dir))).problems.join();
+  assert.match(await refused("const a = 1;\nexport default ("), /line 2/);
+  assert.match(await refused('import x from "https://example.com/x.js";'), /cannot be imported/);
+  assert.match(await refused('import x from "../../../etc/passwd";'), /cannot be imported/);
+});
+
+test("A scene with its own tools reaches neither the page around it nor the network", async () => {
+  const reached = [];
+  const outside = http.createServer((req, res) => {
+    reached.push(req.url);
+    res.setHeader("access-control-allow-origin", "*");
+    res.end("{}");
+  });
+  await new Promise((resolve) => outside.listen(0, "127.0.0.1", resolve));
+  const at = `http://127.0.0.1:${outside.address().port}`;
+  const tries = {
+    page: "parent.document.title",
+    storage: "localStorage.length",
+    cookie: "document.cookie",
+    fetch: `await fetch("${at}/fetch")`,
+    picture: `await new Promise((ok, no) => { const i = new Image(); i.onload = i.onerror = (e) => (e.type === "load" ? ok() : no()); i.src = "${at}/picture"; })`,
+    module: `await import(["${at}/module.js"][0])`,
+    call: 'new RTCPeerConnection()',
+  };
+  const code = `export default async ({ stage }) => {
+    const open = [];
+    ${Object.entries(tries).map(([name, code]) => `try { ${code}; open.push("${name}"); } catch {}`).join("\n")}
+    navigator.sendBeacon("${at}/beacon");
+    const frame = document.createElement("iframe");
+    frame.src = "${at}/frame";
+    stage.append(frame);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (open.length > 0) throw new Error("open: " + open);
+    location.href = "${at}/away";
+    await new Promise(() => {});
+  };`;
+  try {
+    const { problems } = await inDir((dir) =>
+      checkScene({ scene_document: drawnBy(code), asset_urls: {} }, dir)
+    );
+    assert.match(problems.join(), /it left its own page/);
+    assert.deepEqual(reached, []);
+  } finally {
+    outside.close();
   }
 });
 

@@ -897,6 +897,9 @@ async fn get_signed_media(
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CACHE_CONTROL, "private, max-age=3600")
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        // The signed address is the key and no cookie counts here, so the page that draws a video,
+        // which has an address of its own, may read the packages and pictures of its scenes.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(
             header::CONTENT_SECURITY_POLICY,
             "sandbox; default-src 'none'; style-src 'unsafe-inline'",

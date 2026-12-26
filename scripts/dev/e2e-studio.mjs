@@ -212,6 +212,13 @@ await finish(await sketch({ request: "FAIL THIS" })).then(
 assert.deepEqual(await shownNow(), beforeFailure, "a failed try changes nothing");
 step("a scene drawn from a request, corrected by looking at it, changed, and its first version kept");
 
+await finish(await sketch({ request: "A box that turns in 3D" }));
+const { scene_document: solid, asset_urls: files } = await call("GET", `${on}/production`);
+const { tools } = solid.scenes[0].custom;
+assert.deepEqual(tools.packages.map((p) => [p.name, p.license]), [["three", "MIT"]]);
+assert.match(await (await fetch(base + files[tools.asset_id])).text(), /__tools/);
+step("a scene in 3D brought its own library, after an import that does not exist was refused");
+
 const looked = await call("GET", `${on}/footage?q=waves&scene_ms=4000`);
 assert.deepEqual(looked.sources, ["pexels", "pixabay", "commons", "nasa"]);
 assert.ok(looked.clips[0].height > looked.clips[0].width && looked.clips[0].duration_ms >= 4000, "a clip that fits comes first");
@@ -269,6 +276,9 @@ await finish(await sketch({ request: "A pulse on the real thing", over: true }))
 assert.match((await shownNow()).code, /film\(/, "the drawing puts the footage where it wants it");
 await finish(await sketch({ request: "Slower", change: true }));
 assert.match((await shownNow()).code, /film\(/, "a change leaves it there");
+await finish(await sketch({ request: "The photo on a box in 3D", over: true, scene_id: second.scene_id }));
+const boxed = (await call("GET", `${on}/production`)).scene_document.scenes.find((s) => s.scene_id === second.scene_id).custom;
+assert.match(boxed.code, /picture\(real/, "a scene with its own library uses the footage too");
 assert.equal(made.scene_document.scenes[0].moment.effect, "punch", "the picture reacts on a planned word");
 assert.ok(filmed.scene_document.scenes.some((s) => s.shown_as === "camera"), "the plan says what a camera shows");
 step(`footage found, one clip placed by hand and ${shots.length - 1} by themselves, each with its licence, also without any key`);

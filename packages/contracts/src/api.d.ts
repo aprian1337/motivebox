@@ -3039,7 +3039,7 @@ export interface components {
         CreditPack: "starter" | "creator" | "pro" | "studio" | "long" | "channel";
         /** @description Takes the place of the layout of a scene while it is set. */
         CustomScene: {
-            /** @description JavaScript with a function `draw(t)`. */
+            /** @description JavaScript with a function `draw(t)`, or a module that exports a function which returns it. */
             code: string;
             /** @description What the creator can change without asking anybody. */
             controls?: components["schemas"]["SceneControl"][];
@@ -3049,6 +3049,7 @@ export interface components {
             over?: boolean;
             /** @description What the creator asked for. */
             request: string;
+            tools?: null | components["schemas"]["SceneTools"];
         };
         DailyActivity: {
             /** Format: date-time */
@@ -4745,6 +4746,10 @@ export interface components {
             world?: null | components["schemas"]["World"];
         };
         SceneDrawing: {
+            /** @description Links to the files it needs, by asset. */
+            asset_urls: {
+                [key: string]: string;
+            };
             custom: components["schemas"]["CustomScene"];
             /**
              * Format: uuid
@@ -4836,6 +4841,12 @@ export interface components {
         };
         /** @enum {string} */
         SceneTemplate: "hook_title_card" | "character_explain" | "split_compare" | "kinetic_stat_callout" | "illustrated_pan" | "outro_cta" | "motion_canvas";
+        /** @description npm packages in one file, exactly as they were when the scene was made. */
+        SceneTools: {
+            /** Format: uuid */
+            asset_id: string;
+            packages: components["schemas"]["ToolPackage"][];
+        };
         /** @description An audience that is ready to use. */
         SegmentPreset: {
             audience: components["schemas"]["Audience"];
@@ -5129,6 +5140,12 @@ export interface components {
             text: string;
             /** @description What it does to somebody who scrolls past. */
             why: string;
+        };
+        ToolPackage: {
+            /** @description As the package states it, such as `MIT`. */
+            license: string;
+            name: string;
+            version: string;
         };
         TopicIdea: {
             ad_note: string;
@@ -5474,6 +5491,7 @@ export interface components {
             brief: string;
             /** @description JavaScript functions that the code of every scene can call. Empty until it is written. */
             code?: string;
+            tools?: null | components["schemas"]["SceneTools"];
         };
         YoutubeChannel: {
             channel_id: string;

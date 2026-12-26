@@ -9,7 +9,8 @@ picture.
 Plain JavaScript with a function `draw(t)`. `t` is the time in seconds since the scene started. It
 returns an array of shapes, the back ones first. It is called for any moment in any order, so it must
 depend on `t` alone: no variables that change between calls, no clock, no chance except `rand(seed)`.
-Work that is the same for every moment goes outside `draw`. There is no page, no network, no import.
+Work that is the same for every moment goes outside `draw`. In this form there is no page and no import.
+When the picture needs more than these functions, take any tool you like: see "Any tool".
 
 # The scene
 
@@ -36,6 +37,52 @@ Work that is the same for every moment goes outside `draw`. There is no page, no
   `every(start, end, gap)` makes such a list. `shake(t, start, size, length)`: a knock, in pixels.
 - `clamp(v)`, `lerp(a, b, k)`, `map(v, a, b, c, d)`, `ease.inOut(k)`, `rand(seed)` 0 to 1,
   `noise(x, seed)` -1 to 1 and smooth, `TAU`.
+
+# Any tool
+
+You are not limited to the functions here. A scene can be a module instead, which runs in a browser page of
+its own and may import every package that is on npm, by its name. The renderer fetches it for you:
+
+```js
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+export default async function ({ stage }) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(scene.w, scene.h);
+  stage.append(renderer.domElement);
+  // build everything once, here
+  return (t) => {
+    // put everything where it is at second t, then draw it
+    renderer.render(space, eye);
+    return [text(scene.set.title, scene.w / 2, scene.safe.y + 120, { size: 120, align: "center", max: scene.safe.w })];
+  };
+}
+```
+
+- `stage` is an empty element as large as the scene. Use whatever a browser has: WebGL and shaders, canvas,
+  SVG, HTML and CSS, WebAssembly, typed arrays. Choose the tool for the picture, not the other way round:
+  real 3D when a thing has to be turned, lit or entered; a physics engine when things fall, pile up or
+  collide; map and data packages with their real shapes and numbers; shaders for water, smoke, heat, light and
+  textures; generative geometry; a flat drawing when that says it best. Mix them.
+- Every function of this guide works here too. The shapes that `draw(t)` returns are painted over the stage,
+  so put the type there: it is measured and stays in the safe area. `paint(canvas, shapes)` paints shapes
+  on a canvas of yours, as a texture or a label in 3D. `picture(film)` is a canvas that always shows a
+  film of `film()` or `before()` as it is now: set `needsUpdate` of its texture in every `draw`.
+- `draw(t)` still depends on `t` alone and is called in any order. Set positions, never add to them. Seek a
+  timeline of an animation package to `t`, paused. Run a simulation once, to its end, before `draw`, in steps
+  of 1/60 s, keep the states, and look up the one for `t`. `Date`, `performance.now()` and
+  `requestAnimationFrame` follow `t`, and `Math.random()` gives the same numbers every time.
+- Nothing can be loaded while it plays: no fetch, no address of a picture or a model. What a package brings in
+  its files can be imported, with its data, pictures and models. Build the rest in code.
+- There is no graphics card, so one picture has to be drawn in well under 0.7 s. For heavy 3D take a canvas of two
+  thirds of the size, enlarged by CSS, one light with a shadow map of 1024, at most 200,000 triangles, and
+  `InstancedMesh` for many equal things. Bloom at half that size is fine, five passes are not.
+- 3D only looks real with light: an environment (`RoomEnvironment` through `PMREMGenerator`), a key light with a
+  soft shadow, rough and smooth materials next to each other, fog or a background with depth, tone mapping, and a
+  lens of 25 to 40 degrees that moves slowly. Grey boxes on black look worse than a good flat drawing.
+- A package has to allow use in a film that is sold (MIT, ISC, BSD, Apache and the like). You are told when one
+  does not. Name a version (`"three@0.180.0"`) only when you need it.
 
 # Footage
 

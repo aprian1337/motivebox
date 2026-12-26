@@ -252,6 +252,7 @@ impl ScenePlan {
         let world = non_empty(self.world).map(|brief| World {
             brief: brief.chars().take(MAX_WORLD_BRIEF_CHARS).collect(),
             code: String::new(),
+            tools: None,
         });
         let mut scenes: Vec<SceneSpec> = Vec::new();
         let mut first_word = 0usize;

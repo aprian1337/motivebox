@@ -4,6 +4,8 @@ import { SCENE_GALLERY } from "../dist/custom/gallery/index.js";
 import { factsOf } from "../dist/custom/facts.js";
 import { CustomSceneError, CustomSceneProgram, loadSandbox } from "../dist/custom/sandbox.js";
 
+import { isOpenScene } from "../dist/custom/open/isOpen.js";
+
 const engine = await loadSandbox();
 const style = {
   surface_color: "#0C0E12",
@@ -166,4 +168,23 @@ test("The points of a limb make a line and a body", () => {
   );
   assert.deepEqual(line.points, [0, 0, 25, 0, 50, 0, 75, 0, 100, 0]);
   assert.ok(body.d.startsWith("M"));
+});
+
+test("Code with tools of its own is told from shapes", () => {
+  const open = [
+    'import * as THREE from "three";',
+    "const a = 1;\n  import{ geoPath } from 'd3';",
+    "export default async function ({ stage }) {}",
+    'const three = await import("three");',
+  ];
+  const shapes = [
+    "function draw(t) { return []; }",
+    "const important = 1;\nimportant.x = 2;",
+    "// what we import\nconst exported = 1;",
+    "export function whale() {}",
+  ];
+  for (const code of open) assert.equal(isOpenScene({ code }), true, code);
+  for (const code of shapes) assert.equal(isOpenScene({ code }), false, code);
+  assert.equal(isOpenScene({ code: shapes[0] }, { code: open[0] }), true, "its world decides too");
+  for (const { id, code } of SCENE_GALLERY) assert.equal(isOpenScene({ code }), false, id);
 });
