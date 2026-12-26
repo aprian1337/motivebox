@@ -33,12 +33,23 @@ export interface SpokenWord {
   end_ms: number;
 }
 
-export interface SpeakOptions {
+export interface SpokenLine {
+  /** Without words it is only its pause. */
   text: string;
-  language: string;
   voice: string;
   speed: number;
+}
+
+export interface SpeakOptions {
+  lines: SpokenLine[];
+  language: string;
   threads: number;
+}
+
+export interface SaidLine {
+  samples: Float32Array;
+  /** Their times count from the start of the line. */
+  words: SpokenWord[];
 }
 
 const floats = (data: Float32Array, dims: number[]) => new Tensor("float32", data, dims);
@@ -55,10 +66,8 @@ async function numbers(name: string): Promise<ArrayBuffer> {
   return new Uint8Array(file).buffer;
 }
 
-/** Says a text and tells when each of its words starts and ends. */
-export async function speak(
-  options: SpeakOptions
-): Promise<{ samples: Float32Array; words: SpokenWord[] }> {
+/** Says each line in its own voice and tells when each of its words starts and ends. */
+export async function speak(options: SpeakOptions): Promise<SaidLine[]> {
   const open = (name: string) =>
     InferenceSession.create(path.join(MODEL_DIR, name), {
       intraOpNumThreads: options.threads,
@@ -75,84 +84,93 @@ export async function speak(
     open("vector_estimator.onnx"),
     open("vocoder.onnx"),
   ]);
-  const voice = Math.max(0, VOICES.indexOf(options.voice));
-  const styleOf = ([rows, columns]: number[], offset: number) => {
-    const size = rows * columns;
-    const data = voices.slice(offset + voice * size, offset + (voice + 1) * size);
-    return floats(data, [1, rows, columns]);
-  };
-  const timbre = styleOf(TIMBRE, 0);
-  const rhythm = styleOf(RHYTHM, VOICES.length * TIMBRE[0] * TIMBRE[1]);
   const attention = estimator.outputNames.find((name) => name !== "denoised_latent") ?? "";
-  const pace = PACE * options.speed;
 
-  const sounds: Float32Array[] = [];
-  const spoken: SpokenWord[] = [];
-  let length = 0;
-  for (const words of piecesOf(wordsOf(options.text))) {
-    const { ids, starts } = spell(words, options.language, index);
-    const letters = ids.length;
-    const text = {
-      text_ids: new Tensor("int64", ids, [1, letters]),
-      text_mask: floats(new Float32Array(letters).fill(1), [1, 1, letters]),
+  const sayLine = async (line: SpokenLine): Promise<SaidLine> => {
+    const voice = Math.max(0, VOICES.indexOf(line.voice));
+    const styleOf = ([rows, columns]: number[], offset: number) => {
+      const size = rows * columns;
+      const data = voices.slice(offset + voice * size, offset + (voice + 1) * size);
+      return floats(data, [1, rows, columns]);
     };
-    const timed = await duration.run({ ...text, style_dp: rhythm });
-    const seconds = (timed.duration.data as Float32Array)[0] / pace;
-    const samples = Math.round(seconds * SAMPLE_RATE);
-    const steps = Math.ceil(samples / STEP_SAMPLES);
-    const { text_emb } = await encoder.run({ ...text, style_ttl: timbre });
+    const timbre = styleOf(TIMBRE, 0);
+    const rhythm = styleOf(RHYTHM, VOICES.length * TIMBRE[0] * TIMBRE[1]);
+    const pace = PACE * line.speed;
 
-    const weights = new Float32Array(steps * letters);
-    const mask = floats(new Float32Array(steps).fill(1), [1, 1, steps]);
-    let latent = noise(CHANNELS * steps);
-    for (let round = 0; round < ROUNDS; round += 1) {
-      const listening = LISTENING_ROUNDS.includes(round);
-      const result = await estimator.run(
-        {
-          text_emb,
-          text_mask: text.text_mask,
-          style_ttl: timbre,
-          noisy_latent: floats(latent, [1, CHANNELS, steps]),
-          latent_mask: mask,
-          current_step: floats(Float32Array.of(round), [1]),
-          total_step: floats(Float32Array.of(ROUNDS), [1]),
-        },
-        listening ? ["denoised_latent", attention] : ["denoised_latent"]
-      );
-      latent = result.denoised_latent.data as Float32Array;
-      if (listening) {
-        const heads = result[attention].data as Float32Array;
-        for (let i = 0; i < heads.length; i += 1) weights[i % weights.length] += heads[i];
+    const sounds: Float32Array[] = [];
+    const spoken: SpokenWord[] = [];
+    let length = 0;
+    for (const words of piecesOf(wordsOf(line.text))) {
+      const { ids, starts } = spell(words, options.language, index);
+      const letters = ids.length;
+      const text = {
+        text_ids: new Tensor("int64", ids, [1, letters]),
+        text_mask: floats(new Float32Array(letters).fill(1), [1, 1, letters]),
+      };
+      const timed = await duration.run({ ...text, style_dp: rhythm });
+      const seconds = (timed.duration.data as Float32Array)[0] / pace;
+      const samples = Math.round(seconds * SAMPLE_RATE);
+      const steps = Math.ceil(samples / STEP_SAMPLES);
+      const { text_emb } = await encoder.run({ ...text, style_ttl: timbre });
+
+      const weights = new Float32Array(steps * letters);
+      const mask = floats(new Float32Array(steps).fill(1), [1, 1, steps]);
+      let latent = noise(CHANNELS * steps);
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const listening = LISTENING_ROUNDS.includes(round);
+        const result = await estimator.run(
+          {
+            text_emb,
+            text_mask: text.text_mask,
+            style_ttl: timbre,
+            noisy_latent: floats(latent, [1, CHANNELS, steps]),
+            latent_mask: mask,
+            current_step: floats(Float32Array.of(round), [1]),
+            total_step: floats(Float32Array.of(ROUNDS), [1]),
+          },
+          listening ? ["denoised_latent", attention] : ["denoised_latent"]
+        );
+        latent = result.denoised_latent.data as Float32Array;
+        if (listening) {
+          const heads = result[attention].data as Float32Array;
+          for (let i = 0; i < heads.length; i += 1) weights[i % weights.length] += heads[i];
+        }
       }
+      const { wav_tts } = await vocoder.run({
+        latent: floats(latent, [1, CHANNELS, steps]),
+      });
+      const sound = (wav_tts.data as Float32Array).slice(0, samples);
+      const { from, to } = audible(sound);
+
+      const pathOfVoice = followText(weights, steps, letters);
+      const begins = wordSteps(pathOfVoice, starts).map((step) =>
+        Math.min(Math.max(step * STEP_SAMPLES, from), to)
+      );
+      const ms = (sample: number) => Math.round(((length + sample - from) / SAMPLE_RATE) * 1000);
+      words.forEach((word, i) => {
+        const begin = begins[i];
+        const end = i + 1 < words.length ? lastSound(sound, begin, begins[i + 1]) : to;
+        spoken.push({ word, start_ms: ms(begin), end_ms: ms(end) });
+      });
+      const heard = sound.slice(from, to);
+      fade(heard);
+      const pause = new Float32Array(Math.round((PAUSE_SECONDS / line.speed) * SAMPLE_RATE));
+      sounds.push(heard, pause);
+      length += heard.length + pause.length;
     }
-    const { wav_tts } = await vocoder.run({ latent: floats(latent, [1, CHANNELS, steps]) });
-    const sound = (wav_tts.data as Float32Array).slice(0, samples);
-    const { from, to } = audible(sound);
 
-    const pathOfVoice = followText(weights, steps, letters);
-    const begins = wordSteps(pathOfVoice, starts).map((step) =>
-      Math.min(Math.max(step * STEP_SAMPLES, from), to)
-    );
-    const ms = (sample: number) => Math.round(((length + sample - from) / SAMPLE_RATE) * 1000);
-    words.forEach((word, i) => {
-      const begin = begins[i];
-      const end = i + 1 < words.length ? lastSound(sound, begin, begins[i + 1]) : to;
-      spoken.push({ word, start_ms: ms(begin), end_ms: ms(end) });
-    });
-    const heard = sound.slice(from, to);
-    fade(heard);
-    const pause = new Float32Array(Math.round((PAUSE_SECONDS / options.speed) * SAMPLE_RATE));
-    sounds.push(heard, pause);
-    length += heard.length + pause.length;
-  }
+    const samples = new Float32Array(length);
+    let at = 0;
+    for (const sound of sounds) {
+      samples.set(sound, at);
+      at += sound.length;
+    }
+    return { samples, words: spoken };
+  };
 
-  const samples = new Float32Array(length);
-  let at = 0;
-  for (const sound of sounds) {
-    samples.set(sound, at);
-    at += sound.length;
-  }
-  return { samples, words: spoken };
+  const said: SaidLine[] = [];
+  for (const line of options.lines) said.push(await sayLine(line));
+  return said;
 }
 
 /** The part of a sound without the silence around it, with a little room. */
@@ -160,7 +178,10 @@ function audible(sound: Float32Array): { from: number; to: number } {
   const first = sound.findIndex((v) => Math.abs(v) > SILENCE);
   if (first < 0) return { from: 0, to: sound.length };
   const last = sound.findLastIndex((v) => Math.abs(v) > SILENCE);
-  return { from: Math.max(0, first - 600), to: Math.min(sound.length, last + 3000) };
+  return {
+    from: Math.max(0, first - 600),
+    to: Math.min(sound.length, last + 3000),
+  };
 }
 
 /** Where a word ends before the next one starts, so a pause belongs to neither. */
