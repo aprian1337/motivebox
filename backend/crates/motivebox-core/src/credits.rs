@@ -46,6 +46,8 @@ pub enum BillableOperation {
     /// A whole episode, edited in code: what its scenes share, the search for footage, and each scene.
     Film {
         scenes: u32,
+        /// Whether what the scenes share has to be built first.
+        world: bool,
     },
     /// Every sound of an episode, chosen anew. Part of the price of a film.
     Soundtrack {
@@ -133,7 +135,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         BillableOperation::SceneImage => 8,
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
         BillableOperation::CustomScene => 30,
-        BillableOperation::Film { scenes } => 30 * (1 + i64::from(scenes)),
+        BillableOperation::Film { scenes, world } => 30 * (i64::from(world) + i64::from(scenes)),
         BillableOperation::Soundtrack { seconds } => by_length(40, 10, seconds),
         BillableOperation::FootageMatch { seconds } => by_length(6, 4, seconds),
         BillableOperation::PublishKit => 5,
@@ -185,11 +187,17 @@ pub fn typical_episode_credits(minutes: u32) -> i64 {
     .sum()
 }
 
+/// About how many scenes an episode of this length gets, before they are planned.
+pub fn usual_scenes(seconds: u32) -> u32 {
+    seconds.div_ceil(5)
+}
+
 /// What it takes when AI edits an episode of this length itself, instead of the camera footage that
-/// is counted above. A scene is about five seconds long.
+/// is counted above.
 pub fn film_episode_credits(minutes: u32) -> i64 {
     estimate_operation_credits(BillableOperation::Film {
-        scenes: minutes * 12,
+        scenes: usual_scenes(minutes * 60),
+        world: true,
     })
 }
 
@@ -311,6 +319,14 @@ mod tests {
             [34, 55, 89, 174]
         );
         assert_eq!(CreditPack::Long.credits() / typical_episode_credits(10), 34);
+    }
+
+    #[test]
+    fn a_sample_and_the_rest_cost_what_the_whole_film_costs() {
+        let film =
+            |scenes, world| estimate_operation_credits(BillableOperation::Film { scenes, world });
+        assert_eq!(film(1, true) + film(11, false), film(12, true));
+        assert_eq!(film_episode_credits(1), film(12, true));
     }
 
     #[test]

@@ -73,6 +73,8 @@ export type PaymentMethod = ApiComponents["schemas"]["PaymentMethod"];
 export type MembersResponse = ApiComponents["schemas"]["MembersResponse"];
 export type EpisodeSummary = VideoResponse & {
   cover_document?: SceneDocumentV1 | null;
+  /** Its scenes are planned and none is made yet. */
+  is_draft?: boolean;
 };
 export type StageJobResponse = ApiComponents["schemas"]["StageJobResponse"];
 export type ExportResponse = ApiComponents["schemas"]["ExportResponse"];
@@ -81,7 +83,10 @@ export type TranslateVideoResponse = ApiComponents["schemas"]["TranslateVideoRes
 export type ApiKeyResponse = ApiComponents["schemas"]["ApiKeyResponse"];
 export type WebhookEndpoint = ApiComponents["schemas"]["WebhookEndpoint"];
 export type RunResponse = ApiComponents["schemas"]["RunResponse"];
-export type Experiment = ApiComponents["schemas"]["Experiment"];
+export type RunUntil = ApiComponents["schemas"]["RunUntil"];
+export type WholeVideoPrices = ApiComponents["schemas"]["WholeVideoPrices"];
+export type PromptVideoRequest = ApiComponents["schemas"]["PromptVideoRequest"];
+export type PromptVideoResponse = ApiComponents["schemas"]["PromptVideoResponse"];
 export type JobStage = ApiComponents["schemas"]["JobStage"];
 export type JsonPatchOp = ApiComponents["schemas"]["JsonPatchOp"];
 export type DeferredMediaAction = ApiComponents["schemas"]["DeferredMediaAction"];
@@ -271,7 +276,9 @@ export const studioApi = {
   },
 
   deleteMedia: (projectId: string, assetId: string) =>
-    requestJson<void>(`/api/v1/projects/${projectId}/media/${assetId}`, { method: "DELETE" }),
+    requestJson<void>(`/api/v1/projects/${projectId}/media/${assetId}`, {
+      method: "DELETE",
+    }),
 
   listLooks: () => requestJson<OwnLook[]>("/api/v1/looks"),
 
@@ -303,14 +310,21 @@ export const studioApi = {
     }),
 
   openGift: (giftId: string) =>
-    requestJson<Offer>(`/api/v1/billing/gifts/${giftId}/open`, { method: "POST" }),
+    requestJson<Offer>(`/api/v1/billing/gifts/${giftId}/open`, {
+      method: "POST",
+    }),
 
   /** A gift opens at once, an offer waits for the next purchase. */
   enterCode: (code: string) =>
-    requestJson<Offer>("/api/v1/billing/codes", { method: "POST", body: JSON.stringify({ code }) }),
+    requestJson<Offer>("/api/v1/billing/codes", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
 
   stopOffers: (key: string) =>
-    requestJson<void>(`/api/v1/unsubscribe/${encodeURIComponent(key)}`, { method: "POST" }),
+    requestJson<void>(`/api/v1/unsubscribe/${encodeURIComponent(key)}`, {
+      method: "POST",
+    }),
 
   getShop: () => requestJson<ShopResponse>("/api/v1/billing/shop"),
 
@@ -552,6 +566,8 @@ export const studioApi = {
       direction?: Direction | null;
       /** The usual level counts as no choice. */
       ai_levels?: Partial<Record<Work, Level>>;
+      /** For this episode alone. Scenes that exist already keep theirs. */
+      look?: StyleTokens;
     }
   ) =>
     requestJson<VideoResponse>(`/api/v1/videos/${videoId}`, {
@@ -565,10 +581,14 @@ export const studioApi = {
   getReview: (videoId: string) => requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review`),
 
   openReviewLink: (videoId: string) =>
-    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/link`, { method: "PUT" }),
+    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/link`, {
+      method: "PUT",
+    }),
 
   closeReviewLink: (videoId: string) =>
-    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/link`, { method: "DELETE" }),
+    requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/link`, {
+      method: "DELETE",
+    }),
 
   addReviewNote: (videoId: string, body: ApiComponents["schemas"]["AddNoteRequest"]) =>
     requestJson<ReviewResponse>(`/api/v1/videos/${videoId}/review/notes`, {
@@ -607,7 +627,9 @@ export const studioApi = {
     }),
 
   disconnectYoutube: (projectId: string) =>
-    requestJson<void>(`/api/v1/projects/${projectId}/youtube`, { method: "DELETE" }),
+    requestJson<void>(`/api/v1/projects/${projectId}/youtube`, {
+      method: "DELETE",
+    }),
 
   uploadToYoutube: (videoId: string, body: YoutubeUploadRequest) =>
     requestJson<JobRecord>(`/api/v1/videos/${videoId}/youtube`, {
@@ -718,24 +740,30 @@ export const studioApi = {
       body: JSON.stringify(body),
     }),
 
-  startRun: (videoId: string) =>
+  startRun: (videoId: string, until: RunUntil, level?: Level) =>
     requestJson<RunResponse>(`/api/v1/videos/${videoId}/runs`, {
       method: "POST",
-      body: JSON.stringify({ until: "scenes" }),
+      body: JSON.stringify({ until, level }),
+    }),
+
+  /** What a video of this length takes, before there is one. */
+  getPromptVideoPrices: (projectId: string, seconds: number) =>
+    requestJson<WholeVideoPrices>(
+      `/api/v1/projects/${projectId}/prompt-videos/prices?target_duration_sec=${seconds}`
+    ),
+
+  makePromptVideo: (projectId: string, body: PromptVideoRequest) =>
+    requestJson<PromptVideoResponse>(`/api/v1/projects/${projectId}/prompt-videos`, {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 
   getRun: (videoId: string) =>
     requestJson<RunResponse | null>(`/api/v1/videos/${videoId}/runs/latest`),
 
   cancelRun: (videoId: string) =>
-    requestJson<void>(`/api/v1/videos/${videoId}/runs/latest`, { method: "DELETE" }),
-
-  listLabs: () => requestJson<Experiment[]>("/api/v1/labs"),
-
-  setLab: (experiment: Experiment, on: boolean) =>
-    requestJson<void>(`/api/v1/labs/${experiment}`, {
-      method: "PUT",
-      body: JSON.stringify({ on }),
+    requestJson<void>(`/api/v1/videos/${videoId}/runs/latest`, {
+      method: "DELETE",
     }),
 
   listApiKeys: () => requestJson<ApiKeyResponse[]>("/api/v1/api-keys"),
@@ -758,10 +786,14 @@ export const studioApi = {
     }),
 
   deleteWebhook: (endpointId: string) =>
-    requestJson<void>(`/api/v1/webhook-endpoints/${endpointId}`, { method: "DELETE" }),
+    requestJson<void>(`/api/v1/webhook-endpoints/${endpointId}`, {
+      method: "DELETE",
+    }),
 
   testWebhook: (endpointId: string) =>
-    requestJson<void>(`/api/v1/webhook-endpoints/${endpointId}/test`, { method: "POST" }),
+    requestJson<void>(`/api/v1/webhook-endpoints/${endpointId}/test`, {
+      method: "POST",
+    }),
 
   cancelJob: (jobId: string) =>
     requestJson<JobRecord>(`/api/v1/jobs/${jobId}/cancel`, { method: "POST" }),

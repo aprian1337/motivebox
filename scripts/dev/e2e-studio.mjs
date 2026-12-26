@@ -432,9 +432,6 @@ step("three equal edits were suggested, the answers made version 2, and the next
 const hands = await call("POST", "/api/v1/videos", { project_id: taught.project_id, identity_version_id: taught.id, title: "In one go", topic_brief: "Why?", target_duration_sec: 30 }, 201);
 const runs = `/api/v1/videos/${hands.id}/runs`;
 assert.equal(await call("GET", `${runs}/latest`), null);
-await call("PUT", "/api/v1/labs/hands_off", { on: true }, 204);
-assert.deepEqual(await call("GET", "/api/v1/labs"), ["hands_off"]);
-await call("PUT", "/api/v1/labs/hands_off", { on: false }, 204);
 await call("POST", runs, {}, 202);
 let whole;
 do {

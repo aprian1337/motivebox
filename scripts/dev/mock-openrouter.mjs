@@ -255,6 +255,7 @@ function structured(name, user, asked) {
     };
   }
   if (name === "FootageChoiceV1") return { numbers: [2, 1, 2, 40] };
+  if (name === "EpisodeTitleV1") return { title: "Your muscles are not full of acid" };
   if (name === "PublishKitV1") {
     return {
       title_options: [
@@ -315,6 +316,14 @@ function structured(name, user, asked) {
   // One of the four expressions comes out wrong the first time.
   if (name === "DrawingCheckV1") return { problems: /eyebrow raised/.test(user) ? ["The hand has six fingers."] : [] };
   if (/patch|editor/i.test(name)) {
+    // A wish for a map cannot be met with a patch.
+    if (/User instruction:.*\bmap\b/i.test(user)) {
+      return {
+        summary_id: "Scene 2 can show a map, which has to be drawn.",
+        json_patches: [],
+        deferred_media_jobs: [{ kind: "scene_edit", scene_id: "sc_02", proposed_prompt: "Show a map that draws itself.", estimated_credits: 30 }],
+      };
+    }
     return {
       summary_id: "Made the first headline shorter.",
       json_patches: [

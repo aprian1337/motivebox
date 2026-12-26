@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 
 use crate::custom_scene::{CUSTOM_SCENE_GUIDE, Happening, MAX_CODE_CHARS, SceneControl};
 use crate::director::{CRAFT_GUIDE, Direction, Part};
-use crate::scene_dsl::{MAX_WORLD_CODE_CHARS, SceneDocumentV1, SceneSpec, ShownAs, Silence};
+use crate::scene_dsl::{
+    MAX_WORLD_BRIEF_CHARS, MAX_WORLD_CODE_CHARS, SceneDocumentV1, SceneSpec, ShownAs, Silence,
+};
 
 /// How to build the world, with what its functions can draw with.
 pub fn world_guide(direction: Option<Direction>) -> String {
@@ -199,6 +201,35 @@ pub fn unmade(doc: &SceneDocumentV1) -> Vec<&SceneSpec> {
         .collect()
 }
 
+/// Whether no scene shows more than the layout it was planned with: nothing made, filmed or drawn.
+pub fn is_draft(doc: &SceneDocumentV1) -> bool {
+    !unmade(doc).is_empty()
+        && doc.scenes.iter().all(|scene| {
+            scene.custom.is_none()
+                && scene.background_clip.is_none()
+                && scene.background_asset_id.is_none()
+                && scene.motion_elements.is_empty()
+        })
+}
+
+/// The scene that shows best what a film will look like: the first that is drawn, or else the first.
+pub fn sample_scene(doc: &SceneDocumentV1) -> Option<&SceneSpec> {
+    let open = unmade(doc);
+    let drawn = open.iter().find(|scene| !wants_camera(scene));
+    drawn.or(open.first()).copied()
+}
+
+/// The words the director has for the film, with what the creator asked for after a sample. The wish
+/// is kept whole, because it is newer.
+pub fn brief_with_wish(brief: &str, wish: &str) -> String {
+    let wish = format!("\nThe creator saw a sample and wants: {}", wish.trim());
+    if brief.contains(&wish) {
+        return brief.to_string();
+    }
+    let room = MAX_WORLD_BRIEF_CHARS.saturating_sub(wish.chars().count());
+    brief.chars().take(room).chain(wish.chars()).collect()
+}
+
 /// Whether a scene is meant to show something that a camera filmed.
 pub fn wants_camera(scene: &SceneSpec) -> bool {
     matches!(scene.shown_as, Some(ShownAs::Camera | ShownAs::Mixed))
@@ -250,6 +281,15 @@ mod tests {
         assert!(scene.contains(CRAFT_GUIDE));
         assert!(!scene.contains(Direction::Versus.guide(Part::Scene)));
         assert!(!scene_guide(None).contains("# How this film is told"));
+    }
+
+    #[test]
+    fn a_wish_is_kept_whole_and_only_once() {
+        let long = "a".repeat(MAX_WORLD_BRIEF_CHARS);
+        let once = brief_with_wish(&long, " brighter ");
+        assert!(once.ends_with("wants: brighter"));
+        assert_eq!(once.chars().count(), MAX_WORLD_BRIEF_CHARS);
+        assert_eq!(brief_with_wish(&once, "brighter"), once);
     }
 
     #[test]

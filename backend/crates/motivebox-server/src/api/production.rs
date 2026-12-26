@@ -24,6 +24,7 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::billing::sample_of;
 use super::billing::{Resource, check_limit};
 use super::footage::credits_of;
 use super::identity::CharacterResponse;
@@ -63,6 +64,10 @@ pub struct ProductionResponse {
     pub footage_sources: Vec<FootageSource>,
     /// Where the filmed clips in the scenes came from, by asset.
     pub footage_credits: BTreeMap<Uuid, FootageCredit>,
+    /// Whether AI was asked to make the whole video, so that it is steered with words.
+    pub by_prompt: bool,
+    /// The scene that shows the look, while the others wait for a yes.
+    pub sample_scene_id: Option<String>,
     /// The newest job of each stage.
     pub jobs: Vec<StageJobResponse>,
     pub exports: Vec<ExportResponse>,
@@ -136,6 +141,8 @@ pub struct UpdateVideoRequest {
     /// How clever the model for a kind of work is from now on. What is left out stays, and the usual
     /// level counts as no choice.
     pub ai_levels: Option<HashMap<Work, Level>>,
+    /// The look of this episode alone, for the scenes that are planned from now on.
+    pub look: Option<StyleTokens>,
 }
 
 /// Tells a null apart from a field that was left out.
@@ -171,6 +178,8 @@ pub struct EpisodeSummary {
     #[schema(value_type = Option<SceneDocumentV1>)]
     #[sqlx(default)]
     pub cover_document: Option<serde_json::Value>,
+    /// Its scenes are planned, and nothing in them is made yet.
+    pub is_draft: bool,
 }
 
 /// The episodes of a project.
@@ -199,7 +208,22 @@ pub(super) async fn list_videos(
                 LIMIT 1
             ) d
             WHERE jsonb_typeof(d.doc->'scenes'->0) = 'object'
-        ) AS cover_document
+        ) AS cover_document, COALESCE((
+            SELECT bool_or(s->>'shown_as' IS NOT NULL AND s->>'character_layer' IS NULL)
+                AND bool_and(
+                    s->>'custom' IS NULL AND s->>'background_clip' IS NULL
+                    AND s->>'background_asset_id' IS NULL
+                    AND COALESCE(jsonb_array_length(s->'motion_elements'), 0) = 0
+                )
+            FROM (
+                SELECT scene_dsl_json->'scenes' AS scenes
+                FROM video_versions
+                WHERE video_id = v.id AND organization_id = v.organization_id
+                ORDER BY version_num DESC
+                LIMIT 1
+            ) d, jsonb_array_elements(d.scenes) s
+            WHERE jsonb_typeof(d.scenes) = 'array'
+        ), false) AS is_draft
         FROM videos v
         WHERE v.project_id = $1 AND v.organization_id = $2
         ORDER BY v.updated_at DESC
@@ -236,6 +260,10 @@ pub(super) async fn update_video(
             MotiveboxError::Validation("title and topic cannot be empty".to_string()).into(),
         );
     }
+    if let Some(look) = &req.look {
+        look.check()
+            .map_err(|err| MotiveboxError::Validation(err.to_string()))?;
+    }
     let config = state.config();
     let levels: HashMap<Work, Option<Level>> = req
         .ai_levels
@@ -254,6 +282,7 @@ pub(super) async fn update_video(
             target_duration_sec = COALESCE($5, target_duration_sec),
             direction = CASE WHEN $6 THEN $7 ELSE direction END,
             ai_levels = jsonb_strip_nulls(ai_levels || $8),
+            look_json = COALESCE($9, look_json),
             updated_at = NOW()
         WHERE id = $1 AND organization_id = $2
         RETURNING *
@@ -267,6 +296,7 @@ pub(super) async fn update_video(
     .bind(req.direction.is_some())
     .bind(req.direction.flatten().map(Direction::as_str))
     .bind(json!(levels))
+    .bind(req.look.map(|look| json!(look)))
     .fetch_optional(&state.pool)
     .await
     .map_err(db_err)?
@@ -502,7 +532,22 @@ pub(super) async fn get_production(
     .map_err(db_err)?;
 
     let channel_cast = channel_cast(&state.pool, org, video.project_id).await?;
+    let by_prompt = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM production_runs
+            WHERE video_id = $1 AND organization_id = $2 AND until IN ('look', 'video')
+        )
+        "#,
+    )
+    .bind(video_id)
+    .bind(org)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db_err)?;
     let mut response = ProductionResponse {
+        by_prompt,
+        sample_scene_id: None,
         channel_cast,
         video,
         research: None,
@@ -559,6 +604,7 @@ pub(super) async fn get_production(
                 MotiveboxError::Internal(format!("stored scene document is unreadable: {err}"))
             })?;
             asset_ids.extend(doc.referenced_assets().into_iter().map(|(_, id)| id));
+            response.sample_scene_id = sample_of(&state, org, video_id, &doc).await?;
             response.footage_credits = credits_of(&state.pool, org, &doc).await?;
             response.scene_document = Some(doc);
         }

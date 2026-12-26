@@ -31,9 +31,6 @@ Credits set aside in the wallet when a Job starts, at the price the creator saw.
 ### Credit Pack
 A one-time purchase of Credits by QRIS, bank transfer or card (Starter, Creator, Pro or Studio Pack).
 
-### Experiment
-A tool in Labs that a Workspace turns on for itself and that may still change.
-
 ### Gift
 What a Promotion hands to one Workspace: Promo Credits or days of a pass to open, or a lower price that counts by itself with a purchase. A Workspace gets each Promotion at most once.
 
@@ -44,7 +41,7 @@ A proposed change to a Project Identity, made when a creator made the same edit 
 An asynchronous, durable unit of pipeline work (research, scripting, voice synthesis, visual generation, or video rendering) tracked with retries, idempotency, progress, and crash recovery.
 
 ### Level
-How clever, and how dear, the AI for one Stage is: Saver, Balanced, Smart or Best. An operator puts a model behind each, a creator picks one per step.
+How clever, and how dear, the AI for one Stage is: Saver, Balanced, Smart or Best. An operator puts a model behind each. A creator picks one for a whole Video, or one for each step of the script.
 
 ### Organization
 The top-level tenant, billing, and ownership boundary that holds Projects, Assets, Credit Wallets, Studio Pass subscriptions, and members.

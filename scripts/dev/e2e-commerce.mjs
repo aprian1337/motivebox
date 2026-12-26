@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { APP, Browser, base, calls, finish, keepNoLogs, newEpisode, ownerDb, runStage, services, setUpOperator, sql, startCloud, step, stopCloud, until } from "./lib/cloud.mjs";
+import { APP, Browser, base, calls, finish, join, keepNoLogs, newEpisode, ownerDb, runStage, services, setUpOperator, sql, startCloud, step, stopCloud, until } from "./lib/cloud.mjs";
 
 // Reminders wait for the housekeeping, which runs once a minute.
 const mailTo = async (address, subject) =>
@@ -393,6 +393,33 @@ try {
   const actions = (await ops.call("GET", "/admin/audit-logs")).map((row) => row.action);
   for (const action of ["credits.adjust", "payment.resolve", "pass.set", "payout.settle"]) assert.ok(actions.includes(action), action);
   step("operators adjust, refund and give passes, and all of it is written down");
+
+  // A whole video from a prompt: refused without credits, and never dearer than what was said.
+  const nadia = await join(ops, "nadia@example.com", "credits", "10.0.9.1");
+  const promptShop = await nadia.call("POST", "/projects", { name: "One prompt", language: "en" });
+  const wish = { prompt: "Why muscles ache two days after exercise", target_duration_sec: 30, level: "smart", look_first: true };
+  await nadia.call("POST", `/projects/${promptShop.id}/prompt-videos`, wish, 402);
+  const { options } = await nadia.call("GET", `/projects/${promptShop.id}/prompt-videos/prices?target_duration_sec=30`);
+  assert.deepEqual(options.map((o) => o.level), ["saver", "balanced", "smart", "best"]);
+  assert.ok(options.every((o, i) => o.look.credits < o.price.credits && (i === 0 || o.price.credits > options[i - 1].price.credits)));
+  await ops.call("POST", `/admin/organizations/${nadia.org}/credits`, { request_id: crypto.randomUUID(), credits: 500, reason: "test" });
+  const made = await nadia.call("POST", `/projects/${promptShop.id}/prompt-videos`, wish, 202);
+  const runEnds = (id) => until("the run to end", async () => {
+    const run = await nadia.call("GET", `/videos/${id}/runs/latest`);
+    assert.ok(!["failed", "canceled"].includes(run.status), JSON.stringify(run));
+    return run.status === "succeeded" && run;
+  }, 90_000);
+  await runEnds(made.video.id);
+  const afterSample = await wallet(nadia);
+  const sampleTook = 500 - afterSample.balance;
+  assert.ok(sampleTook > 0 && sampleTook <= options[2].look.credits, `${sampleTook} of ${options[2].look.credits}`);
+  const rest = (await nadia.call("GET", `/videos/${made.video.id}/prices`)).film.credits;
+  await nadia.call("POST", `/videos/${made.video.id}/runs`, { until: "video", level: "smart" }, 202);
+  await runEnds(made.video.id);
+  const afterVideo = await wallet(nadia);
+  assert.deepEqual([afterSample.balance - afterVideo.balance, afterVideo.reserved], [rest, 0]);
+  await nadia.call("POST", `/videos/${made.video.id}/runs`, { until: "video" }, 400);
+  step("a prompt made a sample and then the whole video, for the credits that were said");
   keepNoLogs();
 } finally {
   await stopCloud();

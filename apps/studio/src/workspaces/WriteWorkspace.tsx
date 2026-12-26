@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { MagicWand } from "@phosphor-icons/react";
 import { AudioPlayer } from "../components/AudioPlayer.js";
 import { SceneThumb } from "../components/editor/SceneThumb.js";
 import { STARTER_SCENE_DOCUMENT } from "../lib/sampleProject.js";
@@ -10,7 +11,8 @@ import { OwnVoice } from "../components/booth/OwnVoice.js";
 import { ScriptEditor } from "../components/ScriptEditor.js";
 import { LevelPicker } from "../components/LevelPicker.js";
 import { Step, StepPage, type StepLink } from "../components/Step.js";
-import { WholeEpisode } from "../components/WholeEpisode.js";
+import { FinishSummary } from "../components/make/MakeSummary.js";
+import { MakeSteps } from "../components/make/MakeSteps.js";
 import { CastPanel } from "../components/story/CastPanel.js";
 import { Cost } from "../components/billing/Cost.js";
 import {
@@ -66,7 +68,8 @@ export const WriteWorkspace: React.FC<{
   onOpenEditor: () => void;
   /** To where the voice of the project is chosen. */
   onOpenVoice: () => void;
-}> = ({ studio, onOpenEditor, onOpenVoice }) => {
+  onOpenPrompt: () => void;
+}> = ({ studio, onOpenEditor, onOpenVoice, onOpenPrompt }) => {
   const { production, demo } = studio;
   const script = demo ? DEMO_SCRIPT : studio.script;
   /** Made from another episode, so its words come from there and not from a brief. */
@@ -163,10 +166,9 @@ export const WriteWorkspace: React.FC<{
   };
 
   const making = studio.wholeRun?.status === "running";
-  const offersWhole =
-    !demo &&
-    !studio.readOnly &&
-    (making || (studio.labs.includes("hands_off") && !studio.hasScenes));
+  /** AI can do what is left. A translation needs its words read first. */
+  const offersRest = !demo && !studio.readOnly && !translated && !short && !studio.hasScenes;
+  const [planning, setPlanning] = useState(false);
 
   const levelFor = (stage: JobStage) => {
     const work = LEVEL_OF[stage];
@@ -182,7 +184,7 @@ export const WriteWorkspace: React.FC<{
     return (
       <button
         type="button"
-        className={`mb-btn mb-btn-lg ${next === stage && !offersWhole ? "mb-btn-primary" : ""}`}
+        className={`mb-btn mb-btn-lg ${next === stage ? "mb-btn-primary" : ""}`}
         disabled={demo || studio.readOnly || !enabled || making || Boolean(job)}
         onClick={() => void saveTopic().then(() => studio.run(stage))}
       >
@@ -201,17 +203,33 @@ export const WriteWorkspace: React.FC<{
   const steps: Array<StepLink & { id: StepId }> = [
     ...(translated || short
       ? []
-      : [{ id: "brief" as const, label: t("Brief"), done: Boolean(topic.trim()) }]),
+      : [
+          {
+            id: "brief" as const,
+            label: t("Brief"),
+            done: Boolean(topic.trim()),
+          },
+        ]),
     ...(demo || translated || short || (storyNext && !research)
       ? []
-      : [{ id: "sources" as const, label: t("Sources"), done: Boolean(research) }]),
+      : [
+          {
+            id: "sources" as const,
+            label: t("Sources"),
+            done: Boolean(research),
+          },
+        ]),
     { id: "script", label: t("Script"), done: Boolean(script.trim()) },
     {
       id: "narration",
       label: t("Narration"),
       done: Boolean(narration?.matches_script),
     },
-    { id: "scenes", label: t("Scenes"), done: studio.hasScenes && !scenesStale },
+    {
+      id: "scenes",
+      label: t("Scenes"),
+      done: studio.hasScenes && !scenesStale,
+    },
     ...(hasLanguages
       ? [
           {
@@ -229,8 +247,33 @@ export const WriteWorkspace: React.FC<{
 
   return (
     <StepPage steps={steps}>
-      {offersWhole ? (
-        <WholeEpisode studio={studio} onStart={() => saveTopic().then(studio.makeWholeEpisode)} />
+      {making ? (
+        <div className="mt-10">
+          <MakeSteps studio={studio} />
+        </div>
+      ) : offersRest ? (
+        <section className="make-rest" aria-labelledby="make-rest">
+          <div>
+            <h2 id="make-rest">{t("Rather let AI do all of this?")}</h2>
+            <p>{t("It goes from here to a finished video without stopping.")}</p>
+          </div>
+          <button
+            type="button"
+            className="mb-btn mb-btn-lg"
+            disabled={studio.activeJobs.length > 0 || !topic.trim()}
+            onClick={() => void saveTopic().then(() => setPlanning(true))}
+          >
+            <MagicWand size={18} aria-hidden="true" />
+            {t("Make the video")}
+          </button>
+        </section>
+      ) : null}
+      {planning ? (
+        <FinishSummary
+          studio={studio}
+          onClose={() => setPlanning(false)}
+          onStarted={onOpenPrompt}
+        />
       ) : null}
       {translated || short ? null : (
         <Step

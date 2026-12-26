@@ -289,6 +289,7 @@ try {
     "POST /api/v1/videos/{video_id}/translations": { language: "es" },
     "POST /api/v1/videos/{video_id}/review/notes": { body: "hello" },
     "PUT /api/v1/videos/{video_id}/review/notes/{note_id}": { resolved: true },
+    "POST /api/v1/projects/{project_id}/prompt-videos": { prompt: "taken" },
     "PUT /api/v1/projects/{project_id}/ideas/{idea_id}": { status: "dismissed" },
     "PATCH /api/v1/members/{user_id}": { role: "viewer" },
     "PUT /api/v1/projects/{project_id}/archive": { archived: true },

@@ -1,6 +1,7 @@
 //! A whole episode in one go. A run starts the next missing step as soon as the last one is done, and
 //! every step costs and fails exactly as it does when a person starts it.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::Json;
@@ -9,9 +10,12 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use motivebox_core::domain::JobStage;
 use motivebox_core::error::{ErrorBody, MotiveboxError};
+use motivebox_core::film::{is_draft, unmade};
+use motivebox_core::levels::{Level, Work};
+use motivebox_core::scene_dsl::SceneDocumentV1;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use tracing::error;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -27,20 +31,35 @@ use crate::{ApiError, AppState};
 const TICK: Duration = Duration::from_secs(1);
 
 /// Where a run stops.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, ToSchema)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "TEXT", rename_all = "snake_case")]
 pub enum RunUntil {
     /// With planned scenes, ready to edit.
     #[default]
     Scenes,
-    /// With a finished MP4.
+    /// With one finished scene, to agree on the look before the others are made.
+    Look,
+    /// With every scene made, ready to watch.
+    Video,
+    /// With an MP4 of the scenes as they are, without having AI make them first.
     Export,
+}
+
+impl RunUntil {
+    fn makes_scenes(self) -> bool {
+        matches!(self, Self::Look | Self::Video)
+    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct StartRunRequest {
     #[serde(default)]
     pub until: RunUntil,
+    /// Which model writes and makes this video, from now on. As it was when left out.
+    pub level: Option<Level>,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -49,6 +68,7 @@ pub struct RunResponse {
     pub video_id: Uuid,
     /// `running`, `succeeded`, `failed` or `canceled`.
     pub status: String,
+    pub until: RunUntil,
     /// What is left to do, the current step first.
     pub stages: Vec<String>,
     pub job_id: Option<Uuid>,
@@ -66,15 +86,18 @@ pub(super) async fn missing_stages(
     let org = current_org()?;
     let video = load_context(&state.pool, org, video_id).await?;
     let version = latest_version(&state.pool, org, video_id).await?;
-    let (research, script, voice, scenes) = match &version {
+    let (research, script, voice) = match &version {
         Some(v) => (
             v.research_json.is_some(),
             v.script_text.as_deref().unwrap_or("").trim(),
             v.voice_asset_id,
-            v.scene_dsl_json.is_some(),
         ),
-        None => (false, "", None, false),
+        None => (false, "", None),
     };
+    let scenes: Option<SceneDocumentV1> = version
+        .as_ref()
+        .and_then(|v| v.scene_dsl_json.clone())
+        .and_then(|doc| serde_json::from_value(doc).ok());
     let recorded = match voice {
         Some(asset_id) => {
             narration_matches(&state.pool, org, asset_id, script, video.cast().as_ref()).await?
@@ -96,8 +119,18 @@ pub(super) async fn missing_stages(
     if script.is_empty() || !recorded {
         stages.push(JobStage::Voice);
     }
-    if !scenes && video.translated_from.is_none() {
+    // A draft of the scenes follows a new recording. Scenes that somebody worked on stay.
+    let outdated = until.makes_scenes()
+        && scenes.as_ref().is_some_and(|doc| {
+            is_draft(doc) && (!recorded || Some(doc.audio.narration_asset_id) != voice)
+        });
+    let plans = (scenes.is_none() || outdated) && video.translated_from.is_none();
+    if plans {
         stages.push(JobStage::ScenePlan);
+    }
+    if until.makes_scenes() && (plans || scenes.as_ref().is_none_or(|doc| !unmade(doc).is_empty()))
+    {
+        stages.push(JobStage::Film);
     }
     if until == RunUntil::Export {
         stages.push(JobStage::Render);
@@ -124,18 +157,38 @@ pub(super) async fn start_run(
     Path(video_id): Path<Uuid>,
     Json(req): Json<StartRunRequest>,
 ) -> Result<(StatusCode, Json<RunResponse>), ApiError> {
+    require_video(&state, video_id).await?;
+    if let Some(level) = req.level {
+        choose_level(&state, video_id, level).await?;
+    }
     let missing = missing_stages(&state, video_id, req.until).await?;
     let stages: Vec<&str> = missing.iter().map(JobStage::as_str).collect();
     if stages.is_empty() {
         return Err(MotiveboxError::Validation("this episode is already made".to_string()).into());
     }
     // Better to say so now than to stop halfway.
-    let credits = run_credits(&state, video_id, &missing).await?;
+    let credits = run_credits(&state, video_id, &missing, req.until).await?;
     check_credits(&state.pool, current_org()?, credits).await?;
-    let run = sqlx::query_as(
+    let mut conn = state.pool.acquire().await.map_err(db_err)?;
+    let run = insert_run(&mut conn, video_id, &stages, req.until)
+        .await?
+        .ok_or_else(|| {
+            MotiveboxError::Conflict("this episode is already being made".to_string())
+        })?;
+    Ok((StatusCode::ACCEPTED, Json(run)))
+}
+
+/// None while another run makes this episode.
+pub(super) async fn insert_run(
+    conn: &mut PgConnection,
+    video_id: Uuid,
+    stages: &[&str],
+    until: RunUntil,
+) -> Result<Option<RunResponse>, ApiError> {
+    sqlx::query_as(
         r#"
-        INSERT INTO production_runs (id, organization_id, video_id, stages)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO production_runs (id, organization_id, video_id, stages, until)
+        VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (video_id) WHERE status = 'running' DO NOTHING
         RETURNING *
         "#,
@@ -143,12 +196,37 @@ pub(super) async fn start_run(
     .bind(Uuid::now_v7())
     .bind(current_org()?)
     .bind(video_id)
-    .bind(&stages)
-    .fetch_optional(&state.pool)
+    .bind(stages)
+    .bind(until)
+    .fetch_optional(conn)
     .await
-    .map_err(db_err)?
-    .ok_or_else(|| MotiveboxError::Conflict("this episode is already being made".to_string()))?;
-    Ok((StatusCode::ACCEPTED, Json(run)))
+    .map_err(db_err)
+}
+
+/// The levels of an episode after one model was chosen for the whole video. Null means as usual.
+pub(super) fn video_levels(state: &AppState, level: Level) -> serde_json::Value {
+    let config = state.config();
+    let levels: HashMap<Work, Option<Level>> = Work::OF_A_VIDEO
+        .into_iter()
+        .map(|work| {
+            let usual = config.providers.routing.usual_level(work);
+            (work, Some(level).filter(|level| *level != usual))
+        })
+        .collect();
+    json!(levels)
+}
+
+async fn choose_level(state: &AppState, video_id: Uuid, level: Level) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE videos SET ai_levels = jsonb_strip_nulls(ai_levels || $3) WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(video_id)
+    .bind(current_org()?)
+    .bind(video_levels(state, level))
+    .execute(&state.pool)
+    .await
+    .map_err(db_err)?;
+    Ok(())
 }
 
 /// The newest run of an episode.
@@ -282,6 +360,8 @@ async fn move_on(state: &AppState, run_id: Uuid) -> Result<(), ApiError> {
         let request = EnqueueStageRequest {
             // The same step of the same run is never started twice.
             idempotency_key: Some(format!("run:{run_id}:{}", stage.as_str())),
+            payload_json: (stage == JobStage::Film && run.until == RunUntil::Look)
+                .then(|| json!({ "sample": true })),
             ..Default::default()
         };
         match start_stage(state, run.video_id, stage, request).await {

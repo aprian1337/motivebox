@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use chrono::{DateTime, Utc};
 use motivebox_core::chapters::spoken;
 use motivebox_core::commerce::{Limits, PassPlan, PassState};
-use motivebox_core::credits::BillableOperation;
+use motivebox_core::credits::{BillableOperation, usual_scenes};
 use motivebox_core::custom_scene::MAX_REQUEST_CHARS;
 use motivebox_core::domain::{JobStage, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use super::db_err;
 use super::promotions::{OfferResponse, live_offers};
+use super::prompt_videos::FROM_A_PROMPT;
 use super::runs::{RunUntil, missing_stages};
 use crate::billing::{
     Allowance, Charge, Plan, Price, PromoLot, Quote, allowance, open_promo, voice_tier,
@@ -238,14 +239,37 @@ pub(super) async fn stage_quote(
         JobStage::Film => {
             check_limit(state, plan, Resource::File).await?;
             let doc = stored_scenes(state, org, video_id).await?;
-            let scenes = film::unmade(&doc).len() as u32;
+            let wish = payload["wish"].as_str().unwrap_or("").trim().to_string();
+            if wish.chars().count() > MAX_REQUEST_CHARS {
+                return Err(MotiveboxError::Validation(format!(
+                    "say what should be different in at most {MAX_REQUEST_CHARS} characters"
+                ))
+                .into());
+            }
+            let mut scenes = film::unmade(&doc).len() as u32;
+            let mut world = lacks_world(&doc);
+            let sampled = payload["sample"].as_bool() == Some(true);
+            *payload = json!({});
+            if sampled {
+                // Another look is shown with the scene that showed the last one.
+                let last = match wish.is_empty() {
+                    true => None,
+                    false => sample_of(state, org, video_id, &doc).await?,
+                };
+                let scene =
+                    last.or_else(|| film::sample_scene(&doc).map(|scene| scene.scene_id.clone()));
+                scenes = u32::from(scene.is_some());
+                world |= !wish.is_empty();
+                let wish = (!wish.is_empty()).then_some(wish);
+                *payload = json!({ "sample": { "scene_id": scene, "wish": wish } });
+            }
             if scenes == 0 {
                 return Err(MotiveboxError::Validation(
                     "every scene is made already, change one or plan them again".to_string(),
                 )
                 .into());
             }
-            work_quote(BillableOperation::Film { scenes })
+            work_quote(BillableOperation::Film { scenes, world })
         }
         JobStage::Soundtrack => {
             stored_scenes(state, org, video_id).await?;
@@ -326,6 +350,41 @@ pub(super) async fn stage_quote(
         payload["level"] = json!(level);
     }
     Ok(quote)
+}
+
+fn lacks_world(doc: &SceneDocumentV1) -> bool {
+    doc.world.as_ref().is_none_or(|world| world.code.is_empty())
+}
+
+/// The scene that shows the look of the video while the others still wait for a yes.
+pub(super) async fn sample_of(
+    state: &AppState,
+    org: Uuid,
+    video_id: Uuid,
+    doc: &SceneDocumentV1,
+) -> Result<Option<String>, ApiError> {
+    if film::unmade(doc).is_empty() {
+        return Ok(None);
+    }
+    // The newest film job that did something. A new sample that failed leaves the last one.
+    let scene: Option<Option<String>> = sqlx::query_scalar(
+        r#"
+        SELECT payload_json->'sample'->>'scene_id' FROM jobs
+        WHERE video_id = $1 AND organization_id = $2 AND stage = 'film' AND status = 'succeeded'
+        ORDER BY created_at DESC LIMIT 1
+        "#,
+    )
+    .bind(video_id)
+    .bind(org)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?;
+    let made = |id: &String| {
+        doc.scenes
+            .iter()
+            .any(|scene| scene.scene_id == *id && scene.custom.is_some())
+    };
+    Ok(scene.flatten().filter(made))
 }
 
 fn check_visual_prompt(payload: &Value) -> Result<(), MotiveboxError> {
@@ -437,51 +496,212 @@ fn voice_operation(voice: &ProviderVoiceRef, char_count: u32) -> BillableOperati
     }
 }
 
-/// What these steps take from the wallet together. An estimate while there is no script or no scenes.
+/// What decides the price of making a video in one go.
+struct Making {
+    plan: Plan,
+    left: Option<Allowance>,
+    routing: RoutingConfig,
+    voice: ProviderVoiceRef,
+    /// The length that was asked for.
+    seconds: u32,
+    /// The length as far as it is known now.
+    length: u32,
+    spoken_chars: u32,
+    scenes: u32,
+    world: bool,
+}
+
+impl Making {
+    async fn of_video(state: &AppState, video_id: Uuid) -> Result<(Self, VideoContext), ApiError> {
+        let org = current_org()?;
+        let routing = state.config().providers.routing.clone();
+        let video = load_context(&state.pool, org, video_id).await?;
+        let version = latest_version(&state.pool, org, video_id).await?;
+        let (script, document) =
+            version.map_or((None, None), |v| (v.script_text, v.scene_dsl_json));
+        let seconds = video.target_duration_sec.unsigned_abs();
+        let length = episode_seconds(state, org, video_id, &video).await?;
+        let document = document.and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
+        let making = Self {
+            plan: Plan::load(&state.config(), &state.pool, org).await?,
+            left: allowance(&state.pool, org).await?,
+            voice: video.voice(&routing.voice),
+            seconds,
+            length,
+            spoken_chars: match script.filter(|text| !text.trim().is_empty()) {
+                Some(text) => spoken(&text).chars().count() as u32,
+                None => seconds * CHARS_PER_SECOND,
+            },
+            scenes: match &document {
+                Some(doc) => film::unmade(doc).len() as u32,
+                None => usual_scenes(length),
+            },
+            world: document.as_ref().is_none_or(lacks_world),
+            routing,
+        };
+        Ok((making, video))
+    }
+
+    /// What these steps take from the wallet together. An estimate while there is no script or no
+    /// scenes.
+    fn credits(&self, stages: &[JobStage], until: RunUntil, level: impl Fn(Work) -> Level) -> i64 {
+        let of = |work, operation| {
+            self.plan
+                .quote_work(&self.routing, work, Some(level(work)), operation)
+        };
+        stages
+            .iter()
+            .map(|stage| match stage {
+                JobStage::Research => of(Work::Research, BillableOperation::TopicResearch),
+                JobStage::Voice => self.plan.quote_voice(
+                    &self.voice.provider,
+                    voice_operation(&self.voice, self.spoken_chars),
+                ),
+                JobStage::ScenePlan => of(
+                    Work::Scenes,
+                    BillableOperation::ScenePlan {
+                        seconds: self.length,
+                    },
+                ),
+                JobStage::Translate => of(
+                    Work::Translation,
+                    BillableOperation::Translation {
+                        seconds: self.length,
+                    },
+                ),
+                JobStage::Film => of(
+                    Work::Drawing,
+                    BillableOperation::Film {
+                        scenes: match until {
+                            RunUntil::Look => 1,
+                            _ => self.scenes,
+                        },
+                        world: self.world,
+                    },
+                ),
+                JobStage::Render => self.plan.quote_export(self.seconds * 1000),
+                _ => of(
+                    Work::Script,
+                    BillableOperation::ScriptAndHooks {
+                        seconds: self.seconds,
+                    },
+                ),
+            })
+            .map(|quote| Price::of(quote.charge, self.left.as_ref()).credits)
+            .sum()
+    }
+
+    /// The same steps with each model that can be chosen for the whole video.
+    fn prices(&self, stages: &[JobStage], level: impl Fn(Work) -> Level) -> WholeVideoPrices {
+        let with = |chosen: Level, until| Price {
+            credits: self.credits(stages, until, |work| {
+                match Work::OF_A_VIDEO.contains(&work) {
+                    true => chosen,
+                    false => level(work),
+                }
+            }),
+            ..Price::of(Charge::Free, None)
+        };
+        WholeVideoPrices {
+            level: level(Work::Drawing),
+            usual: self.routing.usual_level(Work::Drawing),
+            options: Level::ALL
+                .into_iter()
+                .map(|level| WholeVideoOption {
+                    level,
+                    model: self.routing.levels.get(level).model.clone(),
+                    price: with(level, RunUntil::Video),
+                    look: with(level, RunUntil::Look),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// One model for a whole video, and what the video takes with it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WholeVideoOption {
+    pub level: Level,
+    /// The name of the model at OpenRouter.
+    pub model: String,
+    /// Everything that is missing until the video can be watched.
+    pub price: Price,
+    /// The part of it that is spent until one scene shows the look.
+    pub look: Price,
+}
+
+/// What a finished video takes from here on. An estimate until its scenes are planned.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WholeVideoPrices {
+    /// The one in use.
+    pub level: Level,
+    /// The one in use when nobody chooses.
+    pub usual: Level,
+    /// From the cheapest to the best.
+    pub options: Vec<WholeVideoOption>,
+}
+
+/// What a run takes from the wallet.
 pub(super) async fn run_credits(
     state: &AppState,
     video_id: Uuid,
     stages: &[JobStage],
+    until: RunUntil,
 ) -> Result<i64, ApiError> {
+    let (making, video) = Making::of_video(state, video_id).await?;
+    let level = |work| video.level(&making.routing, work);
+    Ok(making.credits(stages, until, level))
+}
+
+/// What a new video of a project takes that is made from a prompt.
+pub(super) async fn new_video_prices(
+    state: &AppState,
+    project_id: Uuid,
+    seconds: u32,
+) -> Result<WholeVideoPrices, ApiError> {
     let org = current_org()?;
-    let plan = Plan::load(&state.config(), &state.pool, org).await?;
-    let video = load_context(&state.pool, org, video_id).await?;
-    let script = latest_version(&state.pool, org, video_id)
-        .await?
-        .and_then(|version| version.script_text)
-        .filter(|text| !text.trim().is_empty());
-    let left = allowance(&state.pool, org).await?;
-    let routing = &state.config().providers.routing;
-    let voice = video.voice(&routing.voice);
-    let seconds = video.target_duration_sec.unsigned_abs();
-    let spoken_chars = match script {
-        Some(text) => spoken(&text).chars().count() as u32,
-        None => seconds * CHARS_PER_SECOND,
+    let config = state.config();
+    let routing = config.providers.routing.clone();
+    // The next episode starts with the levels of the last one.
+    let found: Option<(Value, Option<Value>)> = sqlx::query_as(
+        r#"
+        SELECT i.voice_bible_json, (
+            SELECT ai_levels FROM videos WHERE organization_id = $2 AND project_id = $1
+            ORDER BY created_at DESC, id DESC LIMIT 1
+        )
+        FROM project_identity_versions i
+        WHERE i.project_id = $1 AND i.organization_id = $2
+        ORDER BY i.version_num DESC LIMIT 1
+        "#,
+    )
+    .bind(project_id)
+    .bind(org)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(db_err)?;
+    let (voice, levels) =
+        found.ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
+    let bible = |key: &str| voice[key].as_str();
+    let making = Making {
+        plan: Plan::load(&config, &state.pool, org).await?,
+        left: allowance(&state.pool, org).await?,
+        voice: routing
+            .voice
+            .voice(bible("provider"), bible("model_id"), bible("voice_id")),
+        seconds,
+        length: seconds,
+        spoken_chars: seconds * CHARS_PER_SECOND,
+        scenes: usual_scenes(seconds),
+        world: true,
+        routing,
     };
-    let length = episode_seconds(state, org, video_id, &video).await?;
-    let of = |work, operation| {
-        plan.quote_work(routing, work, Some(video.level(routing, work)), operation)
-    };
-    Ok(stages
-        .iter()
-        .map(|stage| match stage {
-            JobStage::Research => of(Work::Research, BillableOperation::TopicResearch),
-            JobStage::Voice => {
-                plan.quote_voice(&voice.provider, voice_operation(&voice, spoken_chars))
-            }
-            JobStage::ScenePlan => of(
-                Work::Scenes,
-                BillableOperation::ScenePlan { seconds: length },
-            ),
-            JobStage::Translate => of(
-                Work::Translation,
-                BillableOperation::Translation { seconds: length },
-            ),
-            JobStage::Render => plan.quote_export(seconds * 1000),
-            _ => of(Work::Script, BillableOperation::ScriptAndHooks { seconds }),
-        })
-        .map(|quote| Price::of(quote.charge, left.as_ref()).credits)
-        .sum())
+    let levels = levels.unwrap_or_default();
+    Ok(making.prices(&FROM_A_PROMPT, |work| {
+        levels[work.as_str()]
+            .as_str()
+            .and_then(Level::parse)
+            .unwrap_or_else(|| making.routing.usual_level(work))
+    }))
 }
 
 fn listening_quote(state: &AppState, plan: &Plan, duration_sec: u32) -> Quote {
@@ -598,6 +818,8 @@ pub struct VideoPrices {
     pub film: Price,
     /// Every sound of the episode, chosen anew by AI.
     pub soundtrack: Price,
+    /// One scene that shows another look for the video.
+    pub film_sample: Price,
     /// Camera footage for a whole episode. Picking a clip by hand is free.
     pub footage: Price,
     /// Titles, a description, tags and lines for a thumbnail.
@@ -611,6 +833,8 @@ pub struct VideoPrices {
     pub scene_voice: Price,
     /// Everything up to planned scenes in one go. An estimate while there is no script.
     pub whole_episode: Price,
+    /// Everything until the video can be watched, with each model that can make it.
+    pub whole_video: WholeVideoPrices,
     /// The trial exports once, in 720p with a watermark.
     pub trial_export: bool,
     /// The levels of each kind of work a creator chooses for.
@@ -643,7 +867,10 @@ pub(super) async fn get_video_prices(
     let routing = &state.config().providers.routing;
     let voice = video.voice(&routing.voice);
     let missing = missing_stages(&state, video_id, RunUntil::Scenes).await?;
-    let whole_episode = run_credits(&state, video_id, &missing).await?;
+    let whole_episode = run_credits(&state, video_id, &missing, RunUntil::Scenes).await?;
+    let missing = missing_stages(&state, video_id, RunUntil::Video).await?;
+    let (making, _) = Making::of_video(&state, video_id).await?;
+    let whole_video = making.prices(&missing, |work| video.level(routing, work));
     let left = allowance(&state.pool, org).await?;
     let length = episode_seconds(&state, org, video_id, &video).await?;
     let price = |quote: Quote| Price::of(quote.charge, left.as_ref());
@@ -676,9 +903,6 @@ pub(super) async fn get_video_prices(
         price(plan.quote_work(routing, work, level, operation))
     };
     let document = document.and_then(|doc| serde_json::from_value::<SceneDocumentV1>(doc).ok());
-    let open_scenes = document
-        .as_ref()
-        .map_or(0, |doc| film::unmade(doc).len() as u32);
     Ok(Json(VideoPrices {
         research: of(Work::Research, BillableOperation::TopicResearch),
         script: of(Work::Script, script_work),
@@ -705,7 +929,17 @@ pub(super) async fn get_video_prices(
         film: of(
             Work::Drawing,
             BillableOperation::Film {
-                scenes: open_scenes,
+                scenes: document
+                    .as_ref()
+                    .map_or(0, |doc| film::unmade(doc).len() as u32),
+                world: document.as_ref().is_none_or(lacks_world),
+            },
+        ),
+        film_sample: of(
+            Work::Drawing,
+            BillableOperation::Film {
+                scenes: 1,
+                world: true,
             },
         ),
         soundtrack: of(
@@ -722,6 +956,7 @@ pub(super) async fn get_video_prices(
             credits: whole_episode,
             ..Price::of(Charge::Free, None)
         },
+        whole_video,
         trial_export: plan.is_trial(),
     }))
 }

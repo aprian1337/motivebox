@@ -63,7 +63,8 @@ use crate::learning;
 use crate::productions::{
     VideoContext, asset_duration_ms, channel_cast, ensure_latest_version, latest_version,
     load_context, load_host, recent_directions, remove_files, replace_document, script_hash,
-    set_scene_clip, set_scene_custom, set_scene_motion, set_world, validate_document,
+    set_scene_clip, set_scene_custom, set_scene_motion, set_world, title_from_prompt,
+    validate_document,
 };
 use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::providers::{ProviderAccess, ProviderRegistry};
@@ -356,7 +357,11 @@ async fn execute_stage(
 
     match stage {
         JobStage::Research => run_research_stage(ctx, job).await,
-        JobStage::Script => run_script_stage(ctx, job).await,
+        JobStage::Script => {
+            let outcome = run_script_stage(ctx, job).await?;
+            name_episode(ctx, job).await?;
+            Ok(outcome)
+        }
         JobStage::Voice => run_voice_stage(ctx, job).await,
         JobStage::SceneVoice => scene_voice::run(ctx, job).await,
         JobStage::Transcribe => run_transcribe_stage(ctx, job).await,
@@ -410,6 +415,10 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         .map_err(db)?
         .flatten(),
         JobStage::CustomScene => from_payload("request"),
+        // Its scenes come from the script. Only a wish for its look is new.
+        JobStage::Film => job.payload_json["sample"]["wish"]
+            .as_str()
+            .map(str::to_string),
         JobStage::TopicIdeas => from_payload("wish"),
         // Judged once the words are known, unless they were written.
         JobStage::SceneVoice => from_payload("text"),
@@ -423,7 +432,6 @@ async fn check_content(ctx: &StageContext<'_>, job: &JobRecord, stage: JobStage)
         // A clip from a library that has its own rules.
         | JobStage::SceneFootage
         | JobStage::Footage
-        | JobStage::Film
         | JobStage::Soundtrack
         // No text and no provider.
         | JobStage::OwnClip
@@ -1059,6 +1067,73 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
     Ok(StageOutcome::Completed(
         json!({ "words": script.split_whitespace().count() }),
     ))
+}
+
+/// Gives an episode that was started with a prompt a title of its own, once there is a script. Without
+/// an answer it keeps the first words of the prompt.
+async fn name_episode(ctx: &StageContext<'_>, job: &JobRecord) -> Result<()> {
+    #[derive(Deserialize)]
+    struct Named {
+        title: String,
+    }
+    let video_id = require_video(job)?;
+    let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
+    if video.title != title_from_prompt(&video.topic_brief) {
+        return Ok(());
+    }
+    let script = latest_version(&ctx.pool, job.organization_id, video_id)
+        .await?
+        .and_then(|version| version.script_text)
+        .unwrap_or_default();
+    let named: Result<Named> = ask(
+        ctx,
+        job,
+        "title",
+        StructuredLlmRequest {
+            system_prompt: format!(
+                "You name videos. Write one title in {}, of at most 60 characters, that says what \
+                 the video is about and makes people curious without promising what it does not \
+                 show. No quotes, no emoji, no full stop at the end.",
+                video.language_name()
+            ),
+            user_prompt: format!(
+                "What was asked for: {}\n\nThe script:\n{script}",
+                video.topic_brief
+            ),
+            json_schema_name: "EpisodeTitleV1".to_string(),
+            json_schema: json!({
+                "type": "object",
+                "properties": { "title": { "type": "string" } },
+                "required": ["title"],
+                "additionalProperties": false
+            }),
+            temperature: Some(0.5),
+            images: vec![],
+        },
+    )
+    .await;
+    let title = match named {
+        Ok(named) => named.title.trim().chars().take(120).collect::<String>(),
+        Err(err) => {
+            warn!(job_id = %job.id, error = %err, "the episode keeps its first title");
+            return Ok(());
+        }
+    };
+    if title.is_empty() {
+        return Ok(());
+    }
+    // Somebody may have named it meanwhile.
+    sqlx::query(
+        "UPDATE videos SET title = $3 WHERE id = $1 AND organization_id = $2 AND title = $4",
+    )
+    .bind(video_id)
+    .bind(job.organization_id)
+    .bind(title)
+    .bind(&video.title)
+    .execute(&ctx.pool)
+    .await
+    .map_err(|e| MotiveboxError::Internal(format!("failed to save the title: {e}")))?;
+    Ok(())
 }
 
 fn words_in(text: &str) -> usize {

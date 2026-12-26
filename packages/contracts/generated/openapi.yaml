@@ -1979,44 +1979,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
-  /api/v1/labs:
-    get:
-      summary: The experiments this workspace has turned on.
-      operationId: list_experiments
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Experiment'
-  /api/v1/labs/{experiment}:
-    put:
-      operationId: set_experiment
-      parameters:
-      - name: experiment
-        in: path
-        description: Which experiment
-        required: true
-        schema:
-          $ref: '#/components/schemas/Experiment'
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetExperimentRequest'
-        required: true
-      responses:
-        '204':
-          description: ''
-        '403':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
   /api/v1/looks:
     get:
       summary: The looks of the workspace, newest first.
@@ -2924,6 +2886,83 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/prompt-videos:
+    post:
+      summary: 'Makes a video from a prompt: sources, script, narration, scenes and pictures, without a stop.'
+      operationId: make_prompt_video
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromptVideoRequest'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromptVideoResponse'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '402':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/projects/{project_id}/prompt-videos/prices:
+    get:
+      summary: What a video from a prompt takes, with each model that can make it.
+      operationId: get_prompt_video_prices
+      parameters:
+      - name: project_id
+        in: path
+        description: Project UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: target_duration_sec
+        in: query
+        description: How long the video should be. A minute when left out.
+        required: false
+        schema:
+          type:
+          - integer
+          - 'null'
+          format: int32
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WholeVideoPrices'
+        '404':
           description: ''
           content:
             application/json:
@@ -6286,6 +6325,7 @@ components:
       type: string
       enum:
       - scene_regen
+      - scene_edit
       - voice_regen
     Delivery:
       type: string
@@ -6396,12 +6436,17 @@ components:
       allOf:
       - $ref: '#/components/schemas/VideoResponse'
       - type: object
+        required:
+        - is_draft
         properties:
           cover_document:
             oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/SceneDocumentV1'
               description: The scene document cut down to its first scene, without captions.
+          is_draft:
+            type: boolean
+            description: Its scenes are planned, and nothing in them is made yet.
       description: An episode in a list, with enough of its document to draw a cover.
     ErrorBody:
       type: object
@@ -6413,10 +6458,6 @@ components:
           type: string
         message:
           type: string
-    Experiment:
-      type: string
-      enum:
-      - hands_off
     ExportResponse:
       type: object
       required:
@@ -8691,6 +8732,7 @@ components:
       - asset_urls
       - footage_sources
       - footage_credits
+      - by_prompt
       - jobs
       - exports
       - total_usd_cost
@@ -8703,6 +8745,9 @@ components:
           propertyNames:
             type: string
             format: uuid
+        by_prompt:
+          type: boolean
+          description: Whether AI was asked to make the whole video, so that it is steered with words.
         channel_cast:
           oneOf:
           - type: 'null'
@@ -8739,6 +8784,11 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/NarrationResponse'
         research: {}
+        sample_scene_id:
+          type:
+          - string
+          - 'null'
+          description: The scene that shows the look, while the others wait for a yes.
         scene_document:
           oneOf:
           - type: 'null'
@@ -9176,6 +9226,47 @@ components:
       - pause
       - resume
       - end
+    PromptVideoRequest:
+      type: object
+      required:
+      - prompt
+      properties:
+        aspect_ratio:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/AspectRatio'
+        level:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Level'
+            description: Which model writes and makes it. As in the last episode when left out.
+        look:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/StyleTokens'
+            description: The look of this video alone. The one of the project when left out.
+        look_first:
+          type: boolean
+          description: Stops at one finished scene, to agree on the look before the others are made.
+        prompt:
+          type: string
+          description: What the video is about, in the words of whoever wants it.
+        target_duration_sec:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: How long it should be. A minute when left out.
+    PromptVideoResponse:
+      type: object
+      required:
+      - video
+      - run
+      properties:
+        run:
+          $ref: '#/components/schemas/RunResponse'
+        video:
+          $ref: '#/components/schemas/VideoResponse'
     ProviderCostRow:
       type: object
       required:
@@ -9643,6 +9734,7 @@ components:
       - id
       - video_id
       - status
+      - until
       - stages
       - created_at
       - updated_at
@@ -9670,6 +9762,8 @@ components:
         status:
           type: string
           description: '`running`, `succeeded`, `failed` or `canceled`.'
+        until:
+          $ref: '#/components/schemas/RunUntil'
         updated_at:
           type: string
           format: date-time
@@ -9681,6 +9775,8 @@ components:
       description: Where a run stops.
       enum:
       - scenes
+      - look
+      - video
       - export
     SaveGoogleClientRequest:
       type: object
@@ -10210,13 +10306,6 @@ components:
           items:
             $ref: '#/components/schemas/WorkspaceResponse'
           description: Every workspace this person belongs to.
-    SetExperimentRequest:
-      type: object
-      required:
-      - on
-      properties:
-        on:
-          type: boolean
     SetPassRequest:
       type: object
       required:
@@ -10529,6 +10618,11 @@ components:
     StartRunRequest:
       type: object
       properties:
+        level:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Level'
+            description: Which model writes and makes this video, from now on. As it was when left out.
         until:
           $ref: '#/components/schemas/RunUntil'
     StyleTokens:
@@ -10924,6 +11018,11 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/Direction'
             description: How to direct the scenes the next time they are planned. Null lets the planner choose.
+        look:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/StyleTokens'
+            description: The look of this episode alone, for the scenes that are planned from now on.
         target_duration_sec:
           type:
           - integer
@@ -11031,12 +11130,14 @@ components:
       - custom_scene
       - film
       - soundtrack
+      - film_sample
       - footage
       - publish_kit
       - short_moments
       - ai_edit
       - scene_voice
       - whole_episode
+      - whole_video
       - trial_export
       - levels
       properties:
@@ -11053,6 +11154,9 @@ components:
         film:
           $ref: '#/components/schemas/Price'
           description: Every scene that is planned and not made yet, made by AI in one go.
+        film_sample:
+          $ref: '#/components/schemas/Price'
+          description: One scene that shows another look for the video.
         footage:
           $ref: '#/components/schemas/Price'
           description: Camera footage for a whole episode. Picking a clip by hand is free.
@@ -11103,6 +11207,9 @@ components:
         whole_episode:
           $ref: '#/components/schemas/Price'
           description: Everything up to planned scenes in one go. An estimate while there is no script.
+        whole_video:
+          $ref: '#/components/schemas/WholeVideoPrices'
+          description: Everything until the video can be watched, with each model that can make it.
     VideoResponse:
       type: object
       required:
@@ -11166,6 +11273,11 @@ components:
           - string
           - 'null'
           description: Absent while it follows the project.
+        look:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/StyleTokens'
+            description: The look of this episode alone. Absent when it is the one of the project.
         organization_id:
           type: string
           format: uuid
@@ -11313,6 +11425,45 @@ components:
           format: uuid
         url:
           type: string
+    WholeVideoOption:
+      type: object
+      description: One model for a whole video, and what the video takes with it.
+      required:
+      - level
+      - model
+      - price
+      - look
+      properties:
+        level:
+          $ref: '#/components/schemas/Level'
+        look:
+          $ref: '#/components/schemas/Price'
+          description: The part of it that is spent until one scene shows the look.
+        model:
+          type: string
+          description: The name of the model at OpenRouter.
+        price:
+          $ref: '#/components/schemas/Price'
+          description: Everything that is missing until the video can be watched.
+    WholeVideoPrices:
+      type: object
+      description: What a finished video takes from here on. An estimate until its scenes are planned.
+      required:
+      - level
+      - usual
+      - options
+      properties:
+        level:
+          $ref: '#/components/schemas/Level'
+          description: The one in use.
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/WholeVideoOption'
+          description: From the cheapest to the best.
+        usual:
+          $ref: '#/components/schemas/Level'
+          description: The one in use when nobody chooses.
     WordCue:
       type: object
       required:

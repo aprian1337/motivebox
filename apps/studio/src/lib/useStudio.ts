@@ -9,7 +9,6 @@ import {
   type Cast,
   type CharacterResponse,
   type EpisodeSummary,
-  type Experiment,
   type HealthResponse,
   type IdentityVersionResponse,
   type JobRecord,
@@ -20,7 +19,9 @@ import {
   type ProjectLogo,
   type ProjectResponse,
   type ProviderKeyResponse,
+  type PromptVideoRequest,
   type RunResponse,
+  type RunUntil,
   type SessionResponse,
   type SuggestionAnswers,
   type SuggestionInbox,
@@ -106,7 +107,6 @@ export function useStudio(enabled: boolean) {
   const projectRef = useRef<string | null>(null);
   const [characters, setCharacters] = useState<CharacterResponse[]>([]);
   const [production, setProduction] = useState<ProductionResponse | null>(null);
-  const [labs, setLabs] = useState<Experiment[]>([]);
   /** The newest order to make everything in one go, also when a program gave it. */
   const [wholeRun, setWholeRun] = useState<RunResponse | null>(null);
   const [jobs, setJobs] = useState<Record<string, StudioJob>>({});
@@ -365,7 +365,6 @@ export function useStudio(enabled: boolean) {
         setBilling(await studioApi.getBilling());
       }
       list = await studioApi.listProjects();
-      setLabs(await studioApi.listLabs().catch(() => []));
       setHealth(nextHealth);
     } catch {
       setHealth(null);
@@ -558,16 +557,16 @@ export function useStudio(enabled: boolean) {
     [flush, reloadBilling, track]
   );
 
-  const setLab = useCallback(async (experiment: Experiment, on: boolean) => {
-    await studioApi.setLab(experiment, on);
-    setLabs((prev) => [...prev.filter((e) => e !== experiment), ...(on ? [experiment] : [])]);
-  }, []);
-
-  const readRun = useCallback(async (id: string) => {
-    const next = await studioApi.getRun(id);
-    if (current.current.videoId === id) setWholeRun(next);
-  }, []);
   const runActive = wholeRun?.status === "running";
+  const readRun = useCallback(
+    async (id: string) => {
+      const next = await studioApi.getRun(id);
+      // What it made has to be there before it counts as done.
+      if (runActive && next?.status !== "running") await reload(id);
+      if (current.current.videoId === id) setWholeRun(next);
+    },
+    [reload, runActive]
+  );
   useEffect(() => {
     if (!videoId || connection !== "online") return;
     const read = () => void readRun(videoId).catch(() => undefined);
@@ -577,19 +576,26 @@ export function useStudio(enabled: boolean) {
     return () => window.clearInterval(timer);
   }, [connection, readRun, runActive, videoId]);
 
-  const makeWholeEpisode = useCallback(async () => {
-    const id = current.current.videoId;
-    if (!id) return;
-    setError(null);
-    try {
-      await flush();
-      setWholeRun(await studioApi.startRun(id));
-    } catch (err) {
-      if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
-    }
-  }, [flush]);
+  /** Lets AI do every step that is missing. False when it was not taken. */
+  const makeVideo = useCallback(
+    async (until: RunUntil, level?: Level): Promise<boolean> => {
+      const id = current.current.videoId;
+      if (!id) return false;
+      setError(null);
+      try {
+        await flush();
+        setWholeRun(await studioApi.startRun(id, until, level));
+        await reload(id);
+        return true;
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 402)) setError(messageOf(err));
+        return false;
+      }
+    },
+    [flush, reload]
+  );
 
-  const stopWholeEpisode = useCallback(async () => {
+  const stopRun = useCallback(async () => {
     const id = current.current.videoId;
     if (!id) return;
     try {
@@ -630,6 +636,17 @@ export function useStudio(enabled: boolean) {
       await openVideo(video.id);
     },
     [identity, openVideo, projectId]
+  );
+
+  /** Starts a video that AI makes from a prompt alone, and opens it. */
+  const makeFromPrompt = useCallback(
+    async (body: PromptVideoRequest) => {
+      if (!projectId) throw new Error(t("Open a channel first."));
+      const { video } = await studioApi.makePromptVideo(projectId, body);
+      setVideos((prev) => [video, ...prev]);
+      await openVideo(video.id);
+    },
+    [openVideo, projectId]
   );
 
   /** Opens a copy of an example, in the look and with the host of the open project. */
@@ -767,6 +784,15 @@ export function useStudio(enabled: boolean) {
           }
       );
       return updateEpisode({ ai_levels: { [work]: level } });
+    },
+    [updateEpisode]
+  );
+
+  /** One model for the whole video: it writes the script and makes the scenes. */
+  const chooseVideoLevel = useCallback(
+    (level: Level) => {
+      setPrices((prev) => prev && { ...prev, whole_video: { ...prev.whole_video, level } });
+      return updateEpisode({ ai_levels: { script: level, drawing: level } });
     },
     [updateEpisode]
   );
@@ -1017,11 +1043,11 @@ export function useStudio(enabled: boolean) {
     run,
     uploadNarration,
     ownMedia,
-    labs,
-    setLab,
     wholeRun,
-    makeWholeEpisode,
-    stopWholeEpisode,
+    makeVideo,
+    makeFromPrompt,
+    chooseVideoLevel,
+    stopRun,
     cancel,
     assetUrls,
     logos,

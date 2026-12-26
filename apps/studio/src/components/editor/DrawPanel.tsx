@@ -193,7 +193,10 @@ function useProblems(document: SceneDocumentV1, scene: SceneSpec): string[] {
 }
 
 function useDrawings(videoId: string | null, sceneId: string, working: boolean) {
-  const [drawings, setDrawings] = useState<{ sceneId: string; list: SceneDrawing[] } | null>(null);
+  const [drawings, setDrawings] = useState<{
+    sceneId: string;
+    list: SceneDrawing[];
+  } | null>(null);
   useEffect(() => {
     // A finished job is a new version.
     if (!videoId || working) return;
@@ -221,8 +224,6 @@ export interface DrawPanelProps {
   canAsk: boolean;
   readOnly: boolean;
   price?: Price;
-  /** Chooses which AI draws. */
-  level: React.ReactNode;
   /** How far the drawing of this scene is, while there is one. */
   progress: number | null;
   problem: string | null;
@@ -246,7 +247,6 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
   canAsk,
   readOnly,
   price,
-  level,
   progress,
   problem,
   things,
@@ -381,7 +381,6 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
           <Cost price={price} />
         </button>
       )}
-      {working ? null : level}
       {problem && !working ? (
         <p role="alert" className="mt-3 text-sm text-err">
           {problem}
@@ -397,7 +396,11 @@ export const DrawPanel: React.FC<DrawPanelProps> = ({
         name,
         good_for,
         drawn,
-        scene: { ...scene, custom: drawn, duration_ms: Math.max(4000, scene.duration_ms) },
+        scene: {
+          ...scene,
+          custom: drawn,
+          duration_ms: Math.max(4000, scene.duration_ms),
+        },
       })),
     // The examples follow the length of the scene, not every edit of it.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -64,6 +64,7 @@ the media folder that was there next to the restored one.
 | `pnpm check` | Lint, Rust tests, and types |
 | `pnpm test:ts` | Contracts, video templates, and renderer |
 | `pnpm test:e2e` | Idea to mastered MP4 on the running app (start it with `pnpm dev:mock`) |
+| `pnpm test:prompt` | A video from one prompt in Studio: summary, one sample scene, another look, the rest, and changes by asking (same app) |
 | `MOCK_FAIL_RATE=0.1 pnpm dev:mock`, then `node scripts/dev/soak.mjs` | 30 episodes at once with a provider that refuses one request in ten. Fewer than 5% of steps may fail |
 | `PG_ADMIN_URL=... pnpm test:cloud` | Cloud mode with two workspaces: neither can reach the other through any route or table, and the console needs an operator with an authenticator |
 | `PG_ADMIN_URL=... pnpm test:api` | Another program makes an episode with an API key and gets signed webhooks. Runs every example of the guide at `/developers` |

@@ -7,6 +7,7 @@ use motivebox_core::providers::{
     ModelUse, StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider,
 };
 use motivebox_core::scene_dsl::{Backdrop, SceneDocumentV1, Texture, TransitionKind};
+use motivebox_core::scene_planner::Music;
 use serde::Serialize;
 use serde_json::json;
 use tracing::warn;
@@ -36,9 +37,14 @@ Strict Rules:
    - `scenes[i].sounds`: any number of `{ "sound", "at_ms", "level_db" }`, where `at_ms` counts from the start of the scene, `level_db` is -30..=0 (0 is as loud as the voice, usually -10) and `sound` is one of the names after rule 5. `speed_pct` (25..=400) and `length_ms` may be added
    - `footage_look`: `warm` | `cool` | `vivid` | `film` | `mono`, or null
    - `progress_bar`: boolean
+   - `audio.bgm_asset_id`, the music: MUSIC, or null for none
+   - `audio.bgm_duck_db`: integer -40..=-6, how loud the music is under the voice (usually -22)
    - `captions.words[i].emphasis`: boolean
-3. NEVER invent new UUID asset IDs. If the user asks to regenerate an illustration or voice clip, place that request inside `deferred_media_jobs` (`kind: "scene_regen"` with `estimated_credits: 8`, or `"voice_regen"` with `estimated_credits: 5`) and optionally update `scenes[i].visual_prompt` via `json_patches`.
-4. Scenes with `custom` and the `world` are drawn by code that is left out here as "...". Never patch `custom` or `world`. The values in `custom.controls` may change.
+3. NEVER invent new UUID asset IDs. What patches cannot do goes into `deferred_media_jobs`, each with its `scene_id`. They cost much more than patches, so ask for as few as the wish needs, and at most 3:
+   - `scene_edit` (`estimated_credits: 30`) changes what a scene with `custom` shows or how it moves, or makes a scene that has none. `proposed_prompt` tells whoever draws it what to change, in the user's language and at most 400 characters.
+   - `voice_regen` (`estimated_credits: 5`) says a scene again. `proposed_prompt` is exactly what is spoken then, all of it. Only when the user wants other words.
+   - `scene_regen` (`estimated_credits: 8`) draws the illustration behind a scene without `custom` again.
+4. Scenes with `custom` and the `world` are drawn by code that is left out here as "...". Never patch `custom` or `world`. The values in `custom.controls` may change, and that is the way to change a word, a number or a color of such a scene when a control for it exists.
 5. Keep `summary_id` concise (1 sentence matching the user's language).
 
 The sounds. Where a name is followed by "to _5", the takes _1 to _5 exist:
@@ -52,7 +58,12 @@ fn system_prompt() -> String {
             .filter_map(|value| Some(format!("`{}`", json!(value).as_str()?)));
         names.collect::<Vec<_>>().join(" | ")
     }
+    let music = Music::ALL.map(|music| {
+        let feel = json!(music).as_str().unwrap_or_default().to_string();
+        format!("`{}` ({feel})", music.asset_id())
+    });
     CO_EDITOR_SYSTEM_PROMPT
+        .replace("MUSIC", &music.join(" | "))
         .replace("BACKDROPS", &all(&Backdrop::ALL))
         .replace("TEXTURES", &all(&Texture::ALL))
         .replace("TRANSITIONS", &all(&TransitionKind::ALL))

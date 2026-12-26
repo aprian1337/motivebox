@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DownloadSimple, Export, YoutubeLogo } from "@phosphor-icons/react";
 import { Modal, useDismiss } from "@motivebox/ui";
 import { studioApi, type PublishingResponse, type YoutubeStatus } from "../lib/api.js";
+import { videoState } from "../lib/picturePlan.js";
 import { YOUTUBE_PROBLEMS } from "../lib/connect.js";
 import { exportBlocker } from "../lib/sceneEdits.js";
 import type { Studio } from "../lib/useStudio.js";
@@ -22,13 +23,18 @@ function takeConnectResult(): string | null {
 }
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString(dateLocale(), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
 /** Export button with everything about exports behind it: what stops one, progress, downloads. */
-export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }> = ({
-  studio,
-  onOpenPublish,
-}) => {
+export const ExportMenu: React.FC<{
+  studio: Studio;
+  /** Only its icon on phones, where the header is full. */
+  compact?: boolean;
+  onOpenPublish?: () => void;
+}> = ({ studio, compact = false, onOpenPublish }) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const { demo, production, history } = studio;
@@ -80,6 +86,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
   useDismiss(root, open, close);
 
   const running = job ?? upload;
+  const made = videoState(studio) === "made";
   const blocker = !open
     ? null
     : demo
@@ -104,7 +111,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
     <div ref={root} className="relative">
       <button
         type="button"
-        className="mb-btn mb-btn-primary max-[379px]:!px-3"
+        className={`mb-btn ${compact ? "max-md:!px-3" : "max-[379px]:!px-3"} ${made ? "mb-btn-primary" : ""}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen((o) => !o)}
@@ -113,7 +120,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
         {running ? (
           `${running.progressPct}%`
         ) : (
-          <span className="max-[379px]:sr-only">{t("Export")}</span>
+          <span className={compact ? "max-md:sr-only" : "max-[379px]:sr-only"}>{t("Export")}</span>
         )}
       </button>
       {open ? (
@@ -174,6 +181,13 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                   }
                 )}
               </p>
+              {made ? null : (
+                <p className="mt-3 text-sm text-warn">
+                  {t(
+                    "The video is not made yet. An export now has only words on simple layouts where scenes are missing."
+                  )}
+                </p>
+              )}
               {blocker || failure ? (
                 <p role="alert" className="mt-3 text-sm text-warn">
                   {blocker ?? t("The last export failed: {failure}", { failure })}
@@ -181,7 +195,7 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
               ) : null}
               <button
                 type="button"
-                className="mb-btn mb-btn-primary mt-4 w-full"
+                className={`mb-btn mt-4 w-full ${made ? "mb-btn-primary" : ""}`}
                 disabled={blocker !== null || studio.readOnly}
                 onClick={() => void studio.run("render")}
               >
@@ -216,7 +230,9 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                     <span>
                       {when(item.created_at)}
                       <span className="ml-2 font-normal text-ink-secondary">
-                        {tx("{toFixed} MB", { toFixed: (item.bytes / 1_000_000).toFixed(1) })}
+                        {tx("{toFixed} MB", {
+                          toFixed: (item.bytes / 1_000_000).toFixed(1),
+                        })}
                       </span>
                     </span>
                     <DownloadSimple size={18} aria-hidden="true" />
@@ -245,7 +261,9 @@ export const ExportMenu: React.FC<{ studio: Studio; onOpenPublish?: () => void }
                 <>
                   {uploadFailure ? (
                     <p role="alert" className="text-sm text-warn">
-                      {tx("The upload failed: {uploadFailure}", { uploadFailure })}
+                      {tx("The upload failed: {uploadFailure}", {
+                        uploadFailure,
+                      })}
                     </p>
                   ) : production?.youtube ? (
                     <LastUpload upload={production.youtube} />
