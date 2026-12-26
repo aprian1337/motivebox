@@ -9,6 +9,7 @@ use crate::error::{MotiveboxError, Result};
 use crate::retime::word_positions;
 use crate::scene_dsl::TransitionKind;
 use crate::scene_planner::ScenePlan;
+use crate::story::{is_marked, said_in};
 
 /// From this target length a script is outlined first and then written chapter by chapter.
 pub const LONG_SCRIPT_SEC: u32 = 150;
@@ -17,7 +18,7 @@ const MAX_SECTION_MS: u32 = 150_000;
 /// How long the pieces are when a stretch without chapters has to be cut.
 const CUT_SECTION_MS: u32 = 110_000;
 /// Voices lose their tone, and some refuse, when a text is longer than this.
-const MAX_TAKE_CHARS: usize = 2_600;
+pub const MAX_TAKE_CHARS: usize = 2_600;
 pub const MAX_TITLE_CHARS: usize = 80;
 
 /// The title of a `## Title` line, empty when nobody wrote one yet.
@@ -49,8 +50,10 @@ pub fn chapters(script: &str) -> Vec<Chapter> {
                 text: String::new(),
             }),
             (None, Some(chapter)) => {
-                chapter.text.push_str(line);
-                chapter.text.push('\n');
+                if let Some(said) = said_in(line) {
+                    chapter.text.push_str(said);
+                    chapter.text.push('\n');
+                }
             }
             (None, None) => {}
         }
@@ -62,9 +65,10 @@ pub fn chapters(script: &str) -> Vec<Chapter> {
     found
 }
 
-/// What is said aloud. The same text when the script has no chapters.
+/// What is said aloud. The same text when the script has no chapters and no characters.
 pub fn spoken(script: &str) -> String {
-    if !script.lines().any(|line| heading(line).is_some()) {
+    let silent = |line: &str| heading(line).is_some() || is_marked(line);
+    if !script.lines().any(silent) {
         return script.to_string();
     }
     chapters(script)
@@ -277,6 +281,7 @@ mod tests {
                 start_ms: i * ms_per_word,
                 end_ms: (i + 1) * ms_per_word - 50,
                 emphasis: false,
+                speaker: None,
             })
             .collect()
     }

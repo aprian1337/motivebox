@@ -15,12 +15,14 @@ use motivebox_core::scene_dsl::{
     StyleTokens, VisualStylePreset, World,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, HostCast};
+use motivebox_core::story::{Cast, sound_of_script};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::config::{RoutingConfig, VoiceRouting};
+use crate::providers::built_in::{BUILT_IN_VOICE, MODEL};
 use crate::storage::MediaStorage;
 
 #[derive(Debug, Clone, FromRow)]
@@ -53,6 +55,8 @@ pub struct VideoContext {
     /// Absent when Motivebox may choose.
     pub direction: Option<String>,
     pub ai_levels: serde_json::Value,
+    /// Who speaks in a story. Absent when one narrator says it all.
+    pub cast_json: Option<serde_json::Value>,
     pub style_bible_json: serde_json::Value,
     pub voice_bible_json: serde_json::Value,
     pub storytelling_bible_json: serde_json::Value,
@@ -111,8 +115,25 @@ impl VideoContext {
             .unwrap_or_default()
     }
 
-    /// The project's Voice Bible decides the voice, and the server's own voice fills the gaps.
+    /// Whether the next script is a story in which characters speak.
+    pub fn tells_a_story(&self) -> bool {
+        self.direction.as_deref() == Some(Direction::Story.as_str())
+    }
+
+    pub fn cast(&self) -> Option<Cast> {
+        cast_of(self.cast_json.as_ref())
+    }
+
+    /// The project's Voice Bible decides the voice, and the server's own voice fills the gaps. A
+    /// story is told with the built-in voices, which can speak together in one recording.
     pub fn voice(&self, routing: &VoiceRouting) -> ProviderVoiceRef {
+        if let Some(cast) = self.cast() {
+            return ProviderVoiceRef {
+                provider: BUILT_IN_VOICE.to_string(),
+                model_id: MODEL.to_string(),
+                voice_id: cast.narrator.voice,
+            };
+        }
         let bible = |key: &str| self.voice_bible_json.get(key).and_then(|v| v.as_str());
         routing.voice(bible("provider"), bible("model_id"), bible("voice_id"))
     }
@@ -144,6 +165,7 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
         SELECT v.project_id, v.identity_version_id, v.title, v.topic_brief, v.aspect_ratio,
                v.target_duration_sec, COALESCE(v.language, p.language) AS language,
                v.translated_from, v.short_of, v.direction, v.ai_levels,
+               v.cast_json,
                i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json,
                i.content_rules_json
         FROM videos v
@@ -249,9 +271,37 @@ pub async fn asset_duration_ms(pool: &PgPool, org: Uuid, asset_id: Uuid) -> Resu
         .filter(|ms| *ms > 0))
 }
 
-/// Names what the script says. New titles for its chapters change nothing for the voice.
-pub fn script_hash(script: &str) -> String {
-    hex::encode(Sha256::digest(spoken(script).trim()))
+pub fn cast_of(stored: Option<&serde_json::Value>) -> Option<Cast> {
+    let cast: Cast = serde_json::from_value(stored?.clone()).ok()?;
+    Some(cast.mended())
+}
+
+/// The cast of the newest story of a project, so that the next one can go on with it.
+pub async fn channel_cast(pool: &PgPool, org: Uuid, project_id: Uuid) -> Result<Option<Cast>> {
+    let stored: Option<serde_json::Value> = sqlx::query_scalar(
+        r#"
+        SELECT cast_json FROM videos
+        WHERE organization_id = $1 AND project_id = $2 AND cast_json IS NOT NULL
+          AND translated_from IS NULL AND short_of IS NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        "#,
+    )
+    .bind(org)
+    .bind(project_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(internal)?;
+    Ok(cast_of(stored.as_ref()))
+}
+
+/// Names what the script says, and in a story also who says it in which voice. New titles for its
+/// chapters change nothing for the voice.
+pub fn script_hash(script: &str, cast: Option<&Cast>) -> String {
+    match cast {
+        Some(cast) => hex::encode(Sha256::digest(sound_of_script(script, cast))),
+        None => hex::encode(Sha256::digest(spoken(script).trim())),
+    }
 }
 
 /// Whether the narration was recorded from exactly this script.
@@ -260,6 +310,7 @@ pub async fn narration_matches(
     org: Uuid,
     asset_id: Uuid,
     script: &str,
+    cast: Option<&Cast>,
 ) -> Result<bool> {
     let recorded: Option<Option<String>> = sqlx::query_scalar(
         "SELECT metadata_json->>'script_sha256' FROM assets WHERE id = $1 AND organization_id = $2",
@@ -271,7 +322,7 @@ pub async fn narration_matches(
     .map_err(internal)?;
     Ok(recorded
         .flatten()
-        .is_some_and(|hash| hash == script_hash(script)))
+        .is_some_and(|hash| hash == script_hash(script, cast)))
 }
 
 /// Checks the document's structure and that every asset it uses belongs to the organization.

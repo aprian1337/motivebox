@@ -302,7 +302,7 @@ pub struct ProviderVoiceRef {
     pub voice_id: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WordCue {
     pub word: String,
@@ -310,4 +310,7 @@ pub struct WordCue {
     pub end_ms: u32,
     #[serde(default)]
     pub emphasis: bool,
+    /// The character who says it in a story. Absent for the narrator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
 }

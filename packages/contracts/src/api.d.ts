@@ -1846,6 +1846,27 @@ export interface paths {
         patch: operations["update_video"];
         trace?: never;
     };
+    "/api/v1/videos/{video_id}/cast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changes who speaks in a story and how they sound. In the script, a line such as
+         *     `@Kiki: Who is there?` is spoken by Kiki, a line that starts with `> ` is something that happens
+         *     without words, and all others belong to the narrator. Another voice needs another recording.
+         */
+        put: operations["save_cast"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/videos/{video_id}/co-editor/propose": {
         parameters: {
             query?: never;
@@ -2782,6 +2803,11 @@ export interface components {
             style: components["schemas"]["CaptionStyle"];
             words: components["schemas"]["WordCue"][];
         };
+        /** @description Everybody who can be heard in a story. */
+        Cast: {
+            characters: components["schemas"]["Character"][];
+            narrator: components["schemas"]["Voice"];
+        };
         ChangePasswordRequest: {
             current_password: string;
             new_password: string;
@@ -2790,6 +2816,13 @@ export interface components {
             step: components["schemas"]["PromotionStep"];
             /** @description With `end`: also takes back the promo credits that were not used yet. */
             take_back?: boolean;
+        };
+        /** @description Somebody who speaks in a story. */
+        Character: components["schemas"]["Voice"] & {
+            /** @description What they look like and how they are. */
+            about?: string;
+            /** @description As it is written in front of their lines. */
+            name: string;
         };
         CharacterLayer: {
             /** Format: uuid */
@@ -4099,6 +4132,7 @@ export interface components {
             reward?: null | components["schemas"]["Reward"];
         };
         PreviewVoiceRequest: {
+            character?: null | components["schemas"]["Voice"];
             model_id?: string | null;
             pronunciation_rules?: [
                 string,
@@ -4132,6 +4166,7 @@ export interface components {
             asset_urls: {
                 [key: string]: string;
             };
+            channel_cast?: null | components["schemas"]["Cast"];
             exports: components["schemas"]["ExportResponse"][];
             /** @description Where the filmed clips in the scenes came from, by asset. */
             footage_credits: {
@@ -5178,6 +5213,7 @@ export interface components {
                 [key: string]: components["schemas"]["Level"];
             };
             aspect_ratio: string;
+            cast?: null | components["schemas"]["Cast"];
             /** Format: date-time */
             created_at: string;
             current_stage: string;
@@ -5214,6 +5250,21 @@ export interface components {
         };
         /** @enum {string} */
         VisualStylePreset: "editorial_2d" | "clean_motion_graphics" | "paper_cutout" | "cinematic_illustration";
+        /** @description How somebody sounds. */
+        Voice: {
+            /**
+             * Format: int32
+             * @description How quickly they talk, in percent. From 80 to 130.
+             */
+            pace?: number;
+            /**
+             * Format: int32
+             * @description Semitones up for somebody small, down for somebody big. From -6 to 6.
+             */
+            pitch?: number;
+            /** @description One of the voices of our own server, `m1` to `m5` and `f1` to `f5`. */
+            voice: string;
+        };
         /** @enum {string} */
         VoiceQualityTier: "fast" | "studio";
         Wallet: {
@@ -5264,6 +5315,8 @@ export interface components {
             emphasis?: boolean;
             /** Format: int32 */
             end_ms: number;
+            /** @description The character who says it in a story. Absent for the narrator. */
+            speaker?: string | null;
             /** Format: int32 */
             start_ms: number;
             word: string;
@@ -9809,6 +9862,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_cast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video UUID */
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cast"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cast"];
                 };
             };
             400: {

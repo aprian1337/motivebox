@@ -2,7 +2,9 @@
 
 use super::publishing::{file_from_renderer, stored_scenes};
 use super::*;
+use crate::productions::cast_of;
 use motivebox_core::retake::{self, Span, Take};
+use motivebox_core::story::script_of;
 
 /// The new take as it was recorded.
 #[derive(Debug, Serialize, Deserialize)]
@@ -103,26 +105,39 @@ async fn record(
             }
             // Read aloud as it stands, the scene keeps its spelling.
             let doc = stored_scenes(ctx, org, video_id).await?;
-            let words = doc
+            let mut words = doc
                 .scenes
                 .iter()
                 .find(|s| s.scene_id == scene_id)
                 .and_then(|s| spelled_as_written(&s.narration_segment, &heard))
                 .unwrap_or(heard);
+            if let Some(alone) = doc.clone().scene_alone(scene_id) {
+                name_speakers(&script_of(&alone.captions.words), &mut words);
+            }
             (asset_id, words, bytes)
         }
         (None, Some(text)) => {
-            let said = speak(ctx, job, &video, text).await?;
-            let words = match said.word_timestamps {
+            // A story marks who says which line.
+            let say = match video.cast() {
+                Some(cast) => {
+                    let cast = cast.with_speakers_of(text);
+                    let lines = recordings(text, &cast, usize::MAX);
+                    ToSay::of_lines(lines.into_iter().flatten().collect())
+                }
+                None => ToSay::text(text.to_string()),
+            };
+            let said = speak(ctx, job, &video, &say).await?;
+            let mut words = match said.word_timestamps {
                 Some(words) => words,
                 None => {
                     let bytes = said.audio_bytes.clone();
                     let heard = listen(ctx, job, &video, bytes, &said.mime_type)
                         .await?
                         .words;
-                    spelled_as_written(text, &heard).unwrap_or(heard)
+                    spelled_as_written(&say.text, &heard).unwrap_or(heard)
                 }
             };
+            name_speakers(text, &mut words);
             let asset_id = Uuid::now_v7();
             store(
                 ctx,
@@ -252,6 +267,13 @@ async fn save(
         .ok_or_else(|| MotiveboxError::Validation("this scene has changed".to_string()))?;
     let said: Vec<WordCue> = serde_json::from_value(words).unwrap_or_default();
     let script = script.unwrap_or_default();
+    let cast: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT cast_json FROM videos WHERE id = $1")
+            .bind(video_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(failed)?;
+    let cast = cast_of(cast.as_ref());
     let rewritten = retake::rewrite_script(&script, &said, *span, take);
     // A script that was changed after it was recorded still is.
     sqlx::query(
@@ -267,8 +289,8 @@ async fn save(
     )
     .bind(asset_id)
     .bind(narration)
-    .bind(script_hash(&script))
-    .bind(script_hash(&rewritten))
+    .bind(script_hash(&script, cast.as_ref()))
+    .bind(script_hash(&rewritten, cast.as_ref()))
     .execute(&mut *tx)
     .await
     .map_err(failed)?;

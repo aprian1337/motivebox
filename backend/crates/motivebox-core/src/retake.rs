@@ -7,6 +7,7 @@ use crate::chapters::heading;
 use crate::domain::WordCue;
 use crate::retime::{carry_emphasis, moved_word, stretch};
 use crate::scene_dsl::{MIN_SCENE_DURATION_MS, SceneDocumentV1};
+use crate::story::{has_speakers, said_in, script_of};
 
 /// What stays around a word, so that its first and last sound are not cut.
 const LEAD_MS: u32 = 60;
@@ -155,8 +156,10 @@ pub fn rewrite_script(script: &str, said: &[WordCue], span: Span, take: &Take) -
     let mut written: Vec<(usize, &str)> = Vec::new();
     let mut line_at = 0;
     for line in script.split_inclusive('\n') {
-        if heading(line).is_none() {
-            written.extend(line.split_whitespace().map(|word| {
+        if heading(line).is_none()
+            && let Some(text) = said_in(line)
+        {
+            written.extend(text.split_whitespace().map(|word| {
                 (
                     line_at + word.as_ptr() as usize - line.as_ptr() as usize,
                     word,
@@ -169,8 +172,13 @@ pub fn rewrite_script(script: &str, said: &[WordCue], span: Span, take: &Take) -
     let replaced = replaced(said, span);
     let cuts = moved_word(said, &words, &[replaced.start, replaced.end]);
     let (start, end) = (cuts[0], cuts[1].max(cuts[0]));
-    let text = text_of(&take.words);
     let end_of = |i: usize| written[i].0 + written[i].1.len();
+    if has_speakers(script) || take.words.iter().any(|w| w.speaker.is_some()) {
+        let begin = written.get(start).map_or(script.len(), |(at, _)| *at);
+        let end = if end > start { end_of(end - 1) } else { begin };
+        return replace_lines(script, begin, end, &script_of(&take.words));
+    }
+    let text = text_of(&take.words);
     if end > start {
         let (from, to) = (written[start].0, end_of(end - 1));
         return format!("{}{text}{}", &script[..from], &script[to..]);
@@ -185,6 +193,42 @@ pub fn rewrite_script(script: &str, said: &[WordCue], span: Span, take: &Take) -
             None => text,
         },
     }
+}
+
+/// Puts lines of a story where the words from `from` up to `to` were. What is left of a line around
+/// them stays with whoever says it.
+fn replace_lines(script: &str, from: usize, to: usize, lines: &str) -> String {
+    let line_start = script[..from].rfind('\n').map_or(0, |i| i + 1);
+    let mark = |line: &str| {
+        let text = said_in(line).unwrap_or(line);
+        line[..line.len() - text.len()].to_string()
+    };
+    let line_end = |at: usize| script[at..].find('\n').map_or(script.len(), |i| at + i);
+    let first_mark = mark(&script[line_start..line_end(from)]);
+    let before = if script[line_start + first_mark.len()..from]
+        .trim()
+        .is_empty()
+    {
+        &script[..line_start]
+    } else {
+        &script[..from]
+    };
+    let last_start = script[..to]
+        .rfind('\n')
+        .map_or(0, |i| i + 1)
+        .max(line_start);
+    let rest = script[to..line_end(to)].trim();
+    let rest = if rest.is_empty() {
+        String::new()
+    } else {
+        format!("{}{rest}", mark(&script[last_start..line_end(to)]))
+    };
+    [before, lines, &rest, &script[line_end(to)..]]
+        .iter()
+        .map(|part| part.trim())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 fn text_of(words: &[WordCue]) -> String {
@@ -224,8 +268,50 @@ mod tests {
                 start_ms: i as u32 * 400,
                 end_ms: i as u32 * 400 + 300,
                 emphasis: false,
+                speaker: None,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_retake_in_a_story_keeps_everybody_on_their_own_lines() {
+        let script = "Once.\n\n@Kiki: Who is there? Tell me!\n\n> A knock\n\n@Bimo: Only me.";
+        let named = |text: &str, who: Option<&str>| {
+            let mut words = say(text);
+            words
+                .iter_mut()
+                .for_each(|w| w.speaker = who.map(str::to_string));
+            words
+        };
+        let mut said = say("Once. Who is there? Tell me! Only me.");
+        crate::story::name_speakers(script, &mut said);
+        assert_eq!(said[7].speaker.as_deref(), Some("Bimo"));
+        let take = |words: Vec<WordCue>| Take {
+            cut: Span {
+                from_ms: 0,
+                to_ms: 1,
+            },
+            length_ms: 1200,
+            words,
+        };
+        // The first words of a line, with the rest of it staying hers.
+        let span = Span {
+            from_ms: 390,
+            to_ms: 1550,
+        };
+        assert_eq!(
+            rewrite_script(script, &said, span, &take(named("Hello?", Some("Kiki")))),
+            "Once.\n\n@Kiki: Hello?\n\n@Kiki: Tell me!\n\n> A knock\n\n@Bimo: Only me."
+        );
+        // The last line, said by somebody else now.
+        let span = Span {
+            from_ms: 2390,
+            to_ms: 3200,
+        };
+        assert_eq!(
+            rewrite_script(script, &said, span, &take(named("It was Bimo.", None))),
+            "Once.\n\n@Kiki: Who is there? Tell me!\n\n> A knock\n\nIt was Bimo."
+        );
     }
 
     fn three_scenes() -> (SceneDocumentV1, u32) {

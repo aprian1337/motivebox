@@ -62,7 +62,21 @@ impl VoiceTtsProvider for BuiltInVoice {
             MotiveboxError::provider_transient(BUILT_IN_VOICE, err.without_url().to_string())
         };
         let text = apply_pronunciation_rules(&req.text, &req.pronunciation_rules);
+        let lines: Vec<_> = req
+            .lines
+            .iter()
+            .map(|line| {
+                json!({
+                    "text": apply_pronunciation_rules(&line.text, &req.pronunciation_rules),
+                    "voice": line.voice_id,
+                    "pitch": line.pitch,
+                    "speed": line.speed,
+                    "pause_ms": line.pause_ms,
+                })
+            })
+            .collect();
         let body = json!({
+            "lines": lines,
             "text": text,
             "language": req.language,
             "voice": req.voice.voice_id,
@@ -137,6 +151,7 @@ fn as_written(text: &str, mut cues: Vec<WordCue>) -> Vec<WordCue> {
 #[cfg(test)]
 mod tests {
     use motivebox_core::domain::ProviderVoiceRef;
+    use motivebox_core::providers::SpokenLine;
     use wiremock::matchers::{body_partial_json, header_exists, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -152,6 +167,7 @@ mod tests {
             text: text.to_string(),
             language: "id".to_string(),
             speed: None,
+            lines: vec![],
             pronunciation_rules: vec![("QRIS".to_string(), "kris".to_string())],
         }
     }
@@ -190,6 +206,37 @@ mod tests {
         let words = said.word_timestamps.expect("times");
         assert_eq!(words[2].word, "QRIS.");
         assert_eq!(words[2].end_ms, 1400);
+    }
+
+    #[tokio::test]
+    async fn everybody_in_a_story_gets_their_own_voice() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(body_partial_json(json!({ "lines": [
+                { "text": "Bayar pakai kris.", "voice": "f2", "pitch": 3, "pause_ms": 0 },
+                { "text": "Oke.", "voice": "m2", "pitch": -2, "pause_ms": 1500 }
+            ] })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "audio_base64": "", "duration_ms": 1500, "words": []
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let said = |text: &str, voice: &str, pitch, pause_ms| SpokenLine {
+            text: text.to_string(),
+            voice_id: voice.to_string(),
+            pitch,
+            speed: 1.0,
+            pause_ms,
+        };
+        let story = TtsRequest {
+            lines: vec![
+                said("Bayar pakai QRIS.", "f2", 3, 0),
+                said("Oke.", "m2", -2, 1500),
+            ],
+            ..line("Bayar pakai QRIS. Oke.")
+        };
+        voice(&server).synthesize(story).await.expect("speech");
     }
 
     #[tokio::test]

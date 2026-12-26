@@ -15,6 +15,7 @@ use crate::craft::{first_sentence, opens_slowly};
 use crate::scene_dsl::{
     BackgroundClip, SceneDocumentV1, SceneSpec, SceneTemplate, VisualStylePreset,
 };
+use crate::story::has_speakers;
 
 /// Words in a row that count as the same phrase.
 const PHRASE: usize = 5;
@@ -690,6 +691,10 @@ fn facts(episode: &Episode) -> Option<Finding> {
     if script.trim().is_empty() {
         return None;
     }
+    // Nobody checks the facts of a story.
+    if has_speakers(episode.script) {
+        return None;
+    }
     let said = figures(&script);
     if episode.source_count == 0 {
         let level = if said.is_empty() {
@@ -843,6 +848,7 @@ mod tests {
                 start_ms: s as u32 * 1000,
                 end_ms: s as u32 * 1000 + 900,
                 emphasis: false,
+                speaker: None,
             })
             .collect();
         serde_json::from_value(json!({

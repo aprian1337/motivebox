@@ -3,6 +3,7 @@
 use super::*;
 use motivebox_core::publishing::{PublishKit, ThumbnailDesign};
 use motivebox_core::shorts::{self, MomentDrafts, ShortVoice};
+use motivebox_core::story::script_of;
 
 /// Long scripts say what they are about well before this.
 const KIT_SCRIPT_CHARS: usize = 14_000;
@@ -151,12 +152,21 @@ pub(super) async fn run_short_stage(
         .ok_or_else(|| MotiveboxError::Validation("those scenes have changed".to_string()))?;
     let from = scenes[0].start_ms;
     let to = scenes.last().map_or(from, |s| s.start_ms + s.duration_ms);
-    let script = scenes
-        .iter()
-        .map(|s| s.narration_segment.trim())
-        .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let cast = video.cast();
+    let script = match cast {
+        Some(_) => {
+            let words = &source.captions.words;
+            let first = words.partition_point(|w| w.start_ms < from);
+            let end = words.partition_point(|w| w.start_ms < to);
+            script_of(&words[first..end.max(first)])
+        }
+        None => scenes
+            .iter()
+            .map(|s| s.narration_segment.trim())
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
 
     let voice: CutVoice = match ctx.jobs.load_checkpoint(job.id, "voice").await? {
         Some(voice) => voice,
@@ -194,7 +204,7 @@ pub(super) async fn run_short_stage(
             .bind(&stored.sha256)
             .bind(stored.bytes as i64)
             .bind(json!({
-                "script_sha256": script_hash(&script),
+                "script_sha256": script_hash(&script, cast.as_ref()),
                 "video_id": video_id,
                 "duration_ms": duration_ms
             }))

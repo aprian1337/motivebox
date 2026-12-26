@@ -202,6 +202,7 @@ mod tests {
                 text: "Halo ID".to_string(),
                 language: "id".to_string(),
                 speed: Some(1.05),
+                lines: vec![],
                 pronunciation_rules: vec![],
             })
             .await
@@ -235,6 +236,7 @@ mod tests {
                 text: "Halo".to_string(),
                 language: "id".to_string(),
                 speed: None,
+                lines: vec![],
                 pronunciation_rules: vec![],
             })
             .await

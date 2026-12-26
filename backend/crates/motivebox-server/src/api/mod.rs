@@ -59,6 +59,7 @@ use motivebox_core::scene_dsl::{
     MotionLoopKind, SceneDocumentV1, SceneOverlay, SceneSpec, SceneTemplate, StyleTokens,
     TransitionKind, VisualStylePreset,
 };
+use motivebox_core::story::Cast;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -227,6 +228,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(production::list_videos))
         .routes(routes!(production::get_production))
         .routes(routes!(production::save_script))
+        .routes(routes!(production::save_cast))
         .routes(routes!(production::save_scene_document))
         .routes(routes!(production::upload_sprite).layer(DefaultBodyLimit::max(9 * 1024 * 1024)))
         .routes(routes!(youtube::get_channel, youtube::disconnect_channel))
@@ -380,6 +382,10 @@ pub struct VideoResponse {
     /// The level of each kind of work that was chosen for this episode. The rest is as usual.
     #[schema(value_type = HashMap<Work, Level>)]
     pub ai_levels: serde_json::Value,
+    /// Who speaks in a story, and how they sound. Absent when one narrator says it all.
+    #[schema(value_type = Option<Cast>)]
+    #[sqlx(rename = "cast_json")]
+    pub cast: Option<serde_json::Value>,
     pub current_stage: String,
     pub published_at: Option<DateTime<Utc>>,
     pub published_url: Option<String>,

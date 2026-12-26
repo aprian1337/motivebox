@@ -275,6 +275,7 @@ mod tests {
                         start_ms: 100,
                         end_ms: 500,
                         emphasis: false,
+                        speaker: None,
                     }],
                 },
                 direction: None,

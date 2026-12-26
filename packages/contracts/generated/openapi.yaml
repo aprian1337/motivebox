@@ -3505,6 +3505,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/videos/{video_id}/cast:
+    put:
+      summary: |-
+        Changes who speaks in a story and how they sound. In the script, a line such as
+        `@Kiki: Who is there?` is spoken by Kiki, a line that starts with `> ` is something that happens
+        without words, and all others belong to the narrator. Another voice needs another recording.
+      operationId: save_cast
+      parameters:
+      - name: video_id
+        in: path
+        description: Video UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Cast'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cast'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/videos/{video_id}/co-editor/propose:
     post:
       summary: Asks AI for an edit of the scenes. The answer is a proposal, nothing is saved.
@@ -5617,6 +5657,19 @@ components:
           items:
             $ref: '#/components/schemas/WordCue'
       additionalProperties: false
+    Cast:
+      type: object
+      description: Everybody who can be heard in a story.
+      required:
+      - narrator
+      - characters
+      properties:
+        characters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Character'
+        narrator:
+          $ref: '#/components/schemas/Voice'
     ChangePasswordRequest:
       type: object
       required:
@@ -5637,6 +5690,20 @@ components:
         take_back:
           type: boolean
           description: 'With `end`: also takes back the promo credits that were not used yet.'
+    Character:
+      allOf:
+      - $ref: '#/components/schemas/Voice'
+      - type: object
+        required:
+        - name
+        properties:
+          about:
+            type: string
+            description: What they look like and how they are.
+          name:
+            type: string
+            description: As it is written in front of their lines.
+      description: Somebody who speaks in a story.
     CharacterLayer:
       type: object
       required:
@@ -8536,6 +8603,11 @@ components:
       required:
       - text
       properties:
+        character:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Voice'
+            description: A character of a story, spoken by the built-in voices. It wins over the fields above.
         model_id:
           type:
           - string
@@ -8611,6 +8683,11 @@ components:
           propertyNames:
             type: string
             format: uuid
+        channel_cast:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Cast'
+            description: The cast of the newest story of the project, which the next one goes on with.
         exports:
           type: array
           items:
@@ -11004,6 +11081,11 @@ components:
             - checks
         aspect_ratio:
           type: string
+        cast:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Cast'
+            description: Who speaks in a story, and how they sound. Absent when one narrator says it all.
         created_at:
           type: string
           format: date-time
@@ -11069,6 +11151,24 @@ components:
       - clean_motion_graphics
       - paper_cutout
       - cinematic_illustration
+    Voice:
+      type: object
+      description: How somebody sounds.
+      required:
+      - voice
+      properties:
+        pace:
+          type: integer
+          format: int32
+          description: How quickly they talk, in percent. From 80 to 130.
+          minimum: 0
+        pitch:
+          type: integer
+          format: int32
+          description: Semitones up for somebody small, down for somebody big. From -6 to 6.
+        voice:
+          type: string
+          description: One of the voices of our own server, `m1` to `m5` and `f1` to `f5`.
     VoiceQualityTier:
       type: string
       enum:
@@ -11167,6 +11267,11 @@ components:
           type: integer
           format: int32
           minimum: 0
+        speaker:
+          type:
+          - string
+          - 'null'
+          description: The character who says it in a story. Absent for the narrator.
         start_ms:
           type: integer
           format: int32

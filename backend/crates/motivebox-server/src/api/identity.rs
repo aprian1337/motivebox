@@ -8,12 +8,13 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use motivebox_core::credits::BillableOperation;
-use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, Language};
+use motivebox_core::domain::{AspectRatio, CapabilityKind, JobStage, Language, ProviderVoiceRef};
 use motivebox_core::error::{ErrorBody, MotiveboxError};
 use motivebox_core::learning::EPISODE_DEFAULTS;
-use motivebox_core::providers::TtsRequest;
+use motivebox_core::providers::{SpokenLine, TtsRequest};
 use motivebox_core::scene_dsl::StyleTokens;
 use motivebox_core::scene_planner::EpisodeDefaults;
+use motivebox_core::story::Voice;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection};
@@ -25,6 +26,7 @@ use super::{db_err, production};
 use crate::billing::{Plan, spend, voice_tier};
 use crate::jobs::{EnqueueJobRequest, JobRecord};
 use crate::productions::{default_style_tokens, delete_videos, remove_files, sprite_map};
+use crate::providers::built_in::{BUILT_IN_VOICE, MODEL};
 use crate::storage::MediaStorage;
 use crate::tenancy::current_org;
 use crate::{ApiError, AppState};
@@ -688,6 +690,8 @@ pub struct PreviewVoiceRequest {
     pub provider: Option<String>,
     pub model_id: Option<String>,
     pub voice_id: Option<String>,
+    /// A character of a story, spoken by the built-in voices. It wins over the fields above.
+    pub character: Option<Voice>,
     #[serde(default)]
     pub pronunciation_rules: Vec<(String, String)>,
 }
@@ -727,11 +731,28 @@ pub(super) async fn preview_voice(
             .ok_or_else(|| MotiveboxError::NotFound(format!("project {project_id} not found")))?;
 
     let routing = &state.config().providers.routing.voice;
-    let voice_ref = routing.voice(
-        req.provider.as_deref(),
-        req.model_id.as_deref(),
-        req.voice_id.as_deref(),
-    );
+    let voice_ref = match &req.character {
+        Some(sound) => ProviderVoiceRef {
+            provider: BUILT_IN_VOICE.to_string(),
+            model_id: MODEL.to_string(),
+            voice_id: sound.voice.clone(),
+        },
+        None => routing.voice(
+            req.provider.as_deref(),
+            req.model_id.as_deref(),
+            req.voice_id.as_deref(),
+        ),
+    };
+    let lines = match req.character {
+        Some(sound) => vec![SpokenLine {
+            text: text.to_string(),
+            voice_id: sound.voice,
+            pitch: sound.pitch,
+            speed: f32::from(sound.pace) / 100.0,
+            pause_ms: 0,
+        }],
+        None => vec![],
+    };
     let org = current_org()?;
     let quote = Plan::load(&state.config(), &state.pool, org)
         .await?
@@ -751,6 +772,7 @@ pub(super) async fn preview_voice(
             text: text.to_string(),
             language,
             speed: None,
+            lines,
             pronunciation_rules: req.pronunciation_rules,
         })
         .await?;

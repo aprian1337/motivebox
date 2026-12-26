@@ -506,6 +506,10 @@ fn verdict(check: &SceneCheck, look: &str, answer: &str) -> String {
 
 /// What everybody who works on the film needs to know about it.
 fn film_facts(doc: &SceneDocumentV1, video: &VideoContext) -> String {
+    let cast = match video.cast() {
+        Some(cast) => format!("\nIts characters:\n{}", cast.described()),
+        None => String::new(),
+    };
     let style = &doc.style_tokens;
     let family = |stack: &str| {
         let first = stack.split(',').next().unwrap_or(stack);
@@ -515,7 +519,7 @@ fn film_facts(doc: &SceneDocumentV1, video: &VideoContext) -> String {
         "Film: {}\nLanguage of the narration, and of every word on the screen: {}\n\
          Size: {} x {} ({})\n\
          Colors: bg {}, ink {}, accent {}, highlight {}\nType: {} (display) and {} (body)\n\
-         How things are drawn in this look: {}",
+         How things are drawn in this look: {}{cast}",
         video.title,
         video.language_name(),
         doc.canvas.width,
@@ -573,7 +577,10 @@ fn scene_task(
         .captions
         .words
         .iter()
-        .map(|cue| format!("{:.2} {}\n", seconds(cue.start_ms), cue.word))
+        .map(|cue| match &cue.speaker {
+            Some(name) => format!("{:.2} {} ({name})\n", seconds(cue.start_ms), cue.word),
+            None => format!("{:.2} {}\n", seconds(cue.start_ms), cue.word),
+        })
         .collect();
     let world = match &whole.world {
         Some(world) if !world.code.is_empty() => format!(

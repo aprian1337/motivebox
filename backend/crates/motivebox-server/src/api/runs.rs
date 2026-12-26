@@ -76,7 +76,9 @@ pub(super) async fn missing_stages(
         None => (false, "", None, false),
     };
     let recorded = match voice {
-        Some(asset_id) => narration_matches(&state.pool, org, asset_id, script).await?,
+        Some(asset_id) => {
+            narration_matches(&state.pool, org, asset_id, script, video.cast().as_ref()).await?
+        }
         None => false,
     };
     let mut stages = Vec::new();
@@ -84,7 +86,8 @@ pub(super) async fn missing_stages(
         if video.translated_from.is_some() {
             stages.push(JobStage::Translate);
         } else {
-            if !research {
+            // A story is made up.
+            if !research && !video.tells_a_story() {
                 stages.push(JobStage::Research);
             }
             stages.push(JobStage::Script);

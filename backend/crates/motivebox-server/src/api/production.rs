@@ -16,6 +16,7 @@ use motivebox_core::footage::{FootageCredit, FootageSource};
 use motivebox_core::levels::{Level, Work};
 use motivebox_core::scene_dsl::{SceneDocumentV1, StyleTokens};
 use motivebox_core::scene_planner::CHARACTER_EXPRESSIONS;
+use motivebox_core::story::{Cast, has_speakers};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -32,8 +33,8 @@ use crate::billing::Plan;
 use crate::bundled_assets::RAKA_SPRITES;
 use crate::learning;
 use crate::productions::{
-    asset_duration_ms, delete_videos, ensure_latest_version, latest_version, narration_matches,
-    remove_files, save_document, sprite_map, validate_document,
+    asset_duration_ms, cast_of, channel_cast, delete_videos, ensure_latest_version, latest_version,
+    narration_matches, remove_files, save_document, sprite_map, validate_document,
 };
 use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::tenancy::current_org;
@@ -48,6 +49,8 @@ pub struct ProductionResponse {
     pub research: Option<serde_json::Value>,
     pub hook_options: Vec<String>,
     pub script_text: Option<String>,
+    /// The cast of the newest story of the project, which the next one goes on with.
+    pub channel_cast: Option<Cast>,
     /// In which direction AI wrote the script. Absent when somebody else wrote it.
     pub script_direction: Option<Direction>,
     pub narration: Option<NarrationResponse>,
@@ -498,7 +501,9 @@ pub(super) async fn get_production(
     .await
     .map_err(db_err)?;
 
+    let channel_cast = channel_cast(&state.pool, org, video.project_id).await?;
     let mut response = ProductionResponse {
+        channel_cast,
         video,
         research: None,
         hook_options: vec![],
@@ -517,6 +522,7 @@ pub(super) async fn get_production(
     };
     let mut asset_ids: Vec<Uuid> = Vec::new();
 
+    let cast = cast_of(response.video.cast.as_ref());
     if let Some(version) = version {
         response.research = version.research_json;
         response.hook_options =
@@ -530,7 +536,14 @@ pub(super) async fn get_production(
                 duration_ms: asset_duration_ms(&state.pool, org, asset_id)
                     .await?
                     .unwrap_or(0),
-                matches_script: narration_matches(&state.pool, org, asset_id, &script).await?,
+                matches_script: narration_matches(
+                    &state.pool,
+                    org,
+                    asset_id,
+                    &script,
+                    cast.as_ref(),
+                )
+                .await?,
                 built_in_voice: has_built_in_voice(&state.pool, org, asset_id).await?,
                 words: version
                     .word_timestamps_json
@@ -611,6 +624,7 @@ pub(super) async fn save_script(
         )
         .await?;
     }
+    cast_new_speakers(&state.pool, current_org()?, video_id, &req.script_text).await?;
     sqlx::query("UPDATE video_versions SET script_text = $2 WHERE id = $1")
         .bind(version_id)
         .bind(&req.script_text)
@@ -618,6 +632,70 @@ pub(super) async fn save_script(
         .await
         .map_err(db_err)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Gives everybody who speaks in the script and has no voice yet one of their own.
+async fn cast_new_speakers(
+    pool: &PgPool,
+    org: Uuid,
+    video_id: Uuid,
+    script: &str,
+) -> Result<(), ApiError> {
+    if !has_speakers(script) {
+        return Ok(());
+    }
+    let stored: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT cast_json FROM videos WHERE id = $1 AND organization_id = $2")
+            .bind(video_id)
+            .bind(org)
+            .fetch_one(pool)
+            .await
+            .map_err(db_err)?;
+    let known = cast_of(stored.as_ref());
+    let cast = known.clone().unwrap_or_default().with_speakers_of(script);
+    if known.as_ref() != Some(&cast) {
+        store_cast(pool, org, video_id, &cast).await?;
+    }
+    Ok(())
+}
+
+async fn store_cast(pool: &PgPool, org: Uuid, video_id: Uuid, cast: &Cast) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE videos SET cast_json = $3, updated_at = NOW() WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(video_id)
+    .bind(org)
+    .bind(json!(cast))
+    .execute(pool)
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+/// Changes who speaks in a story and how they sound. In the script, a line such as
+/// `@Kiki: Who is there?` is spoken by Kiki, a line that starts with `> ` is something that happens
+/// without words, and all others belong to the narrator. Another voice needs another recording.
+#[utoipa::path(
+    put,
+    path = "/api/v1/videos/{video_id}/cast",
+    params(("video_id" = Uuid, Path, description = "Video UUID")),
+    request_body = Cast,
+    responses(
+        (status = 200, body = Cast),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub(super) async fn save_cast(
+    State(state): State<AppState>,
+    Path(video_id): Path<Uuid>,
+    Json(cast): Json<Cast>,
+) -> Result<Json<Cast>, ApiError> {
+    cast.check().map_err(MotiveboxError::Validation)?;
+    require_video(&state, video_id).await?;
+    let cast = cast.mended();
+    store_cast(&state.pool, current_org()?, video_id, &cast).await?;
+    Ok(Json(cast))
 }
 
 /// Saves edited scenes. Refused when somebody saved a newer edition first.

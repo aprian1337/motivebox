@@ -1239,6 +1239,13 @@
           "format": "uint32",
           "minimum": 0.0
         },
+        "speaker": {
+          "description": "The character who says it in a story. Absent for the narrator.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "start_ms": {
           "type": "integer",
           "format": "uint32",
