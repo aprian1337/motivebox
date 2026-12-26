@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import type { CoEditorProposeResponse, Price } from "../../lib/api.js";
+import type { MediaOrder } from "../../lib/mediaJobs.js";
 import { Cost } from "../billing/Cost.js";
 import { t, tx } from "../../lib/i18n.js";
 
@@ -23,6 +24,8 @@ export interface AskPanelProps {
   loading: boolean;
   error: string | null;
   proposal: CoEditorProposeResponse | null;
+  /** The paid follow-ups of the proposal, null for one whose scene is gone. */
+  orders: Array<MediaOrder | null>;
   /** Paid follow-ups the person ticked, by position in the proposal. */
   accepted: number[];
   onToggleAccepted: (index: number) => void;
@@ -38,6 +41,7 @@ export const AskPanel: React.FC<AskPanelProps> = ({
   loading,
   error,
   proposal,
+  orders,
   accepted,
   onToggleAccepted,
 }) => {
@@ -58,18 +62,25 @@ export const AskPanel: React.FC<AskPanelProps> = ({
         {proposal.identity_warnings.length > 0 ? (
           <p className="text-sm text-warn">{proposal.identity_warnings.join(" ")}</p>
         ) : null}
-        {proposal.deferred_media_jobs.map((job, index) => (
-          <label key={`${job.kind}-${job.scene_id ?? index}`} className="mb-check">
-            <input
-              type="checkbox"
-              checked={accepted.includes(index)}
-              onChange={() => onToggleAccepted(index)}
-            />
-            {job.kind === "scene_regen"
-              ? t("Also redraw this scene")
-              : t("Also record the narration again")}
-          </label>
-        ))}
+        {orders.map((order, index) =>
+          order ? (
+            <label key={index} className="mb-check !items-start">
+              <input
+                type="checkbox"
+                checked={accepted.includes(index)}
+                onChange={() => onToggleAccepted(index)}
+              />
+              <span>
+                <strong>
+                  {order.name} <Cost price={order.price} />
+                </strong>
+                <span className="block text-ink-secondary">
+                  {String(order.payload.request ?? order.payload.text ?? order.payload.prompt)}
+                </span>
+              </span>
+            </label>
+          ) : null
+        )}
       </div>
     );
   }

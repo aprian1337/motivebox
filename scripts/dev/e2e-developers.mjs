@@ -89,7 +89,6 @@ try {
     ["GET", "/provider-keys"],
     ["PATCH", "/workspace"],
     ["POST", "/billing/orders"],
-    ["PUT", "/labs/hands_off"],
   ]) {
     await api(method, path, method === "GET" ? undefined : {}, 403);
   }
@@ -236,13 +235,6 @@ try {
   await eko.call("DELETE", `/webhook-endpoints/${endpoint.id}`, undefined, 404);
   assert.deepEqual(await eko.call("GET", "/webhook-endpoints"), []);
 
-  assert.deepEqual(await dewi.call("GET", "/labs"), []);
-  await dewi.call("PUT", "/labs/hands_off", { on: true }, 204);
-  assert.deepEqual(await dewi.call("GET", "/labs"), ["hands_off"]);
-  assert.deepEqual(await eko.call("GET", "/labs"), []);
-  await dewi.call("PUT", "/labs/hands_off", { on: false }, 204);
-  assert.deepEqual(await dewi.call("GET", "/labs"), []);
-
   // The developer guide, word for word: every example in one shell, then its two programs.
   const { secret: guideKey } = await dewi.call("POST", "/api-keys", { name: "Guide" }, 201);
   const { endpoint: listening, secret: guideSecret } = await dewi.call(
@@ -310,7 +302,7 @@ try {
   await dewi.call("DELETE", `/webhook-endpoints/${endpoint.id}`, undefined, 204);
   await dewi.call("DELETE", `/api-keys/${keyId}`, undefined, 204);
   await api("GET", "/projects", undefined, 401);
-  step("experiments, keys and addresses belong to one workspace, and a deleted key stops at once");
+  step("keys and addresses belong to one workspace, and a deleted key stops at once");
   keepNoLogs();
 } finally {
   listener.close();

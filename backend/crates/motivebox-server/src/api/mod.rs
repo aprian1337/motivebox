@@ -12,7 +12,6 @@ mod footage;
 mod google;
 mod ideas;
 mod identity;
-mod labs;
 mod learning;
 mod logos;
 mod looks;
@@ -21,6 +20,7 @@ mod members;
 mod orders;
 mod production;
 mod promotions;
+mod prompt_videos;
 mod publishing;
 mod recordings;
 mod reviews;
@@ -216,6 +216,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(identity::draw_character))
         .routes(routes!(identity::keep_drawings))
+        .routes(routes!(prompt_videos::make_prompt_video))
+        .routes(routes!(prompt_videos::get_prompt_video_prices))
         .routes(routes!(create_video))
         .routes(routes!(
             get_video,
@@ -246,8 +248,6 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(publishing::make_short))
         .routes(routes!(runs::start_run))
         .routes(routes!(runs::get_run, runs::cancel_run))
-        .routes(routes!(labs::list_experiments))
-        .routes(routes!(labs::set_experiment))
         .routes(routes!(
             developers::list_api_keys,
             developers::create_api_key
@@ -386,6 +386,10 @@ pub struct VideoResponse {
     #[schema(value_type = Option<Cast>)]
     #[sqlx(rename = "cast_json")]
     pub cast: Option<serde_json::Value>,
+    /// The look of this episode alone. Absent when it is the one of the project.
+    #[schema(value_type = Option<StyleTokens>)]
+    #[sqlx(rename = "look_json")]
+    pub look: Option<serde_json::Value>,
     pub current_stage: String,
     pub published_at: Option<DateTime<Utc>>,
     pub published_url: Option<String>,

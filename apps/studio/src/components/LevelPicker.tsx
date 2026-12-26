@@ -6,7 +6,7 @@ import { LEVELS, modelName, type Level, type Work, type WorkLevels } from "../li
 import type { Studio } from "../lib/useStudio.js";
 import { t } from "../lib/i18n.js";
 
-const Bars: React.FC<{ level: Level }> = ({ level }) => (
+export const Bars: React.FC<{ level: Level }> = ({ level }) => (
   <span className="mb-level-bars" aria-hidden="true">
     {[1, 2, 3, 4].map((n) => (
       <i key={n} data-on={n <= LEVELS[level].bars} />
@@ -16,7 +16,7 @@ const Bars: React.FC<{ level: Level }> = ({ level }) => (
 
 /** Which AI does the work next to it: four levels, each with its model and its price. */
 export const LevelMenu: React.FC<{
-  levels: WorkLevels | undefined;
+  levels: Omit<WorkLevels, "work"> | undefined;
   /** What it does, for people who hear the page. */
   label: string;
   disabled?: boolean;
@@ -148,11 +148,11 @@ const LABELS: Partial<Record<Work, string>> = {
 };
 
 /** The level of one kind of work, kept for this episode and the ones after it. */
-export const LevelPicker: React.FC<{ studio: Studio; work: Work; disabled?: boolean }> = ({
-  studio,
-  work,
-  disabled,
-}) => (
+export const LevelPicker: React.FC<{
+  studio: Studio;
+  work: Work;
+  disabled?: boolean;
+}> = ({ studio, work, disabled }) => (
   <LevelMenu
     levels={studio.prices?.levels.find((one) => one.work === work)}
     label={LABELS[work] ?? work}

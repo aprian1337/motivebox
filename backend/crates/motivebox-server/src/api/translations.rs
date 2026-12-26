@@ -73,10 +73,10 @@ pub(super) async fn translate_video(
         r#"
         INSERT INTO videos (
             id, organization_id, project_id, identity_version_id, title, topic_brief, aspect_ratio,
-            target_duration_sec, language, translated_from, ai_levels, cast_json
+            target_duration_sec, language, translated_from, ai_levels, cast_json, look_json
         )
         SELECT $1, organization_id, project_id, identity_version_id, title, topic_brief,
-               aspect_ratio, target_duration_sec, $3, id, ai_levels, cast_json
+               aspect_ratio, target_duration_sec, $3, id, ai_levels, cast_json, look_json
         FROM videos WHERE id = $2
         ON CONFLICT (translated_from, language) DO NOTHING
         RETURNING *

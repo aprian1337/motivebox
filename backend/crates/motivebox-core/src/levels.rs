@@ -86,6 +86,9 @@ impl Work {
         }
     }
 
+    /// What people hear and see of a video. One choice of a model for a whole video is about these.
+    pub const OF_A_VIDEO: [Self; 2] = [Self::Script, Self::Drawing];
+
     /// Whether creators choose its level. Nobody pays for the checks, so nobody chooses them.
     pub fn is_chosen(self) -> bool {
         self != Self::Checks

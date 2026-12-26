@@ -5,7 +5,6 @@ import {
   CoinVertical,
   FilmStrip,
   PlayCircle,
-  Flask,
   Lightbulb,
   Moon,
   Palette,
@@ -37,8 +36,8 @@ import { ExamplesWorkspace } from "./workspaces/ExamplesWorkspace.js";
 import { EditorWorkspace, type EditorStart } from "./workspaces/EditorWorkspace.js";
 import { IdeasWorkspace } from "./workspaces/IdeasWorkspace.js";
 import { IdentityWorkspace } from "./workspaces/IdentityWorkspace.js";
-import { LabsWorkspace } from "./workspaces/LabsWorkspace.js";
 import { LibraryWorkspace } from "./workspaces/LibraryWorkspace.js";
+import { PromptWorkspace } from "./workspaces/PromptWorkspace.js";
 import { PublishWorkspace } from "./workspaces/PublishWorkspace.js";
 import { WorkspaceSettings } from "./workspaces/WorkspaceSettings.js";
 import { WriteWorkspace } from "./workspaces/WriteWorkspace.js";
@@ -52,7 +51,6 @@ type Page =
   | "identity"
   | "costs"
   | "credits"
-  | "labs"
   | "connections"
   | "workspace"
   | "account";
@@ -64,9 +62,16 @@ const PAGES: Array<{ id: Page; label: string; icon: typeof FilmStrip }> = [
   { id: "identity", label: t("Identity"), icon: Palette },
 ];
 const COSTS_PAGE = { id: "costs", label: t("Costs"), icon: Receipt } as const;
-const CREDITS_PAGE = { id: "credits", label: t("Credits"), icon: CoinVertical } as const;
-const LABS_PAGE = { id: "labs", label: t("Labs"), icon: Flask } as const;
-const CONNECTIONS_PAGE = { id: "connections", label: t("Connections"), icon: Plugs } as const;
+const CREDITS_PAGE = {
+  id: "credits",
+  label: t("Credits"),
+  icon: CoinVertical,
+} as const;
+const CONNECTIONS_PAGE = {
+  id: "connections",
+  label: t("Connections"),
+  icon: Plugs,
+} as const;
 const WORKSPACE_PAGE = {
   id: "workspace",
   label: t("Workspace"),
@@ -100,7 +105,9 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
     };
   } else if (pass?.state === "grace") {
     text = pass.own_keys_active
-      ? t("Your {name} has ended. Everything keeps working for a few days.", { name: pass.name })
+      ? t("Your {name} has ended. Everything keeps working for a few days.", {
+          name: pass.name,
+        })
       : t("Your {name} has ended and your own AI keys are paused. New work uses credits.", {
           name: pass.name,
         });
@@ -111,7 +118,9 @@ const PlanNotice: React.FC<{ studio: Studio; onOpenBilling: () => void }> = ({
     });
     action = t("Add time");
   } else if (wallet.balance < 8 && !pass?.own_keys_active) {
-    text = t("You have {balance} left.", { balance: formatCredits(wallet.balance) });
+    text = t("You have {balance} left.", {
+      balance: formatCredits(wallet.balance),
+    });
     action = t("Buy credits");
   } else if (ending) {
     text = t('{credits} from "{name}" end on {day}. They are used first.', {
@@ -211,25 +220,31 @@ const EpisodeTitle: React.FC<{ studio: Studio }> = ({ studio }) => {
   );
 };
 
-type Mode = "write" | "edit" | "publish";
+type Mode = "prompt" | "write" | "edit" | "publish";
 
 const MODES: Array<{ id: Mode; label: string }> = [
+  { id: "prompt", label: t("Prompt") },
   { id: "write", label: t("Write") },
   { id: "edit", label: t("Edit") },
   { id: "publish", label: t("Publish") },
 ];
 
-/** One episode, full screen: write it, edit it, then get it ready to publish. */
+/**
+ * One episode, full screen: made and changed with a prompt, or written and edited by hand, then made
+ * ready to publish.
+ */
 const EpisodeScreen: React.FC<{
   studio: Studio;
   onClose: () => void;
   /** Leaves the episode for the look and the voice of its project. */
   onOpenIdentity: () => void;
 }> = ({ studio, onClose, onOpenIdentity }) => {
-  const { history, hasScenes } = studio;
+  const { demo, history, hasScenes, production } = studio;
   // Open where the next piece of work is.
-  const [mode, setMode] = useState<Mode>(hasScenes ? "edit" : "write");
-  const shown = hasScenes ? mode : "write";
+  const [mode, setMode] = useState<Mode>(
+    production?.by_prompt ? "prompt" : hasScenes ? "edit" : "write"
+  );
+  const shown = hasScenes || mode === "prompt" ? mode : "write";
   const editing = shown === "edit";
   const [start, setStart] = useState<EditorStart | null>(null);
 
@@ -260,7 +275,9 @@ const EpisodeScreen: React.FC<{
   }, [editing, history]);
 
   return (
-    <div className={`flex min-h-dvh flex-col ${editing ? "min-[960px]:h-dvh" : ""}`}>
+    <div
+      className={`flex min-h-dvh flex-col ${shown === "prompt" ? "h-dvh" : editing ? "min-[960px]:h-dvh" : ""}`}
+    >
       <header className="sticky top-0 z-40 border-b border-line bg-canvas">
         <div
           className={`grid items-center gap-x-3 px-2 py-2 md:px-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${
@@ -279,7 +296,7 @@ const EpisodeScreen: React.FC<{
             <div className={`min-w-0 flex-1 lg:flex-initial ${editing ? "max-md:hidden" : "flex"}`}>
               <EpisodeTitle studio={studio} />
             </div>
-            <span className="hidden min-w-0 lg:inline-flex">
+            <span className="hidden min-w-0 xl:inline-flex">
               <Activity studio={studio} />
             </span>
           </div>
@@ -293,13 +310,17 @@ const EpisodeScreen: React.FC<{
                 : "max-md:order-last max-md:col-span-2 max-md:mt-2"
             }`}
           >
-            {MODES.map(({ id, label }) => (
+            {MODES.filter(({ id }) => id !== "prompt" || !demo).map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
                 aria-pressed={shown === id}
-                disabled={id !== "write" && !hasScenes}
-                title={id === "write" || hasScenes ? undefined : t("Plan the scenes first")}
+                disabled={(id === "edit" || id === "publish") && !hasScenes}
+                title={
+                  id === "prompt" || id === "write" || hasScenes
+                    ? undefined
+                    : t("Plan the scenes first")
+                }
                 className="disabled:opacity-45"
                 onClick={() => open(id)}
               >
@@ -318,6 +339,7 @@ const EpisodeScreen: React.FC<{
             {hasScenes ? (
               <ExportMenu
                 studio={studio}
+                compact={editing}
                 onOpenPublish={shown === "publish" ? undefined : () => open("publish")}
               />
             ) : null}
@@ -337,8 +359,10 @@ const EpisodeScreen: React.FC<{
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
         <ErrorBoundary resetKey={shown}>
-          {editing ? (
-            <EditorWorkspace studio={studio} start={start} />
+          {shown === "prompt" ? (
+            <PromptWorkspace studio={studio} onOpenEditor={() => open("edit")} />
+          ) : editing ? (
+            <EditorWorkspace studio={studio} start={start} onOpenPrompt={() => open("prompt")} />
           ) : shown === "publish" ? (
             <PublishWorkspace
               studio={studio}
@@ -350,6 +374,7 @@ const EpisodeScreen: React.FC<{
               studio={studio}
               onOpenEditor={() => open("edit")}
               onOpenVoice={onOpenIdentity}
+              onOpenPrompt={() => open("prompt")}
             />
           )}
         </ErrorBoundary>
@@ -428,7 +453,6 @@ const Screens: React.FC<
     ...(pays ? [CREDITS_PAGE] : []),
     // With their own keys the provider sends a bill as well.
     ...(!pays || billing?.pass?.own_keys_active ? [COSTS_PAGE] : []),
-    ...(studio.demo ? [] : [LABS_PAGE]),
     ...(workspace ? [CONNECTIONS_PAGE, WORKSPACE_PAGE] : []),
   ];
   const needsKey =
@@ -655,8 +679,6 @@ const Screens: React.FC<
                 <ConnectionsWorkspace studio={studio} onOpenBilling={openBilling} />
               ) : page === "credits" && billing && pays ? (
                 <CreditsWorkspace studio={studio} billing={billing} />
-              ) : page === "labs" ? (
-                <LabsWorkspace studio={studio} />
               ) : page === "costs" ? (
                 <CostsWorkspace studio={studio} />
               ) : page === "ideas" && (studio.demo || studio.project) ? (

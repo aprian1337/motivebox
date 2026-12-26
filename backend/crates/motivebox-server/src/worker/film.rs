@@ -11,7 +11,8 @@ use motivebox_core::custom_scene::{
 };
 use motivebox_core::director::Part;
 use motivebox_core::film::{
-    SceneDraft, WorldDraft, scene_guide, storyboard, unmade, wants_camera, world_guide,
+    SceneDraft, WorldDraft, brief_with_wish, scene_guide, storyboard, unmade, wants_camera,
+    world_guide,
 };
 use motivebox_core::scene_dsl::{StyleTokens, VisualStylePreset, World};
 
@@ -58,7 +59,15 @@ fn still_wanted(lease: &Lease) -> Result<()> {
     ))
 }
 
-/// Makes everything that is not made yet. Scenes that somebody made by hand stay.
+/// One scene that shows what the film will look like, before the others are made.
+#[derive(Deserialize)]
+struct Sample {
+    scene_id: String,
+    /// What the creator wants to be different from the last sample.
+    wish: Option<String>,
+}
+
+/// Makes everything that is not made yet, or a sample of it. Scenes that somebody made by hand stay.
 pub(super) async fn run(
     ctx: &StageContext<'_>,
     job: &JobRecord,
@@ -69,15 +78,43 @@ pub(super) async fn run(
     let doc = stored_scenes(ctx, org, video_id).await?;
     let video = load_context(&ctx.pool, org, video_id).await?;
 
-    if doc.world.as_ref().is_none_or(|world| world.code.is_empty())
-        && let Some(world) = build_world(ctx, job, &doc, &video, &lease).await?
-    {
-        set_world(&ctx.pool, org, video_id, &world).await?;
+    let sample: Option<Sample> = serde_json::from_value(job.payload_json["sample"].clone())
+        .map_err(|_| MotiveboxError::Validation("the sample has no scene".to_string()))?;
+    let wish = sample.as_ref().and_then(|sample| sample.wish.as_deref());
+
+    let without_world = doc.world.as_ref().is_none_or(|world| world.code.is_empty());
+    if without_world || wish.is_some() {
+        let mut asked = doc.clone();
+        if let Some(wish) = wish {
+            let world = asked.world.get_or_insert_with(|| World {
+                brief: String::new(),
+                code: String::new(),
+            });
+            world.brief = brief_with_wish(&world.brief, wish);
+        }
+        match build_world(ctx, job, &asked, &video, &lease).await? {
+            Some(world) => {
+                set_world(&ctx.pool, org, video_id, &world).await?;
+            }
+            None if wish.is_some() => {
+                return Err(MotiveboxError::Validation(
+                    "the new look did not come out right, so it stays as it was; say it in other words"
+                        .to_string(),
+                ));
+            }
+            None => {}
+        }
     }
     still_wanted(&lease)?;
 
+    let wanted = |scene: &&SceneSpec| {
+        sample
+            .as_ref()
+            .is_none_or(|sample| sample.scene_id == scene.scene_id)
+    };
     let for_camera: Vec<&SceneSpec> = unmade(&doc)
         .into_iter()
+        .filter(wanted)
         .filter(|scene| wants_camera(scene) && scene.background_clip.is_none())
         .collect();
     if !for_camera.is_empty() {
@@ -86,14 +123,17 @@ pub(super) async fn run(
     still_wanted(&lease)?;
 
     let doc = stored_scenes(ctx, org, video_id).await?;
-    let open: Vec<String> = unmade(&doc).iter().map(|s| s.scene_id.clone()).collect();
+    let open: Vec<String> = match &sample {
+        Some(sample) => vec![sample.scene_id.clone()],
+        None => unmade(&doc).iter().map(|s| s.scene_id.clone()).collect(),
+    };
     let total = open.len().max(1);
     let finished = AtomicUsize::new(0);
     let mut waiting = Vec::with_capacity(open.len());
     for scene_id in &open {
         let (doc, video, lease, finished) = (&doc, &video, &lease, &finished);
         waiting.push(async move {
-            let made = make_planned(ctx, job, doc, video, scene_id, lease).await;
+            let made = make_planned(ctx, job, doc, video, scene_id, wish, lease).await;
             let done = finished.fetch_add(1, Ordering::Relaxed) + 1;
             ctx.jobs
                 .mark_progress(
@@ -135,6 +175,7 @@ async fn make_planned(
     doc: &SceneDocumentV1,
     video: &VideoContext,
     scene_id: &str,
+    wish: Option<&str>,
     lease: &Lease,
 ) -> Result<bool> {
     let video_id = require_video(job)?;
@@ -146,6 +187,11 @@ async fn make_planned(
     let mut idea = format!("What this scene shows: {}", scene.visual_prompt);
     if wants_camera(scene) && clips.is_empty() {
         idea.push_str("\nNo footage was found for it, so draw it.");
+    }
+    if let Some(wish) = wish {
+        idea.push_str(&format!(
+            "\nThe creator saw an earlier version and wants this to be different: {wish}"
+        ));
     }
     let order = Order {
         task: scene_task(&alone, doc, video, &clips, &idea),

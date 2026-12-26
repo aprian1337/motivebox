@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Plus } from "@phosphor-icons/react";
 import { ConfirmDialog, Menu, Modal } from "@motivebox/ui";
+import { PromptBox } from "../components/make/PromptBox.js";
 import { PublishForm } from "../components/PublishForm.js";
 import { Raka, type RakaExpression } from "../components/Raka.js";
 import { EpisodeCard } from "../components/EpisodeCard.js";
@@ -182,17 +182,7 @@ export const LibraryWorkspace: React.FC<{
   if (studio.online && studio.videos.length === 0) {
     return (
       <>
-        <Welcome
-          title={t("What is the first episode about?")}
-          body={t(
-            "Bring a question worth explaining. You approve the words before anything is recorded."
-          )}
-          action={t("New episode")}
-          color="#4CC38A"
-          expression="curious"
-          onAction={onNewEpisode}
-          second={{ label: t("Find me a topic"), onAction: onFindTopic }}
-        />
+        <PromptBox first studio={studio} onFindTopic={onFindTopic} onStepByStep={onNewEpisode} />
         <h2 className="mt-14 mb-6 font-display text-[28px] leading-tight font-extrabold tracking-[-0.035em]">
           {t("Or start from an example")}
         </h2>
@@ -205,28 +195,15 @@ export const LibraryWorkspace: React.FC<{
   ).length;
   return (
     <>
-      <div className="mb-8 flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="truncate font-display text-[clamp(2rem,4vw,3rem)] leading-tight font-extrabold tracking-[-0.04em]">
-            {studio.demo ? t("Demo") : studio.project?.name}
-          </h1>
-          {thisWeek > 0 ? (
-            <p className="mt-1 text-[15px] text-ink-secondary">
-              {tx("{thisWeek} published in the last 7 days", { thisWeek })}
-            </p>
-          ) : null}
-        </div>
-        {studio.demo ? null : (
-          <button
-            type="button"
-            className="mb-btn mb-btn-primary"
-            disabled={studio.readOnly}
-            onClick={onNewEpisode}
-          >
-            <Plus size={16} weight="bold" aria-hidden="true" />
-            {t("New episode")}
-          </button>
-        )}
+      <div className="mb-8">
+        <h1 className="truncate font-display text-[clamp(2rem,4vw,3rem)] leading-tight font-extrabold tracking-[-0.04em]">
+          {studio.demo ? t("Demo") : studio.project?.name}
+        </h1>
+        {thisWeek > 0 ? (
+          <p className="mt-1 text-[15px] text-ink-secondary">
+            {tx("{thisWeek} published in the last 7 days", { thisWeek })}
+          </p>
+        ) : null}
       </div>
       {studio.demo ? (
         <ul className="mb-covers">
@@ -240,7 +217,10 @@ export const LibraryWorkspace: React.FC<{
           />
         </ul>
       ) : (
-        <Episodes key={studio.project?.id} studio={studio} onOpenEpisode={onOpenEpisode} />
+        <>
+          <PromptBox studio={studio} onFindTopic={onFindTopic} onStepByStep={onNewEpisode} />
+          <Episodes key={studio.project?.id} studio={studio} onOpenEpisode={onOpenEpisode} />
+        </>
       )}
     </>
   );

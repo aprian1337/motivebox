@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 
 use crate::credits::{BillableOperation, estimate_operation_credits};
 use crate::scene_dsl::{SceneDocumentV1, SceneValidationContext, SceneValidationError};
+use crate::scene_planner::Music;
 
 /// Immutable document paths the AI Co-Editor is strictly prohibited from mutating.
 const FORBIDDEN_PATCH_PREFIXES: &[&str] = &[
@@ -39,7 +40,11 @@ pub struct JsonPatchOp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DeferredMediaKind {
+    /// Draws the illustration behind a layout again.
     SceneRegen,
+    /// Makes a scene as `proposed_prompt` says, or changes the one that is made already.
+    SceneEdit,
+    /// Records one scene again, with `proposed_prompt` as its words.
     VoiceRegen,
 }
 
@@ -171,6 +176,7 @@ pub fn apply_and_validate_proposal(
         .referenced_assets()
         .into_iter()
         .map(|(_, id)| id)
+        .chain(Music::ALL.map(Music::asset_id))
         .collect();
 
     // Only validate audio drift strictly when caller explicitly passed narration_duration_ms
@@ -222,6 +228,9 @@ pub fn apply_and_validate_proposal(
             let credits = match job.kind {
                 DeferredMediaKind::SceneRegen => {
                     estimate_operation_credits(BillableOperation::SceneImage)
+                }
+                DeferredMediaKind::SceneEdit => {
+                    estimate_operation_credits(BillableOperation::CustomScene)
                 }
                 DeferredMediaKind::VoiceRegen => {
                     estimate_operation_credits(BillableOperation::VoiceTts {

@@ -16,6 +16,26 @@ const GROUP_NAMES = new Map(LOOK_GROUPS);
 const wordsOf = ({ id, name, group }: Look) =>
   `${name} ${id.replaceAll("-", " ")} ${GROUP_NAMES.get(group)}`.toLowerCase();
 
+/** One look as a picture with its name: a bundled one, one of the workspace's own, or a mix. */
+export const LookSample: React.FC<{ value: StyleTokens }> = ({ value }) => {
+  const own = useOwnLooks()?.find(({ style }) => sameStyle(value, style));
+  const look = LOOKS.find(({ tokens }) => sameStyle(value, tokens));
+  return (
+    <span className="mb-look-sample">
+      {look ? (
+        <img src={`${import.meta.env.BASE_URL}looks/${look.id}.webp`} alt="" />
+      ) : (
+        <span style={{ background: value.surface_color }}>
+          <BackdropPicture styleTokens={value} seed="" width={320} height={240} />
+          <i style={{ background: value.brand_accent }} />
+          <i style={{ background: value.highlight_accent }} />
+        </span>
+      )}
+      <strong>{look?.name ?? own?.name ?? t("A look of your own")}</strong>
+    </span>
+  );
+};
+
 const OwnLookTile: React.FC<{
   name: string;
   tokens: StyleTokens;
@@ -43,11 +63,11 @@ const OwnLookTile: React.FC<{
 );
 
 /** A picture that was drawn in this look, by the renderer that makes the videos. */
-const LookTile: React.FC<{ look: Look; picked: boolean; onPick: () => void }> = ({
-  look,
-  picked,
-  onPick,
-}) => (
+const LookTile: React.FC<{
+  look: Look;
+  picked: boolean;
+  onPick: () => void;
+}> = ({ look, picked, onPick }) => (
   <button type="button" className="mb-look-card" aria-pressed={picked} onClick={onPick}>
     <img
       src={`${import.meta.env.BASE_URL}looks/${look.id}.webp`}

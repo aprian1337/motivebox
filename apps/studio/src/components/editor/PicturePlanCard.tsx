@@ -1,5 +1,5 @@
 import React from "react";
-import { MagicWand, PencilSimpleLine, Selection, VideoCamera } from "@phosphor-icons/react";
+import { PencilSimpleLine, Selection, VideoCamera } from "@phosphor-icons/react";
 import type { SceneSpec } from "@motivebox/contracts";
 import type { Price } from "../../lib/api.js";
 import type { PicturePlan } from "../../lib/picturePlan.js";
@@ -35,26 +35,22 @@ const Row: React.FC<{
     </li>
   );
 
-/** Has the AI make every scene that was planned, with one button. */
+/** What the AI is going to make of each scene, and the cheap way without it. */
 export const PicturePlanCard: React.FC<{
   plan: PicturePlan;
-  price?: Price;
   footagePrice?: Price;
   /** How far it is, in percent, or null when it is not being made. */
   progress: number | null;
   problem: string | null;
   numberOf: (scene: SceneSpec) => number;
   onSelect: (scene: SceneSpec) => void;
-  onMake: () => void;
   /** The cheap way: clips from the free libraries in the layouts, and nothing drawn. */
   onFootage: () => void;
-}> = ({ plan, price, footagePrice, progress, problem, numberOf, onSelect, onMake, onFootage }) => {
+}> = ({ plan, footagePrice, progress, problem, numberOf, onSelect, onFootage }) => {
   const rows = { numberOf, onSelect };
   return (
     <section className="mb-plan" aria-labelledby="picture-plan">
-      <h3 id="picture-plan">
-        {progress === null ? t("Ready to be made") : t("Editing your video")}
-      </h3>
+      <h3 id="picture-plan">{t("What AI will make")}</h3>
       <ul>
         <Row icon={VideoCamera} name={t("Real footage")} scenes={plan.camera} {...rows} />
         <Row
@@ -71,17 +67,10 @@ export const PicturePlanCard: React.FC<{
         />
       </ul>
       {progress === null ? (
-        <div className="grid gap-2">
-          <button type="button" className="mb-btn mb-btn-primary w-full" onClick={onMake}>
-            <MagicWand size={16} aria-hidden="true" />
-            {t("Make the video")}
-            <Cost price={price ?? null} />
-          </button>
-          <button type="button" className="mb-btn mb-btn-ghost w-full" onClick={onFootage}>
-            {t("Only find camera footage")}
-            <Cost price={footagePrice ?? null} />
-          </button>
-        </div>
+        <button type="button" className="mb-btn mb-btn-ghost w-full" onClick={onFootage}>
+          {t("Only find camera footage")}
+          <Cost price={footagePrice ?? null} />
+        </button>
       ) : (
         <progress className="mb-progress" max={100} value={progress} aria-label={t("Progress")} />
       )}
@@ -92,9 +81,7 @@ export const PicturePlanCard: React.FC<{
       ) : null}
       <p>
         {progress === null
-          ? t(
-              "The AI finds footage, draws, animates, adds sound and decides how one scene turns into the next. You can ask for changes afterwards."
-            )
+          ? t("The cheap way puts clips into these layouts and draws nothing.")
           : t("Scenes come in one by one, and each is checked and corrected first.")}
       </p>
     </section>

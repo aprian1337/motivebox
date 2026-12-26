@@ -1193,39 +1193,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/labs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The experiments this workspace has turned on. */
-        get: operations["list_experiments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/labs/{experiment}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["set_experiment"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/looks": {
         parameters: {
             query?: never;
@@ -1568,6 +1535,40 @@ export interface paths {
         post?: never;
         /** Removes an uploaded clip or photo that no episode shows. */
         delete: operations["delete_media"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/prompt-videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a video from a prompt: sources, script, narration, scenes and pictures, without a stop. */
+        post: operations["make_prompt_video"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/prompt-videos/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a video from a prompt takes, with each model that can make it. */
+        get: operations["get_prompt_video_prices"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3077,7 +3078,7 @@ export interface components {
             scene_id?: string | null;
         };
         /** @enum {string} */
-        DeferredMediaKind: "scene_regen" | "voice_regen";
+        DeferredMediaKind: "scene_regen" | "scene_edit" | "voice_regen";
         /** @enum {string} */
         Delivery: "once" | "ongoing" | "code";
         /** @enum {string} */
@@ -3126,13 +3127,13 @@ export interface components {
         /** @description An episode in a list, with enough of its document to draw a cover. */
         EpisodeSummary: components["schemas"]["VideoResponse"] & {
             cover_document?: null | components["schemas"]["SceneDocumentV1"];
+            /** @description Its scenes are planned, and nothing in them is made yet. */
+            is_draft: boolean;
         };
         ErrorBody: {
             code: string;
             message: string;
         };
-        /** @enum {string} */
-        Experiment: "hands_off";
         ExportResponse: {
             /** Format: uuid */
             asset_id: string;
@@ -4175,6 +4176,8 @@ export interface components {
             asset_urls: {
                 [key: string]: string;
             };
+            /** @description Whether AI was asked to make the whole video, so that it is steered with words. */
+            by_prompt: boolean;
             channel_cast?: null | components["schemas"]["Cast"];
             exports: components["schemas"]["ExportResponse"][];
             /** @description Where the filmed clips in the scenes came from, by asset. */
@@ -4188,6 +4191,8 @@ export interface components {
             jobs: components["schemas"]["StageJobResponse"][];
             narration?: null | components["schemas"]["NarrationResponse"];
             research?: unknown;
+            /** @description The scene that shows the look, while the others wait for a yes. */
+            sample_scene_id?: string | null;
             scene_document?: null | components["schemas"]["SceneDocumentV1"];
             /**
              * Format: int32
@@ -4441,6 +4446,24 @@ export interface components {
         };
         /** @enum {string} */
         PromotionStep: "launch" | "pause" | "resume" | "end";
+        PromptVideoRequest: {
+            aspect_ratio?: null | components["schemas"]["AspectRatio"];
+            level?: null | components["schemas"]["Level"];
+            look?: null | components["schemas"]["StyleTokens"];
+            /** @description Stops at one finished scene, to agree on the look before the others are made. */
+            look_first?: boolean;
+            /** @description What the video is about, in the words of whoever wants it. */
+            prompt: string;
+            /**
+             * Format: int32
+             * @description How long it should be. A minute when left out.
+             */
+            target_duration_sec?: number | null;
+        };
+        PromptVideoResponse: {
+            run: components["schemas"]["RunResponse"];
+            video: components["schemas"]["VideoResponse"];
+        };
         ProviderCostRow: {
             billing_mode: string;
             capability: string;
@@ -4651,6 +4674,7 @@ export interface components {
             stages: string[];
             /** @description `running`, `succeeded`, `failed` or `canceled`. */
             status: string;
+            until: components["schemas"]["RunUntil"];
             /** Format: date-time */
             updated_at: string;
             /** Format: uuid */
@@ -4660,7 +4684,7 @@ export interface components {
          * @description Where a run stops.
          * @enum {string}
          */
-        RunUntil: "scenes" | "export";
+        RunUntil: "scenes" | "look" | "video" | "export";
         SaveGoogleClientRequest: {
             client_id: string;
             client_secret: string;
@@ -4891,9 +4915,6 @@ export interface components {
             /** @description Every workspace this person belongs to. */
             workspaces: components["schemas"]["WorkspaceResponse"][];
         };
-        SetExperimentRequest: {
-            on: boolean;
-        };
         SetPassRequest: {
             /** Format: date-time */
             ends_at: string;
@@ -5031,6 +5052,7 @@ export interface components {
             url: string;
         };
         StartRunRequest: {
+            level?: null | components["schemas"]["Level"];
             until?: components["schemas"]["RunUntil"];
         };
         StyleTokens: {
@@ -5191,6 +5213,7 @@ export interface components {
                 [key: string]: components["schemas"]["Level"];
             } | null;
             direction?: null | components["schemas"]["Direction"];
+            look?: null | components["schemas"]["StyleTokens"];
             /** Format: int32 */
             target_duration_sec?: number | null;
             title?: string | null;
@@ -5239,6 +5262,8 @@ export interface components {
             export?: null | components["schemas"]["Price"];
             /** @description Every scene that is planned and not made yet, made by AI in one go. */
             film: components["schemas"]["Price"];
+            /** @description One scene that shows another look for the video. */
+            film_sample: components["schemas"]["Price"];
             /** @description Camera footage for a whole episode. Picking a clip by hand is free. */
             footage: components["schemas"]["Price"];
             /** @description The levels of each kind of work a creator chooses for. */
@@ -5266,6 +5291,8 @@ export interface components {
             voice?: null | components["schemas"]["Price"];
             /** @description Everything up to planned scenes in one go. An estimate while there is no script. */
             whole_episode: components["schemas"]["Price"];
+            /** @description Everything until the video can be watched, with each model that can make it. */
+            whole_video: components["schemas"]["WholeVideoPrices"];
         };
         VideoResponse: {
             /** @description The level of each kind of work that was chosen for this episode. The rest is as usual. */
@@ -5284,6 +5311,7 @@ export interface components {
             identity_version_id: string;
             /** @description Absent while it follows the project. */
             language?: string | null;
+            look?: null | components["schemas"]["StyleTokens"];
             /** Format: uuid */
             organization_id: string;
             /** Format: uuid */
@@ -5370,6 +5398,25 @@ export interface components {
             /** Format: uuid */
             id: string;
             url: string;
+        };
+        /** @description One model for a whole video, and what the video takes with it. */
+        WholeVideoOption: {
+            level: components["schemas"]["Level"];
+            /** @description The part of it that is spent until one scene shows the look. */
+            look: components["schemas"]["Price"];
+            /** @description The name of the model at OpenRouter. */
+            model: string;
+            /** @description Everything that is missing until the video can be watched. */
+            price: components["schemas"]["Price"];
+        };
+        /** @description What a finished video takes from here on. An estimate until its scenes are planned. */
+        WholeVideoPrices: {
+            /** @description The one in use. */
+            level: components["schemas"]["Level"];
+            /** @description From the cheapest to the best. */
+            options: components["schemas"]["WholeVideoOption"][];
+            /** @description The one in use when nobody chooses. */
+            usual: components["schemas"]["Level"];
         };
         WordCue: {
             emphasis?: boolean;
@@ -8122,57 +8169,6 @@ export interface operations {
             };
         };
     };
-    list_experiments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Experiment"][];
-                };
-            };
-        };
-    };
-    set_experiment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Which experiment */
-                experiment: components["schemas"]["Experiment"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetExperimentRequest"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     list_looks: {
         parameters: {
             query?: never;
@@ -9218,6 +9214,89 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    make_prompt_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptVideoRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptVideoResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_prompt_video_prices: {
+        parameters: {
+            query?: {
+                /** @description How long the video should be. A minute when left out. */
+                target_duration_sec?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Project UUID */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WholeVideoPrices"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -13,6 +13,7 @@
     "test:promotions": "node scripts/dev/e2e-promotions.mjs",
     "test:e2e": "node scripts/dev/e2e-studio.mjs && node scripts/dev/e2e.mjs",
     "test:booth": "node scripts/dev/e2e-booth.mjs",
+    "test:prompt": "node scripts/dev/e2e-prompt.mjs",
     "test:story": "node scripts/dev/e2e-story.mjs",
     "test:recovery": "node scripts/dev/recovery-drill.mjs",
     "gen:contracts": "bash scripts/gen-contracts.sh",

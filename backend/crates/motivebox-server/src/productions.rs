@@ -58,6 +58,8 @@ pub struct VideoContext {
     pub ai_levels: serde_json::Value,
     /// Who speaks in a story. Absent when one narrator says it all.
     pub cast_json: Option<serde_json::Value>,
+    /// The look that was chosen for this episode alone.
+    pub look_json: Option<serde_json::Value>,
     pub style_bible_json: serde_json::Value,
     pub voice_bible_json: serde_json::Value,
     pub storytelling_bible_json: serde_json::Value,
@@ -140,8 +142,31 @@ impl VideoContext {
     }
 
     pub fn style_tokens(&self) -> StyleTokens {
-        serde_json::from_value(self.style_bible_json.clone())
-            .unwrap_or_else(|_| default_style_tokens())
+        let chosen = self.look_json.as_ref().unwrap_or(&self.style_bible_json);
+        serde_json::from_value(chosen.clone()).unwrap_or_else(|_| default_style_tokens())
+    }
+}
+
+/// What an episode is called while it has only a prompt: its first sentence, cut at a word.
+pub fn title_from_prompt(prompt: &str) -> String {
+    const LONGEST: usize = 70;
+    let line = prompt.trim().lines().next().unwrap_or("").trim();
+    let end = line.find(['.', '?', '!']).map_or(line.len(), |at| at + 1);
+    let sentence = line[..end].trim_end_matches('.');
+    let mut title = String::new();
+    for word in sentence.split_whitespace() {
+        if !title.is_empty() && title.chars().count() + 1 + word.chars().count() > LONGEST {
+            break;
+        }
+        if !title.is_empty() {
+            title.push(' ');
+        }
+        title.push_str(word);
+    }
+    let mut letters = title.chars().take(LONGEST * 2);
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
     }
 }
 
@@ -166,7 +191,7 @@ pub async fn load_context(pool: &PgPool, org: Uuid, video_id: Uuid) -> Result<Vi
         SELECT v.project_id, v.identity_version_id, v.title, v.topic_brief, v.aspect_ratio,
                v.target_duration_sec, COALESCE(v.language, p.language) AS language,
                v.translated_from, v.short_of, v.direction, v.ai_levels,
-               v.cast_json,
+               v.cast_json, v.look_json,
                i.style_bible_json, i.voice_bible_json, i.storytelling_bible_json,
                i.content_rules_json
         FROM videos v
@@ -701,4 +726,21 @@ pub async fn load_host(pool: &PgPool, org: Uuid, project_id: Uuid) -> Result<Opt
 fn internal(err: sqlx::Error) -> MotiveboxError {
     tracing::error!(error = %err, "production query failed");
     MotiveboxError::Internal("database operation failed".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::title_from_prompt;
+
+    #[test]
+    fn a_prompt_gives_a_short_title() {
+        assert_eq!(
+            title_from_prompt(" kenapa langit biru? Buat anak SD, 30 detik."),
+            "Kenapa langit biru?"
+        );
+        assert_eq!(title_from_prompt("why cats purr."), "Why cats purr");
+        let long = title_from_prompt(&"word ".repeat(40));
+        assert!(long.chars().count() <= 70 && long.ends_with("ord"));
+        assert_eq!(title_from_prompt("  "), "");
+    }
 }

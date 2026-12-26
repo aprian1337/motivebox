@@ -22,7 +22,8 @@ import type { SceneSpec, StyleTokens } from "@motivebox/contracts";
 import { Cost } from "../components/billing/Cost.js";
 import { AskPanel } from "../components/editor/AskPanel.js";
 import { CaptionsPanel } from "../components/editor/CaptionsPanel.js";
-import { LevelPicker } from "../components/LevelPicker.js";
+import { LevelMenu, LevelPicker } from "../components/LevelPicker.js";
+import { DraftBar } from "../components/make/DraftBar.js";
 import { DrawPanel } from "../components/editor/DrawPanel.js";
 import { PointLayer, shapesOn, useThings } from "../components/editor/PointLayer.js";
 import { FootagePanel } from "../components/editor/FootagePanel.js";
@@ -45,6 +46,7 @@ import { LONG_EPISODE_SEC } from "../lib/chapters.js";
 import { episodeDefaults, finishOf } from "../lib/episodeDefaults.js";
 import { proposeLocalCoEditorEdit } from "../lib/localCoEditor.js";
 import { STARTER_SPRITES } from "../lib/sampleProject.js";
+import { orderOf } from "../lib/mediaJobs.js";
 import { picturePlan } from "../lib/picturePlan.js";
 import { MAX_SHOTS, patchScene, placeShot, totalMs, type SceneEdit } from "../lib/sceneEdits.js";
 import { useMedia } from "../lib/useMedia.js";
@@ -62,11 +64,21 @@ const PANELS: Array<{
   icon: typeof ChatText;
 }> = [
   { id: "script", label: t("Script"), title: t("Script"), icon: TextAlignLeft },
-  { id: "scene", label: t("Scene"), title: t("Scene"), icon: SlidersHorizontal },
+  {
+    id: "scene",
+    label: t("Scene"),
+    title: t("Scene"),
+    icon: SlidersHorizontal,
+  },
   { id: "draw", label: t("Draw"), title: t("Draw a scene"), icon: MagicWand },
   { id: "footage", label: t("Footage"), title: t("Footage"), icon: FilmStrip },
   { id: "style", label: t("Style"), title: t("Style"), icon: Palette },
-  { id: "captions", label: t("Captions"), title: t("Captions"), icon: Subtitles },
+  {
+    id: "captions",
+    label: t("Captions"),
+    title: t("Captions"),
+    icon: Subtitles,
+  },
   { id: "music", label: t("Music"), title: t("Music"), icon: MusicNote },
   { id: "ask", label: t("Ask"), title: t("Ask for an edit"), icon: ChatText },
   { id: "review", label: t("Review"), title: t("Review"), icon: ChatsCircle },
@@ -88,10 +100,11 @@ export interface EditorStart {
   panel: "script" | "draw" | "footage";
 }
 
-export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | null }> = ({
-  studio,
-  start,
-}) => {
+export const EditorWorkspace: React.FC<{
+  studio: Studio;
+  start?: EditorStart | null;
+  onOpenPrompt: () => void;
+}> = ({ studio, start, onOpenPrompt }) => {
   const { assetUrls, characters, demo, identity, production, videoId } = studio;
   const { document, push } = studio.history;
   const latest = useRef(document);
@@ -151,7 +164,12 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
     const index = now.scenes.findIndex((s) => s.scene_id === sceneId);
     if (index < 0) return;
     const { id: asset_id, duration_ms, still } = media;
-    const placed = placeShot(now.scenes[index], at, { asset_id, duration_ms, still, filmed: true });
+    const placed = placeShot(now.scenes[index], at, {
+      asset_id,
+      duration_ms,
+      still,
+      filmed: true,
+    });
     push(patchScene(now, index, placed));
   };
 
@@ -289,11 +307,8 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
     setInstruction("");
     setNotice(t("Applied."));
     for (const index of accepted) {
-      const job = proposal.deferred_media_jobs[index];
-      const target = next.scenes.find((s) => s.scene_id === job?.scene_id);
-      if (job?.kind === "scene_regen" && target) {
-        await draw({ ...target, visual_prompt: job.proposed_prompt });
-      }
+      const order = orderOf(proposal.deferred_media_jobs[index], next, studio.prices);
+      if (order) await studio.run(order.stage, order.payload);
     }
   };
 
@@ -336,7 +351,6 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       drawing={drawing(scene.scene_id)}
       canDraw={!demo && !studio.readOnly}
       price={studio.prices?.scene_visual}
-      level={levelOf("drawing", drawing(scene.scene_id))}
       drawError={studio.failureOf("scene_regen")}
       onChange={(patch) => push(patchScene(document, selectedIndex, patch))}
       onDraw={() => void draw(scene)}
@@ -368,7 +382,10 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       onFindFootage={() => setPanel("footage")}
       onOpenDrawing={() => setPanel("draw")}
       onFilm={() =>
-        void studio.run("scene_clip", { scene_id: scene.scene_id, prompt: scene.visual_prompt })
+        void studio.run("scene_clip", {
+          scene_id: scene.scene_id,
+          prompt: scene.visual_prompt,
+        })
       }
     />
   );
@@ -381,13 +398,11 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             {planned || filmJob ? (
               <PicturePlanCard
                 plan={plan}
-                price={studio.prices?.film}
                 footagePrice={studio.prices?.footage}
                 progress={filmJob?.progressPct ?? null}
                 problem={studio.failureOf("film")}
                 numberOf={(s) => document.scenes.indexOf(s) + 1}
                 onSelect={select}
-                onMake={() => void studio.run("film")}
                 onFootage={() => void studio.run("footage")}
               />
             ) : null}
@@ -406,7 +421,12 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
                     minutePrice={studio.prices?.recording_minute}
                     working={working("scene_voice", open.scene_id)}
                     problem={studio.failureOf("scene_voice")}
-                    onSay={(text) => studio.run("scene_voice", { scene_id: open.scene_id, text })}
+                    onSay={(text) =>
+                      studio.run("scene_voice", {
+                        scene_id: open.scene_id,
+                        text,
+                      })
+                    }
                     onUpload={(recording) => studio.uploadNarration(recording, open.scene_id)}
                   />
                 )
@@ -434,7 +454,6 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             canAsk={!demo && !studio.readOnly}
             readOnly={studio.readOnly}
             price={studio.prices?.custom_scene}
-            level={levelOf("drawing")}
             progress={drawingJob ? drawingJob.progressPct : null}
             problem={studio.failureOf("custom_scene")}
             things={things}
@@ -444,7 +463,12 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
               if (!player?.isPlaying()) seek(ms);
             }}
             onAsk={(request, change, over) =>
-              void studio.run("custom_scene", { scene_id: scene.scene_id, request, change, over })
+              void studio.run("custom_scene", {
+                scene_id: scene.scene_id,
+                request,
+                change,
+                over,
+              })
             }
             onChange={(next) => push(patchScene(document, selectedIndex, { custom: next }))}
           />
@@ -588,6 +612,9 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             loading={proposing}
             error={proposalError}
             proposal={proposal}
+            orders={(proposal?.deferred_media_jobs ?? []).map((job) =>
+              orderOf(job, proposal?.proposed_document ?? document, studio.prices)
+            )}
             accepted={accepted}
             onToggleAccepted={(index) =>
               setAccepted((prev) =>
@@ -653,7 +680,8 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
       </div>
 
       <div className="ed-stage">
-        <div className="flex items-center justify-between gap-3 px-3 py-2">
+        <DraftBar studio={studio} onOpenPrompt={onOpenPrompt} />
+        <div className="flex items-center justify-between gap-1 px-3 py-2">
           <select
             aria-label={t("Platform guides")}
             className="mb-select !w-auto !bg-transparent font-medium"
@@ -665,6 +693,14 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
             <option value="reels">{t("Reels guide")}</option>
             <option value="shorts">{t("Shorts guide")}</option>
           </select>
+          {demo ? null : (
+            <LevelMenu
+              levels={studio.prices?.whole_video}
+              label={t("AI model for the whole video")}
+              disabled={studio.readOnly}
+              onChange={(level) => void studio.chooseVideoLevel(level)}
+            />
+          )}
           <span className="ml-auto flex md:hidden">
             <UndoButtons history={studio.history} />
           </span>

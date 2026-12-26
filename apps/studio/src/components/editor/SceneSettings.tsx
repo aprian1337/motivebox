@@ -146,8 +146,6 @@ export const SceneSettings: React.FC<{
   drawing: boolean;
   canDraw: boolean;
   price?: Price;
-  /** Chooses which AI draws. */
-  level: React.ReactNode;
   drawError: string | null;
   onChange: (patch: Partial<SceneSpec>) => void;
   onDraw: () => void;
@@ -179,7 +177,6 @@ export const SceneSettings: React.FC<{
   drawing,
   canDraw,
   price,
-  level,
   drawError,
   onChange,
   onDraw,
@@ -272,7 +269,11 @@ export const SceneSettings: React.FC<{
               className="mb-textarea !min-h-16"
               rows={2}
               value={scene.overlay?.headline ?? ""}
-              onChange={(e) => overlay({ headline: e.target.value.replace(/\n/g, " ") || null })}
+              onChange={(e) =>
+                overlay({
+                  headline: e.target.value.replace(/\n/g, " ") || null,
+                })
+              }
             />
           </div>
           {scene.template === "kinetic_stat_callout" || scene.overlay?.stat_value ? (
@@ -340,7 +341,12 @@ export const SceneSettings: React.FC<{
                   step={100}
                   value={Math.min(open.start_ms ?? 0, lastStart)}
                   onChange={(e) =>
-                    onChange(placeShot(scene, shot, { ...open, start_ms: Number(e.target.value) }))
+                    onChange(
+                      placeShot(scene, shot, {
+                        ...open,
+                        start_ms: Number(e.target.value),
+                      })
+                    )
                   }
                 />
               </div>
@@ -356,7 +362,9 @@ export const SceneSettings: React.FC<{
               >
                 {shots.length === 1 && scene.motion_elements?.length
                   ? t("Use the drawing instead")
-                  : t("Remove this {v}", { v: open.still ? t("photo") : t("clip") })}
+                  : t("Remove this {v}", {
+                      v: open.still ? t("photo") : t("clip"),
+                    })}
               </button>
             ) : null}
           </div>
@@ -401,7 +409,6 @@ export const SceneSettings: React.FC<{
                     : t("Draw it")}
                 {drawing ? null : <Cost price={price} />}
               </button>
-              {level}
               <button
                 type="button"
                 className="mb-btn mt-2 w-full"
