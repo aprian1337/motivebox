@@ -25,6 +25,7 @@ Load the relevant `SKILL.md` before starting work in its domain (see `.agents/sk
 | Pre-commit / pre-PR review (major milestones only) | `code-review` (two-axis: Standards vs `docs/ARCHITECTURE.md` + Spec vs `docs/PHASE_0_SPEC.md`) — reserve for very large multi-package changes or architectural overhauls |
 | Building or refining Motivebox Studio / Admin UI | `landing-page-design`, `figma-designer`, `anti-ui-slop`, `antislop`, `antislop-ui`, `antislop-layoutmobile`, `antislop-copywriting`, `antislop-human`, `antislop-pixel`, `scrolltide-ai-studio`, `ui-design`, `ui-ux-pro-max`, `uizze-ui` (always anchored to `DESIGN.md`) |
 | Authoring Remotion compositions, captions, AI motion edits, or renderer | `remotion-best-practices`, `remotion-markup`, `remotion-captions`, `remotion-render`, `remotion-saas`, `remotion-interactivity` |
+| Changing what the AI knows about a way to tell an episode | `backend/crates/motivebox-core/src/modes/README.md` (read by Motivebox's own AI, not by you) |
 | Editing `AGENTS.md` or custom skills | `writing-for-agents` |
 
 ## Non-Negotiable Architecture & Compliance Invariants

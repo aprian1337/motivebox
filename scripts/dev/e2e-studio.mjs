@@ -127,6 +127,7 @@ step("episode moved to a newer identity, another project's identity refused");
 
 const { direction } = made.scene_document;
 assert.ok(direction, "a plan says how it was directed");
+assert.equal(made.script_direction, direction, "the scenes follow the way the script was written");
 const next = await call("POST", "/api/v1/videos", {
   project_id: project.id, identity_version_id: v2.id, title: "Next", topic_brief: "Why do muscles ache?", target_duration_sec: 30,
 }, 201);
