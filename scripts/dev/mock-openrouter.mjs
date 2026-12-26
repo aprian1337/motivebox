@@ -21,12 +21,37 @@ const failRate = Number(process.env.MOCK_FAIL_RATE ?? 0);
 const calls = {};
 let lastSpeech = "";
 
+const SOLID = `import * as THREE from "three";
+
+export default ({ stage }) => {
+  const renderer = new THREE.WebGLRenderer();
+  renderer.setSize(scene.w, scene.h, false);
+  stage.append(renderer.domElement);
+  const room = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, scene.w / scene.h, 0.1, 50);
+  camera.position.z = 8;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: scene.color.accent }));
+  room.add(box, new THREE.HemisphereLight("white", "navy", 3));
+  return (t) => {
+    box.rotation.set(t * 0.5, t, 0);
+    if (box.material.map) box.material.map.needsUpdate = true;
+    renderer.render(room, camera);
+  };
+};`;
+
 /** Draws an example from the gallery: first with a mistake, then right, as a real model may do. */
 async function customScene(prompt) {
   const { SCENE_GALLERY } = await import("../../packages/compositions/dist/custom/gallery/index.js");
   const quiet = { sounds: [{ sound: "thump", second: 0.4, level_db: -9 }], silence: null, hide_captions: false };
   if (prompt.includes("No rule is broken")) return { ...quiet, done: true, code: "", controls: [], sounds: [] };
   const asked = /(?:wants to see|wants changed|this scene shows): (.*)/.exec(prompt)[1];
+  if (asked.includes("in 3D")) {
+    const right = prompt.includes("This is wrong with it");
+    const filmed = prompt.includes("The footage stays the main thing")
+      ? SOLID.replace("export", "const real = film(1);\nexport").replace("color: scene.color.accent", "map: new THREE.CanvasTexture(picture(real, 512, 512))")
+      : SOLID;
+    return { ...quiet, done: false, code: right ? filmed : SOLID.replace('"three"', '"three/nothing-here"'), controls: [] };
+  }
   const change = /The scene exists already\.[\s\S]*?Its code:\n([\s\S]*?)\nIts controls:\n(.*)/.exec(prompt);
   const shows = (scene) => asked.toLowerCase().split(/\W+/).filter((w) => w.length > 3 && scene.request.toLowerCase().includes(w)).length;
   const picked = [...SCENE_GALLERY].sort((a, b) => shows(b) - shows(a))[0];
