@@ -827,6 +827,7 @@ impl SttAlignProvider for OpenRouterClient {
                 start_ms: (w.start.max(0.0) * 1000.0).round() as u32,
                 end_ms: (w.end.max(0.0) * 1000.0).round() as u32,
                 emphasis: false,
+                speaker: None,
             })
             .collect();
 
@@ -1016,6 +1017,7 @@ mod tests {
                 text: "Kenapa otot pegal?".to_string(),
                 language: "id".to_string(),
                 speed: None,
+                lines: vec![],
                 pronunciation_rules: vec![],
             })
             .await

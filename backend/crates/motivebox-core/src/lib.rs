@@ -21,6 +21,7 @@ pub mod retime;
 pub mod scene_dsl;
 pub mod scene_planner;
 pub mod shorts;
+pub mod story;
 pub mod topic_ideas;
 pub mod translation;
 

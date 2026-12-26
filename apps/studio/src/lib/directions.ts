@@ -21,7 +21,9 @@ export const DIRECTIONS: Record<Direction, { name: string; line: string }> = {
   },
   story: {
     name: t("Story"),
-    line: t("One person or place to follow, from calm to trouble to the end."),
+    line: t(
+      "Characters talk to each other, each in their own voice. A narrator only where it helps."
+    ),
   },
   numbers: {
     name: t("By the numbers"),

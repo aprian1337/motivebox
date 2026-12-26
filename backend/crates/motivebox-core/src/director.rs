@@ -235,7 +235,7 @@ mod tests {
                 let guide = d.guide(part);
                 assert!(guide.len() > 60, "{d:?} says nothing for {part:?}");
                 assert!(
-                    !guide.contains("# "),
+                    !format!("\n{guide}").contains("\n# "),
                     "{d:?} {part:?} runs into the next part"
                 );
             }

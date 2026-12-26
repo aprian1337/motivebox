@@ -1193,6 +1193,7 @@ mod tests {
                     start_ms: 110,
                     end_ms: 460,
                     emphasis: false,
+                    speaker: None,
                 }],
             },
             direction: None,
@@ -1407,6 +1408,7 @@ mod tests {
             start_ms: 900,
             end_ms: 700,
             emphasis: false,
+            speaker: None,
         });
         let errs = doc.validate(&ctx).unwrap_err();
         assert!(errs.iter().any(|e| matches!(

@@ -205,7 +205,29 @@ function chapterText(user) {
   return lines.join(" ");
 }
 
+const STORY = {
+  narrator: { voice: "m5", pitch: 0, pace: 96 },
+  characters: [
+    { name: "Mina", about: "A round orange cat with a yellow raincoat, afraid of everything.", voice: "f2", pitch: 3, pace: 108 },
+    { name: "Otto", about: "A tall grey heron with a red scarf who never hurries.", voice: "m2", pitch: -2, pace: 92 },
+  ],
+  lines: [
+    { kind: "narrate", who: null, text: "The light went out at nine." },
+    { kind: "action", who: null, text: "A shadow slides under the door" },
+    { kind: "say", who: "Mina", text: "Who is there? I have a spoon!" },
+    { kind: "say", who: "Otto", text: "It is me. I brought soup." },
+    { kind: "action", who: null, text: "Mina lowers the spoon" },
+    { kind: "say", who: "Mina", text: "Then I have the right thing with me." },
+  ],
+};
+
 function structured(name, user, asked) {
+  if (name === "StoryV1") return STORY;
+  if (name === "StoryOutlineV1") {
+    const count = Number(user.match(/in (\d+) chapters/)[1]);
+    return { narrator: STORY.narrator, characters: STORY.characters, chapters: titles.slice(0, count).map((title) => ({ title, happens: `Something goes wrong with ${title}.` })) };
+  }
+  if (name === "StoryChapterV1") return { lines: Array.from({ length: 6 }, () => STORY.lines).flat() };
   if (name === "LongScriptOutlineV1") {
     const count = Number(user.match(/chapters: (\d+)/)[1]);
     return {

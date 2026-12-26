@@ -294,6 +294,7 @@ try {
     "PUT /api/v1/projects/{project_id}/archive": { archived: true },
     "PUT /api/v1/videos/{video_id}/identity": { identity_version_id: b.identity.id },
     "PUT /api/v1/videos/{video_id}/script": { script_text: "taken" },
+    "PUT /api/v1/videos/{video_id}/cast": { narrator: { voice: "m1" }, characters: [] },
     "PUT /api/v1/videos/{video_id}/scene-document": { base_revision: production.scene_revision, scene_document: production.scene_document },
   };
   let tried = 0;

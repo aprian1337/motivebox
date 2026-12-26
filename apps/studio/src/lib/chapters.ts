@@ -1,5 +1,6 @@
 import type { SceneDocumentV1 } from "@motivebox/contracts";
 import { t } from "./i18n.js";
+import { saidIn } from "./story.js";
 
 /** From this length a script is written in chapters. */
 export const LONG_EPISODE_SEC = 150;
@@ -33,9 +34,9 @@ export const writeChapters = (parts: ScriptChapter[]): string =>
 
 export const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-/** How many words are said aloud. Titles are not. */
+/** How many words are said aloud. Titles are not, and neither are the names and actions of a story. */
 export const spokenWords = (script: string) =>
-  readChapters(script).reduce((sum, { text }) => sum + countWords(text), 0);
+  readChapters(script).reduce((sum, { text }) => sum + countWords(saidIn(text)), 0);
 
 export const spokenSeconds = (words: number) => Math.round((words / WORDS_PER_MINUTE) * 60);
 

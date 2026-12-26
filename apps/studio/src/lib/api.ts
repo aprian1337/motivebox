@@ -43,6 +43,9 @@ export type SceneDrawing = ApiComponents["schemas"]["SceneDrawing"];
 export type FootageResults = ApiComponents["schemas"]["FootageResults"];
 export type CharacterResponse = ApiComponents["schemas"]["CharacterResponse"];
 export type VideoResponse = ApiComponents["schemas"]["VideoResponse"];
+export type Voice = ApiComponents["schemas"]["Voice"];
+export type Character = ApiComponents["schemas"]["Character"];
+export type Cast = ApiComponents["schemas"]["Cast"];
 export type JobRecord = ApiComponents["schemas"]["JobRecord"];
 export type JobProgressEvent = ApiComponents["schemas"]["JobProgressEvent"];
 export type CostSummaryResponse = ApiComponents["schemas"]["CostSummaryResponse"];
@@ -450,6 +453,8 @@ export const studioApi = {
       model_id: string | null;
       voice_id: string | null;
       pronunciation_rules: string[][];
+      /** Speaks as somebody in a story, whatever voice the project has. */
+      character?: Voice;
     }
   ): Promise<Blob> => {
     const resp = await fetch(`/api/v1/projects/${projectId}/voice-preview`, {
@@ -629,6 +634,12 @@ export const studioApi = {
     requestJson<void>(`/api/v1/videos/${videoId}/script`, {
       method: "PUT",
       body: JSON.stringify({ script_text }),
+    }),
+
+  saveCast: (videoId: string, cast: Cast) =>
+    requestJson<Cast>(`/api/v1/videos/${videoId}/cast`, {
+      method: "PUT",
+      body: JSON.stringify(cast),
     }),
 
   saveSceneDocument: (videoId: string, base_revision: number, scene_document: SceneDocumentV1) =>

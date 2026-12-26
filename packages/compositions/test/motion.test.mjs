@@ -197,6 +197,18 @@ test("caption lines restart at sentence ends", () => {
   assert.equal(line(350).activeIndex, 1);
 });
 
+test("two characters never share a caption", () => {
+  const words = ["Come", "here", "Not", "me"].map((word, i) => ({
+    word,
+    start_ms: i * 300,
+    end_ms: i * 300 + 280,
+    speaker: i < 2 ? "Kiki" : "Bimo",
+  }));
+  const shown = (ms) => resolveActiveCaptionWindow(words, ms, 4).words.map((w) => w.word);
+  assert.deepEqual(shown(100), ["Come", "here"]);
+  assert.deepEqual(shown(1000), ["Not", "me"]);
+});
+
 test("fitFontSize shrinks long text to its box and respects the minimum", () => {
   const box = { width: 900, height: 400 };
   const short = fitFontSize("Short line", box, { min: 40, max: 160 });
@@ -308,8 +320,15 @@ test("a moment follows its word, sounds once and settles", () => {
 test("A scene that draws its own start needs no transition before it", () => {
   const scenes = [
     { scene_id: "a", transition_out: "whip" },
-    { scene_id: "b", transition_out: "iris", custom: { code: "const old = before({ length: 1 });" } },
+    {
+      scene_id: "b",
+      transition_out: "iris",
+      custom: { code: "const old = before({ length: 1 });" },
+    },
     { scene_id: "c", transition_out: "cut", custom: { code: "const beforehand = 1;" } },
   ];
-  assert.deepEqual(playedScenes(scenes).map((s) => s.transition_out), ["cut", "iris", "cut"]);
+  assert.deepEqual(
+    playedScenes(scenes).map((s) => s.transition_out),
+    ["cut", "iris", "cut"]
+  );
 });

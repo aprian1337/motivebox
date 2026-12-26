@@ -153,6 +153,7 @@ pub fn estimated_words(text: &str, start_ms: u32, duration_ms: u32) -> Vec<WordC
                 start_ms: cue_start,
                 end_ms: at(before),
                 emphasis: false,
+                speaker: None,
             }
         })
         .collect()
@@ -234,6 +235,7 @@ mod tests {
                 start_ms: i as u32 * ms_per_word,
                 end_ms: (i as u32 + 1) * ms_per_word,
                 emphasis: false,
+                speaker: None,
             })
             .collect();
         (words, count * ms_per_word)

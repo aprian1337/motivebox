@@ -666,6 +666,20 @@ test("The built-in voice speaks over HTTP and says when each word is spoken", as
     assert.ok(duration_ms > 1000 && duration_ms < 5000, String(duration_ms));
     assert.deepEqual(words.map((w) => w.word), ["Halo,", "ini", "suara", "gratis."]);
     assert.ok(words.every((w) => w.end_ms > w.start_ms && w.end_ms <= duration_ms));
+    // Two characters and what happens between them, in one recording.
+    const talk = await say({
+      language: "id",
+      text: "",
+      voice: "",
+      lines: [
+        { text: "Halo Bimo.", voice: "f2", speed: 1.05, pitch: 3, pause_ms: 0 },
+        { text: "Halo juga.", voice: "m2", speed: 1.05, pitch: -3, pause_ms: 1500 },
+      ],
+    });
+    assert.equal(talk.status, 200);
+    const spoken = await talk.json();
+    assert.deepEqual(spoken.words.map((w) => w.word), ["Halo", "Bimo.", "Halo", "juga."]);
+    assert.ok(spoken.words[2].start_ms - spoken.words[1].end_ms >= 1500);
     assert.equal((await say({ text: "... !", language: "id", voice: "m1" })).status, 422);
   } finally {
     server.close();

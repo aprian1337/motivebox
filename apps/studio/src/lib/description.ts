@@ -1,5 +1,6 @@
 import type { ProductionResponse, PublishingResponse } from "./api.js";
 import { chapterLines, readChapters } from "./chapters.js";
+import { saidIn } from "./story.js";
 import { creditLine, creditsInOrder } from "./footage.js";
 
 export interface ResearchSource {
@@ -20,8 +21,8 @@ export const plain = (text: string) => text.replace(/[<>]/g, "");
 
 /** The first two sentences that are said. */
 export const openingOf = (script: string) =>
-  readChapters(script)[0]
-    .text.trim()
+  saidIn(readChapters(script)[0].text)
+    .trim()
     .split(/(?<=[.!?])\s+/)
     .slice(0, 2)
     .join(" ");

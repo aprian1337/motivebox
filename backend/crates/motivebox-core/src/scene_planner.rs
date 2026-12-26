@@ -418,13 +418,23 @@ impl ScenePlan {
     }
 }
 
+/// Such a long silence is something that happens in a story. It stays whole, in the scene before the cut.
+const ACTION_GAP_MS: u32 = 1_200;
+/// How long before its first word a scene begins after such a silence.
+const BEFORE_WORD_MS: u32 = 150;
+
 /// Cuts halfway through the pause after `last_word`, so no word is split across scenes.
 pub(crate) fn scene_end_ms(words: &[WordCue], last_word: usize, total_ms: u32) -> u32 {
     match words.get(last_word + 1) {
         Some(next) => {
             let end = words[last_word].end_ms;
-            end.max(end + next.start_ms.saturating_sub(end) / 2)
-                .min(total_ms)
+            let gap = next.start_ms.saturating_sub(end);
+            let kept = if gap >= ACTION_GAP_MS {
+                gap - BEFORE_WORD_MS
+            } else {
+                gap / 2
+            };
+            (end + kept).min(total_ms)
         }
         None => total_ms,
     }
@@ -489,6 +499,7 @@ pub(crate) mod tests {
                     start_ms: i * 400,
                     end_ms: i * 400 + 300,
                     emphasis: false,
+                    speaker: None,
                 })
                 .collect(),
             host,
@@ -576,6 +587,18 @@ pub(crate) mod tests {
         assert_eq!(doc.scenes[0].overlay.as_ref().unwrap().badge, None);
         assert_eq!(doc.scenes[2].transition_out, TransitionKind::Cut);
         assert_valid(&doc, duration);
+    }
+
+    #[test]
+    fn what_happens_in_silence_stays_in_one_scene() {
+        let cue = |start_ms, end_ms| WordCue {
+            start_ms,
+            end_ms,
+            ..WordCue::default()
+        };
+        let words = [cue(0, 500), cue(2_100, 2_400), cue(2_700, 3_000)];
+        assert_eq!(scene_end_ms(&words, 0, 3_000), 1_950);
+        assert_eq!(scene_end_ms(&words, 1, 3_000), 2_550);
     }
 
     #[test]

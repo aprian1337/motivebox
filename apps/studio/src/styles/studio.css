@@ -1506,6 +1506,228 @@
     color: var(--mb-ink);
   }
 
+  /* Stories: who speaks, and the script line by line */
+  .cast {
+    margin-bottom: 36px;
+  }
+
+  .cast h3 {
+    margin-bottom: 4px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .cast-one {
+    border-bottom: 1px solid var(--mb-line);
+  }
+
+  .cast-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 68px;
+    padding: 12px 0;
+  }
+
+  .cast-hear {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    place-items: center;
+    border-radius: 9999px;
+    background: var(--mb-muted);
+    transition: background-color 120ms;
+  }
+
+  .cast-hear:hover {
+    background: var(--mb-accent-soft);
+  }
+
+  .cast-head strong {
+    font-size: 17px;
+  }
+
+  .cast-about {
+    overflow: hidden;
+    color: var(--mb-ink-2);
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cast-form {
+    padding: 4px 0 24px 58px;
+  }
+
+  /* The names stand in line with everything above, their background sticks out. */
+  .story-lines {
+    display: grid;
+    gap: 2px;
+    margin: 0 -12px;
+  }
+
+  .story-line {
+    display: grid;
+    grid-template-columns: 116px minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: start;
+    border-radius: 14px;
+    transition: background-color 120ms;
+  }
+
+  .story-line:focus-within {
+    background: var(--mb-muted);
+  }
+
+  .story-line select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding-left: 12px;
+    border-radius: 14px;
+    background: none;
+    color: var(--mb-ink);
+    font-size: 15px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .story-line select:disabled {
+    opacity: 1;
+    cursor: default;
+  }
+
+  .story-line select:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .story-line option {
+    background: var(--mb-canvas);
+    color: var(--mb-ink);
+    font-weight: 400;
+  }
+
+  .story-line textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 0;
+    background: none;
+    font-size: 20px;
+    line-height: 1.6;
+    resize: none;
+    field-sizing: content;
+  }
+
+  /* The line itself shows where the cursor is. */
+  .story-line textarea:focus-visible {
+    outline: none;
+  }
+
+  .story-line:has(textarea:focus-visible) {
+    box-shadow: inset 0 0 0 2px var(--mb-accent);
+  }
+
+  .story-line textarea::placeholder {
+    color: var(--mb-ink-3);
+  }
+
+  .story-line:not([data-kind="said"]) select,
+  .story-line[data-kind="action"] textarea {
+    color: var(--mb-ink-2);
+  }
+
+  .story-line:not([data-kind="said"]) select {
+    font-weight: 500;
+  }
+
+  .story-line[data-kind="action"] textarea {
+    font-size: 17px;
+    font-style: italic;
+    line-height: 1.85;
+  }
+
+  .story-line-tools {
+    display: flex;
+    justify-content: flex-end;
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+
+  .story-line:hover .story-line-tools,
+  .story-line:focus-within .story-line-tools,
+  .story-line-tools:has([data-on="true"]) {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .story-line-tools {
+      opacity: 1;
+    }
+  }
+
+  .story-hint {
+    margin-top: 12px;
+    color: var(--mb-ink-2);
+    font-size: 14px;
+  }
+
+  @media (max-width: 640px) {
+    .cast-form {
+      padding-left: 0;
+    }
+
+    .story-hint {
+      display: none;
+    }
+
+    .story-line {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-bottom: 6px;
+    }
+
+    .story-line textarea {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      min-height: 32px;
+      padding: 0 12px;
+      font-size: 18px;
+    }
+  }
+
+  /* One scene in the narrow panel of the editor */
+  .ed-panel .story-lines {
+    margin: 8px 0;
+    gap: 8px;
+  }
+
+  .ed-panel .story-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    background: var(--mb-canvas);
+  }
+
+  .ed-panel .story-line textarea {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 32px;
+    padding: 0 12px 10px;
+    font-size: 15px;
+  }
+
+  .ed-speaker {
+    display: block;
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .ed-speaker:first-child {
+    margin-top: 0;
+  }
+
   .mb-audio {
     display: flex;
     align-items: center;

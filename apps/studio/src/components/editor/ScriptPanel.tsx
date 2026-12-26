@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import type { PlayerRef } from "@remotion/player";
 import type { SceneDocumentV1, SceneSpec, WordCue } from "@motivebox/contracts";
 import { formatTimecode } from "../../lib/api.js";
+import { taggedText } from "../../lib/story.js";
 import { usePlayerFrame } from "../../lib/usePlayer.js";
 import { t, tx } from "../../lib/i18n.js";
 
@@ -16,20 +17,25 @@ interface WordsProps {
 export const Words: React.FC<WordsProps> = React.memo(
   ({ words, playingIndex, selectedIndex, onPick }) => (
     <p className="ed-words">
-      {words.map(({ cue, index }) => (
-        <button
-          key={index}
-          type="button"
-          data-playing={index === playingIndex}
-          data-selected={index === selectedIndex}
-          data-emphasis={Boolean(cue.emphasis)}
-          onClick={(e) => {
-            e.stopPropagation();
-            onPick(cue, index);
-          }}
-        >
-          {cue.word}
-        </button>
+      {words.map(({ cue, index }, i) => (
+        <React.Fragment key={index}>
+          {cue.speaker && cue.speaker !== words[i - 1]?.cue.speaker ? (
+            <strong className="ed-speaker">{cue.speaker}</strong>
+          ) : null}
+          {!cue.speaker && words[i - 1]?.cue.speaker ? <br /> : null}
+          <button
+            type="button"
+            data-playing={index === playingIndex}
+            data-selected={index === selectedIndex}
+            data-emphasis={Boolean(cue.emphasis)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPick(cue, index);
+            }}
+          >
+            {cue.word}
+          </button>
+        </React.Fragment>
       ))}
     </p>
   )
@@ -115,9 +121,7 @@ export const ScriptPanel: React.FC<{
                 })}
               </p>
             )}
-            {i === selectedIndex
-              ? voice(scene, words.map(({ cue }) => cue.word.trim()).join(" "))
-              : null}
+            {i === selectedIndex ? voice(scene, taggedText(words.map(({ cue }) => cue))) : null}
           </div>
         );
       })}

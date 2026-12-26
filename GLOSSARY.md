@@ -13,6 +13,9 @@ A stored media file (image, character turnaround sheet, transparent character sp
 ### Billing Mode
 The commercial execution mode recorded on a usage cost event: `local` (personal local deployment), `personal_dev` (local development testing), `managed` (Motivebox-managed AI billed in Credits), or `byok` (executed with customer-owned provider credentials).
 
+### Cast
+Everybody who can be heard in a Story: its characters, each with a name, a look and one of our own voices with a pitch and a pace, and the narrator. The next Story of the Project starts with the same Cast. A character of a Cast is only described in words, different from one in the Character Bible, which has approved pictures.
+
 ### Character Bible
 A versioned character specification inside a Project Identity defining visual traits, role, personality, locked turnaround reference sheets, and approved expression/pose sprites.
 
@@ -108,6 +111,9 @@ Who filmed a clip, its page, its library and its license. Kept with the file and
 
 ### Own Media
 A clip or photo the creator uploads. It belongs to the Project, so every episode can show it. The renderer first turns a clip into a silent H.264 file of at most a minute.
+
+### Story
+An episode in the `story` Direction, in which characters speak for themselves. Its script has a line for each turn: `@Kiki: Who is there?` is said by Kiki, `> The door opens` is an action that nobody says and that gets its own silence, and a line without a mark belongs to the narrator. No sources are looked up for it.
 
 ### Shot
 One clip or photo behind a Scene. A Scene has up to five, which share its time evenly.

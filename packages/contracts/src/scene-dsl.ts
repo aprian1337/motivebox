@@ -165,6 +165,10 @@ export interface CaptionTrack {
 export interface WordCue {
   emphasis?: boolean;
   end_ms: number;
+  /**
+   * The character who says it in a story. Absent for the narrator.
+   */
+  speaker?: string | null;
   start_ms: number;
   word: string;
 }

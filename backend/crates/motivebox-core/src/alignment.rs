@@ -33,6 +33,7 @@ pub fn chars_to_word_cues(
                     start_ms,
                     end_ms: word_end_ms.max(start_ms),
                     emphasis: false,
+                    speaker: None,
                 });
             }
             continue;
@@ -54,6 +55,7 @@ pub fn chars_to_word_cues(
             start_ms,
             end_ms: word_end_ms.max(start_ms),
             emphasis: false,
+            speaker: None,
         });
     }
 
@@ -85,12 +87,14 @@ mod tests {
                     start_ms: 100,
                     end_ms: 440,
                     emphasis: false,
+                    speaker: None,
                 },
                 WordCue {
                     word: "otot?".to_string(),
                     start_ms: 500,
                     end_ms: 820,
                     emphasis: false,
+                    speaker: None,
                 },
             ]
         );

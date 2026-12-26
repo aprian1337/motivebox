@@ -132,12 +132,29 @@ pub trait ImageGenProvider: Send + Sync {
     async fn generate(&self, req: ImageGenRequest) -> Result<ImageGenResponse>;
 }
 
+/// A line in a voice of its own, for a recording in which several people speak.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpokenLine {
+    /// Empty for silence alone.
+    pub text: String,
+    pub voice_id: String,
+    /// Semitones up or down.
+    pub pitch: i8,
+    pub speed: f32,
+    /// Silence before it.
+    pub pause_ms: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsRequest {
     pub voice: ProviderVoiceRef,
     pub text: String,
     pub language: String,
     pub speed: Option<f32>,
+    /// Said one after the other instead of `text`, which then holds all their words. Only the
+    /// built-in voice can.
+    #[serde(default)]
+    pub lines: Vec<SpokenLine>,
     /// Optional `(term, phonetic_replacement)` rules from the Project Voice Bible.
     #[serde(default)]
     pub pronunciation_rules: Vec<(String, String)>,

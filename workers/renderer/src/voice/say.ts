@@ -6,9 +6,8 @@ import { speak, type SpeakOptions } from "./model.js";
 
 const [target] = process.argv.slice(2);
 const request = JSON.parse(await text(process.stdin)) as Omit<SpeakOptions, "threads">;
-const { samples, words } = await speak({
-  ...request,
-  threads: Math.min(4, availableParallelism()),
-});
-await writeFile(target, new Uint8Array(samples.buffer));
-process.stdout.write(JSON.stringify(words));
+const said = await speak({ ...request, threads: Math.min(4, availableParallelism()) });
+await Promise.all(
+  said.map(({ samples }, i) => writeFile(`${target}.${i}`, new Uint8Array(samples.buffer)))
+);
+process.stdout.write(JSON.stringify(said.map(({ words }) => words)));

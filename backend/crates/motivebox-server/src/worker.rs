@@ -1,6 +1,7 @@
 mod film;
 mod publishing;
 mod scene_voice;
+mod story;
 
 use std::collections::HashSet;
 use std::ops::Deref;
@@ -11,7 +12,8 @@ use base64::Engine;
 use chrono::{DateTime, TimeDelta, Utc};
 use futures_util::{StreamExt, TryStreamExt};
 use motivebox_core::chapters::{
-    LONG_SCRIPT_SEC, Section, chapter_count, chapters, join_plans, sections, spoken, takes,
+    LONG_SCRIPT_SEC, MAX_TAKE_CHARS, Section, chapter_count, chapters, join_plans, sections,
+    spoken, takes,
 };
 use motivebox_core::craft;
 use motivebox_core::director::{Direction, choosing_rules, directing_rules};
@@ -22,9 +24,9 @@ use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::footage::{self, FootageClip, FootagePlan, FootageSource, FootageWish};
 use motivebox_core::levels::{Level, Work};
 use motivebox_core::providers::{
-    ImageGenRequest, ImageGenResponse, SearchRequest, SearchResponse, StructuredLlmRequest,
-    StructuredLlmResponse, SttAlignRequest, TtsRequest, TtsResponse, VideoGenRequest,
-    VideoGenState,
+    ImageGenRequest, ImageGenResponse, SearchRequest, SearchResponse, SpokenLine,
+    StructuredLlmRequest, StructuredLlmResponse, SttAlignRequest, TtsRequest, TtsResponse,
+    VideoGenRequest, VideoGenState,
 };
 use motivebox_core::retime::{fit_to_recording, spelled_as_written};
 use motivebox_core::scene_dsl::{
@@ -32,6 +34,7 @@ use motivebox_core::scene_dsl::{
     SceneDocumentV1, SceneSpec,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, ScenePlan, ScenePlanContext};
+use motivebox_core::story::{Cast, name_speakers, numbered, recordings};
 use motivebox_core::topic_ideas::{self, IdeaDraft};
 use motivebox_core::translation::EpisodeWords;
 use reqwest::Client;
@@ -57,9 +60,9 @@ use crate::jobs::{
 };
 use crate::learning;
 use crate::productions::{
-    VideoContext, asset_duration_ms, ensure_latest_version, latest_version, load_context,
-    load_host, recent_directions, remove_files, replace_document, script_hash, set_scene_clip,
-    set_scene_custom, set_scene_motion, set_world, validate_document,
+    VideoContext, asset_duration_ms, channel_cast, ensure_latest_version, latest_version,
+    load_context, load_host, recent_directions, remove_files, replace_document, script_hash,
+    set_scene_clip, set_scene_custom, set_scene_motion, set_world, validate_document,
 };
 use crate::providers::built_in::BUILT_IN_VOICE;
 use crate::providers::{ProviderAccess, ProviderRegistry};
@@ -934,10 +937,13 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
     let seconds = video.target_duration_sec.unsigned_abs();
     let language = video.language_name();
     let direction = settle_direction(ctx, job, video_id, &video, None, &research).await?;
+    if direction == Direction::Story {
+        return story::write(ctx, job, &video).await;
+    }
     if seconds >= LONG_SCRIPT_SEC {
         let (hooks, script) =
             write_long_script(ctx, job, &video, direction, &research, &hook).await?;
-        save_new_script(ctx, job, video_id, direction, &script, json!(hooks)).await?;
+        save_new_script(ctx, job, video_id, direction, &script, None, json!(hooks)).await?;
         return Ok(StageOutcome::Completed(
             json!({ "chapters": chapters(&script).len() }),
         ));
@@ -1043,6 +1049,7 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         video_id,
         direction,
         script,
+        None,
         json!(draft.hook_options),
     )
     .await?;
@@ -1061,9 +1068,16 @@ async fn save_new_script(
     video_id: Uuid,
     direction: Direction,
     script: &str,
+    cast: Option<&Cast>,
     hooks: serde_json::Value,
 ) -> Result<()> {
     let version_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
+    sqlx::query("UPDATE videos SET cast_json = $2 WHERE id = $1")
+        .bind(video_id)
+        .bind(cast.map(|cast| json!(cast)))
+        .execute(&ctx.pool)
+        .await
+        .map_err(|e| MotiveboxError::Internal(format!("failed to save the cast: {e}")))?;
     sqlx::query(
         "UPDATE video_versions SET script_text = $1, hook_options_json = $2, direction = $3 \
          WHERE id = $4",
@@ -1291,7 +1305,7 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
         .mark_progress(job.id, job.attempt, 60, Some("aligning_audio"), None)
         .await?;
 
-    let (word_cues, duration_ms) = if let Some(cues) = narration.word_timestamps {
+    let (mut word_cues, duration_ms) = if let Some(cues) = narration.word_timestamps {
         let dur = narration
             .duration_ms
             .or_else(|| cues.last().map(|w| w.end_ms))
@@ -1303,6 +1317,7 @@ async fn run_voice_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Stag
         let words = spelled_as_written(&spoken(&script_text), &heard.words).unwrap_or(heard.words);
         (words, heard.duration_ms)
     };
+    name_speakers(&script_text, &mut word_cues);
     if word_cues.is_empty() || duration_ms == 0 {
         return Err(MotiveboxError::provider_transient(
             narration.provider,
@@ -1429,14 +1444,20 @@ async fn run_transcribe_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
 
     let script = job.payload_json["script"].as_str().unwrap_or("");
     let (words, new_script) = match spelled_as_written(&spoken(script), &heard.words) {
-        Some(words) => (words, None),
+        Some(mut words) => {
+            name_speakers(script, &mut words);
+            (words, None)
+        }
         None => (heard.words, Some(transcript)),
     };
     sqlx::query(
         "UPDATE assets SET metadata_json = metadata_json || jsonb_build_object('script_sha256', $2::TEXT) WHERE id = $1",
     )
     .bind(asset_id)
-    .bind(script_hash(new_script.as_deref().unwrap_or(script)))
+    .bind(script_hash(
+        new_script.as_deref().unwrap_or(script),
+        video.cast().as_ref(),
+    ))
     .execute(&ctx.pool)
     .await
     .map_err(failed)?;
@@ -1538,10 +1559,17 @@ async fn synthesize_narration(
     video: &VideoContext,
     script: &str,
 ) -> Result<SavedNarration> {
-    let takes = takes(script);
+    let cast = video.cast().map(|cast| cast.with_speakers_of(script));
+    let takes: Vec<ToSay> = match &cast {
+        Some(cast) => recordings(script, cast, MAX_TAKE_CHARS)
+            .into_iter()
+            .map(ToSay::of_lines)
+            .collect(),
+        None => takes(script).into_iter().map(ToSay::text).collect(),
+    };
     let (audio, words, duration_ms) = match takes.as_slice() {
-        [text] => {
-            let mut res = speak(ctx, job, video, text).await?;
+        [say] => {
+            let mut res = speak(ctx, job, video, say).await?;
             let (words, duration_ms) = (res.word_timestamps.take(), res.duration_ms);
             (res, words, duration_ms)
         }
@@ -1573,7 +1601,7 @@ async fn synthesize_narration(
     .bind(stored.bytes as i64)
     .bind(json!({
         "provider": &audio.provider,
-        "script_sha256": script_hash(script),
+        "script_sha256": script_hash(script, cast.as_ref()),
         "video_id": job.video_id
     }))
     .execute(&ctx.pool)
@@ -1590,19 +1618,48 @@ async fn synthesize_narration(
     })
 }
 
+/// What is recorded in one go.
+struct ToSay {
+    text: String,
+    /// In a story each line has a voice of its own. The text is all of them together.
+    lines: Vec<SpokenLine>,
+}
+
+impl ToSay {
+    fn text(text: String) -> Self {
+        Self {
+            text,
+            lines: vec![],
+        }
+    }
+
+    fn of_lines(lines: Vec<SpokenLine>) -> Self {
+        let texts: Vec<&str> = lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .filter(|text| !text.is_empty())
+            .collect();
+        Self {
+            text: texts.join(" "),
+            lines,
+        }
+    }
+}
+
 async fn speak(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     video: &VideoContext,
-    text: &str,
+    say: &ToSay,
 ) -> Result<TtsResponse> {
     let voice = video.voice(&ctx.config.providers.routing.voice);
     let provider = voice.provider.clone();
     let req = TtsRequest {
         voice,
-        text: text.to_string(),
+        text: say.text.clone(),
         language: video.language.clone(),
         speed: None,
+        lines: say.lines.clone(),
         pronunciation_rules: video
             .voice_bible_json
             .get("pronunciation_rules")
@@ -1630,7 +1687,7 @@ async fn record_takes(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     video: &VideoContext,
-    takes: &[String],
+    takes: &[ToSay],
 ) -> Result<(TtsResponse, Vec<WordCue>, u32)> {
     #[derive(Serialize, Deserialize)]
     struct Take {
@@ -1644,7 +1701,7 @@ async fn record_takes(
     let key = |i: usize| format!("{}/narration/{}-{i}.mp3", job.organization_id, job.id);
     let mut done: Vec<Take> = Vec::with_capacity(takes.len());
     let mut recordings = Vec::with_capacity(takes.len());
-    for (i, text) in takes.iter().enumerate() {
+    for (i, say) in takes.iter().enumerate() {
         ctx.jobs
             .mark_progress(
                 job.id,
@@ -1663,13 +1720,13 @@ async fn record_takes(
             done.push(take);
             continue;
         }
-        let res = speak(ctx, job, video, text).await?;
+        let res = speak(ctx, job, video, say).await?;
         let words = match res.word_timestamps {
             Some(words) => words,
             None => {
                 let heard =
                     listen(ctx, job, video, res.audio_bytes.clone(), &res.mime_type).await?;
-                spelled_as_written(text, &heard.words).unwrap_or(heard.words)
+                spelled_as_written(&say.text, &heard.words).unwrap_or(heard.words)
             }
         };
         let take = Take {
@@ -1740,6 +1797,16 @@ async fn run_translate_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<
         .ok_or_else(|| MotiveboxError::Validation("plan the scenes first".to_string()))?;
     let words = EpisodeWords::of(&source.title, &source_scenes);
 
+    let story = match source.cast() {
+        Some(cast) => format!(
+            "\n- This is a story with characters. Each of their lines starts with @, the name and a \
+             colon: keep these marks and names exactly, every line with its own speaker, and an empty \
+             line between two of them. A line that starts with > stays as it is. Characters talk the way \
+             people of their kind talk in the new language.\n{}",
+            cast.described()
+        ),
+        None => String::new(),
+    };
     let system_prompt = format!(
         "You localize short animated explainers from {} into {}. Rules:\n\
              - Return the same number of scenes in the same order.\n\
@@ -1752,7 +1819,7 @@ async fn run_translate_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<
              - Keep every fact and figure. Write numbers and units the way {} readers expect.\n\
              - Keep names of people, products and channels.\n\
              - Where a headline compares two things with ' vs ', keep ' vs ' between them.\n\
-             Tone of this channel: {}",
+             Tone of this channel: {}{story}",
         source.language_name(),
         video.language_name(),
         video.language_name(),
@@ -1853,7 +1920,12 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         asset_duration_ms(&ctx.pool, job.organization_id, narration_asset_id)
             .await?
             .unwrap_or(0);
-    let host = load_host(&ctx.pool, job.organization_id, video.project_id).await?;
+    let cast = video.cast();
+    // The characters of a story are drawn by its scenes, so the host of the channel stays out.
+    let host = match cast {
+        Some(_) => None,
+        None => load_host(&ctx.pool, job.organization_id, video.project_id).await?,
+    };
     // Replanning keeps the look, captions and music the creator already chose for this episode.
     let previous = version
         .scene_dsl_json
@@ -1868,17 +1940,26 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
         })
         .unwrap_or_else(|| "There is no host, so do not use character_explain.".to_string());
     let script = version.script_text.as_deref().unwrap_or_default();
-    let direction = settle_direction(
-        ctx,
-        job,
-        video_id,
-        &video,
-        version.direction.as_deref(),
-        &format!("The narration, which is recorded already:\n{script}"),
-    )
-    .await?;
+    let direction = match cast {
+        Some(_) => Direction::Story,
+        None => {
+            settle_direction(
+                ctx,
+                job,
+                video_id,
+                &video,
+                version.direction.as_deref(),
+                &format!("The narration, which is recorded already:\n{script}"),
+            )
+            .await?
+        }
+    };
 
     let sections = sections(script, &words);
+    let story = match &cast {
+        Some(cast) => format!("\nIts characters:\n{}", cast.described()),
+        None => String::new(),
+    };
     let titles: Vec<&str> = sections.iter().filter_map(|s| s.title.as_deref()).collect();
     let count = sections.len();
     let question = |i: usize, section: &Section| {
@@ -1888,11 +1969,14 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             [first, .., last] => last.end_ms - first.start_ms,
             _ => 0,
         };
-        let indexed_words = (section.first..)
-            .zip(said)
-            .map(|(i, w)| format!("{i}:{}", w.word))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let indexed_words = match cast {
+            Some(_) => numbered(script, &words, section.first..section.end),
+            None => (section.first..)
+                .zip(said)
+                .map(|(i, w)| format!("{i}:{}", w.word))
+                .collect::<Vec<_>>()
+                .join(" "),
+        };
         let place = if count == 1 {
             "hook_title_card opens, outro_cta closes.".to_string()
         } else {
@@ -1973,7 +2057,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  takes the color and goes on, for a loss or a doubt. punch jumps closer, for a \
                  surprise. At most one scene in four, on the one decisive word, never in two scenes \
                  in a row. Otherwise both are null.\n\
-                 - emphasis_word_indices: the few words worth stressing in captions.{}",
+                 - emphasis_word_indices: the few words worth stressing in captions.{story}{}",
                 video.language_name(),
                 directing_rules(direction, length_ms),
                 video.scene_rules()
