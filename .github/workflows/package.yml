@@ -128,8 +128,8 @@ jobs:
         run: |
           say() { docker compose --env-file .env.cloud -f docker-compose.cloud.yml exec -T motivebox-renderer \
             node workers/renderer/dist/voice/say.js /tmp/speech.f32; }
-          time say <<< '{"text":"Halo, ini suara gratis.","language":"id","voice":"m1","speed":1}' | tee said.json
-          grep -q '"word":"gratis."' said.json
+          time say <<< '{"language":"id","lines":[{"text":"Halo, ini suara gratis.","voice":"m1","speed":1},{"text":"Ini suara kedua.","voice":"f2","speed":1}]}' | tee said.json
+          grep -q '"word":"gratis.".*"word":"kedua."' said.json
       - name: The renderer makes a minute of video with little memory
         run: |
           nproc; free -m
