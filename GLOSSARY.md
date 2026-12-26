@@ -101,7 +101,7 @@ Colors, type, backdrop, texture and a sentence on how things are drawn. 26 come 
 A clip or a photo made by somebody else, from a free library, behind a scene. Wikimedia Commons and NASA always work, Pexels and Pixabay when the server has their keys. The server keeps a copy with its Footage Credit. Different from a Scene Clip, which AI makes.
 
 ### Direction
-The way an episode is directed: how long pictures stay, what they are, how they change and what the captions look like. There are six, and without a choice the scene planner takes one that the last episodes did not use. Different from a Look, which sets colors and fonts.
+The way an episode is told: how the script is written, how long pictures stay, what they are, how they change and what the captions look like. There are ten, each with a guide in `backend/crates/motivebox-core/src/modes/`. It is settled before the script is written: by the creator, or else by AI, which avoids what the last episodes used. Different from a Look, which sets colors and fonts.
 
 ### Footage Credit
 Who filmed a clip, its page, its library and its license. Kept with the file and offered for the video description.

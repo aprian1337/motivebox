@@ -30,6 +30,8 @@ pub struct VideoVersionRow {
     pub research_json: Option<serde_json::Value>,
     pub hook_options_json: serde_json::Value,
     pub script_text: Option<String>,
+    /// How AI wrote the script. Absent when somebody else wrote it.
+    pub direction: Option<String>,
     pub voice_asset_id: Option<Uuid>,
     pub word_timestamps_json: Option<serde_json::Value>,
     pub scene_dsl_json: Option<serde_json::Value>,
@@ -48,7 +50,7 @@ pub struct VideoContext {
     pub language: String,
     pub translated_from: Option<Uuid>,
     pub short_of: Option<Uuid>,
-    /// Absent when the scene planner may choose.
+    /// Absent when Motivebox may choose.
     pub direction: Option<String>,
     pub ai_levels: serde_json::Value,
     pub style_bible_json: serde_json::Value,
@@ -196,7 +198,7 @@ pub async fn latest_version(
 ) -> Result<Option<VideoVersionRow>> {
     sqlx::query_as(
         r#"
-        SELECT id, version_num, research_json, hook_options_json, script_text, voice_asset_id,
+        SELECT id, version_num, research_json, hook_options_json, script_text, direction, voice_asset_id,
                word_timestamps_json, scene_dsl_json, scene_dsl_revision
         FROM video_versions
         WHERE video_id = $1 AND organization_id = $2

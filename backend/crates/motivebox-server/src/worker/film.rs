@@ -5,8 +5,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::publishing::stored_scenes;
 use super::*;
-use motivebox_core::custom_scene::{CUSTOM_SCENE_GUIDE, CustomScene, OVER_FOOTAGE_GUIDE};
-use motivebox_core::film::{SceneDraft, WorldDraft, storyboard, unmade, wants_camera, world_guide};
+use motivebox_core::custom_scene::{CustomScene, OVER_FOOTAGE_GUIDE};
+use motivebox_core::director::Part;
+use motivebox_core::film::{
+    SceneDraft, WorldDraft, scene_guide, storyboard, unmade, wants_camera, world_guide,
+};
 use motivebox_core::scene_dsl::{StyleTokens, VisualStylePreset, World};
 
 /// How often a scene may be written: once, once more after looking at it, and twice to fix what is
@@ -134,6 +137,7 @@ async fn make_planned(
         request: scene.visual_prompt.chars().take(600).collect(),
         clips,
         over: false,
+        direction: doc.direction,
         step: format!("{scene_id}-"),
     };
     let Some((custom, draft)) = make_scene(ctx, job, &alone, order, lease, None).await? else {
@@ -205,6 +209,7 @@ pub(super) async fn run_scene(
         request: wanted.request,
         clips,
         over,
+        direction: doc.direction,
         step: String::new(),
     };
     let progress = Some([10, 40, 60, 80]);
@@ -236,6 +241,7 @@ struct Order {
     request: String,
     clips: Vec<ClipLook>,
     over: bool,
+    direction: Option<Direction>,
     /// What the names of its saved answers start with.
     step: String,
 }
@@ -357,7 +363,7 @@ async fn build_world(
             images = pictures(check);
         }
         let request = StructuredLlmRequest {
-            system_prompt: world_guide(),
+            system_prompt: world_guide(doc.direction),
             user_prompt,
             images,
             json_schema_name: "WorldV1".to_string(),
@@ -623,21 +629,25 @@ fn scene_request(
     let mut user_prompt = order.task.clone();
     let mut images: Vec<String> = order.clips.iter().map(|clip| clip.sheet.clone()).collect();
     if let Some((custom, check)) = latest {
+        let told = order.direction.map_or("", |d| d.guide(Part::Check));
         user_prompt += &format!(
             "\n\nYou wrote this:\n{}\nwith these controls:\n{}\n{}",
             custom.code,
             json!(custom.controls),
             verdict(
                 check,
-                "Would somebody without sound understand what happens? Does something decisive \
-                 change? Is it composed, or only correct? Would they stop scrolling?",
+                &format!(
+                    "Would somebody without sound understand what happens? Does something decisive \
+                     change, or do only the words change? Does the subject fill the picture? Is it \
+                     composed, or only correct? Would they stop scrolling? {told}"
+                ),
                 "the whole improved scene, its sounds included"
             )
         );
         images.extend(pictures(check));
     }
     StructuredLlmRequest {
-        system_prompt: CUSTOM_SCENE_GUIDE.to_string(),
+        system_prompt: scene_guide(order.direction),
         user_prompt,
         images,
         json_schema_name: "CustomSceneV1".to_string(),

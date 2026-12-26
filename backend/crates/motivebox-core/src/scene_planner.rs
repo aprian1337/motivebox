@@ -181,16 +181,15 @@ pub struct ScenePlanContext {
 }
 
 impl ScenePlan {
-    /// JSON Schema for strict structured output: every property required, no extras. A direction
-    /// that somebody chose is the only one the model can answer with.
-    pub fn llm_schema(chosen: Option<Direction>) -> serde_json::Value {
-        let directions = chosen.map_or_else(|| Direction::ALL.to_vec(), |d| vec![d]);
+    /// JSON Schema for strict structured output: every property required, no extras. The
+    /// direction is settled, so it is the only one the model can answer with.
+    pub fn llm_schema(direction: Direction) -> serde_json::Value {
         json!({
             "type": "object",
             "additionalProperties": false,
             "required": ["direction", "music", "world", "scenes", "emphasis_word_indices"],
             "properties": {
-                "direction": { "type": "string", "enum": directions },
+                "direction": { "type": "string", "enum": [direction] },
                 "music": { "type": "string", "enum": Music::ALL },
                 "world": { "type": "string" },
                 "emphasis_word_indices": { "type": "array", "items": { "type": "integer" } },

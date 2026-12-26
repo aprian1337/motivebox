@@ -27,6 +27,22 @@ export const DIRECTIONS: Record<Direction, { name: string; line: string }> = {
     name: t("By the numbers"),
     line: t("Figures, comparisons and charts carry it."),
   },
+  first_person: {
+    name: t("First person"),
+    line: t("The viewer is in it and sees everything through their own eyes."),
+  },
+  versus: {
+    name: t("Versus"),
+    line: t("Two rivals under the same tests, until one of them wins."),
+  },
+  through_time: {
+    name: t("Through time"),
+    line: t("One place from one spot, while years or ages go by."),
+  },
+  countdown: {
+    name: t("Countdown"),
+    line: t("From the last place up to the first, each one stronger than the one before."),
+  },
 };
 
 export const DIRECTION_IDS = Object.keys(DIRECTIONS) as Direction[];

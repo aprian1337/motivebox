@@ -88,10 +88,13 @@ const HOOKS = [
   "Why does leg day punish you on Thursday?",
 ];
 
-/** Follows a direction somebody chose, else takes the first one the last episodes did not use. */
-function scenePlan(prompt, { system, schema }) {
-  const directions = schema.properties.direction.enum;
+/** Takes the first direction that the last episodes did not use. */
+function direction({ system, schema }) {
   const used = /last episodes of this channel were ([^.]*)/.exec(system)?.[1] ?? "";
+  return schema.properties.direction.enum.find((name) => !used.includes(name));
+}
+
+function scenePlan(prompt, { schema }) {
   const words = [...prompt.matchAll(/(\d+):(\S+)/g)].map((m) => ({ i: Number(m[1]), w: m[2] }));
   const ends = words.filter((x) => /[.!?]$/.test(x.w)).map((x) => x.i);
   const looks = [
@@ -103,7 +106,7 @@ function scenePlan(prompt, { system, schema }) {
     ["outro_cta", "Save this for your next workout", null, null, "Closing card"],
   ];
   return {
-    direction: directions.find((name) => !used.includes(name)),
+    direction: schema.properties.direction.enum[0],
     music: "curious",
     world: "A pink muscle seen from inside, with soft light from the left.",
     emphasis_word_indices: words.filter((x) => /48|tears/.test(x.w)).map((x) => x.i),
@@ -258,6 +261,7 @@ function structured(name, user, asked) {
     };
   }
   if (name === "TopicIdeasV1") return topicIdeas(user);
+  if (name === "DirectionChoiceV1") return { direction: direction(asked) };
   if (name === "ScenePlanV1") return scenePlan(user, asked);
   if (name === "WorldV1") {
     if (user.includes("No rule is broken")) return { done: true, code: "", sheet: "" };

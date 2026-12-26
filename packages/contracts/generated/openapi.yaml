@@ -6230,6 +6230,10 @@ components:
       - quick_cuts
       - story
       - numbers
+      - first_person
+      - versus
+      - through_time
+      - countdown
     Disclosure:
       type: object
       description: What to answer when YouTube asks whether realistic things were made or changed with AI.
@@ -8646,6 +8650,11 @@ components:
           type: integer
           format: int32
           description: Send this back when saving, so an edit never overwrites a newer one.
+        script_direction:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Direction'
+            description: In which direction AI wrote the script. Absent when somebody else wrote it.
         script_text:
           type:
           - string
@@ -11004,7 +11013,7 @@ components:
           oneOf:
           - type: 'null'
           - $ref: '#/components/schemas/Direction'
-            description: How the scenes should be directed. Absent when the scene planner chooses.
+            description: In which way the episode is told. Absent when Motivebox chooses.
         id:
           type: string
           format: uuid

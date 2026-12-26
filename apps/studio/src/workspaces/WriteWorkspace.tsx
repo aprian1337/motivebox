@@ -83,6 +83,7 @@ export const WriteWorkspace: React.FC<{
   const [direction, setDirection] = useState(storedDirection);
   useEffect(() => setDirection(storedDirection), [storedDirection]);
   const planned = (studio.hasScenes && studio.history.document.direction) || null;
+  const writtenAs = (script.trim() && production?.script_direction) || null;
 
   const research = production?.research as
     { summary?: string; sources?: ResearchSource[] } | null | undefined;
@@ -251,6 +252,19 @@ export const WriteWorkspace: React.FC<{
               />
             </div>
           ) : null}
+          {production ? (
+            <DirectionPicker
+              value={direction}
+              settled={writtenAs ?? planned}
+              disabled={
+                studio.readOnly || Boolean(running("script")) || Boolean(running("scene_plan"))
+              }
+              onChange={(choice) => {
+                setDirection(choice);
+                void studio.updateEpisode({ direction: choice });
+              }}
+            />
+          ) : null}
         </Step>
       )}
 
@@ -350,6 +364,13 @@ export const WriteWorkspace: React.FC<{
           long={targetSec >= LONG_EPISODE_SEC}
           onChange={studio.setScript}
         />
+        {writtenAs && direction && direction !== writtenAs ? (
+          <p role="status" className="mt-4 text-[15px] text-ink-secondary">
+            {tx("The script was written as {name}. Write it again to change that.", {
+              name: DIRECTIONS[writtenAs].name,
+            })}
+          </p>
+        ) : null}
       </Step>
 
       <Step
@@ -468,17 +489,6 @@ export const WriteWorkspace: React.FC<{
           <p className="mb-8 text-[15px] text-ink-secondary">
             {t("They are planned once the narration is recorded.")}
           </p>
-        )}
-        {demo || translated || short ? null : (
-          <DirectionPicker
-            value={direction}
-            planned={planned}
-            disabled={studio.readOnly || Boolean(running("scene_plan"))}
-            onChange={(choice) => {
-              setDirection(choice);
-              void studio.updateEpisode({ direction: choice });
-            }}
-          />
         )}
         {planned && direction && direction !== planned ? (
           <p role="status" className="mt-4 text-[15px] text-ink-secondary">

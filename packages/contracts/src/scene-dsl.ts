@@ -8,7 +8,17 @@ export type CaptionStyle =
   | "marker_swipe"
   | "bold_impact"
   | "soft_cinema";
-export type Direction = "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
+export type Direction =
+  | "explainer"
+  | "documentary"
+  | "case_file"
+  | "quick_cuts"
+  | "story"
+  | "numbers"
+  | "first_person"
+  | "versus"
+  | "through_time"
+  | "countdown";
 export type FootageLook = "warm" | "cool" | "vivid" | "film" | "mono";
 export type LogoCorner = "top_left" | "top_right";
 export type CameraMotion = "static" | "slow_push_in" | "slow_pull_out" | "pan_left" | "pan_right";

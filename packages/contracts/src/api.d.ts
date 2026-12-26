@@ -3045,7 +3045,7 @@ export interface components {
         /** @enum {string} */
         Delivery: "once" | "ongoing" | "code";
         /** @enum {string} */
-        Direction: "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers";
+        Direction: "explainer" | "documentary" | "case_file" | "quick_cuts" | "story" | "numbers" | "first_person" | "versus" | "through_time" | "countdown";
         /** @description What to answer when YouTube asks whether realistic things were made or changed with AI. */
         Disclosure: {
             needed: boolean;
@@ -4150,6 +4150,7 @@ export interface components {
              * @description Send this back when saving, so an edit never overwrites a newer one.
              */
             scene_revision: number;
+            script_direction?: null | components["schemas"]["Direction"];
             script_text?: string | null;
             total_usd_cost: string;
             video: components["schemas"]["VideoResponse"];

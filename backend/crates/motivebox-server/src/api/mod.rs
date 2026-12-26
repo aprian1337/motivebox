@@ -374,7 +374,7 @@ pub struct VideoResponse {
     pub translated_from: Option<Uuid>,
     /// The longer episode this Short was made from.
     pub short_of: Option<Uuid>,
-    /// How the scenes should be directed. Absent when the scene planner chooses.
+    /// In which way the episode is told. Absent when Motivebox chooses.
     #[schema(value_type = Option<Direction>)]
     pub direction: Option<String>,
     /// The level of each kind of work that was chosen for this episode. The rest is as usual.

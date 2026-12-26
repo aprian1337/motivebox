@@ -2,6 +2,7 @@
 //! script writer, the second reading and the check before publishing share these rules.
 
 use crate::chapters::spoken;
+use crate::director::{Direction, Part};
 
 /// A first sentence with more words than this is still going when viewers decide to leave.
 pub const HOOK_WORDS: usize = 14;
@@ -23,19 +24,24 @@ ideas into bodies, objects, places and actions.\n\
 - Say so plainly where nobody knows the answer. An honest open question holds people better than a \
 false certainty.";
 
-/// How to write a script of this length.
-pub fn script_rules(seconds: u32) -> String {
+/// How to write a script of this length in this direction.
+pub fn script_rules(direction: Direction, seconds: u32) -> String {
     let ending = if seconds <= LOOP_SEC {
         "The last sentence answers the first one, or breaks off so that the first one finishes it: \
          the video starts again by itself. A closing line of the channel wins over this rule."
     } else {
         "The last sentence gives the first one a new meaning. Do not sum up."
     };
-    format!("What holds people:\n{RULES}\n- {ending}")
+    format!(
+        "What holds people:\n{RULES}\n- {ending}\n\
+         This episode is told as {}. Where that differs from the rules above, it wins:\n{}",
+        direction.as_str().replace('_', " "),
+        direction.guide(Part::Script)
+    )
 }
 
 /// What the second reading is told. It gets the draft and gives back a better one.
-pub fn editor_rules(seconds: u32) -> String {
+pub fn editor_rules(direction: Direction, seconds: u32) -> String {
     format!(
         "You are the last editor before the recording. You did not write this draft, and you owe it \
          nothing. {}\n\
@@ -44,7 +50,7 @@ pub fn editor_rules(seconds: u32) -> String {
          belongs, a surprise that comes too early. Take out every claim and figure that the \
          research does not support. Keep the length, the language and the voice of the channel. \
          Where a sentence is good, leave it alone.",
-        script_rules(seconds)
+        script_rules(direction, seconds)
     )
 }
 
@@ -104,9 +110,9 @@ mod tests {
 
     #[test]
     fn a_short_episode_loops_and_a_long_one_does_not() {
-        assert!(script_rules(60).contains("starts again by itself"));
-        assert!(script_rules(180).contains("new meaning"));
-        assert!(editor_rules(60).contains("starts again by itself"));
+        assert!(script_rules(Direction::Explainer, 60).contains("starts again by itself"));
+        assert!(script_rules(Direction::Explainer, 180).contains("new meaning"));
+        assert!(editor_rules(Direction::Explainer, 60).contains("starts again by itself"));
     }
 
     #[test]

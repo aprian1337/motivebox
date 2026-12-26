@@ -708,7 +708,6 @@
   "People": "Orang",
   "Photo": "Foto",
   "Photos": "Foto",
-  "Picks what suits the script, and not what your last episodes used.": "Memilih yang cocok dengan naskah, dan bukan yang dipakai episode terakhirmu.",
   "Picture": "Gambar",
   "Pictures": "Gambar",
   "Place": "Tempat",
@@ -934,7 +933,6 @@
   "The recorded voice sets the timing. Every scene cuts to it, and every word gets its caption.": "Rekaman suara menentukan waktunya. Setiap adegan berganti mengikutinya, dan setiap kata dapat subtitle.",
   "The same footage in many videos looks mass-produced. Swap a few of these shots.": "Footage yang sama di banyak video terlihat seperti produksi massal. Ganti beberapa shot ini.",
   "The same kinds of scenes come in the same order. A drawn scene or another layout here and there breaks the template.": "Jenis adegan yang sama muncul dengan urutan yang sama. Satu dua adegan gambar atau tata letak lain sudah memecah polanya.",
-  "The scenes above are directed as {name}.": "Adegan di atas memakai gaya {name}.",
   "The scenes above were directed as {name}. Plan them again to change that.": "Adegan di atas memakai gaya {name}. Susun lagi untuk menggantinya.",
   "The scenes run {toFixed}s {v} than the narration.": "Adegannya {toFixed} dtk {v} dari narasinya.",
   "The script changed after this was recorded. Record it again before exporting.": "Naskahnya berubah setelah ini direkam. Rekam lagi sebelum mengekspor.",
@@ -1682,5 +1680,16 @@
   "Edited by the AI": "Diedit AI",
   "Editing by the AI": "Editan AI",
   "Only find camera footage": "Cari footage kamera saja",
-  "With camera footage, clips from free libraries fill the layouts you pick. Edited by the AI means that it draws, animates, cuts and adds sound to every scene itself.": "Dengan footage kamera, klip dari pustaka gratis mengisi tata letak pilihanmu. Diedit AI artinya setiap adegan digambar, dianimasikan, dipotong, dan diberi suara oleh AI sendiri."
+  "With camera footage, clips from free libraries fill the layouts you pick. Edited by the AI means that it draws, animates, cuts and adds sound to every scene itself.": "Dengan footage kamera, klip dari pustaka gratis mengisi tata letak pilihanmu. Diedit AI artinya setiap adegan digambar, dianimasikan, dipotong, dan diberi suara oleh AI sendiri.",
+  "First person": "Orang pertama (POV)",
+  "The viewer is in it and sees everything through their own eyes.": "Penonton ada di dalamnya dan melihat semuanya lewat matanya sendiri.",
+  "Versus": "Adu dua",
+  "Two rivals under the same tests, until one of them wins.": "Dua lawan diuji dengan cara yang sama, sampai salah satunya menang.",
+  "Through time": "Lintas waktu",
+  "One place from one spot, while years or ages go by.": "Satu tempat dari satu titik, sementara tahun atau zaman berlalu.",
+  "Countdown": "Hitung mundur",
+  "From the last place up to the first, each one stronger than the one before.": "Dari peringkat terakhir ke yang pertama, makin lama makin dahsyat.",
+  "It chose {name} for this episode.": "Untuk episode ini, Motivebox memilih {name}.",
+  "Picks what suits the brief, and not what your last episodes used.": "Memilih yang cocok dengan brief, dan bukan yang dipakai episode terakhirmu.",
+  "The script was written as {name}. Write it again to change that.": "Naskah ini ditulis dengan gaya {name}. Tulis ulang untuk mengubahnya."
 }

@@ -14,7 +14,7 @@ use motivebox_core::chapters::{
     LONG_SCRIPT_SEC, Section, chapter_count, chapters, join_plans, sections, spoken, takes,
 };
 use motivebox_core::craft;
-use motivebox_core::director::{Direction, directing_rules};
+use motivebox_core::director::{Direction, choosing_rules, directing_rules};
 use motivebox_core::domain::{
     AspectRatio, AssetKind, BillingMode, CapabilityKind, JobStage, VideoStage, WordCue,
 };
@@ -850,6 +850,53 @@ async fn record_llm_cost(ctx: &StageContext<'_>, job: &JobRecord, res: &Structur
     .await;
 }
 
+/// In which way an episode is told: as somebody chose, or as its script was written, or else as the
+/// model finds best for what is known so far.
+async fn settle_direction(
+    ctx: &StageContext<'_>,
+    job: &JobRecord,
+    video_id: Uuid,
+    video: &VideoContext,
+    written: Option<&str>,
+    known: &str,
+) -> Result<Direction> {
+    #[derive(Deserialize)]
+    struct Choice {
+        direction: Direction,
+    }
+    let settled = video.direction.as_deref().or(written);
+    if let Some(direction) = settled.and_then(Direction::parse) {
+        return Ok(direction);
+    }
+    let recent =
+        recent_directions(&ctx.pool, job.organization_id, video.project_id, video_id).await?;
+    let choice: Choice = ask(
+        ctx,
+        job,
+        "direction",
+        StructuredLlmRequest {
+            system_prompt: choosing_rules(&recent),
+            user_prompt: format!(
+                "Title: {}\nTopic: {}\nLength: {} seconds\n\n{known}",
+                video.title, video.topic_brief, video.target_duration_sec
+            ),
+            json_schema_name: "DirectionChoiceV1".to_string(),
+            json_schema: json!({
+                "type": "object",
+                "properties": {
+                    "direction": { "type": "string", "enum": Direction::ALL }
+                },
+                "required": ["direction"],
+                "additionalProperties": false
+            }),
+            temperature: Some(0.4),
+            images: vec![],
+        },
+    )
+    .await?;
+    Ok(choice.direction)
+}
+
 async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<StageOutcome> {
     let video_id = require_video(job)?;
     let video = load_context(&ctx.pool, job.organization_id, video_id).await?;
@@ -886,9 +933,11 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
     let word_target = (video.target_duration_sec * 150 / 60).max(20);
     let seconds = video.target_duration_sec.unsigned_abs();
     let language = video.language_name();
+    let direction = settle_direction(ctx, job, video_id, &video, None, &research).await?;
     if seconds >= LONG_SCRIPT_SEC {
-        let (hooks, script) = write_long_script(ctx, job, &video, &research, &hook).await?;
-        save_new_script(ctx, job, video_id, &script, json!(hooks)).await?;
+        let (hooks, script) =
+            write_long_script(ctx, job, &video, direction, &research, &hook).await?;
+        save_new_script(ctx, job, video_id, direction, &script, json!(hooks)).await?;
         return Ok(StageOutcome::Completed(
             json!({ "chapters": chapters(&script).len() }),
         ));
@@ -915,10 +964,10 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         "llm",
         StructuredLlmRequest {
             system_prompt: format!(
-                "You write narration for short animated explainer videos. Write in {language}, the way \
+                "You write narration for short factual videos. Write in {language}, the way \
                  a person talks, not the way an article reads. {}\nEditorial rules for this channel, \
                  which win over the ones above: {}{}",
-                craft::script_rules(seconds),
+                craft::script_rules(direction, seconds),
                 video.tone_rules(),
                 video.content_rules()
             ),
@@ -954,7 +1003,7 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         StructuredLlmRequest {
             system_prompt: format!(
                 "{}\nWrite in {language}. Rules of this channel, which win over the ones above: {}{}",
-                craft::editor_rules(seconds),
+                craft::editor_rules(direction, seconds),
                 video.tone_rules(),
                 video.content_rules()
             ),
@@ -988,7 +1037,15 @@ async fn run_script_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result<Sta
         }
     };
     let script = draft.selected_script.trim();
-    save_new_script(ctx, job, video_id, script, json!(draft.hook_options)).await?;
+    save_new_script(
+        ctx,
+        job,
+        video_id,
+        direction,
+        script,
+        json!(draft.hook_options),
+    )
+    .await?;
     Ok(StageOutcome::Completed(
         json!({ "words": script.split_whitespace().count() }),
     ))
@@ -1002,17 +1059,22 @@ async fn save_new_script(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     video_id: Uuid,
+    direction: Direction,
     script: &str,
     hooks: serde_json::Value,
 ) -> Result<()> {
     let version_id = ensure_latest_version(&ctx.pool, job.organization_id, video_id).await?;
-    sqlx::query("UPDATE video_versions SET script_text = $1, hook_options_json = $2 WHERE id = $3")
-        .bind(script)
-        .bind(hooks)
-        .bind(version_id)
-        .execute(&ctx.pool)
-        .await
-        .map_err(|e| MotiveboxError::Internal(format!("failed to save script: {e}")))?;
+    sqlx::query(
+        "UPDATE video_versions SET script_text = $1, hook_options_json = $2, direction = $3 \
+         WHERE id = $4",
+    )
+    .bind(script)
+    .bind(hooks)
+    .bind(direction.as_str())
+    .bind(version_id)
+    .execute(&ctx.pool)
+    .await
+    .map_err(|e| MotiveboxError::Internal(format!("failed to save script: {e}")))?;
     learning::forget(&ctx.pool, job.organization_id, video_id, "script").await?;
     update_video_stage(
         &ctx.pool,
@@ -1029,6 +1091,7 @@ async fn write_long_script(
     ctx: &StageContext<'_>,
     job: &JobRecord,
     video: &VideoContext,
+    direction: Direction,
     research: &str,
     hook: &str,
 ) -> Result<(Vec<String>, String)> {
@@ -1060,7 +1123,7 @@ async fn write_long_script(
          {}\nEditorial rules for this channel, which win over the ones above and where a rule about the ending is only for the last \
          chapter: {}{}",
         video.language_name(),
-        craft::script_rules(seconds),
+        craft::script_rules(direction, seconds),
         video.tone_rules(),
         video.content_rules()
     );
@@ -1804,18 +1867,21 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             format!("The host has these expressions: {}.", names.join(", "))
         })
         .unwrap_or_else(|| "There is no host, so do not use character_explain.".to_string());
-    let chosen = video.direction.as_deref().and_then(Direction::parse);
-    let recent = match chosen {
-        Some(_) => vec![],
-        None => {
-            recent_directions(&ctx.pool, job.organization_id, video.project_id, video_id).await?
-        }
-    };
+    let script = version.script_text.as_deref().unwrap_or_default();
+    let direction = settle_direction(
+        ctx,
+        job,
+        video_id,
+        &video,
+        version.direction.as_deref(),
+        &format!("The narration, which is recorded already:\n{script}"),
+    )
+    .await?;
 
-    let sections = sections(version.script_text.as_deref().unwrap_or_default(), &words);
+    let sections = sections(script, &words);
     let titles: Vec<&str> = sections.iter().filter_map(|s| s.title.as_deref()).collect();
     let count = sections.len();
-    let question = |i: usize, section: &Section, chosen: Option<Direction>| {
+    let question = |i: usize, section: &Section| {
         let said = &words[section.first..section.end];
         let length_ms = match said {
             _ if count == 1 => narration_duration_ms,
@@ -1909,7 +1975,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                  in a row. Otherwise both are null.\n\
                  - emphasis_word_indices: the few words worth stressing in captions.{}",
                 video.language_name(),
-                directing_rules(chosen, &recent, length_ms),
+                directing_rules(direction, length_ms),
                 video.scene_rules()
             ),
             user_prompt: format!(
@@ -1919,7 +1985,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
                 f64::from(length_ms) / 1000.0
             ),
             json_schema_name: "ScenePlanV1".to_string(),
-            json_schema: ScenePlan::llm_schema(chosen),
+            json_schema: ScenePlan::llm_schema(direction),
             temperature: Some(0.4),
             images: vec![],
         }
@@ -1929,9 +1995,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             "narration has no word timings; synthesize the voice again".to_string(),
         ));
     };
-    // The first part decides how the whole episode is directed.
-    let first: ScenePlan = ask(ctx, job, "llm", question(0, opening, chosen)).await?;
-    let direction = Some(first.direction);
+    let first: ScenePlan = ask(ctx, job, "llm", question(0, opening)).await?;
     let mut plans = vec![(opening.clone(), first)];
     if count > 1 {
         ctx.jobs
@@ -1941,7 +2005,7 @@ async fn run_scene_plan_stage(ctx: &StageContext<'_>, job: &JobRecord) -> Result
             .iter()
             .enumerate()
             .skip(1)
-            .map(|(i, section)| (format!("part_{i}"), question(i, section, direction)))
+            .map(|(i, section)| (format!("part_{i}"), question(i, section)))
             .collect();
         let answers = ask_all(ctx, job, questions).await?;
         plans.extend(sections.iter().skip(1).cloned().zip(answers));

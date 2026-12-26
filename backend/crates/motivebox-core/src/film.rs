@@ -4,19 +4,40 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::custom_scene::{CUSTOM_SCENE_GUIDE, MAX_CODE_CHARS, SceneControl};
+use crate::director::{CRAFT_GUIDE, Direction, Part};
 use crate::scene_dsl::{
     MAX_SOUNDS_PER_SCENE, MAX_WORLD_CODE_CHARS, SceneDocumentV1, SceneSound, SceneSpec, ShownAs,
     Silence, SoundEffect,
 };
 
 /// How to build the world, with what its functions can draw with.
-pub fn world_guide() -> String {
+pub fn world_guide(direction: Option<Direction>) -> String {
     format!(
-        "{}\n\n{}",
+        "{}\n\n{}{}",
         include_str!("world_guide.md"),
+        this_film(direction, Part::World),
         section(CUSTOM_SCENE_GUIDE, "# The program", "# Footage")
             + section(CUSTOM_SCENE_GUIDE, "# Shapes", "# Controls").as_str()
     )
+}
+
+/// How to make a scene, in general and in the direction of its film. It is the same for all scenes of
+/// a film, so a provider can keep it between two questions.
+pub fn scene_guide(direction: Option<Direction>) -> String {
+    format!(
+        "{CUSTOM_SCENE_GUIDE}\n\n{CRAFT_GUIDE}\n{}",
+        this_film(direction, Part::Scene)
+    )
+}
+
+fn this_film(direction: Option<Direction>, part: Part) -> String {
+    direction.map_or_else(String::new, |direction| {
+        format!(
+            "# How this film is told: {}\n\nWhere this and the rest differ, this wins.\n\n{}\n\n",
+            direction.as_str().replace('_', " "),
+            direction.guide(part)
+        )
+    })
 }
 
 fn section(text: &str, from: &str, to: &str) -> String {
@@ -218,11 +239,24 @@ mod tests {
 
     #[test]
     fn the_world_guide_explains_drawing_but_no_footage() {
-        let guide = world_guide();
+        let guide = world_guide(None);
         assert!(guide.contains("limb(x, y, length"));
         assert!(guide.contains("scene.start"));
         assert!(!guide.contains("# Footage"));
         assert!(!guide.contains("# Sound"));
+        assert!(!guide.contains("# How this film is told"));
+    }
+
+    #[test]
+    fn every_step_reads_its_own_part_of_the_chosen_direction() {
+        let chosen = Direction::FirstPerson;
+        let (world, scene) = (world_guide(Some(chosen)), scene_guide(Some(chosen)));
+        assert!(world.contains(chosen.guide(Part::World)));
+        assert!(!world.contains(chosen.guide(Part::Scene)));
+        assert!(scene.contains(chosen.guide(Part::Scene)));
+        assert!(scene.contains(CRAFT_GUIDE));
+        assert!(!scene.contains(Direction::Versus.guide(Part::Scene)));
+        assert!(!scene_guide(None).contains("# How this film is told"));
     }
 
     #[test]

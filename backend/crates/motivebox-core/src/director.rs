@@ -1,5 +1,6 @@
 //! Ways to direct an episode. One decides how long pictures stay, what they are and how they change,
-//! so that two episodes on the same subject do not look like the same template.
+//! so that two episodes on the same subject do not look like the same template. What each step of the
+//! AI has to know about a direction is in `modes/`, and it reads only its own part of the chosen one.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -19,16 +20,42 @@ pub enum Direction {
     QuickCuts,
     Story,
     Numbers,
+    FirstPerson,
+    Versus,
+    ThroughTime,
+    Countdown,
 }
 
+/// The parts of a guide in `modes/`, one for each step of the AI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// For the words, before anything is seen.
+    Script,
+    /// For cutting the narration into scenes.
+    Plan,
+    /// For what the scenes share.
+    World,
+    /// For making one scene.
+    Scene,
+    /// For looking at a scene that was made.
+    Check,
+}
+
+/// How things move and what makes a scene look like a slide, in every direction.
+pub const CRAFT_GUIDE: &str = include_str!("modes/craft.md");
+
 impl Direction {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 10] = [
         Self::Explainer,
         Self::Documentary,
         Self::CaseFile,
         Self::QuickCuts,
         Self::Story,
         Self::Numbers,
+        Self::FirstPerson,
+        Self::Versus,
+        Self::ThroughTime,
+        Self::Countdown,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -39,6 +66,10 @@ impl Direction {
             Self::QuickCuts => "quick_cuts",
             Self::Story => "story",
             Self::Numbers => "numbers",
+            Self::FirstPerson => "first_person",
+            Self::Versus => "versus",
+            Self::ThroughTime => "through_time",
+            Self::Countdown => "countdown",
         }
     }
 
@@ -50,8 +81,9 @@ impl Direction {
     pub fn scene_ms(self) -> u32 {
         match self {
             Self::Documentary | Self::Story => 6_500,
-            Self::Explainer => 5_000,
-            Self::CaseFile | Self::Numbers => 4_500,
+            Self::FirstPerson | Self::ThroughTime => 5_500,
+            Self::Explainer | Self::Countdown => 5_000,
+            Self::CaseFile | Self::Numbers | Self::Versus => 4_500,
             Self::QuickCuts => 2_700,
         }
     }
@@ -61,54 +93,63 @@ impl Direction {
         match self {
             Self::Documentary => 4_500,
             Self::Story => 4_000,
-            Self::Explainer | Self::Numbers => 3_500,
-            Self::CaseFile => 2_800,
+            Self::Explainer | Self::Numbers | Self::FirstPerson | Self::ThroughTime => 3_500,
+            Self::CaseFile | Self::Versus | Self::Countdown => 2_800,
             Self::QuickCuts => 1_800,
         }
     }
 
-    /// How the scenes are directed, for the scene planner.
-    pub fn brief(self) -> &'static str {
+    fn skill(self) -> &'static str {
         match self {
-            Self::Explainer => {
-                "one clear idea per scene, and each picture answers the sentence it is under. About \
-                 half of it is footage, and the cut goes from the real thing to a drawing of what \
-                 happens inside it."
+            Self::Explainer => include_str!("modes/explainer.md"),
+            Self::Documentary => include_str!("modes/documentary.md"),
+            Self::CaseFile => include_str!("modes/case_file.md"),
+            Self::QuickCuts => include_str!("modes/quick_cuts.md"),
+            Self::Story => include_str!("modes/story.md"),
+            Self::Numbers => include_str!("modes/numbers.md"),
+            Self::FirstPerson => include_str!("modes/first_person.md"),
+            Self::Versus => include_str!("modes/versus.md"),
+            Self::ThroughTime => include_str!("modes/through_time.md"),
+            Self::Countdown => include_str!("modes/countdown.md"),
+        }
+    }
+
+    /// What one step of the AI has to know to work in this direction.
+    pub fn guide(self, part: Part) -> &'static str {
+        let after = self
+            .skill()
+            .split_once(&format!("# {part:?}\n"))
+            .map_or("", |(_, after)| after);
+        after.split("\n# ").next().unwrap_or_default().trim()
+    }
+
+    /// The briefs that gain the most from it.
+    fn suits(self) -> &'static str {
+        match self {
+            Self::Explainer => "how or why something works, one mechanism to understand",
+            Self::Documentary => "animals, places, nature and people that are worth watching",
+            Self::CaseFile => "a mystery, a mistake, a crime, a claim that has to be tested",
+            Self::QuickCuts => "a light subject with many small surprises, up to a minute",
+            Self::Story => "a brief that asks for a tale, a sketch or fiction",
+            Self::Numbers => "sizes, amounts, money, speed: the wonder is in how much",
+            Self::FirstPerson => {
+                "something that happens to a body or in a place nobody can visit, told as if the \
+                 viewer were there: what if you, a day as, inside of, the last minutes of"
             }
-            Self::Documentary => {
-                "a calm film about the real world. Nearly every scene is camera or mixed: wide \
-                 places, natural light, patient close ups, a person at work. Hold each picture. \
-                 Drawings only for what no camera can show."
+            Self::Versus => "two things people weigh against each other",
+            Self::ThroughTime => {
+                "how a place, a thing or a life changed over years or ages, or what comes after"
             }
-            Self::CaseFile => {
-                "an investigation. Open on the question, then show evidence one piece at a time: a \
-                 document, a map, an object, a trace, a figure. Each scene answers one thing and \
-                 raises the next, and the answer comes late. Hard cuts, close details, light from \
-                 one side."
-            }
-            Self::QuickCuts => {
-                "speed. A new picture on every short phrase, also in the middle of a sentence. \
-                 Change the kind of picture, its distance and its side every time. Large type may be \
-                 the picture. Nothing stays to be explained."
-            }
-            Self::Story => {
-                "a story with one person, animal or place that the viewer follows from the first \
-                 scene to the last through calm, trouble, turn and outcome. The subject of the world \
-                 is that hero, mostly drawn, and it stays the same in every scene. Footage only for \
-                 places and weather."
-            }
-            Self::Numbers => {
-                "figures carry it. Each figure becomes a thing people can feel: a pile, a distance, a \
-                 crowd, a speed next to something familiar in size, and it grows or falls while it is \
-                 said. Footage for a quarter of the scenes, where the real thing is worth seeing."
-            }
+            Self::Countdown => "the most, the strangest, the deadliest: three to five of a kind",
         }
     }
 
     pub fn camera(self, wanted: CameraMotion) -> CameraMotion {
         match (self, wanted) {
             // A long look that stands still looks like a frozen video.
-            (Self::Documentary, CameraMotion::Static) => CameraMotion::SlowPushIn,
+            (Self::Documentary | Self::FirstPerson, CameraMotion::Static) => {
+                CameraMotion::SlowPushIn
+            }
             _ => wanted,
         }
     }
@@ -117,9 +158,13 @@ impl Direction {
     pub fn captions(self) -> (CaptionStyle, u8) {
         match self {
             Self::Documentary => (CaptionStyle::CleanSubtitleBar, 6),
-            Self::CaseFile => (CaptionStyle::CleanSubtitleBar, 4),
+            Self::CaseFile | Self::FirstPerson | Self::ThroughTime => {
+                (CaptionStyle::CleanSubtitleBar, 4)
+            }
             Self::QuickCuts => (CaptionStyle::KineticPop, 2),
-            Self::Explainer | Self::Story | Self::Numbers => (CaptionStyle::WordHighlightPill, 4),
+            Self::Explainer | Self::Story | Self::Numbers | Self::Versus | Self::Countdown => {
+                (CaptionStyle::WordHighlightPill, 4)
+            }
         }
     }
 }
@@ -130,42 +175,37 @@ fn scene_count(direction: Direction, narration_ms: u32) -> u32 {
     (narration_ms / direction.scene_ms()).max(least)
 }
 
-/// What the scene planner reads about directing. Without a choice it makes one that suits the
-/// script, and `recent`, the project's last episodes with the newest first, keeps it from
-/// repeating itself.
-pub fn directing_rules(
-    chosen: Option<Direction>,
-    recent: &[Direction],
-    narration_ms: u32,
-) -> String {
-    let line = |d: Direction| {
-        format!(
-            "{}, about {} scenes: {}",
-            d.as_str(),
-            scene_count(d, narration_ms),
-            d.brief()
-        )
-    };
-    if let Some(direction) = chosen {
-        return format!("Direct it as {}", line(direction));
-    }
+/// What the scene planner reads about directing.
+pub fn directing_rules(direction: Direction, narration_ms: u32) -> String {
+    format!(
+        "Direct it as {}, about {} scenes:\n{}",
+        direction.as_str(),
+        scene_count(direction, narration_ms),
+        direction.guide(Part::Plan)
+    )
+}
+
+/// The question which direction an episode gets when nobody chose one. `recent`, the project's last
+/// episodes with the newest first, keeps a channel from repeating itself.
+pub fn choosing_rules(recent: &[Direction]) -> String {
     let list: String = Direction::ALL
         .into_iter()
-        .map(|d| format!("- {}\n", line(d)))
+        .map(|d| format!("- {}: {}\n", d.as_str(), d.suits()))
         .collect();
     let used: Vec<&str> = recent.iter().take(2).map(|d| d.as_str()).collect();
     let avoid = if used.is_empty() {
         String::new()
     } else {
         format!(
-            " The last episodes of this channel were {}. Choose another one unless this script \
+            " The last episodes of this channel were {}. Choose another one unless this episode \
              clearly needs the same.",
             used.join(" and ")
         )
     };
     format!(
-        "Choose the direction that this script gains the most from, and follow it in every \
-         scene.{avoid}\n{list}"
+        "You decide in which way a short video is told, before it is written. Choose the way that \
+         this episode gains the most from. When the brief itself names a way, take that one.{avoid}\n\
+         {list}"
     )
 }
 
@@ -183,19 +223,39 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_is_followed_and_no_choice_avoids_the_last_ones() {
-        let fixed = directing_rules(Some(Direction::QuickCuts), &[Direction::QuickCuts], 60_000);
-        assert!(fixed.starts_with("Direct it as quick_cuts, about 22 scenes"));
-        assert!(!fixed.contains("documentary,"));
+    fn every_direction_has_every_part_of_its_guide() {
+        for d in Direction::ALL {
+            for part in [
+                Part::Script,
+                Part::Plan,
+                Part::World,
+                Part::Scene,
+                Part::Check,
+            ] {
+                let guide = d.guide(part);
+                assert!(guide.len() > 60, "{d:?} says nothing for {part:?}");
+                assert!(
+                    !guide.contains("# "),
+                    "{d:?} {part:?} runs into the next part"
+                );
+            }
+        }
+    }
 
-        let open = directing_rules(
-            None,
-            &[Direction::Story, Direction::Numbers, Direction::CaseFile],
-            60_000,
-        );
-        assert!(open.contains("were story and numbers."));
-        assert_eq!(open.matches("\n- ").count(), 6);
-        assert!(!directing_rules(None, &[], 60_000).contains("last episodes"));
+    #[test]
+    fn a_plan_reads_the_chosen_direction_and_no_other() {
+        let rules = directing_rules(Direction::QuickCuts, 60_000);
+        assert!(rules.starts_with("Direct it as quick_cuts, about 22 scenes"));
+        assert!(rules.contains(Direction::QuickCuts.guide(Part::Plan)));
+        assert!(!rules.contains(Direction::QuickCuts.guide(Part::Scene)));
+    }
+
+    #[test]
+    fn choosing_avoids_the_last_ones() {
+        let rules = choosing_rules(&[Direction::Story, Direction::Numbers, Direction::CaseFile]);
+        assert!(rules.contains("were story and numbers."));
+        assert_eq!(rules.matches("\n- ").count(), Direction::ALL.len());
+        assert!(!choosing_rules(&[]).contains("last episodes"));
     }
 
     #[test]

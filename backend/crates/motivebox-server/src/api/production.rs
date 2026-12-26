@@ -48,6 +48,8 @@ pub struct ProductionResponse {
     pub research: Option<serde_json::Value>,
     pub hook_options: Vec<String>,
     pub script_text: Option<String>,
+    /// In which direction AI wrote the script. Absent when somebody else wrote it.
+    pub script_direction: Option<Direction>,
     pub narration: Option<NarrationResponse>,
     pub scene_document: Option<SceneDocumentV1>,
     /// Send this back when saving, so an edit never overwrites a newer one.
@@ -501,6 +503,7 @@ pub(super) async fn get_production(
         research: None,
         hook_options: vec![],
         script_text: None,
+        script_direction: None,
         narration: None,
         scene_document: None,
         scene_revision: 0,
@@ -536,6 +539,7 @@ pub(super) async fn get_production(
             });
             asset_ids.push(asset_id);
         }
+        response.script_direction = version.direction.as_deref().and_then(Direction::parse);
         response.script_text = (!script.trim().is_empty()).then_some(script);
         if let Some(doc) = version.scene_dsl_json {
             let doc: SceneDocumentV1 = serde_json::from_value(doc).map_err(|err| {

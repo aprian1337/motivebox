@@ -416,7 +416,11 @@
         "case_file",
         "quick_cuts",
         "story",
-        "numbers"
+        "numbers",
+        "first_person",
+        "versus",
+        "through_time",
+        "countdown"
       ]
     },
     "FootageLook": {

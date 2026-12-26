@@ -19,6 +19,8 @@ draws nothing by itself, never calls `film()`, and depends on nothing but what i
   through outline, a color, a part that lights up.
 - For what sits inside or on the subject, a function that says where that is in the same pose, such as
   `whaleParts(pose)` with `{heart: [x, y], ribs: [...]}`. Scenes put their own things there.
+- `arrive(t, start)`: the one way in which things come in in this film, as `{alpha, y, scale, ...}` to spread into a
+  style. It fits what things are made of here: paper drops and settles, ink spreads, metal slides and stops.
 - One device that belongs to this story and can come back: a pulse line, a gauge, a route, a stamp.
 
 Write above every function one comment line with what it draws, its options with their ranges, and its size in
