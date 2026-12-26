@@ -16,7 +16,8 @@ export interface SceneFacts {
   dur: number;
   safe: { x: number; y: number; w: number; h: number };
   color: { bg: string; ink: string; accent: string; highlight: string };
-  words: Array<{ word: string; start: number; end: number }>;
+  /** `by` is the character who says it in a story, or null for a narrator. */
+  words: Array<{ word: string; start: number; end: number; by: string | null }>;
   /** When the scene starts in the episode, so that what all scenes share moves on through a cut. */
   start: number;
   /** The footage of the scene, in order. */

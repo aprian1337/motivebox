@@ -36,6 +36,7 @@ export function factsOf(
         word: cue.word,
         start: seconds(cue.start_ms),
         end: seconds(cue.end_ms),
+        by: cue.speaker ?? null,
       })),
     set: Object.fromEntries(
       (custom.controls ?? []).map(({ key, kind, value }) => [

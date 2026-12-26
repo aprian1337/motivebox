@@ -153,16 +153,15 @@ export function resolveActiveCaptionWindow(
   }
 
   // Lines restart after a sentence ends, so one never mixes the end of a thought with the next.
+  // Two people never share one either.
+  const goesOn = (i: number) =>
+    !endsSentence(words[i - 1].word) && words[i - 1].speaker === words[i].speaker;
   let sentenceStart = activeWordIdx;
-  while (sentenceStart > 0 && !endsSentence(words[sentenceStart - 1].word)) sentenceStart -= 1;
+  while (sentenceStart > 0 && goesOn(sentenceStart)) sentenceStart -= 1;
   const chunkStart =
     sentenceStart + Math.floor((activeWordIdx - sentenceStart) / chunkSize) * chunkSize;
   let chunkEnd = chunkStart + 1;
-  while (
-    chunkEnd < words.length &&
-    chunkEnd < chunkStart + chunkSize &&
-    !endsSentence(words[chunkEnd - 1].word)
-  ) {
+  while (chunkEnd < words.length && chunkEnd < chunkStart + chunkSize && goesOn(chunkEnd)) {
     chunkEnd += 1;
   }
   const slice = words.slice(chunkStart, chunkEnd);

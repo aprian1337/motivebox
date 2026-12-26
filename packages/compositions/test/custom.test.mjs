@@ -42,7 +42,8 @@ test("Code that does not end, eats memory or is broken is stopped", () => {
     "a loop": "function draw() { for (;;) {} }",
     "a loop at the start": "while (true) {}",
     memory: "function draw() { const a = []; for (;;) a.push(new Array(1e5).fill(7)); }",
-    "many long texts": 'function draw() { const a = []; for (;;) a.push("x".repeat(1e5) + a.length); }',
+    "many long texts":
+      'function draw() { const a = []; for (;;) a.push("x".repeat(1e5) + a.length); }',
     "a long text": 'function draw() { return "a".repeat(2e7); }',
     recursion: "function draw() { return draw(); }",
     "a slow pattern": 'function draw() { return /^(a+)+$/.test("a".repeat(40) + "b"); }',
@@ -71,7 +72,9 @@ test("Code reaches nothing outside of it", () => {
     ),
     Array(names.length + 1).fill("undefined")
   );
-  play('Object.prototype.hacked = "yes"; Array.prototype.map = null; function draw() { return []; }');
+  play(
+    'Object.prototype.hacked = "yes"; Array.prototype.map = null; function draw() { return []; }'
+  );
   assert.equal({}.hacked, undefined);
   assert.equal(typeof [].map, "function");
   assert.deepEqual(
@@ -108,6 +111,44 @@ test("Scenes share a world, and one can draw how it takes over from the last", (
   assert.deepEqual(hill.at, [0, 7, 9, 9], "a name of the world can be used again");
   assert.deepEqual([program.films[0].n, program.films[0].until, old.k], [0, 0.5, "film"]);
   program.dispose();
+});
+
+test("Characters move their mouths on their own words only", () => {
+  const story = factsOf(
+    { controls: [] },
+    { start_ms: 0, duration_ms: 4000 },
+    [
+      { word: "Who", start_ms: 500, end_ms: 800, speaker: "Kiki" },
+      { word: "there?", start_ms: 800, end_ms: 1200, speaker: "Kiki" },
+      { word: "Me.", start_ms: 1500, end_ms: 1900, speaker: "Old Bimo" },
+      { word: "Dark.", start_ms: 2500, end_ms: 2900 },
+    ],
+    style,
+    { width: 1080, height: 1920 }
+  );
+  const program = new CustomSceneProgram(
+    engine,
+    "function draw(t) { return [{ kiki: talk('kiki', t), bimo: talk('Old Bimo', t), all: lines(), hers: lines('Kiki') }] }",
+    story,
+    // An older world may have a talk of its own.
+    "const beatOfWorld = 1;"
+  );
+  const at = (t) => program.frame(t)[0];
+  assert.ok(at(0.65).kiki > 0.5 && at(0.65).bimo === 0);
+  assert.ok(at(1.7).kiki === 0 && at(1.7).bimo > 0.5);
+  assert.deepEqual([at(2.7).kiki, at(2.7).bimo], [0, 0]);
+  assert.deepEqual(at(0).hers, [{ by: "Kiki", start: 0.5, end: 1.2, text: "Who there?" }]);
+  assert.deepEqual(
+    at(0).all.map(({ by }) => by),
+    ["Kiki", "Old Bimo", null]
+  );
+  program.dispose();
+  new CustomSceneProgram(
+    engine,
+    "function draw() { return [talk] }",
+    facts,
+    "const talk = 1, lines = 2;"
+  ).dispose();
 });
 
 test("A layer can keep what lies under a shape or take it out", () => {

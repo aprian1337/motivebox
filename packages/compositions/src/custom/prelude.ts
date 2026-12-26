@@ -49,6 +49,27 @@ const at = (word, otherwise = 0, nth = 1) => {
   const said = scene.words.filter((w) => plain(w.word) === plain(word))[nth - 1];
   return said ? said.start : otherwise;
 };
+/** Not constants: a world that was written before these existed may use the names for its own things. */
+globalThis.lines = (name) => {
+  const found = [];
+  for (const { word, start, end, by } of scene.words) {
+    const last = found[found.length - 1];
+    if (last && last.by === by && start - last.end < 0.45) {
+      last.end = end;
+      last.text += " " + word;
+    } else found.push({ by, start, end, text: word });
+  }
+  return name === undefined ? found : found.filter((l) => l.by && plain(l.by) === plain(name));
+};
+/** How far the mouth of a character is open: once for every syllable, closed between the words. */
+globalThis.talk = (name, t) => {
+  const said = scene.words.find((w) => w.by && plain(w.by) === plain(name) && t >= w.start && t < w.end);
+  if (!said) return 0;
+  const beats = Math.max(1, (said.word.match(/[aeiouy\u00e0-\u00ff]+/gi) || []).length);
+  const k = ((t - said.start) / Math.max(0.05, said.end - said.start)) * beats;
+  const wide = 0.6 + 0.4 * rand(said.start + Math.floor(k) * 7.3);
+  return Math.sin((k % 1) * Math.PI) ** 0.7 * wide;
+};
 const linear = (x1, y1, x2, y2, colors) => ({ linear: [x1, y1, x2, y2], colors });
 const radial = (x, y, r, colors) => ({ radial: [x, y, r], colors });
 const rect = (x, y, w, h, style) => ({ ...style, k: "rect", at: [x, y, w, h] });
