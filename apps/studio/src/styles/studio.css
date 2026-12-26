@@ -65,6 +65,7 @@
   .mb-looks {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    align-items: start;
     gap: 14px 12px;
   }
 

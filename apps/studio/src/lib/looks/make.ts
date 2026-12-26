@@ -2,14 +2,7 @@ import type { StyleTokens } from "@motivebox/contracts";
 
 /** What a look is made of or where it comes from, to find one among many. */
 export type LookGroup =
-  | "drawn"
-  | "print"
-  | "craft"
-  | "painted"
-  | "screen"
-  | "film"
-  | "charts"
-  | "heritage";
+  "drawn" | "print" | "craft" | "painted" | "screen" | "film" | "charts" | "heritage";
 
 export interface Look {
   /** Also the name of its picture in `public/looks`. */

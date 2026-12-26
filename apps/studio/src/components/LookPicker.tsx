@@ -7,7 +7,7 @@ import { deleteOwnLook, useOwnLooks } from "../lib/ownLooks.js";
 import { t } from "../lib/i18n.js";
 
 /** Shown before somebody asks for more, and how many come with each press. */
-const FIRST = 8;
+const FIRST = 12;
 const MORE = 24;
 
 const GROUP_NAMES = new Map(LOOK_GROUPS);
@@ -160,7 +160,7 @@ export const LookPicker: React.FC<{
           ))}
         </select>
       </div>
-      <p className="mb-2 text-xs text-ink-2" role="status">
+      <p className="mb-3 text-sm text-ink-secondary" role="status">
         {found.length > 0
           ? t("{count} looks", { count: found.length })
           : t("No look is called that. Try another word, such as paper or film.")}
