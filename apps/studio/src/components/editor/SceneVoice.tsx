@@ -1,13 +1,17 @@
 import React, { useRef, useState } from "react";
 import { Microphone, Stop, UploadSimple } from "@phosphor-icons/react";
-import type { Price } from "../../lib/api.js";
+import type { Cast, Price } from "../../lib/api.js";
 import { useMicrophone } from "../../lib/microphone.js";
 import { t } from "../../lib/i18n.js";
+import { saidIn } from "../../lib/story.js";
+import { DialogueLines } from "../story/DialogueLines.js";
 import { Cost } from "../billing/Cost.js";
 
 export interface SceneVoiceProps {
-  /** What is said now. */
+  /** What is said now. In a story every turn has its name in front. */
   text: string;
+  /** Everybody in the story, when this is one. */
+  cast: Cast | null;
   price?: Price;
   /** For a recording of one's own. */
   minutePrice?: Price;
@@ -46,6 +50,7 @@ export const SceneVoice: React.FC<SceneVoiceProps> = (props) => {
 
 const Recorder: React.FC<SceneVoiceProps & { onClose: () => void }> = ({
   text,
+  cast,
   price,
   minutePrice,
   onSay,
@@ -67,7 +72,9 @@ const Recorder: React.FC<SceneVoiceProps & { onClose: () => void }> = ({
   if (mic.seconds !== null) {
     return (
       <div className="mt-2">
-        <p className="text-[15px] leading-relaxed">{draft}</p>
+        <p className="text-[15px] leading-relaxed whitespace-pre-line">
+          {cast ? saidIn(draft) : draft}
+        </p>
         <button type="button" className="mb-btn mt-3 w-full !bg-canvas" onClick={mic.stop}>
           <Stop size={16} weight="fill" className="text-err" aria-hidden="true" />
           {t("Stop")}
@@ -107,20 +114,29 @@ const Recorder: React.FC<SceneVoiceProps & { onClose: () => void }> = ({
 
   return (
     <div className="mt-2">
-      <textarea
-        aria-label={t("What is said in this scene")}
-        className="mb-textarea !bg-canvas"
-        maxLength={1500}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-      />
+      {cast ? (
+        <DialogueLines
+          text={draft}
+          cast={cast}
+          label={t("What is said in this scene")}
+          onChange={setDraft}
+        />
+      ) : (
+        <textarea
+          aria-label={t("What is said in this scene")}
+          className="mb-textarea !bg-canvas"
+          maxLength={1500}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      )}
       <button
         type="button"
         className="mb-btn mt-2 w-full !bg-canvas"
-        disabled={sending || !draft.trim()}
+        disabled={sending || !saidIn(draft).trim()}
         onClick={() => send(onSay(draft))}
       >
-        {t("Record with the project's voice")}
+        {cast ? t("Record with their voices") : t("Record with the project's voice")}
         <Cost price={price} />
       </button>
       <div className="mt-2 grid grid-cols-2 gap-2">

@@ -11,6 +11,7 @@ import { ScriptEditor } from "../components/ScriptEditor.js";
 import { LevelPicker } from "../components/LevelPicker.js";
 import { Step, StepPage, type StepLink } from "../components/Step.js";
 import { WholeEpisode } from "../components/WholeEpisode.js";
+import { CastPanel } from "../components/story/CastPanel.js";
 import { Cost } from "../components/billing/Cost.js";
 import {
   LONG_EPISODE_SEC,
@@ -23,7 +24,10 @@ import {
 import type { ResearchSource } from "../lib/description.js";
 import { adviceFor } from "../lib/readiness.js";
 import { usePublishing } from "../lib/usePublishing.js";
-import type { JobStage, Work } from "../lib/api.js";
+import type { JobStage, Voice, Work } from "../lib/api.js";
+import { EMPTY_CAST, linesOf, renameSpeaker, sameName, type StoryLine } from "../lib/story.js";
+import { useVoicePreview } from "../lib/useVoicePreview.js";
+import { testLine } from "../lib/voices.js";
 import type { Studio } from "../lib/useStudio.js";
 import { numberLocale, t, tx } from "../lib/i18n.js";
 
@@ -82,6 +86,35 @@ export const WriteWorkspace: React.FC<{
   const storedDirection = production?.video.direction ?? null;
   const [direction, setDirection] = useState(storedDirection);
   useEffect(() => setDirection(storedDirection), [storedDirection]);
+  /** Characters speak for themselves. Once somebody was cast, it stays a story. */
+  const story = Boolean(production?.video.cast) || (!script.trim() && direction === "story");
+  /** Whether the next script is one. A story is made up, so there is nothing to look up for it. */
+  const storyNext = direction ? direction === "story" : Boolean(production?.video.cast);
+  const cast = production?.video.cast ?? production?.channel_cast ?? EMPTY_CAST;
+  const preview = useVoicePreview(studio.project?.id ?? "");
+  const hear = (name: string, voice: Voice, said?: string) =>
+    void preview.play(name, {
+      text: (said ?? testLine(production?.video.language ?? "en")).slice(0, 200),
+      provider: null,
+      model_id: null,
+      voice_id: null,
+      pronunciation_rules: [],
+      character: { voice: voice.voice, pitch: voice.pitch, pace: voice.pace },
+    });
+  const hearLine = (line: StoryLine, name: string) => {
+    const by = line.kind === "said" ? line.by : null;
+    const who = by && cast.characters.find((c) => sameName(c.name, by));
+    hear(name, who || cast.narrator, line.text);
+  };
+  const rename = (index: number, name: string) => {
+    const before = cast.characters[index].name;
+    studio.saveCast({
+      ...cast,
+      characters: cast.characters.map((c, i) => (i === index ? { ...c, name } : c)),
+    });
+    if (linesOf(script, before).length) studio.setScript(renameSpeaker(script, before, name));
+  };
+
   const planned = (studio.hasScenes && studio.history.document.direction) || null;
   const writtenAs = (script.trim() && production?.script_direction) || null;
 
@@ -109,7 +142,7 @@ export const WriteWorkspace: React.FC<{
       ? !studio.hasScenes || scenesStale
         ? "scene_plan"
         : null
-      : !translated && !short && !research
+      : !translated && !short && !research && !storyNext
         ? "research"
         : !script.trim()
           ? translated
@@ -169,7 +202,7 @@ export const WriteWorkspace: React.FC<{
     ...(translated || short
       ? []
       : [{ id: "brief" as const, label: t("Brief"), done: Boolean(topic.trim()) }]),
-    ...(demo || translated || short
+    ...(demo || translated || short || (storyNext && !research)
       ? []
       : [{ id: "sources" as const, label: t("Sources"), done: Boolean(research) }]),
     { id: "script", label: t("Script"), done: Boolean(script.trim()) },
@@ -204,16 +237,20 @@ export const WriteWorkspace: React.FC<{
           id="brief"
           title={t("Brief")}
           hint={
-            production
-              ? t("What the episode has to explain, in {targetSec}.", {
-                  targetSec: lengthText(targetSec),
+            storyNext
+              ? t("What happens in the story and who is in it, in {length}.", {
+                  length: lengthText(targetSec),
                 })
-              : t("What the episode has to explain.")
+              : production
+                ? t("What the episode has to explain, in {targetSec}.", {
+                    targetSec: lengthText(targetSec),
+                  })
+                : t("What the episode has to explain.")
           }
           progress={running("research")?.progressPct}
           error={studio.failureOf("research")}
           action={
-            demo ? null : (
+            demo || storyNext ? null : (
               <>
                 {stageButton("research", research ? t("Find sources again") : t("Find sources"))}
                 {levelFor("research")}
@@ -318,7 +355,9 @@ export const WriteWorkspace: React.FC<{
               })
             : translated
               ? t("Being translated from the original.")
-              : t("Written from the brief and its sources, or by you.")
+              : storyNext
+                ? t("Written from the brief, or by you.")
+                : t("Written from the brief and its sources, or by you.")
         }
         progress={running(writing)?.progressPct}
         error={studio.failureOf(writing, "short")}
@@ -340,7 +379,18 @@ export const WriteWorkspace: React.FC<{
           )
         }
       >
-        {hooks.length > 0 ? (
+        {story && !translated && !demo ? (
+          <CastPanel
+            cast={cast}
+            script={script}
+            readOnly={studio.readOnly}
+            preview={preview}
+            onHear={hear}
+            onChange={studio.saveCast}
+            onRename={rename}
+          />
+        ) : null}
+        {hooks.length > 0 && !story ? (
           <fieldset className="mb-8">
             <legend className="mb-3 text-[15px] font-bold">{t("Opening line")}</legend>
             <div className="grid gap-2">
@@ -362,8 +412,18 @@ export const WriteWorkspace: React.FC<{
           script={script}
           readOnly={demo || studio.readOnly}
           long={targetSec >= LONG_EPISODE_SEC}
-          onChange={studio.setScript}
+          onChange={(next) => {
+            studio.setScript(next);
+            // Whoever writes the first line themselves has a story from then on.
+            if (story && !production?.video.cast) studio.saveCast(cast);
+          }}
+          story={story ? { cast, onHear: hearLine, hearing: preview.active } : undefined}
         />
+        {story && !studio.readOnly && !demo ? (
+          <p className="story-hint">
+            {t("Enter starts the next line and hands it to the other character.")}
+          </p>
+        ) : null}
         {writtenAs && direction && direction !== writtenAs ? (
           <p role="status" className="mt-4 text-[15px] text-ink-secondary">
             {tx("The script was written as {name}. Write it again to change that.", {
@@ -376,7 +436,11 @@ export const WriteWorkspace: React.FC<{
       <Step
         id="narration"
         title={t("Narration")}
-        hint={t("Recorded in the project's voice, or by you. Every word gets its caption.")}
+        hint={
+          story
+            ? t("Every character in their own voice. Actions become a short silence.")
+            : t("Recorded in the project's voice, or by you. Every word gets its caption.")
+        }
         progress={(running("voice") ?? running("transcribe"))?.progressPct}
         error={studio.failureOf("voice", "transcribe")}
         action={
@@ -387,7 +451,7 @@ export const WriteWorkspace: React.FC<{
                 narration ? t("Record again") : t("Record narration"),
                 Boolean(script.trim()) && !running("transcribe")
               )}
-              {studio.readOnly ? null : (
+              {studio.readOnly || story ? null : (
                 <button type="button" className="mb-text-btn text-sm" onClick={onOpenVoice}>
                   {t("Choose another voice")}
                 </button>
@@ -431,7 +495,11 @@ export const WriteWorkspace: React.FC<{
       <Step
         id="scenes"
         title={t("Scenes")}
-        hint={t("Cut to the narration, in the project's look and with its host.")}
+        hint={
+          story
+            ? t("Cut to what the characters say and do, in the project's look.")
+            : t("Cut to the narration, in the project's look and with its host.")
+        }
         progress={running("scene_plan")?.progressPct}
         error={studio.failureOf("scene_plan")}
         action={

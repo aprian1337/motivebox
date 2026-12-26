@@ -93,6 +93,7 @@ export const Prompter: React.FC<{ booth: Booth; parts: Part[] }> = ({ booth, par
       <p className="booth-where">
         {tx("Part {n} of {count}", { n: current + 1, count: parts.length })}
         {part.chapter ? <strong>{part.chapter}</strong> : null}
+        {part.speaker ? <strong>{part.speaker}</strong> : null}
       </p>
       <p ref={line} className="booth-words">
         {words.map((word, i) => (
@@ -109,6 +110,7 @@ export const Prompter: React.FC<{ booth: Booth; parts: Part[] }> = ({ booth, par
       {following ? (
         <p className="booth-after">
           <span className="sr-only">{t("After this:")} </span>
+          {following.speaker && following.speaker !== part.speaker ? `${following.speaker}: ` : ""}
           {following.text}
         </p>
       ) : null}

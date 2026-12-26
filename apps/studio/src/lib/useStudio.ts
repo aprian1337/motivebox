@@ -6,6 +6,7 @@ import {
   onSignedOut,
   studioApi,
   type BillingResponse,
+  type Cast,
   type CharacterResponse,
   type EpisodeSummary,
   type Experiment,
@@ -134,6 +135,8 @@ export function useStudio(enabled: boolean) {
     script: "",
   });
   const queue = useRef<Promise<void>>(Promise.resolve());
+  /** Stores the cast of a story that was changed a moment ago. */
+  const waitingCast = useRef<(() => Promise<void>) | null>(null);
 
   /** Saves and reloads never overlap, so revisions always advance one at a time. */
   const enqueue = useCallback((task: () => Promise<void>) => {
@@ -237,7 +240,11 @@ export function useStudio(enabled: boolean) {
     }
   }, [applyProduction]);
 
-  const flush = useCallback(() => enqueue(save), [enqueue, save]);
+  const flush = useCallback(() => {
+    // The cast goes first, so that a changed name is known when the script arrives.
+    void waitingCast.current?.();
+    return enqueue(save);
+  }, [enqueue, save]);
 
   const reload = useCallback(
     (id: string) =>
@@ -719,6 +726,36 @@ export function useStudio(enabled: boolean) {
     }
   }, []);
 
+  /** Shown at once and stored when the changes stop for a moment. */
+  const castTimer = useRef(0);
+  const saveCast = useCallback(
+    (cast: Cast) => {
+      const id = current.current.videoId;
+      if (!id) return;
+      setProduction((prev) => prev && { ...prev, video: { ...prev.video, cast } });
+      setSaveState("saving");
+      window.clearTimeout(castTimer.current);
+      const store = () =>
+        enqueue(async () => {
+          if (waitingCast.current !== store) return;
+          waitingCast.current = null;
+          try {
+            await studioApi.saveCast(id, cast);
+            const next = await studioApi.getProduction(id);
+            // Newer changes may have been made meanwhile. They are stored in their turn.
+            if (current.current.videoId === id && !waitingCast.current) setProduction(next);
+            setSaveState(current.current.script === saved.current.script ? "saved" : "saving");
+          } catch (err) {
+            setSaveState("error");
+            setError(t("Could not save: {err}", { err: messageOf(err) }));
+          }
+        });
+      waitingCast.current = store;
+      castTimer.current = window.setTimeout(() => void store(), AUTOSAVE_MS);
+    },
+    [enqueue]
+  );
+
   const chooseLevel = useCallback(
     (work: Work, level: Level) => {
       // Shown at once. The prices of the other steps come with the answer.
@@ -951,6 +988,7 @@ export function useStudio(enabled: boolean) {
     translateEpisode,
     makeShort,
     updateEpisode,
+    saveCast,
     chooseLevel,
     identity,
     inbox,

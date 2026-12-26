@@ -399,6 +399,7 @@ export const EditorWorkspace: React.FC<{ studio: Studio; start?: EditorStart | n
                   <SceneVoice
                     key={open.scene_id}
                     text={said}
+                    cast={production.video.cast ?? null}
                     price={studio.prices?.scene_voice}
                     minutePrice={studio.prices?.recording_minute}
                     working={working("scene_voice", open.scene_id)}
