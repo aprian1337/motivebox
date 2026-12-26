@@ -76,8 +76,10 @@ const before = ({ length = 0.6 } = {}) => {
 };
 /** What a film shows, inside a box. \`focus\` is the point of the picture that goes to its middle. */
 const shot = (used, { box = [0, 0, scene.w, scene.h], ...style } = {}) => ({ ...style, k: "film", film: used.film, at: box });
-/** Shapes on a layer of their own, which can be blurred, faded and cut out as one. */
-const layer = (style, ...children) => ({ ...style, k: "layer", children: children.flat(9) });
+/** Shapes on a layer of their own, which can be blurred, faded and cut out as one. A shape
+ *  as \`cut\` is what is taken out. */
+const layer = ({ cut, mask, ...style }, ...children) =>
+  ({ ...style, k: "layer", cut: Boolean(cut), mask: cut && cut !== true ? cut : mask, children: children.flat(9) });
 /** Looks at (x, y) from as close as \`zoom\`. Everything inside moves together. */
 const camera = ({ x = scene.w / 2, y = scene.h / 2, zoom = 1, rotate = 0 }, ...children) =>
   group({ x: scene.w / 2 - x, y: scene.h / 2 - y, around: [x, y], scale: zoom, rotate }, ...children);

@@ -110,6 +110,15 @@ test("Scenes share a world, and one can draw how it takes over from the last", (
   program.dispose();
 });
 
+test("A layer can keep what lies under a shape or take it out", () => {
+  const [kept, taken, cut] = play(
+    "function draw() { const hole = circle(1, 2, 3, {}); return [layer({ mask: hole }), layer({ mask: hole, cut: true }), layer({ cut: hole })]; }"
+  );
+  assert.deepEqual([kept.mask.k, kept.cut], ["ellipse", false]);
+  assert.deepEqual([taken.mask, taken.cut], [cut.mask, cut.cut]);
+  assert.deepEqual([cut.mask.at[2], cut.cut], [3, true]);
+});
+
 test("The points of a limb make a line and a body", () => {
   const [line, body] = play(
     "function draw() { const l = limb(0, 0, 100, 0, () => 0, 4); return [poly(l, {}), tube(l, 5, {})]; }"
