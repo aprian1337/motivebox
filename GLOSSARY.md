@@ -95,7 +95,7 @@ An episode that AI edited itself: it writes one World and then every scene in co
 What the scenes of a Film share: characters, places and materials, as functions that every scene can draw with. A scene can also draw the picture of the scene before it, and so make its own transition.
 
 ### Look
-Colors, type, backdrop, texture and a sentence on how things are drawn. 26 come with Motivebox, and people can keep their own.
+Colors, type, backdrop, texture and a sentence on how things are drawn. 132 come with Motivebox, in eight kinds (`apps/studio/src/lib/looks/`), and people can keep their own. They are written for Motivebox from general knowledge of each craft, not taken from another collection.
 
 ### Camera Footage
 A clip or a photo made by somebody else, from a free library, behind a scene. Wikimedia Commons and NASA always work, Pexels and Pixabay when the server has their keys. The server keeps a copy with its Footage Credit. Different from a Scene Clip, which AI makes.
