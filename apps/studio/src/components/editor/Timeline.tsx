@@ -34,7 +34,7 @@ import {
 import { usePlayerFrame, usePlaying } from "../../lib/usePlayer.js";
 import { useWaveform } from "../../lib/useWaveform.js";
 import { ChapterMenu } from "./ChapterMenu.js";
-import { soundName } from "./SceneSounds.js";
+import { soundName } from "../../lib/sounds.js";
 import { SceneThumb } from "./SceneThumb.js";
 import { TRANSITIONS } from "./SceneSettings.js";
 import { t, tx } from "../../lib/i18n.js";

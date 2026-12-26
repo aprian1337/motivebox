@@ -15,6 +15,7 @@ use motivebox_core::scene_dsl::{
     StyleTokens, VisualStylePreset, World,
 };
 use motivebox_core::scene_planner::{EpisodeDefaults, HostCast};
+use motivebox_core::sounds::SceneTrack;
 use motivebox_core::story::{Cast, sound_of_script};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -442,10 +443,10 @@ pub async fn set_scene_custom(
     change_scene(pool, org, video_id, scene_id, |scene| {
         let length = scene["duration_ms"].as_u64().unwrap_or(0) as u32;
         scene["custom"] = json!(custom);
+        scene["custom"]["happens"] = json!(heard.happens(length));
         if custom.over {
             return;
         }
-        scene["sounds"] = json!(heard.sounds(length));
         scene["hide_captions"] = json!(heard.hide_captions);
         // The code reacts by itself, and `silence` has no empty form in older documents.
         if let Some(fields) = scene.as_object_mut() {
@@ -455,6 +456,39 @@ pub async fn set_scene_custom(
                 fields.insert("silence".to_string(), json!(silence));
             }
         }
+    })
+    .await
+}
+
+/// Replaces the sounds of the scenes that `tracks` names. From then on nothing sounds by itself.
+pub async fn set_soundtrack(
+    pool: &PgPool,
+    org: Uuid,
+    video_id: Uuid,
+    tracks: &[SceneTrack],
+) -> Result<bool> {
+    change_document(pool, org, video_id, |doc| {
+        let Some(scenes) = doc.get_mut("scenes").and_then(|s| s.as_array_mut()) else {
+            return false;
+        };
+        for scene in scenes {
+            let track = tracks
+                .iter()
+                .find(|track| scene["scene_id"].as_str() == Some(track.scene_id.as_str()));
+            let (Some(track), Some(fields)) = (track, scene.as_object_mut()) else {
+                continue;
+            };
+            fields.insert("sounds".to_string(), json!(track.sounds));
+            fields.insert("quiet_exit".to_string(), json!(true));
+            if let Some(moment) = fields.get_mut("moment").filter(|m| m.is_object()) {
+                moment["quiet"] = json!(true);
+            }
+            // The one that the scene has belongs to its picture.
+            if let Some(silence) = &track.silence {
+                fields.insert("silence".to_string(), json!(silence));
+            }
+        }
+        true
     })
     .await
 }

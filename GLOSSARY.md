@@ -89,7 +89,10 @@ Motivebox's prepaid platform access (Editor, Pro, or Studio Pass) for a month or
 The mark of a channel, uploaded to a Project and shown in a top corner of its episodes. The Project Identity says which logo new episodes start with. Different from the watermark, which Motivebox puts on trial exports.
 
 ### Sound Effect
-A short sound from the bundled library at a moment of one scene. A transition brings its own unless the scene goes out quietly.
+A sound at a moment of one scene, from the bundled library or computed from a description that AI wrote. At 0 dB it is as loud as the voice, and under a spoken word it is turned down. In a layout a transition brings its own unless the scene goes out quietly.
+
+### Soundtrack
+All Sound Effects of an episode, laid by AI in one go: it reads the whole film with what happens in each picture, and nothing limits its choice. The last step of a Film, and a button under Music for any episode.
 
 ### Film
 An episode that AI edited itself: it writes one World and then every scene in code, looks at pictures of each and corrects it. The other way is to fill the layouts with Camera Footage.

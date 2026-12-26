@@ -3042,6 +3042,8 @@ export interface components {
             code: string;
             /** @description What the creator can change without asking anybody. */
             controls?: components["schemas"]["SceneControl"][];
+            /** @description What can be heard in it, for whoever lays the sounds. */
+            happens?: components["schemas"]["Happening"][];
             /** @description Drawn on top of the footage of the scene, which stays visible behind it. */
             over?: boolean;
             /** @description What the creator asked for. */
@@ -3264,6 +3266,12 @@ export interface components {
             updated_by?: string | null;
             youtube_redirect: string;
         };
+        /** @description Something that the picture does at one instant. */
+        Happening: {
+            /** Format: int32 */
+            at_ms: number;
+            what: string;
+        };
         HealthResponse: {
             configured_providers: string[];
             /** @description Who speaks in a project that chose no voice. */
@@ -3455,7 +3463,7 @@ export interface components {
             video_id?: string | null;
         };
         /** @enum {string} */
-        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "scene_voice" | "film" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
+        JobStage: "research" | "script" | "voice" | "transcribe" | "scene_plan" | "scene_voice" | "film" | "soundtrack" | "translate" | "character_sheet" | "scene_visuals" | "scene_regen" | "scene_clip" | "custom_scene" | "scene_footage" | "footage" | "own_clip" | "render" | "youtube_upload" | "topic_ideas" | "publish_kit" | "thumbnail" | "short_moments" | "short";
         JsonPatchOp: {
             op: components["schemas"]["JsonPatchOperationKind"];
             /** @description RFC 6901 JSON Pointer targeting a field inside SceneDocumentV1 (e.g. `/scenes/1/template`). */
@@ -4737,15 +4745,32 @@ export interface components {
             headline?: string | null;
             stat_value?: string | null;
         };
+        /** @description A sound that is heard once while a scene plays. */
         SceneSound: {
             /**
              * Format: int32
              * @description Counted from the start of the scene. A sound that starts after its end is not heard.
              */
             at_ms?: number;
-            /** Format: int32 */
+            /** @description Computed from these instead of taken from the library. */
+            layers?: components["schemas"]["SoundLayer"][];
+            /**
+             * Format: int32
+             * @description Fades out after this time instead of playing to its end.
+             */
+            length_ms?: number | null;
+            /**
+             * Format: int32
+             * @description At 0 it is as loud as the voice.
+             */
             level_db?: number;
-            sound: components["schemas"]["SoundEffect"];
+            /** @description A sound of the library, or any name when it has `layers`. */
+            sound: string;
+            /**
+             * Format: int32
+             * @description Higher and shorter above 100, deeper and longer below.
+             */
+            speed_pct?: number | null;
         };
         SceneSpec: {
             /** Format: uuid */
@@ -4777,7 +4802,7 @@ export interface components {
             scene_id: string;
             shown_as?: null | components["schemas"]["ShownAs"];
             silence?: null | components["schemas"]["Silence"];
-            /** @description Up to 12 sounds of its own. */
+            /** @description What is heard besides the voice and the music. */
             sounds?: components["schemas"]["SceneSound"][];
             /** Format: int32 */
             start_ms: number;
@@ -4940,11 +4965,27 @@ export interface components {
             /** Format: int32 */
             for_ms: number;
         };
-        /**
-         * @description A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
-         * @enum {string}
-         */
-        SoundEffect: "whoosh" | "lift" | "swell" | "riser" | "impact" | "pop" | "snap" | "tick" | "chime" | "bell" | "sparkle" | "shutter" | "typing" | "page_turn" | "heartbeat" | "glitch" | "thump" | "flatline" | "drop" | "rumble" | "bubbles" | "wind" | "zap" | "blip" | "buzz" | "rewind" | "swish" | "clock";
+        /** @description One voice of a computed sound. It rises for `attack_ms` and dies away until its end. */
+        SoundLayer: {
+            /** Format: int32 */
+            at_ms?: number;
+            /** Format: int32 */
+            attack_ms?: number;
+            /**
+             * Format: int32
+             * @description It glides from here to `to_hz`. For noise this is where most of it lies.
+             */
+            from_hz: number;
+            /** Format: int32 */
+            length_ms: number;
+            /** Format: int32 */
+            level_pct?: number;
+            /** Format: int32 */
+            to_hz: number;
+            wave: components["schemas"]["SoundWave"];
+        };
+        /** @enum {string} */
+        SoundWave: "sine" | "triangle" | "square" | "saw" | "noise";
         StageHealth: {
             /** Format: int64 */
             failed: number;
@@ -5200,6 +5241,8 @@ export interface components {
             script: components["schemas"]["Price"];
             /** @description Finding the parts of a long episode that work as Shorts. Making them is free. */
             short_moments: components["schemas"]["Price"];
+            /** @description Every sound of the episode, chosen anew by AI. */
+            soundtrack: components["schemas"]["Price"];
             translate: components["schemas"]["Price"];
             /** @description The trial exports once, in 720p with a watermark. */
             trial_export: boolean;

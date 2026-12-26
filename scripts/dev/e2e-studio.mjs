@@ -584,11 +584,16 @@ assert.ok(unmadeFilm.audio.bgm_asset_id, "the plan picks the music");
 await finish(await call("POST", `${freeAt}/stages/film`, {}));
 const { scene_document: edited, asset_urls: editedUrls } = await call("GET", `${freeAt}/production`);
 assert.match(edited.world.code, /const hill/);
-assert.ok(edited.scenes.every((s) => s.character_layer || s.custom && !s.custom.over && s.sounds[0].sound === "thump"), "every scene without the host has its picture and its sounds");
+assert.ok(edited.scenes.every((s) => s.character_layer || s.custom && !s.custom.over && s.sounds?.[0].sound === "thump" && s.sounds[1].layers.length === 1 && s.quiet_exit), "every scene without the host has its picture and its sounds");
 assert.match(edited.scenes.at(-1).custom.code, /before\(/, "a scene draws how it takes over");
 for (const { background_clip: clip } of edited.scenes) if (clip) assert.ok(editedUrls[clip.asset_id]);
 await call("POST", `${freeAt}/stages/film`, {}, 400);
 step("one press made every scene of an episode: a shared world, footage, drawings, sounds and changes of scene");
+
+await finish(await call("POST", `${freeAt}/stages/soundtrack`, {}));
+const { scene_document: heardAnew } = await call("GET", `${freeAt}/production`);
+assert.ok(heardAnew.scenes.every((s) => s.quiet_exit && s.sounds.map((it) => it.sound).join() === "thump,own_beat"), "AI lays all sounds, also where a layout brought its own");
+step("AI chose every sound of the episode anew, from the library and computed");
 
 const night = { ...edited.style_tokens, surface_color: "#101820", backdrop: "stars", texture: "grain", art: "Thin silver lines" };
 await call("POST", "/api/v1/looks", { name: " ", style: night }, 400);

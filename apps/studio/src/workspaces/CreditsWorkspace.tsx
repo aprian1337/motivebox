@@ -43,6 +43,8 @@ const ITEMS: Record<string, string> = {
   footage: t("Camera footage"),
   scene_footage: t("Camera footage"),
   custom_scene: t("Own scenes"),
+  film: t("Whole video by AI"),
+  soundtrack: t("Sound effects"),
   own_clip: t("Own clips"),
   scene_regen: t("Scene drawing"),
   character_sheet: t("Character drawings"),

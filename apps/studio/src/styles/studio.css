@@ -781,6 +781,62 @@
     opacity: 0.5;
   }
 
+  .mb-sound-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 16px -4px 0;
+  }
+
+  .mb-sound-groups label {
+    display: grid;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 9999px;
+    color: var(--mb-ink-2);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mb-sound-groups label:hover {
+    color: var(--mb-ink);
+  }
+
+  .mb-sound-groups label:has(:checked) {
+    background: var(--mb-muted);
+    color: var(--mb-ink);
+  }
+
+  .mb-sound-groups label:has(:focus-visible) {
+    outline: 2px solid var(--mb-accent);
+    outline-offset: 2px;
+  }
+
+  /* The dialog keeps its height while the list changes. */
+  .mb-sound-list {
+    height: min(380px, 46vh);
+    margin: 12px -12px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .mb-sound-list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 60px;
+    padding: 0 12px 0 4px;
+    border-radius: 12px;
+    content-visibility: auto;
+    contain-intrinsic-height: 60px;
+  }
+
+  .mb-sound-list li[data-picked="true"] {
+    background: var(--mb-muted);
+  }
+
   .mb-take-time,
   .mb-take-credit {
     position: absolute;

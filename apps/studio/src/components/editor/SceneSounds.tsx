@@ -1,66 +1,13 @@
-import React, { useEffect, useRef } from "react";
-import { Play, Plus, Trash } from "@phosphor-icons/react";
-import { SOUND_FILES, SOUND_LEVEL_DB } from "@motivebox/compositions";
-import type { SceneSound, SceneSpec, SoundEffect } from "@motivebox/contracts";
-import { SOUNDS_URL } from "../../lib/audioCatalog.js";
+import React, { useState } from "react";
+import { CaretDown, Play, Plus, Trash } from "@phosphor-icons/react";
+import { SOUND_LEVEL_DB } from "@motivebox/compositions";
+import type { SceneSound, SceneSpec } from "@motivebox/contracts";
 import { t, tx } from "../../lib/i18n.js";
+import { soundName } from "../../lib/sounds.js";
+import { useHearing } from "../../lib/useHearing.js";
+import { SoundPicker } from "./SoundPicker.js";
 
-const MAX_SOUNDS = 12;
-
-/** Grouped by what they are for, because the names alone say little. */
-const GROUPS: Array<{ label: string; sounds: Array<[SoundEffect, string]> }> = [
-  {
-    label: t("Movement"),
-    sounds: [
-      ["whoosh", t("Whoosh")],
-      ["lift", t("Whoosh up")],
-      ["swell", t("Soft swell")],
-      ["riser", t("Build up")],
-      ["page_turn", t("Page turn")],
-      ["swish", t("Swish")],
-      ["wind", t("Wind")],
-      ["rewind", t("Rewind")],
-    ],
-  },
-  {
-    label: t("Something appears"),
-    sounds: [
-      ["pop", t("Pop")],
-      ["snap", t("Snap")],
-      ["tick", t("Tick")],
-      ["impact", t("Deep hit")],
-      ["shutter", t("Camera")],
-      ["thump", t("Thump")],
-      ["blip", t("Blip")],
-    ],
-  },
-  {
-    label: t("Good moments"),
-    sounds: [
-      ["chime", t("Chime")],
-      ["bell", t("Bell")],
-      ["sparkle", t("Sparkle")],
-    ],
-  },
-  {
-    label: t("Mood"),
-    sounds: [
-      ["typing", t("Typing")],
-      ["heartbeat", t("Heartbeat")],
-      ["glitch", t("Glitch")],
-      ["flatline", t("Flat line")],
-      ["drop", t("Everything drops")],
-      ["rumble", t("Rumble")],
-      ["bubbles", t("Bubbles")],
-      ["zap", t("Zap")],
-      ["buzz", t("Buzz")],
-      ["clock", t("Clock")],
-    ],
-  },
-];
-
-export const soundName = (sound: SoundEffect) =>
-  GROUPS.flatMap(({ sounds }) => sounds).find(([id]) => id === sound)?.[1] ?? sound;
+const MAX_SOUNDS = 60;
 
 export const SceneSounds: React.FC<{
   scene: SceneSpec;
@@ -70,20 +17,31 @@ export const SceneSounds: React.FC<{
   onChange: (patch: Partial<SceneSpec>) => void;
 }> = ({ scene, last, soundAt, onHear, onChange }) => {
   const sounds = scene.sounds ?? [];
-  const heard = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => () => heard.current?.pause(), []);
+  const { hear } = useHearing();
+  /** The sound that is being chosen again. One past the last is a new one. */
+  const [choosing, setChoosing] = useState<number | null>(null);
 
-  const hear = ({ sound, level_db = SOUND_LEVEL_DB }: SceneSound) => {
+  const listen = (sound: SceneSound) => {
     onHear();
-    heard.current?.pause();
-    heard.current = new Audio(`${SOUNDS_URL}/${SOUND_FILES[sound]}`);
-    heard.current.volume = 10 ** (level_db / 20);
-    void heard.current.play().catch(() => undefined);
+    hear(sound);
   };
   const change = (index: number, patch: Partial<SceneSound>) => {
     const next = { ...sounds[index], ...patch };
     onChange({ sounds: sounds.map((s, i) => (i === index ? next : s)) });
     return next;
+  };
+  const pick = (id: string) => {
+    if (choosing === null) return;
+    // A sound of the library needs no recipe, and its length is its own.
+    const fresh = { sound: id, layers: undefined, length_ms: undefined };
+    if (choosing < sounds.length) {
+      listen(change(choosing, fresh));
+    } else {
+      const added: SceneSound = { sound: id, at_ms: soundAt(), level_db: SOUND_LEVEL_DB };
+      onChange({ sounds: [...sounds, added] });
+      listen(added);
+    }
+    setChoosing(null);
   };
 
   return (
@@ -96,27 +54,20 @@ export const SceneSounds: React.FC<{
           return (
             <li key={i}>
               <div className="flex items-center gap-1">
-                <select
-                  aria-label={t("Sound {number}", { number: i + 1 })}
-                  className="mb-select min-w-0 flex-1"
-                  value={sound.sound}
-                  onChange={(e) => hear(change(i, { sound: e.target.value as SoundEffect }))}
+                <button
+                  type="button"
+                  className="mb-btn min-w-0 flex-1 !justify-between"
+                  aria-label={t("Change {name}", { name })}
+                  onClick={() => setChoosing(i)}
                 >
-                  {GROUPS.map((group) => (
-                    <optgroup key={group.label} label={group.label}>
-                      {group.sounds.map(([id, label]) => (
-                        <option key={id} value={id}>
-                          {label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                  <span className="truncate">{name}</span>
+                  <CaretDown size={14} aria-hidden="true" />
+                </button>
                 <button
                   type="button"
                   className="mb-icon-btn"
                   aria-label={t("Hear {title}", { title: name })}
-                  onClick={() => hear(sound)}
+                  onClick={() => listen(sound)}
                 >
                   <Play size={16} weight="fill" />
                 </button>
@@ -130,7 +81,7 @@ export const SceneSounds: React.FC<{
                 </button>
               </div>
               <div className="mt-1 grid grid-cols-2 gap-x-4">
-                <div>
+                <div className="col-span-2">
                   <label className="mb-label" htmlFor={`sound-at-${i}`}>
                     <span>{t("Starts at")}</span>
                     <span className="mb-mono">{(at / 1000).toFixed(1)} s</span>
@@ -161,6 +112,24 @@ export const SceneSounds: React.FC<{
                     onChange={(e) => change(i, { level_db: Number(e.target.value) })}
                   />
                 </div>
+                <div>
+                  <label className="mb-label" htmlFor={`sound-speed-${i}`}>
+                    <span>{t("Pitch")}</span>
+                    <span className="mb-mono">{sound.speed_pct ?? 100}%</span>
+                  </label>
+                  <input
+                    id={`sound-speed-${i}`}
+                    type="range"
+                    min={50}
+                    max={200}
+                    step={5}
+                    value={sound.speed_pct ?? 100}
+                    onChange={(e) => {
+                      const speed = Number(e.target.value);
+                      change(i, { speed_pct: speed === 100 ? undefined : speed });
+                    }}
+                  />
+                </div>
               </div>
               {at >= scene.duration_ms ? (
                 <p className="text-sm text-warn">{t("This starts after the scene ends.")}</p>
@@ -173,11 +142,7 @@ export const SceneSounds: React.FC<{
         <button
           type="button"
           className={`mb-btn w-full ${sounds.length > 0 ? "mt-3" : ""}`}
-          onClick={() => {
-            const added: SceneSound = { sound: "pop", at_ms: soundAt(), level_db: SOUND_LEVEL_DB };
-            onChange({ sounds: [...sounds, added] });
-            hear(added);
-          }}
+          onClick={() => setChoosing(sounds.length)}
         >
           <Plus size={16} aria-hidden="true" />
           {t("Add a sound here")}
@@ -192,6 +157,13 @@ export const SceneSounds: React.FC<{
           />
           {t("Sound with the transition")}
         </label>
+      ) : null}
+      {choosing !== null ? (
+        <SoundPicker
+          value={sounds[choosing]?.sound ?? null}
+          onPick={pick}
+          onClose={() => setChoosing(null)}
+        />
       ) : null}
     </div>
   );

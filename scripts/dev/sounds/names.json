@@ -1,0 +1,1710 @@
+{
+ "computed": [
+  {
+   "id": "whoosh",
+   "file": "soft-whoosh",
+   "group": "movement",
+   "name": "Whoosh",
+   "name_id": "Whoosh",
+   "about": "a plain soft whoosh"
+  },
+  {
+   "id": "lift",
+   "file": "lift-whoosh",
+   "group": "movement",
+   "name": "Whoosh up",
+   "name_id": "Whoosh naik",
+   "about": "a whoosh that rises"
+  },
+  {
+   "id": "swell",
+   "file": "gentle-crossfade",
+   "group": "movement",
+   "name": "Soft swell",
+   "name_id": "Desir lembut",
+   "about": "a soft swell under a slow change"
+  },
+  {
+   "id": "riser",
+   "file": "riser",
+   "group": "tension",
+   "name": "Build up",
+   "name_id": "Naik tegang",
+   "about": "tension rises for 2 seconds"
+  },
+  {
+   "id": "warm_riser",
+   "file": "warm-riser",
+   "group": "tension",
+   "name": "Warm build up",
+   "name_id": "Naik hangat",
+   "about": "a friendly rise"
+  },
+  {
+   "id": "impact",
+   "file": "impact",
+   "group": "hits",
+   "name": "Deep hit",
+   "name_id": "Hentakan dalam",
+   "about": "a deep hit"
+  },
+  {
+   "id": "pop",
+   "file": "stat-pop",
+   "group": "pops",
+   "name": "Pop",
+   "name_id": "Pop",
+   "about": "a round pop"
+  },
+  {
+   "id": "snap",
+   "file": "card-snap",
+   "group": "pops",
+   "name": "Snap",
+   "name_id": "Jepret",
+   "about": "a card snaps into place"
+  },
+  {
+   "id": "tick",
+   "file": "subtle-tick",
+   "group": "pops",
+   "name": "Tick",
+   "name_id": "Tik",
+   "about": "a tiny tick"
+  },
+  {
+   "id": "chime",
+   "file": "hook-chime",
+   "group": "good",
+   "name": "Chime",
+   "name_id": "Denting",
+   "about": "a bright chime"
+  },
+  {
+   "id": "bell",
+   "file": "bell",
+   "group": "good",
+   "name": "Bell",
+   "name_id": "Bel",
+   "about": "a clear bell"
+  },
+  {
+   "id": "sparkle",
+   "file": "sparkle",
+   "group": "good",
+   "name": "Sparkle",
+   "name_id": "Kilau",
+   "about": "a glitter of high notes"
+  },
+  {
+   "id": "shutter",
+   "file": "shutter",
+   "group": "house",
+   "name": "Camera",
+   "name_id": "Kamera cepat",
+   "about": "a camera shutter"
+  },
+  {
+   "id": "typing",
+   "file": "typing",
+   "group": "digital",
+   "name": "Typing",
+   "name_id": "Ketikan",
+   "about": "computed typing"
+  },
+  {
+   "id": "page_turn",
+   "file": "page-turn",
+   "group": "house",
+   "name": "Page turn",
+   "name_id": "Balik halaman",
+   "about": "a page turns"
+  },
+  {
+   "id": "heartbeat",
+   "file": "heartbeat",
+   "group": "people",
+   "name": "Heartbeat",
+   "name_id": "Detak jantung dalam",
+   "about": "a deep double heartbeat"
+  },
+  {
+   "id": "glitch",
+   "file": "glitch",
+   "group": "digital",
+   "name": "Glitch",
+   "name_id": "Glitch",
+   "about": "a digital fault"
+  },
+  {
+   "id": "thump",
+   "file": "thump",
+   "group": "hits",
+   "name": "Thump",
+   "name_id": "Dug",
+   "about": "a single dull thump"
+  },
+  {
+   "id": "flatline",
+   "file": "flatline",
+   "group": "tension",
+   "name": "Flat line",
+   "name_id": "Garis datar",
+   "about": "a heart monitor goes flat"
+  },
+  {
+   "id": "drop",
+   "file": "drop",
+   "group": "tension",
+   "name": "Everything drops",
+   "name_id": "Semua jatuh",
+   "about": "a falling tone into the deep"
+  },
+  {
+   "id": "rumble",
+   "file": "rumble",
+   "group": "tension",
+   "name": "Rumble",
+   "name_id": "Gemuruh",
+   "about": "a low rumble"
+  },
+  {
+   "id": "bubbles",
+   "file": "bubbles",
+   "group": "nature",
+   "name": "Bubbles",
+   "name_id": "Gelembung",
+   "about": "computed bubbles"
+  },
+  {
+   "id": "wind",
+   "file": "wind",
+   "group": "nature",
+   "name": "Wind",
+   "name_id": "Embusan angin",
+   "about": "computed wind"
+  },
+  {
+   "id": "zap",
+   "file": "zap",
+   "group": "digital",
+   "name": "Zap",
+   "name_id": "Setrum",
+   "about": "an electric zap"
+  },
+  {
+   "id": "blip",
+   "file": "blip",
+   "group": "digital",
+   "name": "Blip",
+   "name_id": "Blip",
+   "about": "a short blip"
+  },
+  {
+   "id": "buzz",
+   "file": "buzz",
+   "group": "digital",
+   "name": "Buzz",
+   "name_id": "Dengung",
+   "about": "a low electric buzz"
+  },
+  {
+   "id": "rewind",
+   "file": "rewind",
+   "group": "movement",
+   "name": "Rewind",
+   "name_id": "Putar balik",
+   "about": "a tape rewinds"
+  },
+  {
+   "id": "swish",
+   "file": "swish",
+   "group": "movement",
+   "name": "Swish",
+   "name_id": "Swish",
+   "about": "a thin quick swish"
+  },
+  {
+   "id": "clock",
+   "file": "clock",
+   "group": "house",
+   "name": "Clock",
+   "name_id": "Jam",
+   "about": "a computed clock ticks"
+  }
+ ],
+ "recorded": {
+  "airplane": {
+   "group": "vehicles",
+   "name": "Airplane",
+   "name_id": "Pesawat",
+   "about": "an airplane flies past"
+  },
+  "alarm": {
+   "group": "house",
+   "name": "Alarm",
+   "name_id": "Alarm",
+   "about": "an alarm rings"
+  },
+  "applause": {
+   "group": "people",
+   "name": "Applause",
+   "name_id": "Tepuk tangan",
+   "about": "a hall applauds"
+  },
+  "arrow": {
+   "group": "house",
+   "name": "Arrow",
+   "name_id": "Anak panah",
+   "about": "an arrow is shot"
+  },
+  "bell": {
+   "group": "good",
+   "name": "Real bell",
+   "name_id": "Lonceng",
+   "about": "a bell is struck"
+  },
+  "bicycle_bell": {
+   "group": "vehicles",
+   "name": "Bicycle bell",
+   "name_id": "Bel sepeda",
+   "about": "a bicycle bell"
+  },
+  "bicycle_horn": {
+   "group": "vehicles",
+   "name": "Bicycle horn",
+   "name_id": "Klakson sepeda",
+   "about": "a comic rubber horn"
+  },
+  "bird": {
+   "group": "animals",
+   "name": "Bird",
+   "name_id": "Burung",
+   "about": "a bird sings"
+  },
+  "breath": {
+   "group": "people",
+   "name": "Breath",
+   "name_id": "Napas",
+   "about": "somebody breathes"
+  },
+  "bubbles": {
+   "group": "nature",
+   "name": "Water bubbles",
+   "name_id": "Gelembung air",
+   "about": "bubbles rise in water"
+  },
+  "camera": {
+   "group": "house",
+   "name": "Real camera",
+   "name_id": "Kamera",
+   "about": "a camera takes a picture"
+  },
+  "campfire": {
+   "group": "nature",
+   "name": "Campfire",
+   "name_id": "Api unggun",
+   "about": "a fire crackles"
+  },
+  "car_crash": {
+   "group": "vehicles",
+   "name": "Car crash",
+   "name_id": "Tabrakan mobil",
+   "about": "a car crashes"
+  },
+  "car_horn": {
+   "group": "vehicles",
+   "name": "Car horn",
+   "name_id": "Klakson mobil",
+   "about": "a car honks"
+  },
+  "car_start": {
+   "group": "vehicles",
+   "name": "Car starts",
+   "name_id": "Mobil dinyalakan",
+   "about": "a car engine starts"
+  },
+  "cash": {
+   "group": "good",
+   "name": "Cash",
+   "name_id": "Uang tunai",
+   "about": "a cash register opens"
+  },
+  "cat": {
+   "group": "animals",
+   "name": "Cat",
+   "name_id": "Kucing",
+   "about": "a cat meows"
+  },
+  "chain": {
+   "group": "house",
+   "name": "Chain",
+   "name_id": "Rantai",
+   "about": "a metal chain rattles"
+  },
+  "chime": {
+   "group": "good",
+   "name": "Wind chime",
+   "name_id": "Lonceng angin",
+   "about": "a chime rings"
+  },
+  "chop_food": {
+   "group": "house",
+   "name": "Chopping",
+   "name_id": "Memotong makanan",
+   "about": "a knife chops food on a board"
+  },
+  "clang": {
+   "group": "hits",
+   "name": "Clang",
+   "name_id": "Dentang",
+   "about": "metal clangs"
+  },
+  "clap": {
+   "group": "people",
+   "name": "Clap",
+   "name_id": "Tepuk",
+   "about": "somebody claps"
+  },
+  "clock_tick": {
+   "group": "house",
+   "name": "Clock ticks",
+   "name_id": "Detak jam",
+   "about": "a real clock ticks"
+  },
+  "cooking": {
+   "group": "house",
+   "name": "Cooking",
+   "name_id": "Memasak",
+   "about": "something cooks in a pan"
+  },
+  "cow": {
+   "group": "animals",
+   "name": "Cow",
+   "name_id": "Sapi",
+   "about": "a cow moos"
+  },
+  "crickets": {
+   "group": "nature",
+   "name": "Crickets",
+   "name_id": "Jangkrik",
+   "about": "crickets at night"
+  },
+  "crow": {
+   "group": "animals",
+   "name": "Crow",
+   "name_id": "Gagak",
+   "about": "a crow caws"
+  },
+  "crowd": {
+   "group": "people",
+   "name": "Crowd",
+   "name_id": "Keramaian",
+   "about": "many people talk at once"
+  },
+  "dig": {
+   "group": "house",
+   "name": "Digging",
+   "name_id": "Menggali",
+   "about": "a shovel digs in earth"
+  },
+  "ding": {
+   "group": "good",
+   "name": "Ding",
+   "name_id": "Ding",
+   "about": "one clear ding"
+  },
+  "dishes": {
+   "group": "house",
+   "name": "Dishes",
+   "name_id": "Piring",
+   "about": "plates and cutlery clatter"
+  },
+  "dog": {
+   "group": "animals",
+   "name": "Dog",
+   "name_id": "Anjing",
+   "about": "a dog barks"
+  },
+  "doorbell": {
+   "group": "house",
+   "name": "Real doorbell",
+   "name_id": "Bel pintu",
+   "about": "a doorbell rings"
+  },
+  "drill": {
+   "group": "vehicles",
+   "name": "Drill",
+   "name_id": "Bor",
+   "about": "an electric drill"
+  },
+  "drink": {
+   "group": "people",
+   "name": "Drinking",
+   "name_id": "Minum",
+   "about": "somebody drinks"
+  },
+  "drum": {
+   "group": "hits",
+   "name": "Drum",
+   "name_id": "Drum",
+   "about": "a drum is hit"
+  },
+  "drumroll": {
+   "group": "tension",
+   "name": "Drum roll",
+   "name_id": "Drum roll",
+   "about": "a drum roll before a reveal"
+  },
+  "eat": {
+   "group": "people",
+   "name": "Eating",
+   "name_id": "Makan",
+   "about": "somebody chews"
+  },
+  "electric": {
+   "group": "nature",
+   "name": "Electricity",
+   "name_id": "Listrik",
+   "about": "an electric arc hums and cracks"
+  },
+  "forest": {
+   "group": "nature",
+   "name": "Forest",
+   "name_id": "Hutan",
+   "about": "a forest with birds and leaves"
+  },
+  "frog": {
+   "group": "animals",
+   "name": "Frog",
+   "name_id": "Katak",
+   "about": "a frog croaks"
+  },
+  "ground_slam": {
+   "group": "hits",
+   "name": "Ground slam",
+   "name_id": "Hantaman tanah",
+   "about": "something huge hits the ground"
+  },
+  "gunshot": {
+   "group": "hits",
+   "name": "Gunshot",
+   "name_id": "Tembakan",
+   "about": "a gun is fired"
+  },
+  "hammer": {
+   "group": "house",
+   "name": "Hammer",
+   "name_id": "Palu",
+   "about": "a hammer hits"
+  },
+  "heartbeat": {
+   "group": "people",
+   "name": "Real heartbeat",
+   "name_id": "Detak jantung",
+   "about": "a heart beats"
+  },
+  "helicopter": {
+   "group": "vehicles",
+   "name": "Helicopter",
+   "name_id": "Helikopter",
+   "about": "a helicopter flies"
+  },
+  "hiss": {
+   "group": "nature",
+   "name": "Hiss",
+   "name_id": "Desis",
+   "about": "steam or a snake hisses"
+  },
+  "horse": {
+   "group": "animals",
+   "name": "Horse",
+   "name_id": "Kuda",
+   "about": "a horse neighs"
+  },
+  "ice": {
+   "group": "nature",
+   "name": "Ice",
+   "name_id": "Es",
+   "about": "ice cracks"
+  },
+  "laugh": {
+   "group": "people",
+   "name": "Laugh",
+   "name_id": "Tawa",
+   "about": "somebody laughs"
+  },
+  "leaves": {
+   "group": "nature",
+   "name": "Leaves",
+   "name_id": "Daun",
+   "about": "dry leaves rustle"
+  },
+  "lever": {
+   "group": "vehicles",
+   "name": "Lever",
+   "name_id": "Tuas",
+   "about": "a lever is pulled"
+  },
+  "magic": {
+   "group": "game",
+   "name": "Magic",
+   "name_id": "Sihir",
+   "about": "a spell shimmers"
+  },
+  "ocean_wave": {
+   "group": "nature",
+   "name": "Ocean wave",
+   "name_id": "Ombak",
+   "about": "a wave breaks on a beach"
+  },
+  "page_turn": {
+   "group": "house",
+   "name": "Real page turn",
+   "name_id": "Membalik halaman",
+   "about": "a page of a book turns"
+  },
+  "paper": {
+   "group": "house",
+   "name": "Paper",
+   "name_id": "Kertas",
+   "about": "paper is handled"
+  },
+  "pencil": {
+   "group": "house",
+   "name": "Real pencil",
+   "name_id": "Pensil",
+   "about": "a pencil writes on paper"
+  },
+  "phone_ring": {
+   "group": "house",
+   "name": "Old phone",
+   "name_id": "Telepon lama",
+   "about": "a telephone rings"
+  },
+  "plastic": {
+   "group": "house",
+   "name": "Plastic",
+   "name_id": "Plastik",
+   "about": "plastic crinkles"
+  },
+  "pop": {
+   "group": "pops",
+   "name": "Real pop",
+   "name_id": "Letupan",
+   "about": "a cork or a bubble pops"
+  },
+  "portal": {
+   "group": "game",
+   "name": "Portal",
+   "name_id": "Portal",
+   "about": "a portal opens"
+  },
+  "pour": {
+   "group": "house",
+   "name": "Pouring",
+   "name_id": "Menuang",
+   "about": "a drink is poured"
+  },
+  "rain": {
+   "group": "nature",
+   "name": "Rain",
+   "name_id": "Hujan",
+   "about": "rain falls"
+  },
+  "reload": {
+   "group": "house",
+   "name": "Reload",
+   "name_id": "Isi ulang senjata",
+   "about": "a weapon is loaded"
+  },
+  "roar": {
+   "group": "animals",
+   "name": "Roar",
+   "name_id": "Auman",
+   "about": "a beast roars"
+  },
+  "sawing": {
+   "group": "house",
+   "name": "Sawing",
+   "name_id": "Menggergaji",
+   "about": "a saw cuts wood"
+  },
+  "scissors": {
+   "group": "house",
+   "name": "Real scissors",
+   "name_id": "Gunting",
+   "about": "scissors cut"
+  },
+  "scream": {
+   "group": "people",
+   "name": "Scream",
+   "name_id": "Teriakan",
+   "about": "somebody screams"
+  },
+  "seagull": {
+   "group": "animals",
+   "name": "Seagull",
+   "name_id": "Camar",
+   "about": "a seagull calls"
+  },
+  "sheep": {
+   "group": "animals",
+   "name": "Sheep",
+   "name_id": "Domba",
+   "about": "a sheep bleats"
+  },
+  "siren": {
+   "group": "vehicles",
+   "name": "Siren",
+   "name_id": "Sirene",
+   "about": "an emergency siren"
+  },
+  "slap": {
+   "group": "hits",
+   "name": "Slap",
+   "name_id": "Tamparan",
+   "about": "a slap"
+  },
+  "splash": {
+   "group": "nature",
+   "name": "Real splash",
+   "name_id": "Cipratan air",
+   "about": "something falls into water"
+  },
+  "spray": {
+   "group": "house",
+   "name": "Spray",
+   "name_id": "Semprotan",
+   "about": "a spray can"
+  },
+  "spring": {
+   "group": "pops",
+   "name": "Spring",
+   "name_id": "Pegas",
+   "about": "a metal spring boings"
+  },
+  "sprinkle": {
+   "group": "nature",
+   "name": "Sprinkle",
+   "name_id": "Percikan",
+   "about": "small grains or drops sprinkle"
+  },
+  "squish": {
+   "group": "nature",
+   "name": "Squish",
+   "name_id": "Benda lembek",
+   "about": "something wet and soft is squeezed"
+  },
+  "steam_whistle": {
+   "group": "vehicles",
+   "name": "Steam whistle",
+   "name_id": "Peluit uap",
+   "about": "a steam train whistles"
+  },
+  "sting": {
+   "group": "tension",
+   "name": "Horror sting",
+   "name_id": "Sengatan horor",
+   "about": "a sudden orchestral shock"
+  },
+  "swim": {
+   "group": "nature",
+   "name": "Swimming",
+   "name_id": "Berenang",
+   "about": "strokes in water"
+  },
+  "thunder": {
+   "group": "nature",
+   "name": "Real thunder",
+   "name_id": "Guntur",
+   "about": "thunder rolls"
+  },
+  "toilet_flush": {
+   "group": "house",
+   "name": "Toilet",
+   "name_id": "Siram toilet",
+   "about": "a toilet flushes"
+  },
+  "turret": {
+   "group": "vehicles",
+   "name": "Motor turns",
+   "name_id": "Motor berputar",
+   "about": "a machine turns and stops"
+  },
+  "twig_snap": {
+   "group": "nature",
+   "name": "Twig",
+   "name_id": "Ranting patah",
+   "about": "a twig snaps"
+  },
+  "typewriter": {
+   "group": "house",
+   "name": "Typewriter",
+   "name_id": "Mesin tik",
+   "about": "a typewriter key"
+  },
+  "typing": {
+   "group": "house",
+   "name": "Real typing",
+   "name_id": "Mengetik",
+   "about": "fingers type on a keyboard"
+  },
+  "unlock": {
+   "group": "house",
+   "name": "Unlock",
+   "name_id": "Buka kunci",
+   "about": "a key turns in a lock"
+  },
+  "water_flow": {
+   "group": "nature",
+   "name": "Water flows",
+   "name_id": "Air mengalir",
+   "about": "a stream or a tap runs"
+  },
+  "whip": {
+   "group": "movement",
+   "name": "Real whip",
+   "name_id": "Cambuk",
+   "about": "a whip cracks"
+  },
+  "whoosh": {
+   "group": "movement",
+   "name": "Real whoosh",
+   "name_id": "Whoosh asli",
+   "about": "a recorded whoosh of air"
+  },
+  "wind": {
+   "group": "nature",
+   "name": "Real wind",
+   "name_id": "Angin",
+   "about": "wind blows"
+  },
+  "wing_flap": {
+   "group": "animals",
+   "name": "Wings",
+   "name_id": "Kepakan sayap",
+   "about": "a bird flaps its wings"
+  },
+  "wood_chop": {
+   "group": "house",
+   "name": "Wood chop",
+   "name_id": "Membelah kayu",
+   "about": "an axe splits wood"
+  },
+  "wrench": {
+   "group": "vehicles",
+   "name": "Wrench",
+   "name_id": "Kunci pas",
+   "about": "a wrench ratchets"
+  },
+  "zipper": {
+   "group": "house",
+   "name": "Zipper",
+   "name_id": "Ritsleting",
+   "about": "a zipper is pulled"
+  },
+  "zombie": {
+   "group": "animals",
+   "name": "Monster",
+   "name_id": "Monster",
+   "about": "a monster growls"
+  },
+  "matchstick": {
+   "group": "house",
+   "name": "Match",
+   "name_id": "Korek api",
+   "about": "a match is struck"
+  },
+  "snore": {
+   "group": "people",
+   "name": "Snoring",
+   "name_id": "Dengkuran",
+   "about": "somebody snores"
+  },
+  "bee": {
+   "group": "animals",
+   "name": "Bee",
+   "name_id": "Lebah",
+   "about": "a bee buzzes"
+  },
+  "firework": {
+   "group": "nature",
+   "name": "Firework",
+   "name_id": "Kembang api",
+   "about": "a firework goes off"
+  },
+  "drip": {
+   "group": "nature",
+   "name": "Dripping",
+   "name_id": "Tetesan air",
+   "about": "water drips"
+  },
+  "fridge": {
+   "group": "house",
+   "name": "Fridge",
+   "name_id": "Kulkas",
+   "about": "a fridge hums"
+  },
+  "monkey": {
+   "group": "animals",
+   "name": "Monkey",
+   "name_id": "Monyet",
+   "about": "a monkey chatters"
+  },
+  "frying_sizzle": {
+   "group": "house",
+   "name": "Frying",
+   "name_id": "Menggoreng",
+   "about": "something sizzles in hot oil"
+  },
+  "traffic": {
+   "group": "vehicles",
+   "name": "Traffic",
+   "name_id": "Lalu lintas",
+   "about": "a busy street"
+  },
+  "burp": {
+   "group": "people",
+   "name": "Burp",
+   "name_id": "Sendawa",
+   "about": "a burp"
+  },
+  "pig": {
+   "group": "animals",
+   "name": "Pig",
+   "name_id": "Babi",
+   "about": "a pig grunts"
+  },
+  "trumpet": {
+   "group": "people",
+   "name": "Trumpet",
+   "name_id": "Terompet",
+   "about": "a trumpet plays"
+  },
+  "tambourine": {
+   "group": "people",
+   "name": "Tambourine",
+   "name_id": "Tamborin",
+   "about": "a tambourine shakes"
+  },
+  "owl": {
+   "group": "animals",
+   "name": "Owl",
+   "name_id": "Burung hantu",
+   "about": "an owl hoots"
+  },
+  "chicken": {
+   "group": "animals",
+   "name": "Chicken",
+   "name_id": "Ayam",
+   "about": "a chicken clucks"
+  },
+  "generator": {
+   "group": "vehicles",
+   "name": "Generator",
+   "name_id": "Genset",
+   "about": "an engine runs on"
+  },
+  "tire_skid": {
+   "group": "vehicles",
+   "name": "Tires",
+   "name_id": "Ban berdecit",
+   "about": "tires screech"
+  },
+  "gate": {
+   "group": "house",
+   "name": "Gate",
+   "name_id": "Gerbang",
+   "about": "a heavy gate creaks"
+  },
+  "lighter": {
+   "group": "house",
+   "name": "Lighter",
+   "name_id": "Pemantik",
+   "about": "a lighter is lit"
+  },
+  "duck": {
+   "group": "animals",
+   "name": "Duck",
+   "name_id": "Bebek",
+   "about": "a duck quacks"
+  },
+  "casing": {
+   "group": "house",
+   "name": "Casing",
+   "name_id": "Selongsong",
+   "about": "a small metal case falls"
+  },
+  "rooster": {
+   "group": "animals",
+   "name": "Rooster",
+   "name_id": "Ayam jago",
+   "about": "a rooster crows"
+  },
+  "porcelain": {
+   "group": "house",
+   "name": "Porcelain",
+   "name_id": "Porselen",
+   "about": "a cup or plate is set down"
+  },
+  "wolf_howl": {
+   "group": "animals",
+   "name": "Wolf",
+   "name_id": "Serigala",
+   "about": "a wolf howls"
+  },
+  "gasp": {
+   "group": "people",
+   "name": "Gasp",
+   "name_id": "Terkesiap",
+   "about": "somebody gasps"
+  },
+  "gavel": {
+   "group": "house",
+   "name": "Gavel",
+   "name_id": "Palu hakim",
+   "about": "a judge's gavel"
+  },
+  "footstep_carpet": {
+   "group": "people",
+   "name": "Steps on carpet",
+   "name_id": "Langkah di karpet",
+   "about": "a step on carpet"
+  },
+  "footstep_concrete": {
+   "group": "people",
+   "name": "Steps on concrete",
+   "name_id": "Langkah di beton",
+   "about": "a step on concrete"
+  },
+  "footstep_grass": {
+   "group": "people",
+   "name": "Steps on grass",
+   "name_id": "Langkah di rumput",
+   "about": "a step on grass"
+  },
+  "footstep_snow": {
+   "group": "people",
+   "name": "Steps on snow",
+   "name_id": "Langkah di salju",
+   "about": "a step on snow"
+  },
+  "footstep_wood": {
+   "group": "people",
+   "name": "Steps on wood",
+   "name_id": "Langkah di kayu",
+   "about": "a step on wood"
+  },
+  "footstep": {
+   "group": "people",
+   "name": "Steps",
+   "name_id": "Langkah kaki",
+   "about": "a step in heavy shoes"
+  },
+  "impactBell_heavy": {
+   "group": "hits",
+   "name": "Heavy bell hit",
+   "name_id": "Pukulan lonceng",
+   "about": "a big bell is hit"
+  },
+  "impactGeneric_light": {
+   "group": "hits",
+   "name": "Light hit",
+   "name_id": "Benturan ringan",
+   "about": "something light lands"
+  },
+  "impactGlass_heavy": {
+   "group": "hits",
+   "name": "Glass, heavy",
+   "name_id": "Kaca berat",
+   "about": "thick glass is hit"
+  },
+  "impactGlass_light": {
+   "group": "hits",
+   "name": "Glass, light",
+   "name_id": "Kaca ringan",
+   "about": "thin glass clinks"
+  },
+  "impactGlass_medium": {
+   "group": "hits",
+   "name": "Glass",
+   "name_id": "Kaca",
+   "about": "glass is hit"
+  },
+  "impactMetal_heavy": {
+   "group": "hits",
+   "name": "Metal, heavy",
+   "name_id": "Logam berat",
+   "about": "heavy metal is hit"
+  },
+  "impactMetal_light": {
+   "group": "hits",
+   "name": "Metal, light",
+   "name_id": "Logam ringan",
+   "about": "light metal is hit"
+  },
+  "impactMetal_medium": {
+   "group": "hits",
+   "name": "Metal",
+   "name_id": "Logam",
+   "about": "metal is hit"
+  },
+  "impactMining": {
+   "group": "hits",
+   "name": "Pickaxe",
+   "name_id": "Beliung",
+   "about": "a pickaxe hits rock"
+  },
+  "impactPlank_medium": {
+   "group": "hits",
+   "name": "Plank",
+   "name_id": "Papan",
+   "about": "a wooden plank falls"
+  },
+  "impactPlate_heavy": {
+   "group": "hits",
+   "name": "Plate, heavy",
+   "name_id": "Pelat berat",
+   "about": "an armour plate is hit"
+  },
+  "impactPlate_light": {
+   "group": "hits",
+   "name": "Plate, light",
+   "name_id": "Pelat ringan",
+   "about": "a thin plate is hit"
+  },
+  "impactPlate_medium": {
+   "group": "hits",
+   "name": "Plate",
+   "name_id": "Pelat",
+   "about": "a plate is hit"
+  },
+  "impactPunch_heavy": {
+   "group": "hits",
+   "name": "Punch, heavy",
+   "name_id": "Pukulan keras",
+   "about": "a hard punch"
+  },
+  "impactPunch_medium": {
+   "group": "hits",
+   "name": "Punch",
+   "name_id": "Pukulan",
+   "about": "a punch"
+  },
+  "impactSoft_heavy": {
+   "group": "hits",
+   "name": "Soft thud, heavy",
+   "name_id": "Benda empuk berat",
+   "about": "a heavy soft body lands"
+  },
+  "impactSoft_medium": {
+   "group": "hits",
+   "name": "Soft thud",
+   "name_id": "Benda empuk",
+   "about": "a soft body lands"
+  },
+  "impactTin_medium": {
+   "group": "hits",
+   "name": "Tin",
+   "name_id": "Kaleng",
+   "about": "a tin can is hit"
+  },
+  "impactWood_heavy": {
+   "group": "hits",
+   "name": "Wood, heavy",
+   "name_id": "Kayu berat",
+   "about": "heavy wood is hit"
+  },
+  "impactWood_light": {
+   "group": "hits",
+   "name": "Wood, light",
+   "name_id": "Kayu ringan",
+   "about": "light wood is hit"
+  },
+  "impactWood_medium": {
+   "group": "hits",
+   "name": "Wood",
+   "name_id": "Kayu",
+   "about": "wood is hit"
+  },
+  "beltHandle": {
+   "group": "house",
+   "name": "Belt",
+   "name_id": "Sabuk",
+   "about": "a belt buckle is handled"
+  },
+  "bookClose": {
+   "group": "house",
+   "name": "Book closes",
+   "name_id": "Buku ditutup",
+   "about": "a book closes"
+  },
+  "bookFlip": {
+   "group": "house",
+   "name": "Book pages",
+   "name_id": "Halaman buku",
+   "about": "pages are flipped"
+  },
+  "bookOpen": {
+   "group": "house",
+   "name": "Book opens",
+   "name_id": "Buku dibuka",
+   "about": "a book opens"
+  },
+  "bookPlace": {
+   "group": "house",
+   "name": "Book lands",
+   "name_id": "Buku diletakkan",
+   "about": "a book is put down"
+  },
+  "chop": {
+   "group": "hits",
+   "name": "Chop",
+   "name_id": "Bacokan",
+   "about": "a blade chops"
+  },
+  "cloth": {
+   "group": "house",
+   "name": "Cloth",
+   "name_id": "Kain",
+   "about": "cloth moves"
+  },
+  "clothBelt": {
+   "group": "house",
+   "name": "Bag strap",
+   "name_id": "Tali tas",
+   "about": "a strap is pulled"
+  },
+  "creak": {
+   "group": "house",
+   "name": "Creak",
+   "name_id": "Derit",
+   "about": "old wood creaks"
+  },
+  "doorClose": {
+   "group": "house",
+   "name": "Door closes",
+   "name_id": "Pintu ditutup",
+   "about": "a wooden door closes"
+  },
+  "doorOpen": {
+   "group": "house",
+   "name": "Door opens",
+   "name_id": "Pintu dibuka",
+   "about": "a wooden door opens"
+  },
+  "drawKnife": {
+   "group": "hits",
+   "name": "Blade drawn",
+   "name_id": "Pisau dicabut",
+   "about": "a blade is drawn"
+  },
+  "dropLeather": {
+   "group": "hits",
+   "name": "Bag drops",
+   "name_id": "Tas jatuh",
+   "about": "a leather bag drops"
+  },
+  "handleCoins": {
+   "group": "good",
+   "name": "Handful of coins",
+   "name_id": "Segenggam koin",
+   "about": "coins in a hand"
+  },
+  "handleSmallLeather": {
+   "group": "house",
+   "name": "Leather",
+   "name_id": "Kulit",
+   "about": "leather is handled"
+  },
+  "knifeSlice": {
+   "group": "hits",
+   "name": "Slice",
+   "name_id": "Sayatan",
+   "about": "a knife slices"
+  },
+  "metalClick": {
+   "group": "house",
+   "name": "Metal click",
+   "name_id": "Klik logam",
+   "about": "a small metal click"
+  },
+  "metalLatch": {
+   "group": "house",
+   "name": "Metal latch",
+   "name_id": "Gerendel",
+   "about": "a metal latch closes"
+  },
+  "metalPot": {
+   "group": "house",
+   "name": "Metal pot",
+   "name_id": "Panci",
+   "about": "a pot is knocked"
+  },
+  "computerNoise": {
+   "group": "digital",
+   "name": "Old computer",
+   "name_id": "Komputer lama",
+   "about": "a computer thinks in beeps"
+  },
+  "sf_doorClose": {
+   "group": "game",
+   "name": "Sliding door closes",
+   "name_id": "Pintu geser menutup",
+   "about": "a spaceship door closes"
+  },
+  "sf_doorOpen": {
+   "group": "game",
+   "name": "Sliding door opens",
+   "name_id": "Pintu geser membuka",
+   "about": "a spaceship door opens"
+  },
+  "engineCircular": {
+   "group": "vehicles",
+   "name": "Turning engine",
+   "name_id": "Mesin berputar",
+   "about": "an engine turns round and round"
+  },
+  "explosionCrunch": {
+   "group": "hits",
+   "name": "Explosion",
+   "name_id": "Ledakan",
+   "about": "something explodes"
+  },
+  "forceField": {
+   "group": "game",
+   "name": "Force field",
+   "name_id": "Medan energi",
+   "about": "an energy field hums"
+  },
+  "impactMetal": {
+   "group": "hits",
+   "name": "Hull hit",
+   "name_id": "Lambung kapal",
+   "about": "a metal hull is hit"
+  },
+  "laserLarge": {
+   "group": "game",
+   "name": "Laser, large",
+   "name_id": "Laser besar",
+   "about": "a big laser fires"
+  },
+  "laserRetro": {
+   "group": "game",
+   "name": "Laser, retro",
+   "name_id": "Laser retro",
+   "about": "an old arcade laser"
+  },
+  "laserSmall": {
+   "group": "game",
+   "name": "Laser, small",
+   "name_id": "Laser kecil",
+   "about": "a small laser fires"
+  },
+  "lowFrequency_explosion": {
+   "group": "hits",
+   "name": "Deep explosion",
+   "name_id": "Ledakan dalam",
+   "about": "a far, deep explosion"
+  },
+  "slime": {
+   "group": "nature",
+   "name": "Slime",
+   "name_id": "Lendir",
+   "about": "slime moves"
+  },
+  "spaceEngine": {
+   "group": "vehicles",
+   "name": "Space engine",
+   "name_id": "Mesin roket",
+   "about": "a rocket engine runs"
+  },
+  "spaceEngineLarge": {
+   "group": "vehicles",
+   "name": "Space engine, large",
+   "name_id": "Mesin roket besar",
+   "about": "a big rocket engine runs"
+  },
+  "spaceEngineLow": {
+   "group": "vehicles",
+   "name": "Space engine, low",
+   "name_id": "Mesin roket rendah",
+   "about": "a low rocket engine hums"
+  },
+  "spaceEngineSmall": {
+   "group": "vehicles",
+   "name": "Space engine, small",
+   "name_id": "Mesin roket kecil",
+   "about": "a small rocket engine runs"
+  },
+  "thrusterFire": {
+   "group": "vehicles",
+   "name": "Thruster",
+   "name_id": "Pendorong roket",
+   "about": "a thruster burns"
+  },
+  "highDown": {
+   "group": "game",
+   "name": "Falls, high",
+   "name_id": "Nada turun",
+   "about": "a high game tone falls"
+  },
+  "highUp": {
+   "group": "game",
+   "name": "Rises, high",
+   "name_id": "Nada naik",
+   "about": "a high game tone rises"
+  },
+  "laser": {
+   "group": "game",
+   "name": "Arcade laser",
+   "name_id": "Laser arcade",
+   "about": "an 8-bit laser"
+  },
+  "lowDown": {
+   "group": "game",
+   "name": "Falls, low",
+   "name_id": "Nada rendah turun",
+   "about": "a low game tone falls"
+  },
+  "lowRandom": {
+   "group": "game",
+   "name": "Low wobble",
+   "name_id": "Nada rendah acak",
+   "about": "a low wobbling game tone"
+  },
+  "lowThreeTone": {
+   "group": "game",
+   "name": "Three low tones",
+   "name_id": "Tiga nada rendah",
+   "about": "three low game tones"
+  },
+  "pepSound": {
+   "group": "game",
+   "name": "Pep",
+   "name_id": "Nada ceria",
+   "about": "a cheerful game blip"
+  },
+  "phaseJump": {
+   "group": "game",
+   "name": "Jump",
+   "name_id": "Lompat",
+   "about": "a game figure jumps"
+  },
+  "phaserDown": {
+   "group": "game",
+   "name": "Phaser down",
+   "name_id": "Phaser turun",
+   "about": "a game tone sweeps down"
+  },
+  "phaserUp": {
+   "group": "game",
+   "name": "Phaser up",
+   "name_id": "Phaser naik",
+   "about": "a game tone sweeps up"
+  },
+  "powerUp": {
+   "group": "game",
+   "name": "Power up",
+   "name_id": "Tambah tenaga",
+   "about": "a game reward"
+  },
+  "spaceTrash": {
+   "group": "game",
+   "name": "Space debris",
+   "name_id": "Puing antariksa",
+   "about": "an 8-bit crunch"
+  },
+  "threeTone": {
+   "group": "game",
+   "name": "Three tones",
+   "name_id": "Tiga nada",
+   "about": "three game tones"
+  },
+  "tone": {
+   "group": "game",
+   "name": "Game tone",
+   "name_id": "Nada game",
+   "about": "one game tone"
+  },
+  "twoTone": {
+   "group": "game",
+   "name": "Two tones",
+   "name_id": "Dua nada",
+   "about": "two game tones"
+  },
+  "da_zap": {
+   "group": "game",
+   "name": "Arcade zap",
+   "name_id": "Zap arcade",
+   "about": "an 8-bit zap"
+  },
+  "zapThreeToneDown": {
+   "group": "game",
+   "name": "Zap, falling",
+   "name_id": "Zap turun",
+   "about": "an 8-bit zap falls"
+  },
+  "zapThreeToneUp": {
+   "group": "game",
+   "name": "Zap, rising",
+   "name_id": "Zap naik",
+   "about": "an 8-bit zap rises"
+  },
+  "zapTwoTone": {
+   "group": "game",
+   "name": "Zap, two tones",
+   "name_id": "Zap dua nada",
+   "about": "an 8-bit zap in two tones"
+  }
+ },
+ "kit_groups": {
+  "whooshes": "movement",
+  "swishes-and-zips": "movement",
+  "swipes": "movement",
+  "reverse-whooshes": "movement",
+  "risers-and-fallers": "tension",
+  "bounce-spin-zoom": "movement",
+  "impacts": "hits",
+  "cinematic-hits": "tension",
+  "booms-and-bass": "tension",
+  "pops": "pops",
+  "appear-and-vanish": "pops",
+  "shape-changes": "pops",
+  "interface": "digital",
+  "keyboard": "digital",
+  "writing-and-drawing": "house",
+  "phone": "digital",
+  "mechanical": "house",
+  "foley": "house",
+  "everyday-props": "house",
+  "notifications": "good",
+  "tones": "good",
+  "shimmers": "good",
+  "logo-stings": "tension",
+  "celebration": "good",
+  "time": "house",
+  "money": "good",
+  "digital": "digital",
+  "data": "digital"
+ },
+ "kit_words": {
+  "whoosh": "whoosh",
+  "fast": "cepat",
+  "hard": "keras",
+  "medium": "sedang",
+  "soft": "lembut",
+  "slow": "pelan",
+  "swish": "swish",
+  "zip": "zip",
+  "in": "masuk",
+  "out": "keluar",
+  "swipe": "usap",
+  "firm": "mantap",
+  "reverse": "terbalik",
+  "long": "panjang",
+  "strong": "kuat",
+  "short": "pendek",
+  "faller": "turun",
+  "1s": "1",
+  "2s": "2",
+  "4s": "4",
+  "riser": "naik",
+  "move": "gerak",
+  "bounce": "memantul",
+  "spin": "berputar",
+  "spring": "pegas",
+  "zoom": "zoom",
+  "impact": "benturan",
+  "deep": "dalam",
+  "heavy": "berat",
+  "light": "ringan",
+  "cinematic": "sinematik",
+  "drum": "drum",
+  "big": "besar",
+  "massive": "raksasa",
+  "metal": "logam",
+  "slam": "bantingan",
+  "thunder": "guntur",
+  "bass": "bass",
+  "808": "808",
+  "rumble": "gemuruh",
+  "sub": "sub",
+  "drop": "jatuh",
+  "boom": "dentuman",
+  "hit": "hantam",
+  "pop": "pop",
+  "large": "besar",
+  "bubble": "gelembung",
+  "small": "kecil",
+  "appear": "muncul",
+  "burst": "meledak",
+  "dissolve": "larut",
+  "flip": "balik",
+  "quick": "cepat",
+  "materialise": "terwujud",
+  "poof": "puf",
+  "transform": "berubah",
+  "deflate": "kempis",
+  "empty": "kosong",
+  "fill": "terisi",
+  "grow": "membesar",
+  "inflate": "mengembang",
+  "morph": "bentuk",
+  "shrink": "mengecil",
+  "stretch": "meregang",
+  "click": "klik",
+  "button": "tombol",
+  "clap": "tepuk",
+  "clip": "klip",
+  "hover": "sentuh",
+  "latch": "kait",
+  "mouse": "mouse",
+  "rocker": "sakelar",
+  "snap": "jentik",
+  "tap": "ketuk",
+  "toggle": "toggle",
+  "off": "mati",
+  "on": "nyala",
+  "keyboard": "keyboard",
+  "letter": "huruf",
+  "return": "enter",
+  "space": "spasi",
+  "typing": "mengetik",
+  "steady": "stabil",
+  "writing": "tulis",
+  "chalk": "kapur",
+  "draw": "gambar",
+  "tick": "centang",
+  "write": "tulis",
+  "eraser": "penghapus",
+  "highlighter": "stabilo",
+  "marker": "spidol",
+  "pen": "pena",
+  "pencil": "pensil",
+  "scribble": "coretan",
+  "wipe": "hapus",
+  "phone": "telepon",
+  "keypad": "papan",
+  "ring": "dering",
+  "classic": "klasik",
+  "modern": "modern",
+  "vibrate": "getar",
+  "hand": "tangan",
+  "table": "meja",
+  "mechanical": "mekanik",
+  "lock": "kunci",
+  "ratchet": "ratchet",
+  "shutter": "rana",
+  "slider": "geser",
+  "switch": "sakelar",
+  "foley": "foley",
+  "card": "kartu",
+  "slide": "geser",
+  "touch": "sentuh",
+  "fabric": "kain",
+  "glass": "kaca",
+  "paper": "kertas",
+  "plastic": "plastik",
+  "wood": "kayu",
+  "props": "benda",
+  "book": "buku",
+  "close": "tutup",
+  "box": "kotak",
+  "open": "buka",
+  "doorbell": "bel",
+  "drip": "tetes",
+  "page": "halaman",
+  "turn": "balik",
+  "scissors": "gunting",
+  "shop": "toko",
+  "bell": "bel",
+  "splash": "ciprat",
+  "tape": "selotip",
+  "notification": "notifikasi",
+  "alert": "peringatan",
+  "clear": "jelas",
+  "attention": "perhatian",
+  "error": "salah",
+  "failure": "gagal",
+  "fall": "jatuh",
+  "knock": "ketuk",
+  "low": "rendah",
+  "minor": "minor",
+  "pluck": "petik",
+  "thud": "gedebuk",
+  "wobble": "goyang",
+  "message": "pesan",
+  "success": "berhasil",
+  "chime": "denting",
+  "ding": "ding",
+  "fanfare": "fanfare",
+  "flourish": "meriah",
+  "sparkle": "kilau",
+  "warm": "hangat",
+  "tone": "nada",
+  "high": "tinggi",
+  "mid": "tengah",
+  "step": "langkah",
+  "1": "1",
+  "2": "2",
+  "3": "3",
+  "4": "4",
+  "5": "5",
+  "shimmer": "kilauan",
+  "bright": "cerah",
+  "sting": "sting",
+  "airy": "ringan",
+  "bold": "tegas",
+  "minimal": "minimal",
+  "playful": "ceria",
+  "tech": "tekno",
+  "celebration": "perayaan",
+  "applause": "tepuk",
+  "confetti": "konfeti",
+  "fireworks": "kembang api",
+  "popper": "popper",
+  "time": "waktu",
+  "alarm": "alarm",
+  "clock": "jam",
+  "countdown": "hitung mundur",
+  "stopwatch": "stopwatch",
+  "timer": "timer",
+  "money": "uang",
+  "coin": "koin",
+  "stack": "tumpuk",
+  "coins": "koin",
+  "pour": "tuang",
+  "notes": "lembaran",
+  "register": "kasir",
+  "digital": "digital",
+  "blip": "blip",
+  "subtle": "halus",
+  "breach": "bobol",
+  "corrupt": "rusak",
+  "decrypt": "dekripsi",
+  "denied": "ditolak",
+  "glitch": "glitch",
+  "hacker": "hacker",
+  "interference": "gangguan",
+  "power": "daya",
+  "down": "padam",
+  "up": "menyala",
+  "process": "proses",
+  "radio": "radio",
+  "scan": "pindai",
+  "scramble": "acak",
+  "signal": "sinyal",
+  "static": "statis",
+  "data": "data",
+  "bar": "batang",
+  "chart": "grafik",
+  "reveal": "terungkap",
+  "countup": "hitung naik",
+  "decrease": "turun",
+  "number": "angka",
+  "land": "mendarat",
+  "progress": "kemajuan"
+ }
+}

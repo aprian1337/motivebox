@@ -47,6 +47,10 @@ pub enum BillableOperation {
     Film {
         scenes: u32,
     },
+    /// Every sound of an episode, chosen anew. Part of the price of a film.
+    Soundtrack {
+        seconds: u32,
+    },
     /// Camera footage for a whole episode: what to look for, and a look at the finds for each scene.
     FootageMatch {
         seconds: u32,
@@ -130,6 +134,7 @@ pub fn estimate_operation_credits(op: BillableOperation) -> i64 {
         BillableOperation::SceneClip { seconds } => i64::from(seconds) * 7,
         BillableOperation::CustomScene => 30,
         BillableOperation::Film { scenes } => 30 * (1 + i64::from(scenes)),
+        BillableOperation::Soundtrack { seconds } => by_length(40, 10, seconds),
         BillableOperation::FootageMatch { seconds } => by_length(6, 4, seconds),
         BillableOperation::PublishKit => 5,
         BillableOperation::ShortMoments => 6,

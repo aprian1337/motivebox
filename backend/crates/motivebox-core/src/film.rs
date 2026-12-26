@@ -3,12 +3,9 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::custom_scene::{CUSTOM_SCENE_GUIDE, MAX_CODE_CHARS, SceneControl};
+use crate::custom_scene::{CUSTOM_SCENE_GUIDE, Happening, MAX_CODE_CHARS, SceneControl};
 use crate::director::{CRAFT_GUIDE, Direction, Part};
-use crate::scene_dsl::{
-    MAX_SOUNDS_PER_SCENE, MAX_WORLD_CODE_CHARS, SceneDocumentV1, SceneSound, SceneSpec, ShownAs,
-    Silence, SoundEffect,
-};
+use crate::scene_dsl::{MAX_WORLD_CODE_CHARS, SceneDocumentV1, SceneSpec, ShownAs, Silence};
 
 /// How to build the world, with what its functions can draw with.
 pub fn world_guide(direction: Option<Direction>) -> String {
@@ -89,10 +86,9 @@ impl WorldDraft {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct SoundWish {
-    pub sound: SoundEffect,
+pub struct HappeningDraft {
     pub second: f64,
-    pub level_db: f64,
+    pub what: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -109,14 +105,17 @@ pub struct SceneDraft {
     pub code: String,
     pub controls: Vec<SceneControl>,
     #[serde(default)]
-    pub sounds: Vec<SoundWish>,
+    pub happens: Vec<HappeningDraft>,
     #[serde(default)]
     pub silence: Option<SilenceWish>,
     #[serde(default)]
     pub hide_captions: bool,
 }
 
-fn ms(seconds: f64) -> u32 {
+/// More would bury what matters.
+const MAX_HAPPENINGS: usize = 40;
+
+pub(crate) fn ms(seconds: f64) -> u32 {
     if seconds.is_finite() {
         (seconds.clamp(0.0, 600.0) * 1000.0).round() as u32
     } else {
@@ -129,7 +128,7 @@ impl SceneDraft {
         json!({
             "type": "object",
             "additionalProperties": false,
-            "required": ["done", "code", "controls", "sounds", "silence", "hide_captions"],
+            "required": ["done", "code", "controls", "happens", "silence", "hide_captions"],
             "properties": {
                 "done": { "type": "boolean" },
                 "code": { "type": "string" },
@@ -144,14 +143,13 @@ impl SceneDraft {
                         "value": { "type": "string" }
                     }
                 } },
-                "sounds": { "type": "array", "items": {
+                "happens": { "type": "array", "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["sound", "second", "level_db"],
+                    "required": ["second", "what"],
                     "properties": {
-                        "sound": { "type": "string", "enum": SoundEffect::ALL },
                         "second": { "type": "number" },
-                        "level_db": { "type": "number" }
+                        "what": { "type": "string" }
                     }
                 } },
                 "silence": {
@@ -168,21 +166,16 @@ impl SceneDraft {
         })
     }
 
-    /// The sounds that the scene reaches.
-    pub fn sounds(&self, scene_ms: u32) -> Vec<SceneSound> {
-        self.sounds
+    /// What happens before the scene ends.
+    pub fn happens(&self, scene_ms: u32) -> Vec<Happening> {
+        self.happens
             .iter()
-            .map(|wish| SceneSound {
-                sound: wish.sound,
-                at_ms: ms(wish.second),
-                level_db: if wish.level_db.is_finite() {
-                    wish.level_db.clamp(-30.0, 0.0).round() as i8
-                } else {
-                    -12
-                },
+            .map(|it| Happening {
+                at_ms: ms(it.second),
+                what: it.what.chars().take(200).collect(),
             })
-            .filter(|sound| sound.at_ms < scene_ms)
-            .take(MAX_SOUNDS_PER_SCENE)
+            .filter(|it| it.at_ms < scene_ms)
+            .take(MAX_HAPPENINGS)
             .collect()
     }
 
@@ -263,19 +256,17 @@ mod tests {
     fn what_a_scene_never_reaches_is_left_out() {
         let draft: SceneDraft = serde_json::from_value(json!({
             "done": false, "code": "x", "controls": [],
-            "sounds": [
-                { "sound": "thump", "second": 0.5, "level_db": -7.6 },
-                { "sound": "impact", "second": 9.0, "level_db": 40.0 },
-                { "sound": "impact", "second": -1.0, "level_db": 40.0 }
+            "happens": [
+                { "second": 0.5, "what": "the lid falls shut" },
+                { "second": 9.0, "what": "too late" }
             ],
             "silence": { "second": 1.25, "length": 0.01 },
             "hide_captions": false
         }))
         .unwrap();
-        let sounds = draft.sounds(3000);
-        assert_eq!(sounds.len(), 2);
-        assert_eq!((sounds[0].at_ms, sounds[0].level_db), (500, -8));
-        assert_eq!((sounds[1].at_ms, sounds[1].level_db), (0, 0));
+        let happens = draft.happens(3000);
+        assert_eq!(happens.len(), 1);
+        assert_eq!(happens[0].at_ms, 500);
         assert_eq!(draft.silence(3000).unwrap().for_ms, 100);
         assert_eq!(draft.silence(1000), None);
     }

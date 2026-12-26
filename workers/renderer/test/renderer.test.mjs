@@ -167,7 +167,16 @@ test("Golden FFmpeg mastering smoke test produces valid H.264/AAC MP4 at -14 ± 
           visual_prompt: "Outro",
           camera_motion: "static",
           transition_out: "cut",
-          sounds: [{ sound: "impact", at_ms: 700, level_db: 0 }],
+          sounds: [
+            { sound: "impact", at_ms: 700, level_db: 0 },
+            { sound: "real_rain_1", at_ms: 100, level_db: -20, speed_pct: 80, length_ms: 900 },
+            {
+              sound: "glass_whale",
+              at_ms: 300,
+              level_db: -10,
+              layers: [{ wave: "sine", from_hz: 880, to_hz: 440, length_ms: 400 }],
+            },
+          ],
         },
       ],
     };
@@ -398,7 +407,14 @@ test("A change in one scene leaves the other parts as they were", () => {
     [3]
   );
   // Sounds are mixed in later. The progress bar makes every part its own.
-  assert.deepEqual(changed(10, { sounds: [{ sound: "pop" }], quiet_exit: true }), []);
+  assert.deepEqual(
+    changed(10, {
+      sounds: [{ sound: "pop" }],
+      silence: { at_ms: 0, for_ms: 500 },
+      quiet_exit: true,
+    }),
+    []
+  );
   const logo = { asset_id: "x" };
   assert.ok(keys({ ...doc, logo }).every((key, i) => key !== parts[i].key));
   const bars = { ...doc, progress_bar: true };

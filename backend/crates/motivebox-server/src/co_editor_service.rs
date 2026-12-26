@@ -6,7 +6,7 @@ use motivebox_core::error::{MotiveboxError, Result};
 use motivebox_core::providers::{
     ModelUse, StructuredLlmRequest, StructuredLlmResponse, TextLlmProvider,
 };
-use motivebox_core::scene_dsl::{Backdrop, SceneDocumentV1, SoundEffect, Texture, TransitionKind};
+use motivebox_core::scene_dsl::{Backdrop, SceneDocumentV1, Texture, TransitionKind};
 use serde::Serialize;
 use serde_json::json;
 use tracing::warn;
@@ -33,13 +33,16 @@ Strict Rules:
    - `scenes[i].duration_ms`: integer >= 500
    - `scenes[i].hide_captions`: boolean
    - `scenes[i].inverted`: boolean, swaps the background and text color of one scene
-   - `scenes[i].sounds`: up to 12 of `{ "sound", "at_ms", "level_db" }`, where `sound` is SOUNDS, `at_ms` counts from the start of the scene and `level_db` is -30..=0 (usually -10)
+   - `scenes[i].sounds`: any number of `{ "sound", "at_ms", "level_db" }`, where `at_ms` counts from the start of the scene, `level_db` is -30..=0 (0 is as loud as the voice, usually -10) and `sound` is one of the names after rule 5. `speed_pct` (25..=400) and `length_ms` may be added
    - `footage_look`: `warm` | `cool` | `vivid` | `film` | `mono`, or null
    - `progress_bar`: boolean
    - `captions.words[i].emphasis`: boolean
 3. NEVER invent new UUID asset IDs. If the user asks to regenerate an illustration or voice clip, place that request inside `deferred_media_jobs` (`kind: "scene_regen"` with `estimated_credits: 8`, or `"voice_regen"` with `estimated_credits: 5`) and optionally update `scenes[i].visual_prompt` via `json_patches`.
 4. Scenes with `custom` and the `world` are drawn by code that is left out here as "...". Never patch `custom` or `world`. The values in `custom.controls` may change.
-5. Keep `summary_id` concise (1 sentence matching the user's language)."#;
+5. Keep `summary_id` concise (1 sentence matching the user's language).
+
+The sounds. Where a name is followed by "to _5", the takes _1 to _5 exist:
+SOUNDS"#;
 
 fn system_prompt() -> String {
     /// Every value of an enum the way it stands in the document.
@@ -53,7 +56,7 @@ fn system_prompt() -> String {
         .replace("BACKDROPS", &all(&Backdrop::ALL))
         .replace("TEXTURES", &all(&Texture::ALL))
         .replace("TRANSITIONS", &all(&TransitionKind::ALL))
-        .replace("SOUNDS", &all(&SoundEffect::ALL))
+        .replace("SOUNDS", &motivebox_core::sounds::library_names())
 }
 
 /// The document as JSON. The code of its scenes is far longer than all the rest and not for here.

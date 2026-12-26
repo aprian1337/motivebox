@@ -112,7 +112,8 @@ impl Work {
             JobStage::SceneVisuals
             | JobStage::SceneRegen
             | JobStage::CustomScene
-            | JobStage::Film => Some(Self::Drawing),
+            | JobStage::Film
+            | JobStage::Soundtrack => Some(Self::Drawing),
             JobStage::PublishKit | JobStage::ShortMoments => Some(Self::Publishing),
             JobStage::Voice
             | JobStage::Transcribe

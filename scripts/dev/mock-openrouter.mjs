@@ -24,8 +24,8 @@ let lastSpeech = "";
 /** Draws an example from the gallery: first with a mistake, then right, as a real model may do. */
 async function customScene(prompt) {
   const { SCENE_GALLERY } = await import("../../packages/compositions/dist/custom/gallery/index.js");
-  const quiet = { sounds: [{ sound: "thump", second: 0.4, level_db: -9 }], silence: null, hide_captions: false };
-  if (prompt.includes("No rule is broken")) return { ...quiet, done: true, code: "", controls: [], sounds: [] };
+  const quiet = { happens: [{ second: 0.4, what: "the heart beats" }], silence: null, hide_captions: false };
+  if (prompt.includes("No rule is broken")) return { ...quiet, done: true, code: "", controls: [], happens: [] };
   const asked = /(?:wants to see|wants changed|this scene shows): (.*)/.exec(prompt)[1];
   const change = /The scene exists already\.[\s\S]*?Its code:\n([\s\S]*?)\nIts controls:\n(.*)/.exec(prompt);
   const shows = (scene) => asked.toLowerCase().split(/\W+/).filter((w) => w.length > 3 && scene.request.toLowerCase().includes(w)).length;
@@ -285,6 +285,19 @@ function structured(name, user, asked) {
   if (name === "TopicIdeasV1") return topicIdeas(user);
   if (name === "DirectionChoiceV1") return { direction: direction(asked) };
   if (name === "ScenePlanV1") return scenePlan(user, asked);
+  if (name === "SoundtrackV1") {
+    const scenes = [...user.matchAll(/^## Scene \d+, ([\d.]+) to/gm)].map((found) => Number(found[1]));
+    const none = { speed_pct: 100, length: null, layers: [] };
+    const layers = [{ wave: "sine", from_hz: 180, to_hz: 60, at_ms: 0, length_ms: 300, attack_ms: 5, level_pct: 100 }];
+    return {
+      idea: "A quiet room with one heart in it.",
+      sounds: scenes.flatMap((from) => [
+        { ...none, why: "the heart beats", sound: "thump", second: from + 0.4, level_db: -12 },
+        { ...none, why: "it beats deeper", sound: "own_beat", second: from + 0.8, level_db: -14, layers },
+      ]),
+      silences: [],
+    };
+  }
   if (name === "WorldV1") {
     if (user.includes("No rule is broken")) return { done: true, code: "", sheet: "" };
     return {

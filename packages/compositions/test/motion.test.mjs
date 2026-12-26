@@ -18,7 +18,9 @@ import {
   splitComparisonPair,
 } from "../dist/motion.js";
 import { existsSync } from "node:fs";
-import { SOUND_FILES, silencesOf, soundCues } from "../dist/sounds.js";
+import { loudnessOf, makeSound, SOUND_LOUDNESS_DB, wavOf } from "../dist/madeSound.js";
+import { SOUND_LIBRARY } from "../dist/soundLibrary.js";
+import { librarySound, silencesOf, soundCue, soundCues } from "../dist/sounds.js";
 import { momentLook, momentMs } from "../dist/moments.js";
 import { fitFontSize } from "../dist/layout.js";
 
@@ -256,23 +258,46 @@ test("sounds play where the scene is, and a transition can be silent", () => {
     scene(2000, { quiet_exit: true, sounds: [{ sound: "impact" }] }),
     scene(4000),
   ];
-  assert.deepEqual(
-    soundCues({ scenes, captions: { words: [] } }).map(({ sound, at_ms, level_db }) => [
+  const heard = (words) =>
+    soundCues({ scenes, captions: { words } }).map(({ sound, at_ms, level_db }) => [
       sound,
       at_ms,
-      level_db,
-    ]),
-    [
-      ["bell", 500, -4],
-      ["swell", 1820, -10],
-      ["impact", 2000, -10],
-    ]
-  );
-  for (const file of Object.values(SOUND_FILES)) {
+      level_db - librarySound(sound).gain_db,
+    ]);
+  const alone = [
+    ["bell", 500, -4],
+    ["swell", 1820, -10],
+    ["impact", 2000, -10],
+  ];
+  assert.deepEqual(heard([]), alone);
+  // It makes room for a word.
+  alone[0][2] = -7;
+  assert.deepEqual(heard([{ word: "one", start_ms: 600, end_ms: 900 }]), alone);
+  assert.ok(SOUND_LIBRARY.length > 1000);
+  for (const { file } of SOUND_LIBRARY) {
     for (const dir of ["assets/audio/sfx", "apps/studio/public/audio/sfx"]) {
       assert.ok(existsSync(new URL(`../../../${dir}/${file}`, import.meta.url)), `${dir}/${file}`);
     }
   }
+});
+
+test("a sound can be shifted, cut and computed", () => {
+  const whole = librarySound("real_rain_1").ms;
+  assert.equal(soundCue({ sound: "real_rain_1", speed_pct: 200 }).length_ms, whole / 2);
+  const bed = soundCue({ sound: "real_rain_1", length_ms: 3000 });
+  assert.deepEqual([bed.length_ms, bed.fade_ms], [3000, 400]);
+  assert.equal(soundCue({ sound: "nobody_has_this" }), null);
+
+  const layers = [
+    { wave: "sine", from_hz: 880, to_hz: 440, length_ms: 400 },
+    { wave: "noise", from_hz: 2000, to_hz: 500, at_ms: 100, length_ms: 500, level_pct: 40 },
+  ];
+  const cue = soundCue({ sound: "glass_whale", layers });
+  assert.deepEqual([cue.file, cue.length_ms], [undefined, 600]);
+  const made = makeSound(layers);
+  assert.ok(Math.abs(loudnessOf(made) - SOUND_LOUDNESS_DB) < 0.5, "as loud as the library");
+  assert.deepEqual(made, makeSound(layers));
+  assert.equal(wavOf(made).length, 44 + made.length * 2);
 });
 
 test("a scene with swapped colors stays readable", () => {

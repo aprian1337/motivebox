@@ -395,6 +395,13 @@
             "$ref": "#/definitions/SceneControl"
           }
         },
+        "happens": {
+          "description": "What can be heard in it, for whoever lays the sounds.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Happening"
+          }
+        },
         "over": {
           "description": "Drawn on top of the footage of the scene, which stays visible behind it.",
           "type": "boolean"
@@ -432,6 +439,26 @@
         "film",
         "mono"
       ]
+    },
+    "Happening": {
+      "description": "Something that the picture does at one instant.",
+      "type": "object",
+      "required": [
+        "at_ms",
+        "what"
+      ],
+      "properties": {
+        "at_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "what": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "additionalProperties": false
     },
     "Logo": {
       "description": "Both corners are at the top: apps cover the bottom of an upright video with their own buttons.",
@@ -773,6 +800,7 @@
       "additionalProperties": false
     },
     "SceneSound": {
+      "description": "A sound that is heard once while a scene plays.",
       "type": "object",
       "required": [
         "sound"
@@ -785,7 +813,26 @@
           "format": "uint32",
           "minimum": 0.0
         },
+        "layers": {
+          "description": "Computed from these instead of taken from the library.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SoundLayer"
+          },
+          "maxItems": 12
+        },
+        "length_ms": {
+          "description": "Fades out after this time instead of playing to its end.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "maximum": 60000.0,
+          "minimum": 50.0
+        },
         "level_db": {
+          "description": "At 0 it is as loud as the voice.",
           "default": -10,
           "type": "integer",
           "format": "int8",
@@ -793,7 +840,20 @@
           "minimum": -30.0
         },
         "sound": {
-          "$ref": "#/definitions/SoundEffect"
+          "description": "A sound of the library, or any name when it has `layers`.",
+          "type": "string",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "speed_pct": {
+          "description": "Higher and shorter above 100, deeper and longer below.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 400.0,
+          "minimum": 25.0
         }
       },
       "additionalProperties": false
@@ -948,7 +1008,7 @@
           ]
         },
         "sounds": {
-          "description": "Up to 12 sounds of its own.",
+          "description": "What is heard besides the voice and the music.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/SceneSound"
@@ -1032,38 +1092,69 @@
       },
       "additionalProperties": false
     },
-    "SoundEffect": {
-      "description": "A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.",
+    "SoundLayer": {
+      "description": "One voice of a computed sound. It rises for `attack_ms` and dies away until its end.",
+      "type": "object",
+      "required": [
+        "from_hz",
+        "length_ms",
+        "to_hz",
+        "wave"
+      ],
+      "properties": {
+        "at_ms": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 10000.0,
+          "minimum": 0.0
+        },
+        "attack_ms": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "from_hz": {
+          "description": "It glides from here to `to_hz`. For noise this is where most of it lies.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 12000.0,
+          "minimum": 20.0
+        },
+        "length_ms": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 10000.0,
+          "minimum": 5.0
+        },
+        "level_pct": {
+          "default": 100,
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 100.0,
+          "minimum": 0.0
+        },
+        "to_hz": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 12000.0,
+          "minimum": 20.0
+        },
+        "wave": {
+          "$ref": "#/definitions/SoundWave"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SoundWave": {
       "type": "string",
       "enum": [
-        "whoosh",
-        "lift",
-        "swell",
-        "riser",
-        "impact",
-        "pop",
-        "snap",
-        "tick",
-        "chime",
-        "bell",
-        "sparkle",
-        "shutter",
-        "typing",
-        "page_turn",
-        "heartbeat",
-        "glitch",
-        "thump",
-        "flatline",
-        "drop",
-        "rumble",
-        "bubbles",
-        "wind",
-        "zap",
-        "blip",
-        "buzz",
-        "rewind",
-        "swish",
-        "clock"
+        "sine",
+        "triangle",
+        "square",
+        "saw",
+        "noise"
       ]
     },
     "StyleTokens": {

@@ -43,6 +43,18 @@ pub struct CustomScene {
     /// Drawn on top of the footage of the scene, which stays visible behind it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub over: bool,
+    /// What can be heard in it, for whoever lays the sounds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub happens: Vec<Happening>,
+}
+
+/// Something that the picture does at one instant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Happening {
+    pub at_ms: u32,
+    #[schemars(length(max = 200))]
+    pub what: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -145,6 +157,7 @@ mod tests {
                 })
                 .collect(),
             over: false,
+            happens: vec![],
         }
     }
 

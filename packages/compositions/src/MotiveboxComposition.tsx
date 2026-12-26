@@ -12,6 +12,7 @@ import {
   transitionFrames,
 } from "./motion.js";
 import { ProgressBar } from "./ProgressBar.js";
+import { SoundPlayer } from "./SoundPlayer.js";
 import { musicAt, silencesOf, soundCues } from "./sounds.js";
 import { SceneTemplateRenderer } from "./templates/index.js";
 import { TextureLayer } from "./TextureLayer.js";
@@ -19,7 +20,6 @@ import { Watermark } from "./Watermark.js";
 
 /** A player needs a free audio tag for every sound that is still going. */
 export const AUDIO_TAGS = 24;
-const LONGEST_SOUND_SEC = 2;
 
 export interface MotiveboxCompositionProps {
   document: SceneDocumentV1;
@@ -130,10 +130,10 @@ export const MotiveboxComposition: React.FC<MotiveboxCompositionProps> = ({
         <Sequence
           key={i}
           from={msToStartFrame(cue.at_ms, fps)}
-          durationInFrames={Math.ceil(fps * LONGEST_SOUND_SEC)}
+          durationInFrames={Math.max(1, Math.ceil((cue.length_ms / 1000) * fps))}
           layout="none"
         >
-          <Audio src={`${soundsUrl}/${cue.file}`} volume={10 ** (cue.level_db / 20)} />
+          <SoundPlayer cue={cue} soundsUrl={soundsUrl ?? ""} />
         </Sequence>
       ))}
     </AbsoluteFill>

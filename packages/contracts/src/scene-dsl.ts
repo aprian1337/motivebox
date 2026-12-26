@@ -35,38 +35,7 @@ export type MotionLoopKind = "none" | "float" | "pulse" | "breathe" | "spin";
  * How the scene planner meant a scene to be seen, before anybody made it.
  */
 export type ShownAs = "camera" | "drawing" | "mixed";
-/**
- * A sound from `assets/audio/sfx`. The files belong to `packages/compositions/src/sounds.ts`.
- */
-export type SoundEffect =
-  | "whoosh"
-  | "lift"
-  | "swell"
-  | "riser"
-  | "impact"
-  | "pop"
-  | "snap"
-  | "tick"
-  | "chime"
-  | "bell"
-  | "sparkle"
-  | "shutter"
-  | "typing"
-  | "page_turn"
-  | "heartbeat"
-  | "glitch"
-  | "thump"
-  | "flatline"
-  | "drop"
-  | "rumble"
-  | "bubbles"
-  | "wind"
-  | "zap"
-  | "blip"
-  | "buzz"
-  | "rewind"
-  | "swish"
-  | "clock";
+export type SoundWave = "sine" | "triangle" | "square" | "saw" | "noise";
 export type SceneTemplate =
   | "hook_title_card"
   | "character_explain"
@@ -238,7 +207,7 @@ export interface SceneSpec {
    */
   silence?: Silence | null;
   /**
-   * Up to 12 sounds of its own.
+   * What is heard besides the voice and the music.
    */
   sounds?: SceneSound[];
   start_ms: number;
@@ -284,6 +253,10 @@ export interface CustomScene {
    */
   controls?: SceneControl[];
   /**
+   * What can be heard in it, for whoever lays the sounds.
+   */
+  happens?: Happening[];
+  /**
    * Drawn on top of the footage of the scene, which stays visible behind it.
    */
   over?: boolean;
@@ -300,6 +273,13 @@ export interface SceneControl {
   kind: ControlKind;
   label: string;
   value: string;
+}
+/**
+ * Something that the picture does at one instant.
+ */
+export interface Happening {
+  at_ms: number;
+  what: string;
 }
 export interface SceneMoment {
   effect: MomentEffect;
@@ -353,13 +333,100 @@ export interface Silence {
   at_ms: number;
   for_ms: number;
 }
+/**
+ * A sound that is heard once while a scene plays.
+ */
 export interface SceneSound {
   /**
    * Counted from the start of the scene. A sound that starts after its end is not heard.
    */
   at_ms?: number;
+  /**
+   * Computed from these instead of taken from the library.
+   *
+   * @maxItems 12
+   */
+  layers?:
+    | []
+    | [SoundLayer]
+    | [SoundLayer, SoundLayer]
+    | [SoundLayer, SoundLayer, SoundLayer]
+    | [SoundLayer, SoundLayer, SoundLayer, SoundLayer]
+    | [SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer]
+    | [SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer]
+    | [SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer]
+    | [SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer]
+    | [SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer, SoundLayer]
+    | [
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer
+      ]
+    | [
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer
+      ]
+    | [
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer,
+        SoundLayer
+      ];
+  /**
+   * Fades out after this time instead of playing to its end.
+   */
+  length_ms?: number | null;
+  /**
+   * At 0 it is as loud as the voice.
+   */
   level_db?: number;
-  sound: SoundEffect;
+  /**
+   * A sound of the library, or any name when it has `layers`.
+   */
+  sound: string;
+  /**
+   * Higher and shorter above 100, deeper and longer below.
+   */
+  speed_pct?: number | null;
+}
+/**
+ * One voice of a computed sound. It rises for `attack_ms` and dies away until its end.
+ */
+export interface SoundLayer {
+  at_ms?: number;
+  attack_ms?: number;
+  /**
+   * It glides from here to `to_hz`. For noise this is where most of it lies.
+   */
+  from_hz: number;
+  length_ms: number;
+  level_pct?: number;
+  to_hz: number;
+  wave: SoundWave;
 }
 export interface StyleTokens {
   /**
